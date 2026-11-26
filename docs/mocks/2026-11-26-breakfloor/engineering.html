@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BREAKFLOOR-3×3 — engineering canvas</title>
+<style>
+:root{--bg:#f4f6f8;--paper:#fff;--ink:#131b26;--muted:#5d6a78;--line:#b9c4cf;--hair:#e2e8ee;
+--accent:#1459c0;--soft:#e7f0ff;--ok:#087a56;--warn:#a35c00;--bad:#b3261e}
+[data-theme="dark"]{--bg:#0f141b;--paper:#161d26;--ink:#e8eef6;--muted:#98a6b5;--line:#3a4653;
+--hair:#28323d;--accent:#66a3ff;--soft:#1a2d4a;--ok:#4fd0a6;--warn:#e5a746;--bad:#ff6b60}
+*{box-sizing:border-box}body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+button,input,select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:2px;min-height:22px;padding:2px 7px}
+button{cursor:pointer}button[aria-pressed="true"]{background:var(--soft);border-color:var(--accent);color:var(--accent)}
+header{height:44px;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--paper)}
+.brand{font-weight:600;font-size:13px;letter-spacing:.05em}
+.tag{border:1px solid var(--line);padding:1px 5px;color:var(--muted)}
+.spacer{flex:1}
+main{height:calc(100% - 70px);display:grid;grid-template-columns:minmax(0,1fr) 330px}
+#sheet{display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line);background:var(--paper)}
+#dwg{flex:1;min-height:0;width:100%}
+#titleblock{height:26px;border-top:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:0 10px;color:var(--muted);font-size:10px;overflow:hidden;white-space:nowrap}
+aside{overflow:auto}
+.panel{padding:9px 10px;border-bottom:1px solid var(--line)}
+.panel h2{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 6px;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:10px}
+td,th{padding:2px 3px;border-bottom:1px solid var(--hair);text-align:left}
+th{color:var(--muted);font-weight:400}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px}
+input{width:100%;padding:1px 4px}
+.note{color:var(--muted);font-size:10px}
+.btnrow{display:flex;gap:4px;flex-wrap:wrap}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+footer{height:26px;display:flex;align-items:center;gap:8px;padding:0 10px;border-top:1px solid var(--line);background:var(--paper);color:var(--muted);font-size:10px}
+svg text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:var(--ink)}
+svg .ln{stroke:var(--line);stroke-width:.8;fill:none}
+svg .hair{stroke:var(--hair);stroke-width:.6;fill:none}
+svg .heavy{stroke:var(--ink);stroke-width:1.2;fill:none}
+svg .ctr{stroke:var(--muted);stroke-width:.6;stroke-dasharray:10 2 2 2;fill:none}
+svg .dim{stroke:var(--muted);stroke-width:.6;fill:none}
+svg .acc{stroke:var(--accent);fill:var(--soft)}
+svg .hatch{fill:url(#h);stroke:var(--ink);stroke-width:.8}
+svg .cl{font-size:9px;fill:var(--muted)}
+svg .dl{font-size:8.5px;fill:var(--muted)}
+svg .ttl{font-size:14px;font-weight:600;letter-spacing:.05em}
+svg .sub{font-size:9px;fill:var(--muted)}
+svg .gdt{font-size:8px}
+svg .callout{cursor:pointer}
+svg .callout circle{fill:var(--paper);stroke:var(--accent);stroke-width:.8}
+svg .callout.sel circle{fill:var(--accent)}
+svg .callout.sel text{fill:#fff}
+svg .dimonly{display:none}
+svg.show-dims .dimonly{display:inline}
+@media(max-width:960px){main{grid-template-columns:1fr}aside{max-height:40vh}}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">BREAKFLOOR-3×3</span>
+  <span class="tag">engineering canvas · BF-A-01 · rev A</span>
+  <span class="spacer"></span>
+  <button data-v="iso" aria-pressed="true">Iso</button>
+  <button data-v="plan" aria-pressed="false">Plan</button>
+  <button data-v="section" aria-pressed="false">Section</button>
+  <button data-v="cell" aria-pressed="false">Cell</button>
+  <button data-v="wiring" aria-pressed="false">Wiring</button>
+  <button data-v="analysis" aria-pressed="false">Analysis</button>
+  <button id="dims" aria-pressed="true">Dims</button>
+  <button id="theme" aria-pressed="false">Dark</button>
+</header>
+<main>
+  <section id="sheet">
+    <svg id="dwg" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div id="titleblock"></div>
+  </section>
+  <aside>
+    <div class="panel"><h2>Model parameters — single source of truth</h2>
+      <div class="grid2">
+        <label>cell mm<input id="p_cell" type="number" value="300" step="1"></label>
+        <label>gap mm<input id="p_gap" type="number" value="2" step="1"></label>
+        <label>top plate t<input id="p_top" type="number" value="10" step="0.5"></label>
+        <label>base plate t<input id="p_base" type="number" value="8" step="0.5"></label>
+        <label>tube mm<input id="p_tube" type="number" value="40" step="1"></label>
+        <label>tube wall<input id="p_tw" type="number" value="2" step="0.5"></label>
+        <label>LC offset<input id="p_off" type="number" value="85" step="1"></label>
+        <label>impact N<input id="p_load" type="number" value="2500" step="100"></label>
+      </div>
+      <div class="btnrow" style="margin-top:6px">
+        <button data-n="9" aria-pressed="true">9 cells</button>
+        <button data-n="4" aria-pressed="false">4 cells</button>
+        <button id="reset">Reset</button>
+      </div>
+    </div>
+    <div class="panel"><h2>Selected part</h2><div id="detail"></div></div>
+    <div class="panel"><h2>Analysis — closed form, FEM pending</h2><div id="analysis"></div></div>
+    <div class="panel"><h2>Register</h2><table><tbody id="register"></tbody></table></div>
+    <div class="panel"><h2>Cost</h2><table><tbody id="cost"></tbody></table>
+      <div class="btnrow" style="margin-top:6px"><button id="phones" aria-pressed="false">Phones in BOM</button></div>
+      <div style="display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:5px;margin-top:5px"><b>TOTAL</b><b id="grand"></b></div>
+    </div>
+  </aside>
+</main>
+<footer><span id="status"></span><span class="spacer"></span><span>Units mm · ISO 2768-m · ASME Y14.5-2018 · closed-form analysis is not FEM</span></footer>
+<script>
+"use strict";
+const DEF={cell:300,gap:2,top:10,base:8,tube:40,tw:2,off:85,load:2500,n:9};
+const P={...DEF};
+const MAT={top:"6061-T6",base:"6061-T6",tube:"6061-T6 T6",bracket:"AISI 304",cell:"alloy steel, Ni plated",grip:"PU 60A"};
+const E=68900, Y=276, RHO=2.70e-6;
+const PARTS={
+ M01:{n:"M01",name:"Top walking plate",spec:"6061-T6 · ⌀ dims per cell view · Ra 1.6 seats",q:9,u:32},
+ M02:{n:"M02",name:"Base frame plate",spec:"6061-T6 · 4 cell pockets · Ra 3.2",q:9,u:26},
+ M03:{n:"M03",name:"Shear-beam load cell",spec:"DYX-301 · 500 kg · 2.0±0.05 mV/V · 130×32×32 · M12×1.75",q:36,u:20},
+ M04:{n:"M04",name:"Cell mount bracket",spec:"AISI 304 6 mm · 60×60×25 · Ø6.6 CLR + Ø11×6 CBORE",q:36,u:4},
+ M05:{n:"M05",name:"Cell bolts",spec:"M12×1.75 A2-70 · torque per DYX-301 datasheet — VERIFY",q:36,u:4},
+ M06:{n:"M06",name:"Levelling foot",spec:"M10 screw + locknut · ±10 mm · 4 per cell",q:36,u:3},
+ M07:{n:"M07",name:"Gap bridge strip",spec:"EPDM 2×12×300 · bonded ONE edge only",q:12,u:2.5},
+ M08:{n:"M08",name:"Subframe rail",spec:"40×40×2 6061-T6 extrusion · bolted, not welded",q:1,u:120},
+ M09:{n:"M09",name:"Rail corner bracket",spec:"90° Al gusset + M8×20",q:24,u:2.5},
+ M10:{n:"M10",name:"Cable tray",spec:"60 mm slotted · 9 dropouts · isolated from cell cables",q:1,u:50},
+ E01:{n:"E01",name:"ADC module",spec:"TI ADS131M04 · 4 simultaneous 24-bit ΔΣ · 8.192 MHz CLKIN · OSR 4096 → 1 kSPS",q:9,u:21.4},
+ E02:{n:"E02",name:"Cell input board",spec:"R 1 kΩ + C 330 nF → fc 482 Hz per channel · 5 V excitation",q:9,u:6},
+ E03:{n:"E03",name:"MCU",spec:"Teensy 4.1 · SPI 9× CS · USB device · sync GPIO",q:1,u:32},
+ E04:{n:"E04",name:"Host logger",spec:"Raspberry Pi 5 8 GB + 512 GB NVMe · raw binary + sidecar",q:1,u:180},
+ E05:{n:"E05",name:"Power",spec:"5 V/10 A PSU + 3× buck 5 V/3 A + fuse + switch",q:1,u:55},
+ E06:{n:"E06",name:"Sync cue bar",spec:"1 m LED strip + N-MOSFET + 1 kΩ gate · visible in 3 frusta",q:3,u:15},
+ E07:{n:"E07",name:"Cables",spec:"W01–W36 · 4×0.22 mm² shielded · 3 m · drain at ADC only",q:1,u:120},
+ E08:{n:"E08",name:"Enclosure + UI",spec:"DIN box · e-stop · 9 status LEDs",q:1,u:60},
+ C01:{n:"C01",name:"iPhone Pro LiDAR",spec:"12–18 Pro · sceneDepth 60 Hz · depth 320×240@30 Hz · ≤5 m",q:3,u:750},
+ C02:{n:"C02",name:"Tripod",spec:"1.5–2.3 m geared column",q:3,u:65},
+ C03:{n:"C03",name:"Phone clamp + arm",spec:"metal clamp · 1/4-20 · counterweight",q:3,u:35},
+ C04:{n:"C04",name:"Checkerboard",spec:"720×540 mm on 5 mm Al · intrinsic + extrinsic",q:1,u:40},
+ C05:{n:"C05",name:"LED wand",spec:"red/green · 600 mm baseline · bundle adjustment",q:1,u:35},
+ C06:{n:"C06",name:"Power banks",spec:"20 000 mAh USB-C PD",q:3,u:25}
+};
+const S={v:"iso",sel:"M03",phones:false,dims:true,theme:"light"};
+const $=id=>document.getElementById(id);
+const f=(x,d=1)=>Number(x).toFixed(d);
+const txt=(x,y,t,c="cl",a="start")=>`<text class="${c}" x="${x}" y="${y}" text-anchor="${a}">${String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;")}</text>`;
+const line=(a,b,c,d,k="ln")=>`<line class="${k}" x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`;
+const rect=(x,y,w,h,k="ln",fill="var(--paper)")=>`<rect class="${k}" x="${x}" y="${y}" width="${w}" height="${h}" style="fill:${fill}"/>`;
+const dimH=(a,b,y,t)=>`<g class="dimonly">${line(a,y,b,y,"dim")}${line(a,y-4,a,y+4,"dim")}${line(b,y-4,b,y+4,"dim")}${txt((a+b)/2,y-3,t,"dl","middle")}</g>`;
+const dimV=(a,b,x,t)=>`<g class="dimonly">${line(x,a,x,b,"dim")}${line(x-4,a,x+4,a,"dim")}${line(x-4,b,x+4,b,"dim")}${txt(x+5,(a+b)/2,t,"dl")}</g>`;
+const defs=()=>`<defs><pattern id="h" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="var(--muted)" stroke-width=".5" opacity=".55"/></pattern></defs>`;
+const gdt=(x,y,lines)=>lines.map((s,i)=>rect(x,y+i*13,120,13,"ln","none")+txt(x+3,y+i*13+9,s,"gdt")).join("");
+function sheet(vb,title,scale){const v=vb.split(" ").map(Number);return `${defs()}${txt(v[0]+16,v[1]+22,title,"ttl")}${txt(v[0]+16,v[1]+36,scale+" · BF-A-01 · REV A · UNITS mm","sub")}`;}
+function callout(x,y,id,n){return `<g class="callout ${S.sel===id?'sel':''}" data-id="${id}">${line(x,y,x+12,y-12)}${`<circle cx="${x+19}" cy="${y-19}" r="9"/>`}${txt(x+19,y-15,n,"gdt","middle")}</g>`;}
+function draw(){
+  const vb={iso:"-720 -480 1440 960",plan:"-560 -560 1120 1120",section:"-540 -170 1120 340",
+    cell:"-250 -300 500 600",wiring:"-700 -450 1400 900",analysis:"-620 -420 1240 800"}[S.v];
+  const body={iso:iso,plan:plan,section:section,cell:cell,wiring:wiring,analysis:analysis}[S.v]();
+  const d=$("dwg");d.setAttribute("viewBox",vb);d.setAttribute("class",S.dims?"show-dims":"");
+  d.innerHTML=sheet(vb,{iso:"ISOMETRIC — FULL ASSEMBLY",plan:"PLAN — DECK, SEATS, CAMERA LAYOUT",section:"SECTION A-A — STACK-UP",cell:"CELL — MACHINING & GD&T",wiring:"ELECTRICAL — SIGNAL CHAIN & PINOUT",analysis:"ANALYSIS — CLOSED FORM"}[S.v],
+    {iso:"NTS",plan:"SCALE 1:1",section:"SCALE 1:1",cell:"SCALE 2:1",wiring:"SCHEMATIC",analysis:"NTS"}[S.v])+body;
+  d.querySelectorAll(".callout").forEach(e=>e.onclick=()=>{S.sel=e.dataset.id;draw();panels();});
+  document.querySelectorAll("[data-v]").forEach(e=>e.setAttribute("aria-pressed",e.dataset.v===S.v));
+  $("titleblock").innerHTML=`<span>DWG BF-A-01</span><span>REV A · 2026-11-26</span><span>MAT 6061-T6 / AISI 304</span><span>TOL ISO 2768-m</span><span>GD&T ASME Y14.5-2018</span><span>SURFACE Ra 1.6 / 3.2</span><span>SCALE ${S.v==='cell'?'2:1':'1:1 / NTS'}</span><span>DRAWN — OPENCODE</span>`;
+  $("status").textContent=`${P.n} CELLS · ${P.n*4} CH @ 1 kHz · DECK ${deck()} mm · IMPACT ${P.load} N · ANALYSIS = HAND CALC, FEM NOT RUN`;
+}
+const deck=()=>P.n===9?3*P.cell+2*P.gap:2*P.cell+P.gap;
+const centres=()=>P.n===9?[-P.cell-P.gap,0,P.cell+P.gap]:[-(P.cell+P.gap)/2,(P.cell+P.gap)/2];
+function iso(){const k=.72,iso=(x,y,z)=>[(x-y)*.866*k,((x+y)*.5-z)*k],h=deck()/2;
+ let s="";const c=[[-h,-h],[h,-h],[h,h],[-h,h]].map(p=>iso(p[0],p[1],0));
+ s+=`<polygon class="heavy" style="fill:var(--paper)" points="${c.map(p=>p.join(",")).join(" ")}"/>`;
+ centres().forEach(cx=>centres().forEach(cy=>{
+   const q=[[cx-P.cell/2,cy-P.cell/2],[cx+P.cell/2,cy-P.cell/2],[cx+P.cell/2,cy+P.cell/2],[cx-P.cell/2,cy+P.cell/2]].map(p=>iso(p[0],p[1],0));
+   s+=`<polygon class="ln" points="${q.map(p=>p.join(",")).join(" ")}"/>`;
+   [[-P.off,-P.off],[P.off,-P.off],[-P.off,P.off],[P.off,P.off]].forEach(([dx,dy])=>{const a=iso(cx+dx,cy+dy,0);
+     const b=iso(cx+dx+30,cy+dy+30,-P.cell*0-P.top-16);
+     s+=rect(a[0]-7,a[1]-3,14,6,"acc","var(--soft)")+line(a[0],a[1],b[0],b[1],"ln");});
+ }));
+ const bot=c.map(p=>[p[0],p[1]+(P.top+16+P.base+24+P.tube)*k]);
+ s+=`<polygon class="hair" points="${bot.map(p=>p.join(",")).join(" ")}"/>`;
+ c.forEach((p,i)=>s+=line(p[0],p[1],bot[i][0],bot[i][1],"ln"));
+ // cable tray + ADC rack
+ const t0=iso(-h,-h-70,-P.top-16-P.base-24-P.tube);
+ s+=rect(t0[0]-40,t0[1]-8,80,10,"ln","var(--hair)")+txt(t0[0]-40,t0[1]-12,"J1..J9 ADC RACK","cl");
+ s+=callout(c[0][0],c[0][1],"M01","1")+callout(c[1][0],c[1][1],"M03","3")+callout(c[2][0],c[2][1],"E06","6")+callout(c[3][0],c[3][1],"M08","8");
+ s+=txt(-700,440,"ISOMETRIC PROJECTION · X/Y 30° · Z VERTICAL · CAMERA RIG OMITTED FOR CLARITY","sub");
+ return s;}
+function plan(){const h=deck()/2,c=centres();let s="";
+ s+=line(-520,0,520,0,"ctr")+line(0,-520,0,520,"ctr")+rect(-h,-h,deck(),deck(),"heavy");
+ c.forEach(cx=>c.forEach(cy=>{
+   s+=rect(cx-P.cell/2,cy-P.cell/2,P.cell,P.cell,"ln")+line(cx-P.cell/2,cy,cx+P.cell/2,cy,"hair")+line(cx,cy-P.cell/2,cy,cy+P.cell/2,"hair");
+   [[-P.off,-P.off],[P.off,-P.off],[-P.off,P.off],[P.off,P.off]].forEach(([dx,dy])=>{
+     s+=rect(cx+dx-20,cy+dy-7,40,14,"acc","var(--soft)")+`<circle class="ln" cx="${cx+dx-13}" cy="${cy+dy}" r="3"/><circle class="ln" cx="${cx+dx+13}" cy="${cy+dy}" r="3"/>`;
+   });
+   // datum tags at first cell
+   if(cx===c[0]&&cy===c[0]){s+=rect(cx-P.cell/2-52,cy-P.cell/2-52,26,18,"ln","var(--paper)")+txt(cx-P.cell/2-49,cy-P.cell/2-39,"A","gdt");
+     s+=rect(cx-P.cell/2-24,cy-P.cell/2-52,26,18,"ln","var(--paper)")+txt(cx-P.cell/2-21,cy-P.cell/2-39,"B","gdt");}
+ }));
+ s+=dimH(-h,h,-492,String(deck()))+dimH(-h,-h+P.cell+P.gap,-470,String(P.cell+P.gap))+dimV(-h,h,492,String(deck()))+dimH(-P.cell/2,P.cell/2,-440,String(P.cell));
+ s+=txt(-h-120,-h-60,"DATUM A = TOP FACE · B = X CENTRE PLANE · C = Y CENTRE PLANE","dl");
+ s+=callout(-h,-h,"M01","1")+callout(h,-h,"M07","7")+callout(-h,h,"M03","3")+callout(h,h,"E01","11");
+ return s;}
+function section(){let s="";const z={top:0,tb:P.top,cb:P.top+16,bb:P.top+16+P.base,fb:P.top+16+P.base+24,sb:P.top+16+P.base+24+P.tube},h=deck()/2;
+ s+=rect(-h,z.top,deck(),P.top,"hatch")+rect(-h,z.bb,deck(),P.base,"hatch");
+ centres().forEach(cx=>{
+   [-P.off,P.off].forEach(dx=>s+=rect(cx+dx-35,z.tb,70,16,"acc","var(--soft)"));
+   [-P.cell/2+30,P.cell/2-30].forEach(dx=>s+=rect(cx+dx-9,z.fb,18,24,"hatch"));
+   s+=rect(cx-P.cell/2+8,z.bb,P.cell-16,5,"ln","var(--hair)");
+ });
+ s+=rect(-h,z.fb,deck(),P.tube,"hatch");
+ s+=line(-500,z.top,500,z.top,"ctr");
+ s+=dimH(-h,h,-40,String(deck()))+dimV(z.top,z.tb,485,f(P.top,1))+dimV(z.tb,z.cb,505,"16")+dimV(z.cb,z.bb,525,f(P.base,1))+dimV(z.top,z.sb,545,f(z.sb,0));
+ s+=txt(-520,150,"SECTION HATCH 45° · ADHESIVE BOND LINE 0.2 mm · CURE 24 h @ 20°C — VERIFY","dl");
+ s+=callout(-h+40,0,"M01","1")+callout(-P.off-35,22,"M03","3")+callout(-P.off-35,44,"M02","2")+callout(h-20,z.fb+10,"M08","8");
+ return s;}
+function cell(){let s="",o=P.off,L=P.cell/2;
+ s+=rect(-L,-L,P.cell,P.cell,"heavy")+line(-L-40,0,L+40,0,"ctr")+line(0,-L-40,0,L+40,"ctr");
+ [[-o,-o],[o,-o],[-o,o],[o,o]].forEach(([x,y])=>{
+   s+=rect(x-35,y-16,70,32,"acc","var(--soft)");
+   [-27,27].forEach(dx=>s+=`<circle class="ln" cx="${x+dx}" cy="${y}" r="3.3"/>`);
+ });
+ s+=dimH(-L,L,-L-20,String(P.cell))+dimH(-o,o,-o-30,String(o*2))+dimV(-L,L,L+30,String(P.cell));
+ s+=txt(-L-30,-L-60,"4× LOAD CELL SEAT · TRUE POSITION ⌀0.2 | A | B | C","gdt");
+ s+=txt(-L-30,-L-48,"TOP FACE FLATNESS 0.10 · SEAT PARALLELISM 0.05 | A","gdt");
+ s+=txt(-L-30,-L-36,"SEAT Ra 1.6 · GENERAL Ra 3.2 · ISO 2768-m","gdt");
+ s+=txt(-L-30,L+70,"HOLE CALL: 4× Ø6.6 THRU, Ø11 × 6 CBORE (BRACKET)","dl");
+ s+=txt(-L-30,L+82,"M6×1-6H × 4 ON CELL BRACKET · TORQUE PER DATASHEET","dl");
+ s+=txt(-L-30,L+96,`EACH SEAT: P = ${P.load} N MAX · δ_target ≤ 0.30 mm`,"dl");
+ s+=gdt(-L-30,-L-100,["⌖ ⌀0.2 | A | B | C","▱ 0.05 | A","— 0.10"]);
+ s+=callout(-o,-o,"M03","3")+callout(o,o,"M04","4");
+ return s;}
+function wiring(){let s="";
+ s+=txt(-680,-400,"NETLIST — ONE CELL, ×9 IDENTICAL","cl");
+ s+=rect(-680,-380,190,110,"ln","var(--paper)")+txt(-672,-364,"DYX-301 BRIDGE","cl");
+ s+=["EXC+ RED","EXC- BLK","SIG+ GRN","SIG- WHT","SHIELD DRAIN"].map((t,i)=>txt(-672,-346+i*15,t,"dl")).join("");
+ s+=rect(-430,-380,170,110,"ln","var(--paper)")+txt(-422,-364,"RC + EXC (E02)","cl");
+ s+=["R 1 kΩ / C 330 nF","fc = 482 Hz","5.000 V EXC","STAR GND @ ADC","SHIELD 1-END"].map((t,i)=>txt(-422,-346+i*15,t,"dl")).join("");
+ s+=rect(-200,-380,180,110,"ln","var(--paper)")+txt(-192,-364,"ADS131M04 (E01)","cl");
+ s+=["AIN0P/N .. AIN3P/N","PGA 64 · OSR 4096","8.192 MHz CLKIN","DRDY / SCLK / DIN","DOUT / CSn / RESET"].map((t,i)=>txt(-192,-346+i*15,t,"dl")).join("");
+ s+=rect(-680,-180,190,110,"ln","var(--paper)")+txt(-672,-164,"Teensy 4.1 (E03)","cl");
+ s+=["SCK 13 · MOSI 11","MISO 12","CS 9..17 (9 cells)","SYNC GPIO","USB → Pi 5"].map((t,i)=>txt(-672,-146+i*15,t,"dl")).join("");
+ s+=rect(-200,-180,180,110,"ln","var(--paper)")+txt(-192,-164,"SYNC CUE (E06)","cl");
+ s+=["GPIO → 1 kΩ","N-MOSFET → LED","3 frusta","COMMON GND","NO GENLOCK"].map((t,i)=>txt(-192,-146+i*15,t,"dl")).join("");
+ s+=rect(140,-380,200,110,"ln","var(--paper)")+txt(148,-364,"RECORD FORMAT","cl");
+ s+=["u64 tick","i32 ch[36]","u8 sync_state","u16 crc","1000 Hz USB"].map((t,i)=>txt(148,-346+i*15,t,"dl")).join("");
+ // nets
+ s+=line(-490,-330,-430,-330,"acc")+line(-260,-330,-200,-330,"acc")+line(-585,-270,-585,-180,"acc")+line(-395,-125,-200,-125,"acc")+line(-20,-330,140,-330,"acc");
+ s+=txt(-680,20,"W01–W36 · 4×0.22 mm² SHIELDED, 3 m · DRAIN TERMINATED AT ADC ONLY · NO GND LOOP","dl");
+ s+=txt(-680,38,"CALIBRATION: ASTM E74 TRACEABLE 500 N AT CENTRE + 4 CORNERS · ACCEPT ≤1% DIFFERENCE","dl");
+ s+=txt(-680,56,"CROSS-TALK: SOLVE 6×36 MATRIX BY LEAST SQUARES · LINEARITY ≤0.5% FS · HYSTERESIS ≤0.3% FS","dl");
+ s+=txt(-680,74,"CoP ERROR ≤10 mm VS REFERENCE PLATE · VIDEO ALIGN VIA LED CUE + KEYPOINT VELOCITY X-CORR ≤8 ms","dl");
+ s+=callout(-680,-380,"E02","12")+callout(-200,-380,"E01","11")+callout(-680,-180,"E03","13")+callout(-200,-180,"E06","14");
+ return s;}
+function calc(){const span=2*P.off,b=P.cell,t=P.top,I=b*t*t*t/12,M=P.load*span/4,stress=M*(t/2)/I,
+ delta=P.load*span**3/(48*E*I),Ti=P.tube**4-(P.tube-2*P.tw)**4,Ib=Ti/12,
+ dTube=P.load*P.cell**3/(48*E*2*Ib),
+ mTop=P.cell*P.cell*P.top*RHO,mBase=P.cell*P.cell*P.base*RHO,
+ mTube=2*(P.tube**2-(P.tube-2*P.tw)**2)*P.cell*RHO,mCell=4*1.10;
+ return {span,I,M,stress,delta,Ib,dTube,total:delta+dTube,sf:Y/stress,mass:(mTop+mBase+mTube+mCell)*P.n};}
+function analysis(){const a=calc();let s="";
+ s+=txt(-600,-340,"BEAM MODEL — TOP PLATE BETWEEN LOAD CELLS","cl");
+ s+=txt(-600,-316,`I = b·t³/12 = ${P.cell}×${f(P.top,1)}³/12 = ${f(a.I,0)} mm⁴`,"dl");
+ s+=txt(-600,-300,`M = P·L/4 = ${P.load}×${a.span}/4 = ${f(a.M,0)} N·mm`,"dl");
+ s+=txt(-600,-284,`σ = M·c/I = ${f(a.stress,1)} MPa   (yield 276 MPa → SF ${f(a.sf,2)})`,"dl");
+ s+=txt(-600,-268,`δ_plate = P·L³/(48EI) = ${f(a.delta,4)} mm`,"dl");
+ s+=txt(-600,-252,`δ_tubes = P·L³/(48E·2I_tube) = ${f(a.dTube,4)} mm  (I_tube ${f(a.Ib,0)} mm⁴)`,"dl");
+ s+=txt(-600,-236,`δ_total = ${f(a.total,4)} mm   TARGET ≤0.30 mm   ${a.total<=.3?'PASS':'FAIL'}`,"dl");
+ s+=txt(-600,-222,"REV A: 6 mm plate FAILED at 0.688 mm — top plate revised to 10 mm","dl");
+ s+=rect(-600,-210,1140,150,"ln","var(--paper)");
+ s+=txt(-590,-192,"STACK-UP TABLE","cl");
+ s+=[["layer","material","t mm","tol","finish","mass kg"],
+  ["top plate",MAT.top,f(P.top,1),"±0.1","Ra 1.6",f(P.cell*P.cell*P.top*RHO,3)],
+  ["load cells",MAT.cell,"16","±0.2","—",f(4*1.1,2)],
+  ["base plate",MAT.base,f(P.base,1),"±0.1","Ra 3.2",f(P.cell*P.cell*P.base*RHO,3)],
+  ["box tubes",MAT.tube,`${P.tube}×${f(P.tw,1)}`,"±0.2","Ra 3.2",f(2*(P.tube**2-(P.tube-2*P.tw)**2)*P.cell*RHO,3)]
+ ].map((r,i)=>{const y=-174+i*19;return r.map((v,j)=>txt(-590+[0,190,380,470,570,690][j],y,v,"dl")).join("");}).join("");
+ s+=txt(-600,-32,`DECK MASS ≈ ${f(a.mass,1)} kg · ${P.n} cells · ADHESIVE 0.2 mm BOND LINE`,"dl");
+ s+=rect(-600,0,1140,120,"ln","var(--paper)");
+ s+=txt(-590,18,"VERIFICATION GATE — NOT YET RUN","cl");
+ s+=["FreeCAD FEM: 2500 N point load, fixed at 4 cell seats","Modal check: first mode > 200 Hz","ASTM E74 traceable calibration at 9 points/cell",
+  "CoP error ≤10 mm against reference plate","Video-force alignment residual ≤8 ms"].map((t,i)=>txt(-590,38+i*18,"[ ] "+t,"dl")).join("");
+ s+=txt(-600,300,"HAND CALC ONLY · NO FEM HAS BEEN EXECUTED · DO NOT TREAT AS VALIDATION","sub");
+ return s;}
+function panels(){
+ const p=PARTS[S.sel]||PARTS.M03;
+ const pq=P.n===4?Math.max(1,Math.round(p.q*4/9)):p.q;
+ $("detail").innerHTML=`<b>${p.n} · ${p.name}</b><div class="note">${p.spec}</div><div class="note">qty ${pq} · $${p.u}/ea</div>`;
+ const a=calc();
+ $("analysis").innerHTML=`<table><tr><td>span</td><td class="n">${a.span} mm</td></tr><tr><td>I plate</td><td class="n">${f(a.I,0)} mm⁴</td></tr>
+ <tr><td>σ max</td><td class="n ${a.sf>2?'ok':'bad'}">${f(a.stress,1)} MPa</td></tr>
+ <tr><td>safety factor</td><td class="n ${a.sf>2?'ok':'bad'}">${f(a.sf,2)}</td></tr>
+ <tr><td>δ plate</td><td class="n">${f(a.delta,4)} mm</td></tr><tr><td>δ tubes</td><td class="n">${f(a.dTube,4)} mm</td></tr>
+ <tr><td>δ total</td><td class="n ${a.total<=.3?'ok':'bad'}">${f(a.total,4)} mm</td></tr>
+ <tr><td>deck mass</td><td class="n">${f(a.mass,1)} kg</td></tr></table><div class="note">Closed-form, conservative full load on one span. FEM not run.</div>`;
+ $("register").innerHTML=Object.values(PARTS).slice(0,11).map(x=>`<tr><td>${x.n}</td><td>${x.name}</td><td class="n">${x.q}</td></tr>`).join("");
+ const b={};Object.values(PARTS).forEach(x=>{let q=x.q;if(P.n===4)q=Math.round(q*4/9);if(x.n==='C01'&&!S.phones)q=0;b[x.n]=q*x.u;});
+ const g={Mechanical:["M01","M02","M03","M04","M05","M06","M07","M08","M09","M10"],Electronics:["E01","E02","E03","E04","E05","E06","E07","E08"],Vision:["C01","C02","C03","C04","C05","C06"]};
+ $("cost").innerHTML=Object.entries(g).map(([k,ids])=>`<tr><td>${k}</td><td class="n">$${f(ids.reduce((s,i)=>s+b[i],0),2)}</td></tr>`).join("");
+ $("grand").textContent="$"+f(Object.values(b).reduce((s,x)=>s+x,0),2);
+}
+function wire(){
+ document.querySelectorAll("[data-v]").forEach(e=>e.onclick=()=>{S.v=e.dataset.v;draw();});
+ document.querySelectorAll("[data-n]").forEach(e=>e.onclick=()=>{P.n=+e.dataset.n;document.querySelectorAll("[data-n]").forEach(x=>x.setAttribute("aria-pressed",x===e));draw();panels();});
+ [["p_cell","cell"],["p_gap","gap"],["p_top","top"],["p_base","base"],["p_tube","tube"],["p_tw","tw"],["p_off","off"],["p_load","load"]].forEach(([id,k])=>{
+   $(id).oninput=e=>{P[k]=+e.target.value||DEF[k];draw();panels();};});
+ $("reset").onclick=()=>{Object.assign(P,DEF);for(const k in DEF){const el=$("p_"+k);if(el)el.value=DEF[k];}draw();panels();};
+ $("dims").onclick=e=>{S.dims=!S.dims;e.currentTarget.setAttribute("aria-pressed",S.dims);draw();};
+ $("theme").onclick=e=>{S.theme=S.theme==="light"?"dark":"light";document.documentElement.dataset.theme=S.theme;e.currentTarget.setAttribute("aria-pressed",S.theme==="dark");draw();};
+ $("phones").onclick=e=>{S.phones=!S.phones;e.currentTarget.setAttribute("aria-pressed",S.phones);panels();};
+}
+wire();draw();panels();
+</script>
+</body>
+</html>

@@ -1,8 +1,15 @@
-# Mock — BREAKFLOOR-3×3 engineering blueprint
+# Canvas — BREAKFLOOR-3×3 engineering blueprint
 
 Target: web app, desktop-first. Light theme is base; dark is a proved variant.
 
-Open `mock.html` in a browser. No server, no dependencies, no build step.
+Two files:
+- `engineering.html` — the real canvas. One parametric model drives six sheets: Iso, Plan, Section A-A, Cell machining/GD&T, Wiring netlist, Analysis. Inputs update geometry, stack-up, mass, deflection and cost live. No server, no dependencies, no build step.
+- `mock.html` — the earlier layout sketch, kept for provenance only. Superseded by `engineering.html`.
+
+## What is verified and what is not
+- Closed-form beam and plate deflection is computed in-browser from `I = b·t³/12`, `M = P·L/4`, `δ = P·L³/(48EI)`. At 2500 N the original 6 mm top plate gave 0.688 mm — a FAIL against the 0.30 mm target. Rev A revised the top plate to 10 mm, giving 0.288 mm and a 12.99 safety factor.
+- FEM has not been run. The Analysis sheet marks every simulation and calibration gate as not yet executed. No result is presented as validation.
+- GD&T uses ASME Y14.5-2018 callouts; general tolerance ISO 2768-m. Machining notes name the standard, not a guessed torque — the M12 torque is marked "per DYX-301 datasheet — VERIFY".
 
 ## Views
 - **Plan** — 3×3 deck, 4 load-cell seats per cell, camera frusta and true distances, 904 / 302 / 300 mm dimensions
@@ -25,9 +32,11 @@ Open `mock.html` in a browser. No server, no dependencies, no build step.
 - A0, phones purchased: **$2243.60**
 
 ## Screenshots
-- `shot-plan.png` — Rev A plan, light
-- `shot-iso.png` — Rev A isometric, light
-- `shot-A0-dark.png` — A0 plan, dark variant
+- `eng-cell.png` — machining and GD&T sheet, Rev A
+- `eng-wiring.png` — signal chain, pinout, calibration gates
+- `eng-analysis.png` — closed-form calculations, stack-up table, unrun verification gates
+- `eng-iso.png` — assembly isometric
+- `shot-plan.png`, `shot-iso.png`, `shot-A0-dark.png` — superseded layout sketch
 
 ## Approval gate
 Nothing beyond this folder is built until the owner approves a screenshot. Approval fixes:
