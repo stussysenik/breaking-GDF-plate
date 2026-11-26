@@ -1,7 +1,7 @@
 # Sources — all files dated 2026-11-26
 
 All rasters in the sibling folders are produced from files here by headless
-Chrome. Run `sh render.sh` and `sh story-render.sh` from this folder. Paths in
+Chrome. Run `sh render.sh`, `sh story-render.sh` and `sh hero-render.sh` from this folder. Paths in
 the scripts resolve against this folder's parent.
 
 | File | Created | Role | Output destination |
@@ -17,7 +17,8 @@ the scripts resolve against this folder's parent.
 | `sheet-01.js` | 04:02 | general arrangement composition | `../sheets/BF-A-01-*` |
 | `BF-DECK.html`, `deck.js` | 04:02 | twelve 16:9 pages | `../deck/` |
 | `render.sh` | 04:02 | reproduces views, sheets, deck | `../views/`, `../sheets/`, `../deck/` |
-| `BF-STORY.html`, `story.js`, `story.css`, `story-render.sh` | 13:24 / 14:36 | fourteen 9:16 frames | `../story/` |
+| `BF-STORY.html`, `story.js`, `story.css`, `story-render.sh` | 13:24 / 15:13 | fifteen 9:16 frames | `../story/` |
+| `hero-render.sh` | 15:13 | 2160×3840 ASSEMBLY hero | `../story/BF-STORY-15@2x.png` |
 | `BF-VIEWS.html`, `views.js` | 13:45 | one A1 sheet, six named perspectives | `../views/` |
 | `exploded_view.js` | 14:36 | eight separated solids from `cad/exploded_layers/` | `BF-STORY-14.png` |
 | `README.md` | 13:59 | this index | — |

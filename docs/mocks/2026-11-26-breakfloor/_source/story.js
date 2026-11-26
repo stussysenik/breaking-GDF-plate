@@ -1,5 +1,5 @@
 'use strict';
-/* BREAKFLOOR — 13 Story frames, 1080 × 1920 each.
+/* BREAKFLOOR — 15 Story frames, 1080 × 1920 each.
    Every line comes from cad_views.js (TechDraw projection of cad/BF-A-01.FCStd)
    except the three camera glyphs in frame 07 and the sensor dots, which are
    placed at the load-cell offsets from docs/blueprint/DESIGN.md.
@@ -283,5 +283,113 @@ function p14() {
   });
 }
 
-const frames = [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14];
+/* 15 — assembly hologram. The same eight real B-rep layers, staged as a
+   reticle-tracked build sequence. Small parts are enlarged for legibility;
+   the ghost at the foot is the real isometric of the seated floor. */
+function p15() {
+  shell('ASSEMBLY');
+  txt(540, 402, 'ASSEMBLE 01 → 08', { size: 18, anchor: 'middle', fill: MUT, ls: .14 });
+  txt(72, 432, '157 SOLIDS', { size: 15, fill: MUT, ls: .12 });
+  txt(1008, 432, '904 × 904 × 124', { size: 15, anchor: 'end', fill: MUT, ls: .12 });
+
+  /* viewfinder corners */
+  const corner = (x, y, sx, sy) => {
+    line(x, y, x + 28 * sx, y, 'acc');
+    line(x, y, x, y + 28 * sy, 'acc');
+  };
+  corner(72, 248, 1, 1); corner(1008, 248, -1, 1);
+  corner(72, 1580, 1, -1); corner(1008, 1580, -1, -1);
+
+  /* reticle — dashed rings, radial ticks, four oxide-red acquisition arcs */
+  const R = g({ opacity: .6 });
+  circ(540, 975, 350, 'hair', 'none', R).setAttribute('stroke-dasharray', '2 9');
+  circ(540, 975, 150, 'hair', 'none', R).setAttribute('stroke-dasharray', '2 8');
+  for (let i = 0; i < 48; i++) {
+    const a = i * Math.PI / 24, long = i % 4 === 0;
+    const r0 = 352, r1 = long ? 368 : 360;
+    line(540 + r0 * Math.cos(a), 975 + r0 * Math.sin(a),
+         540 + r1 * Math.cos(a), 975 + r1 * Math.sin(a), 'hair', R);
+  }
+  for (const [a0, a1] of [[-102, -64], [-12, 26], [78, 116], [168, 206]]) {
+    const pt = a => [540 + 350 * Math.cos(a * Math.PI / 180),
+                     975 + 350 * Math.sin(a * Math.PI / 180)];
+    const [x0, y0] = pt(a0), [x1, y1] = pt(a1);
+    path(`M ${x0.toFixed(1)} ${y0.toFixed(1)} A 350 350 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`, 'acc', 'none', R);
+  }
+
+  /* build axis: one datum through every layer, arrowed in the build direction */
+  const axis = line(540, 452, 540, 1436, 'hair');
+  axis.setAttribute('stroke', MUT);
+  axis.setAttribute('stroke-width', '1.6');
+  axis.setAttribute('stroke-dasharray', '13 6 2 6');
+  sArrow(540, 1436, 90, 18, 7, MUT);
+
+  const stages = [
+    { n: 8, id: 'M07', noun: 'GRIP',        spec: 'PU 60A · ×9',       y: 500,  side: 'L', k: 1.15 },
+    { n: 7, id: 'M01', noun: 'TOP',         spec: '6061-T6 · ×9',      y: 620,  side: 'R', k: 1.12 },
+    { n: 6, id: 'M03', noun: 'BUTTON',      spec: 'STAINLESS · ×36',   y: 740,  side: 'L', k: 4.6  },
+    { n: 5, id: 'M03', noun: 'CELL',        spec: 'DYX-301 · ×36',     y: 860,  side: 'R', k: 2.2  },
+    { n: 4, id: 'M02', noun: 'BASE',        spec: '6061-T6 · ×9',      y: 980,  side: 'L', k: 1.12 },
+    { n: 3, id: 'M06', noun: 'FOOT',        spec: 'M10 · ×36',         y: 1100, side: 'R', k: 4.0  },
+    { n: 2, id: 'M08', noun: 'BEARER',      spec: '60×40×2 · 6 OFF',   y: 1220, side: 'L', k: 2.0  },
+    { n: 1, id: 'M08', noun: 'RAIL',        spec: '60×40×2 · 4 OFF',   y: 1340, side: 'R', k: 2.0  }
+  ];
+  /* explicit pairing keeps every callout on its own measured geometry */
+  const order = ['M07 GRIP', 'M01 TOP', 'M03 BUTTON', 'M03 CELL',
+                 'M02 BASE', 'M06 FOOT', 'M08 BEARER', 'M08 RAIL'];
+  stages.forEach((st, i) => {
+    const L = EXPLODED.find(x => x.label === order[i]);
+    const cy = st.y, cx = 540;
+    const w = (L.bbox.x1 - L.bbox.x0) * st.k;
+    const h = (L.bbox.y1 - L.bbox.y0) * st.k;
+
+    /* ground shadow gives the floating part depth */
+    mk('ellipse', { cx, cy: cy + h / 2 + 7, rx: w * .42, ry: 5,
+                    fill: '#e8e5de', opacity: .75 });
+
+    /* targeting brackets around the part's measured envelope */
+    const T = g({ opacity: .5 });
+    const bx = cx - w / 2 - 10, by = cy - h / 2 - 10, t = 12;
+    [[bx, by, 1, 1], [bx + w + 20, by, -1, 1],
+     [bx, by + h + 20, 1, -1], [bx + w + 20, by + h + 20, -1, -1]]
+      .forEach(([x, y, sx, sy]) => {
+        line(x, y, x + t * sx, y, 'acc', T);
+        line(x, y, x, y + t * sy, 'acc', T);
+      });
+
+    /* the real projected solid, bolder for the hero frame */
+    const grp = g({ transform: `translate(${cx} ${cy}) scale(${st.k})`, class: 'cadview' });
+    L.paths.forEach(d => mk('path', { d, style: 'stroke-width:.85' }, grp));
+
+    /* datum tick at the part's centre */
+    line(cx - 8, cy, cx + 8, cy, 'hair', T);
+
+    /* leader, numbered node, two-line callout */
+    const left = st.side === 'L';
+    const edge = cx + (left ? -w / 2 - 8 : w / 2 + 8);
+    const bxN = left ? 328 : 752, tx = bxN + (left ? 18 : -18);
+    line(tx, cy, edge, cy, 'hair');
+    line(left ? 232 : 770, cy, left ? 310 : 874, cy, 'hair');
+    circ(edge, cy, 3.4, '', ACC);
+    circ(bxN, cy, 18, '', ACC);
+    txt(bxN, cy + 6, String(st.n).padStart(2, '0'),
+        { size: 17, anchor: 'middle', fill: PAPER, weight: 600 });
+    const lx = left ? 84 : 996, an = left ? 'start' : 'end';
+    txt(lx, cy - 4, st.id + ' ' + st.noun,
+        { size: 21, anchor: an, weight: 500, cls: 'lbl' });
+    txt(lx, cy + 20, st.spec,
+        { size: 16, anchor: an, fill: MUT, ls: .08, cls: 'lbl' });
+  });
+
+  /* ghost of the seated floor — where all eight layers end up */
+  const ghost = g({ opacity: .34 });
+  const gi = g({ transform: 'translate(540 1480) scale(.62)', style: 'stroke-width:.55' }, ghost);
+  gi.innerHTML = CAD['Isometric'];
+  const gr = circ(540, 1480, 90, 'hair', 'none', ghost);
+  gr.setAttribute('stroke-dasharray', '3 7');
+  txt(660, 1474, 'SEATED', { size: 20, weight: 500 });
+  txt(660, 1500, '904 × 904 · 124 mm', { size: 16, fill: MUT, ls: .08 });
+}
+
+const frames = [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15];
 frames[P - 1]();

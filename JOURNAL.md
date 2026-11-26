@@ -123,3 +123,11 @@ Append-only. Dated entries; a changed mind is a new entry marking the old one su
 - Found and fixed a real defect: TechDraw `page.addView(view)` resets `X`/`Y` to the page centre, so all nine original page views were stacked. Both build scripts now set position **after** `addView`. Also found `DrawViewAnnotation.LineSpace` is a percentage of type size: 2 collapsed four notes into one line, 80 gives 6.3 mm spacing for 4.7 mm type.
 - Gates: `check_baseline.py` 23/23, `check_models.py` 35/35, `check_pages.py` 36/36. Verified in FreeCAD 1.1.4 through the MCP bridge. Page-level SVG export omits the A03 views in this build, so those projections were verified with `TechDraw.viewPartAsSvg` (67 / 125 / 47 paths).
 - No claim promoted: FEM, modal, ASTM E74 and reference-plate validation stay UNRUN. No push in this turn — publishing needs owner yes.
+
+## 2026-11-26 — assembly hologram
+
+- Owner asked for a bigger "wow" from the exploded view: an Iron Man style assembly illustration that shows how the parts fit together, but still in our Story format. Kept the noun-and-rule shell, warm paper, graphite ink and oxide red accent.
+- `story.js` frame 15 stages the same eight real B-rep layers on a dashed reticle with radial ticks, four acquisition arcs, viewfinder corners and a single build datum. Numbered nodes run 08→01 from top to bottom, each with BOM identity, material and installed quantity; a faint real isometric of the seated floor closes the sequence.
+- First render exposed a real defect: `exploded_view.js` stores bbox corners (`x0/x1/y0/y1`), not `w/h`, so every leader endpoint and targeting bracket was `NaN`. Derived width and height from the corners; verified the DOM has zero `NaN` elements.
+- Second pass fixed label/badge collisions by balancing the node columns at x 328/752 and shortening noun strings; added continuous leaders from label to node to part.
+- Re-rendered all 15 frames, rebuilt the full 5×3 contact proof, wrote `hero-render.sh` and exported `BF-STORY-15@2x.png` at 2160×3840. Visually checked frames 15, the 2× hero and the contact sheet. No push in this turn.

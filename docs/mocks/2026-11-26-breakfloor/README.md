@@ -24,13 +24,14 @@ local time (+0100). In short:
 - 13:59 nested folders, named rasters, per-folder READMEs
 - 14:09 second Story generation: chrome removed, spacing redistributed, three new frames
 - 14:36 third Story generation: EXPLODED frame from real separated B-rep solids
+- 15:13 fourth Story generation: ASSEMBLY hologram and 2× hero export
 
 ## Start here
 
 - `views/` — the front sheet: six named perspectives on one A1 page
 - `sheets/` — four detail A1 sheets, for tolerances and parts
 - `deck/` — twelve 16:9 slides, a reading aid
-- `story/` — fourteen 1080×1920 Story frames
+- `story/` — fifteen 1080×1920 Story frames plus a 2× ASSEMBLY hero
 - `_source/` — HTML/JS/CSS that generates the rasters
 - `parts/` — manufacturer photographs used on the sheets
 - `archive/` — early passes and review crops; not deliverables
@@ -49,7 +50,8 @@ local time (+0100). In short:
 | `BF-A-03.html` + `sheet-03.js` | `sheets/BF-A-03-2400.png` | vision rig, signal chain, parts | 04:02 |
 | `BF-A-04.html` + `sheet-04.js` | `sheets/BF-A-04-2400.png` | parts list & validation | 04:02 |
 | `BF-DECK.html` + `deck.js` | `deck/BF-DECK-01…12.png`, `-4k.png` | 16:9 slide deck | 04:02 |
-| `BF-STORY.html` + `story.js` + `story.css` + `exploded_view.js` | `story/BF-STORY-01…14.png` | Instagram Story upload | 13:24 / 14:09 / 14:36 |
+| `BF-STORY.html` + `story.js` + `story.css` + `exploded_view.js` | `story/BF-STORY-01…15.png` | Instagram Story upload | 13:24 / 14:09 / 14:36 / 15:13 |
+| `hero-render.sh` | `story/BF-STORY-15@2x.png` | 2160×3840 ASSEMBLY hero | 15:13 |
 | `cad/views/*.svg` → `cad_views.js` | all sheets and slides | geometry, never edited by hand | 03:18 |
 
 `BF-DECK.pdf` and `story/BF-STORY-contact.png` are earlier static exports; the
