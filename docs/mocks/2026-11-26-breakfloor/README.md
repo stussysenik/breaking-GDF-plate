@@ -26,13 +26,14 @@ local time (+0100). In short:
 - 14:36 third Story generation: EXPLODED frame from real separated B-rep solids
 - 15:13 fourth Story generation: ASSEMBLY hologram and 2× hero export
 - 15:50 blueprint alternative of ASSEMBLED — sampled cyanotype blue, white linework
+- 16:00 International Klein Blue section — all fifteen Story frames in IKB and white
 
 ## Start here
 
 - `views/` — the front sheet: six named perspectives on one A1 page
 - `sheets/` — four detail A1 sheets, for tolerances and parts
 - `deck/` — twelve 16:9 slides, a reading aid
-- `story/` — fifteen 1080×1920 Story frames, a 2× ASSEMBLY hero and a blueprint ASSEMBLED pair
+- `story/` — fifteen paper Story frames, a 2× ASSEMBLY hero, blueprint and IKB ASSEMBLED pairs; `story/blue/` — the full IKB set
 - `_source/` — HTML/JS/CSS that generates the rasters
 - `parts/` — manufacturer photographs used on the sheets
 - `archive/` — early passes and review crops; not deliverables

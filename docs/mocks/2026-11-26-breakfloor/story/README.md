@@ -28,6 +28,8 @@ space was redistributed so the drawing sits centred inside the safe area.
 | `BF-STORY-15@2x.png` | ASSEMBLY hero, 2160×3840 | 15:13 |
 | `BF-STORY-13-blueprint.png` | ASSEMBLED in cyanotype blue and white, 1080×1920 | 15:50 |
 | `BF-STORY-13-blueprint@2x.png` | blueprint ASSEMBLED, 2160×3840 | 15:50 |
+| `BF-STORY-13-klein.png` | ASSEMBLED in International Klein Blue and white, 1080×1920 | 16:00 |
+| `BF-STORY-13-klein@2x.png` | IKB ASSEMBLED, 2160×3840 | 16:00 |
 
 The blueprint is an alternative colour version of frame 13, not a new frame.
 `draw.js` reads `?theme=blueprint` and swaps the four semantic roles; the field
@@ -35,6 +37,14 @@ The blueprint is an alternative colour version of frame 13, not a new frame.
 give about 9:1 contrast. Geometry, type scale and spacing are unchanged, and
 the paper version is byte-identical to before. `blueprint-render.sh` exports
 both sizes; the same query parameter works on any frame.
+
+The International Klein Blue set is a full colour section, not a single frame.
+`draw.js` adds `?theme=klein` with the `#002fa7` field and white linework —
+the screen value Wikipedia, ColorHexa and the Centre Pompidou give for Yves
+Klein's 1960 pigment. All fifteen frames live in `blue/` with a 5×3 contact
+proof; `klein-render.sh` writes both the standalone frame 13 pair and the blue
+set in one run. Geometry, type and spacing match the paper originals, whose
+hash is unchanged.
 
 `BF-STORY-contact.png` is a full 5×3 proof sheet regenerated at 15:13 from the
 fifteen frames. `story-render.sh` reproduces all fifteen; `hero-render.sh` writes

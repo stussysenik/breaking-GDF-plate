@@ -140,3 +140,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `draw.js` now reads `?theme=blueprint` and swaps the four semantic colour roles (field, ink, muted, accent) plus the page background. Paper defaults are unchanged; the paper frame hash was checked before and after and is byte-identical.
 - `blueprint-render.sh` exports frame 13 at 1080×1920 and 2160×3840. Geometry, type scale and spacing are untouched — only colour, so every line still comes from the FreeCAD B-rep.
 - Visually checked the blueprint frame at full size and verified the dominant pixel is exactly `#00419f`. No push in this turn.
+
+## 2026-11-26 — International Klein Blue section
+
+- Owner asked for another export in Yves Klein blue, then for all the stories in that colour and a blue section. Confirmed the IKB value from primary and reference sources: Wikipedia, ColorHexa and the Centre Pompidou all give `#002fa7` / RGB (0, 47, 167) as the screen stand-in for the 1960 pigment.
+- Refactored `draw.js` from a two-way `BLUEPRINT` flag into a named three-palette table — `paper`, `blueprint`, `klein` — so adding a colour no longer needs a new boolean. Paper and blueprint entries reproduce their old values exactly.
+- `klein-render.sh` exports frame 13 at 1× and 2× into `story/` and all fifteen frames into the new `story/blue/` section, with a 5×3 contact proof and its own README. 1080×1920 each; the 2× hero is 2160×3840.
+- Verified before and after: paper hash `a0c5f74` and blueprint hash `2a9204c` are unchanged, the dominant IKB pixel is exactly `(0, 47, 167)`, the DOM has zero `NaN` elements, and all 15 frames were visually checked on the blue contact sheet. Geometry, type and spacing are untouched. No push in this turn.

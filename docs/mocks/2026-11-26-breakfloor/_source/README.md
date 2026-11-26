@@ -20,7 +20,8 @@ the scripts resolve against this folder's parent.
 | `BF-STORY.html`, `story.js`, `story.css`, `story-render.sh` | 13:24 / 15:13 | fifteen 9:16 frames | `../story/` |
 | `hero-render.sh` | 15:13 | 2160×3840 ASSEMBLY hero | `../story/BF-STORY-15@2x.png` |
 | `blueprint-render.sh` | 15:50 | blueprint ASSEMBLED at 1× and 2× | `../story/BF-STORY-13-blueprint*.png` |
-| `draw.js` | 13:24 / 15:50 | `?theme=blueprint` swaps the four colour roles | all rendered surfaces |
+| `klein-render.sh` | 16:00 | IKB frame 13 pair and all fifteen IKB frames | `../story/BF-STORY-13-klein*.png`, `../story/blue/` |
+| `draw.js` | 13:24 / 16:00 | `?theme=paper\|blueprint\|klein` swaps the four colour roles | all rendered surfaces |
 | `BF-VIEWS.html`, `views.js` | 13:45 | one A1 sheet, six named perspectives | `../views/` |
 | `exploded_view.js` | 14:36 | eight separated solids from `cad/exploded_layers/` | `BF-STORY-14.png` |
 | `README.md` | 13:59 | this index | — |

@@ -3,21 +3,25 @@
    type scale and sheet furniture across the four A1 sheets and the deck. */
 
 const NS = 'http://www.w3.org/2000/svg';
-/* Two palettes, one drawing. The blueprint field is sampled from the
-   high-contrast reference at 00419f; white linework gives ~9:1 contrast.
-   ?theme=blueprint switches the Story renderer without touching the paper
-   defaults. */
-const BLUEPRINT = new URLSearchParams(location.search).get('theme') === 'blueprint';
-const PAL = BLUEPRINT
-  ? { ink: '#ffffff', mut: '#cfe0f5', acc: '#ffffff', paper: '#00419f' }
-  : { ink: '#17181a', mut: '#6f6f68', acc: '#a6402c', paper: '#fbfaf7' };
-if (BLUEPRINT) {
+/* Three palettes, one drawing. Paper is the default; blueprint is sampled from
+   the high-contrast reference at 00419f; klein is International Klein Blue at
+   002fa7, the screen value most sources give for Yves Klein's pigment. Both
+   blue fields use white linework. ?theme=<name> swaps colour roles only —
+   geometry, type scale and spacing stay identical. */
+const THEME = new URLSearchParams(location.search).get('theme') || 'paper';
+const PALETTES = {
+  paper:     { ink: '#17181a', mut: '#6f6f68', acc: '#a6402c', paper: '#fbfaf7', bg: null },
+  blueprint: { ink: '#ffffff', mut: '#cfe0f5', acc: '#ffffff', paper: '#00419f', bg: '#002d70' },
+  klein:     { ink: '#ffffff', mut: '#dbe4ff', acc: '#ffffff', paper: '#002fa7', bg: '#001a63' }
+};
+const PAL = PALETTES[THEME] || PALETTES.paper;
+if (PAL.bg) {
   const root = document.documentElement.style;
   root.setProperty('--paper', PAL.paper);
   root.setProperty('--ink', PAL.ink);
   root.setProperty('--mut', PAL.mut);
   root.setProperty('--acc', PAL.acc);
-  document.body.style.background = '#002d70';
+  document.body.style.background = PAL.bg;
 }
 const INK = PAL.ink, MUT = PAL.mut, ACC = PAL.acc, PAPER = PAL.paper;
 const FONT = '"Helvetica Neue",Helvetica,Arial,sans-serif';
