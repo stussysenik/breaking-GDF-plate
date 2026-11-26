@@ -37,9 +37,9 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 
 | Created | File | Commit | Subject |
 |---|---|---|---|
-| 2026-11-26 01:23 · last 2026-11-26 16:14 | `DOCS.md` | 2f435ee* | draw(story): clamp line weights |
-| 2026-11-26 01:23 · last 2026-11-26 16:14 | `JOURNAL.md` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 01:23 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/README.md` | 2f435ee | draw(story): clamp line weights |
+| 2026-11-26 01:23 · last 2026-11-26 16:14 | `DOCS.md` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 01:23 · last 2026-11-26 16:14 | `JOURNAL.md` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 01:23 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/README.md` | 8522052 | draw(story): clamp line weights |
 | 2026-11-26 01:23 | `docs/mocks/2026-11-26-breakfloor/_source/mock.html` | cb5228f | feat(mock): preview deck blueprints |
 | 2026-11-26 01:23 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/mock-A0-dark.png` | cb5228f | feat(mock): preview deck blueprints |
 | 2026-11-26 01:23 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/mock-iso.png` | cb5228f | feat(mock): preview deck blueprints |
@@ -193,9 +193,9 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/STORY-PHILOSOPHY.md` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 14:03 · last 2026-11-26 14:40 | `cad/README.md` | 5d1fe3b | draw(story): explode eight layers |
 | 2026-11-26 14:03 | `docs/blueprint/README.md` | ea0f2ae | docs(rnd): nest dated folders |
-| 2026-11-26 14:03 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/FILE-DATES.md` | 2f435ee | draw(story): clamp line weights |
+| 2026-11-26 14:03 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/FILE-DATES.md` | 8522052 | draw(story): clamp line weights |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/_source/BF-VIEWS.html` | ea0f2ae | docs(rnd): nest dated folders |
-| 2026-11-26 14:03 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/_source/README.md` | 2f435ee | draw(story): clamp line weights |
+| 2026-11-26 14:03 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/_source/README.md` | 8522052 | draw(story): clamp line weights |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/_source/views.js` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/archive/README.md` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/README.md` | ea0f2ae | docs(rnd): nest dated folders |
@@ -203,14 +203,14 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/deck/README.md` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/parts/README.md` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/sheets/README.md` | ea0f2ae | docs(rnd): nest dated folders |
-| 2026-11-26 14:03 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-contact.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 14:03 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/README.md` | 2f435ee | draw(story): clamp line weights |
+| 2026-11-26 14:03 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-contact.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 14:03 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/README.md` | 8522052 | draw(story): clamp line weights |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/views/README.md` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/views/views-16x9.png` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/views/views-2400.png` | ea0f2ae | docs(rnd): nest dated folders |
-| 2026-11-26 14:13 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-11.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 14:13 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-12.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 14:13 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-13.png` | 2f435ee | draw(story): clamp line weights |
+| 2026-11-26 14:13 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-11.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 14:13 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-12.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 14:13 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-13.png` | 8522052 | draw(story): clamp line weights |
 | 2026-11-26 14:21 | `cad/BF-A-01-TechDraw-commented.FCStd` | 7d6ded1 | cad(set): clean commented variants |
 | 2026-11-26 14:21 | `cad/BF-A-01-commented.FCStd` | 7d6ded1 | cad(set): clean commented variants |
 | 2026-11-26 14:21 | `cad/BF-A-02-TechDraw-commented.FCStd` | 7d6ded1 | cad(set): clean commented variants |
@@ -247,30 +247,30 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 | 2026-11-26 14:40 | `cad/exploded_layers/X_M08_RAIL.svg` | 5d1fe3b | draw(story): explode eight layers |
 | 2026-11-26 14:40 | `cad/views/Exploded.svg` | 5d1fe3b | draw(story): explode eight layers |
 | 2026-11-26 14:40 | `docs/mocks/2026-11-26-breakfloor/_source/exploded_view.js` | 5d1fe3b | draw(story): explode eight layers |
-| 2026-11-26 14:40 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-14.png` | 2f435ee | draw(story): clamp line weights |
+| 2026-11-26 14:40 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-14.png` | 8522052 | draw(story): clamp line weights |
 | 2026-11-26 15:15 | `docs/mocks/2026-11-26-breakfloor/_source/hero-render.sh` | 856281e | draw(story): stage assembly hologram |
-| 2026-11-26 15:15 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-15.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 15:15 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-15@2x.png` | 2f435ee | draw(story): clamp line weights |
+| 2026-11-26 15:15 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-15.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 15:15 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-15@2x.png` | 8522052 | draw(story): clamp line weights |
 | 2026-11-26 15:53 | `docs/mocks/2026-11-26-breakfloor/_source/blueprint-render.sh` | 2763834 | draw(story): add blueprint theme |
-| 2026-11-26 15:53 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-13-blueprint.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 15:53 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-13-blueprint@2x.png` | 2f435ee | draw(story): clamp line weights |
+| 2026-11-26 15:53 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-13-blueprint.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 15:53 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-13-blueprint@2x.png` | 8522052 | draw(story): clamp line weights |
 | 2026-11-26 16:01 | `docs/mocks/2026-11-26-breakfloor/_source/klein-render.sh` | c052529 | draw(story): add klein blue |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-13-klein.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-13-klein@2x.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-01.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-02.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-03.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-04.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-05.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-06.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-07.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-08.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-09.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-10.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-11.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-12.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-13.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-14.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-15.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-contact.png` | 2f435ee | draw(story): clamp line weights |
-| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/README.md` | 2f435ee | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-13-klein.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-13-klein@2x.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-01.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-02.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-03.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-04.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-05.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-06.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-07.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-08.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-09.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-10.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-11.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-12.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-13.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-14.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-15.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/BF-STORY-contact.png` | 8522052 | draw(story): clamp line weights |
+| 2026-11-26 16:01 · last 2026-11-26 16:14 | `docs/mocks/2026-11-26-breakfloor/story/blue/README.md` | 8522052 | draw(story): clamp line weights |
