@@ -1,6 +1,7 @@
 # DOCS — developer's board
 
 ## Active
+- Story set v2 at 14:09: chrome removed from every frame, spacing redistributed, SENSORS / PARTS / ASSEMBLED added (13 frames)
 - R&D folder organized into `views/`, `sheets/`, `deck/`, `story/`, `_source/`, `parts/`, `archive/`; each with a source → output → destination README
 - Consolidated `BF-VIEWS` sheet: six named perspectives, one A1 page, no prose or section numbers
 - A1 sheet BF-A-01 Rev A composed from real FreeCAD TechDraw projections; baseline 23/23 GREEN
@@ -17,6 +18,8 @@
 - [x] 2026-11-26 — Export TechDraw A1 views and compose BF-A-01 with GD&T, BOM and real parts
 - [x] 2026-11-26 — Compose six named perspectives on one A1 sheet; verify 2400 px and 16:9 renders
 - [x] 2026-11-26 — Nested R&D folders, dated READMEs, descriptive raster names; render scripts repointed and verified
+- [x] 2026-11-26 — Commit ea0f2ae: docs(rnd): nest dated folders
+- [x] 2026-11-26 — Commit the Story v2 generation and 13-frame re-export
 - [ ] 2026-11-26 — Wire freecad-mcp addon and server into opencode
 - [ ] 2026-11-26 — Run FreeCAD FEM: 2500 N point load, four cell seats fixed, modal check
 - [ ] 2026-11-26 — Validate against a reference 3D force plate before any clinical claim

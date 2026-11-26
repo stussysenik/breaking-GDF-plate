@@ -22,13 +22,14 @@ local time (+0100). In short:
 - 13:24 ten Story frames and the visual philosophy
 - 13:45 consolidated views sheet, rasters at 13:48
 - 13:59 nested folders, named rasters, per-folder READMEs
+- 14:09 second Story generation: chrome removed, spacing redistributed, three new frames
 
 ## Start here
 
 - `views/` — the front sheet: six named perspectives on one A1 page
 - `sheets/` — four detail A1 sheets, for tolerances and parts
 - `deck/` — twelve 16:9 slides, a reading aid
-- `story/` — ten 1080×1920 Story frames
+- `story/` — thirteen 1080×1920 Story frames
 - `_source/` — HTML/JS/CSS that generates the rasters
 - `parts/` — manufacturer photographs used on the sheets
 - `archive/` — early passes and review crops; not deliverables
@@ -47,7 +48,7 @@ local time (+0100). In short:
 | `BF-A-03.html` + `sheet-03.js` | `sheets/BF-A-03-2400.png` | vision rig, signal chain, parts | 04:02 |
 | `BF-A-04.html` + `sheet-04.js` | `sheets/BF-A-04-2400.png` | parts list & validation | 04:02 |
 | `BF-DECK.html` + `deck.js` | `deck/BF-DECK-01…12.png`, `-4k.png` | 16:9 slide deck | 04:02 |
-| `BF-STORY.html` + `story.js` + `story.css` | `story/BF-STORY-01…10.png` | Instagram Story upload | 13:24 |
+| `BF-STORY.html` + `story.js` + `story.css` | `story/BF-STORY-01…13.png` | Instagram Story upload | 13:24 / 14:09 |
 | `cad/views/*.svg` → `cad_views.js` | all sheets and slides | geometry, never edited by hand | 03:18 |
 
 `BF-DECK.pdf` and `story/BF-STORY-contact.png` are earlier static exports; the

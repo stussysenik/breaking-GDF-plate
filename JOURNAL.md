@@ -96,3 +96,11 @@ Append-only. Dated entries; a changed mind is a new entry marking the old one su
 - Rasters renamed to their source: `sheet-a01-2400.png` → `sheets/BF-A-01-2400.png`, `story-01.png` → `story/BF-STORY-01.png`, `eng-iso.png` → `archive/prototypes/engineering-iso.png`, `shot-A0-dark.png` → `archive/prototypes/mock-A0-dark.png`. Old names are superseded; earlier journal entries are left intact.
 - Each folder has a brief `README.md` mapping source → output → destination with dates. Added `cad/README.md` and `docs/blueprint/README.md`. Root folder `README.md` rewritten as the index.
 - `render.sh` and `story-render.sh` moved into `_source/` and repointed to the new output folders; full re-render verified 2 + 7 + 24 + 10 files. No source HTML/JS/geometry changed. No push in this turn.
+
+## 2026-11-26 — every file dated, then Story v2
+
+- Owner asked for the date of every file and the progression. Added `FILE-DATES.md`: 202 rows from git history, with earliest commit, last commit and a ten-step timeline. Every folder README gained a created-time column; `archive/prototypes/README.md` corrected to the four captures that actually exist.
+- Committed the organization as `ea0f2ae docs(rnd): nest dated folders` (132 files). Only my scope was staged; concurrent `cad/build_*.py` work stayed untouched.
+- Owner marked the Story chrome as unwanted: the `01 / 10` counter, brand, big statistic, subtitle and red dot. `shell()` in `story.js` now draws only the noun and the rule; the freed band was redistributed around the drawing.
+- Added three frames: `SENSORS` places all 36 load cells at ±85 mm from each tile centre, `PARTS` lays out tile / cell / joint with BOM IDs, `ASSEMBLED` composes four views with the sensor map. `OPENED` labels each exploded layer with its BOM ID; label anchors moved to each band's native top edge after the first render shifted them one band down.
+- Re-exported all 13 Story frames and the full 2 + 7 + 24 raster set, regenerated `BF-STORY-contact.png` as a 5×3 proof, and visually checked frames 01, 08, 11, 12, 13. No push in this turn.
