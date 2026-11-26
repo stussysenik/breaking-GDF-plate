@@ -1,6 +1,8 @@
 # DOCS — developer's board
 
 ## Active
+- Six CAD models and eight A1 TechDraw pages, each clean and commented; model gate 35/35, page gate 36/36
+- TechDraw `addView` resets view X/Y to page centre; set position after `addView`, and use `LineSpace=80` for legible annotation lines
 - Story set v2 at 14:09: chrome removed from every frame, spacing redistributed, SENSORS / PARTS / ASSEMBLED added (13 frames)
 - R&D folder organized into `views/`, `sheets/`, `deck/`, `story/`, `_source/`, `parts/`, `archive/`; each with a source → output → destination README
 - Consolidated `BF-VIEWS` sheet: six named perspectives, one A1 page, no prose or section numbers
@@ -32,13 +34,13 @@ clean variant (geometry only) and a commented variant (one-line role notes on
 each solid / annotation notes on each page). No claim is promoted: FEM, modal,
 ASTM E74 and reference-plate stay UNRUN.
 
-- [ ] P1 — `build_vision.py`: model three cameras, tripods, floor proxy; clean `BF-VisionRig.FCStd` + STEP
-- [ ] P2 — `build_signal.py`: model ADC/MCU/host/power envelopes; clean `BF-SignalChain.FCStd` + STEP
-- [ ] P3 — `build_comments.py`: commented variants of all three clean models, one `Comment` per solid
-- [ ] P4 — `check_models.py`: counts, bbox and comment coverage on all six models
-- [ ] P5 — `build_pages.py`: four clean A1 TechDraw pages from the three models
-- [ ] P6 — `build_pages.py`: four commented pages = same views + `DrawViewAnnotation` notes
-- [ ] P7 — verify every FCStd reopens in FreeCAD and every page has template + views
-- [ ] P8 — update `cad/README.md`, `JOURNAL.md`, root `DOCS.md` in the same change
+- [x] P1 — `build_vision.py`: model three cameras, tripods, floor proxy; clean `BF-VisionRig.FCStd` + STEP
+- [x] P2 — `build_signal.py`: model ADC/MCU/host/power envelopes; clean `BF-SignalChain.FCStd` + STEP
+- [x] P3 — `build_comments.py`: commented variants of all three clean models, one `Comment` per solid
+- [x] P4 — `check_models.py`: 35/35 counts, bbox and comment coverage on all six models
+- [x] P5 — `build_pages.py`: four clean A1 TechDraw pages from the three models
+- [x] P6 — `build_pages.py`: four commented pages = same views + `DrawViewAnnotation` notes
+- [x] P7 — `check_pages.py` 36/36; all eight pages reopen with template, views and notes
+- [x] P8 — update `cad/README.md`, `JOURNAL.md`, root `DOCS.md` in the same change
 
 Dependency order P1→P2→P3→P4→P5→P6→P7→P8. Checkpoint after P4 and P7.

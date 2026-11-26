@@ -104,3 +104,13 @@ Append-only. Dated entries; a changed mind is a new entry marking the old one su
 - Owner marked the Story chrome as unwanted: the `01 / 10` counter, brand, big statistic, subtitle and red dot. `shell()` in `story.js` now draws only the noun and the rule; the freed band was redistributed around the drawing.
 - Added three frames: `SENSORS` places all 36 load cells at ±85 mm from each tile centre, `PARTS` lays out tile / cell / joint with BOM IDs, `ASSEMBLED` composes four views with the sensor map. `OPENED` labels each exploded layer with its BOM ID; label anchors moved to each band's native top edge after the first render shifted them one band down.
 - Re-exported all 13 Story frames and the full 2 + 7 + 24 raster set, regenerated `BF-STORY-contact.png` as a 5×3 proof, and visually checked frames 01, 08, 11, 12, 13. No push in this turn.
+
+## 2026-11-26 — more FreeCAD pages and models
+
+- Owner said "make sure to have all the CAD files ... clean versions but also commented versions", then "more pages and models": all four A1 sheets are now native TechDraw pages, and the two BOM-only domains are real B-rep envelopes.
+- `BF-VisionRig.FCStd` holds 19 solids (three phones, nine tripod legs, three columns, three clamps, one floor datum); `BF-SignalChain.FCStd` holds 25 (nine ADC, nine input boards, MCU, host, PSU, three LED cues, enclosure). Each has a clean FCStd, a STEP export and a recorded baseline. Envelope geometry is stated as layout, not supplier part geometry.
+- `build_comments.py` copies each clean model and adds one `Comment` per solid: role · material · decision. Coverage is 157 + 19 + 25 solids with no unmapped prefix. The full reasoning stays here; the property is the one-liner.
+- `build_pages.py` makes four clean A1 pages and four commented pages. A01 reuses the nine plate projections; A02 projects five tile/cell views; A03 projects three rig views; A04 is annotation-only because a parts list has no projected geometry.
+- Found and fixed a real defect: TechDraw `page.addView(view)` resets `X`/`Y` to the page centre, so all nine original page views were stacked. Both build scripts now set position **after** `addView`. Also found `DrawViewAnnotation.LineSpace` is a percentage of type size: 2 collapsed four notes into one line, 80 gives 6.3 mm spacing for 4.7 mm type.
+- Gates: `check_baseline.py` 23/23, `check_models.py` 35/35, `check_pages.py` 36/36. Verified in FreeCAD 1.1.4 through the MCP bridge. Page-level SVG export omits the A03 views in this build, so those projections were verified with `TechDraw.viewPartAsSvg` (67 / 125 / 47 paths).
+- No claim promoted: FEM, modal, ASTM E74 and reference-plate validation stay UNRUN. No push in this turn — publishing needs owner yes.

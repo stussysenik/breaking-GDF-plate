@@ -86,10 +86,10 @@ for name, source, direction, scale, x, y in specs:
     v.Scale = scale
     if name in ("Plan", "Tile_Open", "Tile_T22"):
         v.HardHidden = True
-    v.X = x
-    v.Y = y
     v.Caption = ""
     page.addView(v)
+    v.X = x
+    v.Y = y
     made[name] = v
 
 doc.recompute()

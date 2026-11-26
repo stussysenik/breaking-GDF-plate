@@ -1,0 +1,44 @@
+{
+  "sheet": "BF-A-03",
+  "model": "vision rig envelope",
+  "bbox": [
+    3483.805,
+    3862.798,
+    2465.236
+  ],
+  "solids": 19,
+  "counts": {
+    "Floor": 1,
+    "Leg": 9,
+    "Column": 3,
+    "Clamp": 3,
+    "Phone": 3
+  },
+  "mass_kg": 29.439,
+  "cameras": [
+    [
+      "C1",
+      1556,
+      -1556,
+      1500
+    ],
+    [
+      "C2",
+      1556,
+      1556,
+      1500
+    ],
+    [
+      "C3",
+      2600,
+      0,
+      2300
+    ]
+  ],
+  "aim": [
+    0,
+    0,
+    600
+  ],
+  "note": "envelope geometry; not supplier part geometry or a calibrated rig"
+}

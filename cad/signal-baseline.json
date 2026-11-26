@@ -1,0 +1,23 @@
+{
+  "sheet": "BF-A-03",
+  "model": "signal chain envelope",
+  "bbox": [
+    1980.0,
+    615.0,
+    80.0
+  ],
+  "solids": 25,
+  "counts": {
+    "ADC": 9,
+    "Input": 9,
+    "MCU": 1,
+    "Host": 1,
+    "PSU": 1,
+    "LED": 3,
+    "Enclosure": 1
+  },
+  "mass_kg": 13.97,
+  "channels": 36,
+  "sample_hz": 1000,
+  "note": "layout envelope; no PCB traces, no harness, no timing simulation"
+}
