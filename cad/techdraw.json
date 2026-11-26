@@ -1,0 +1,52 @@
+{
+  "template": "/Applications/FreeCAD.app/Contents/Resources/share/Mod/TechDraw/Templates/ISO/A1_Landscape_ISO5457_advanced.svg",
+  "page": "A1 ISO 5457 / ISO 7200",
+  "views": {
+    "Plan": {
+      "path": "/Users/s3nik/Desktop/breaking-GDF-plate/cad/views/Plan.svg",
+      "bytes": 65885,
+      "scale": 0.1
+    },
+    "Front": {
+      "path": "/Users/s3nik/Desktop/breaking-GDF-plate/cad/views/Front.svg",
+      "bytes": 5922,
+      "scale": 0.1
+    },
+    "Isometric": {
+      "path": "/Users/s3nik/Desktop/breaking-GDF-plate/cad/views/Isometric.svg",
+      "bytes": 16832,
+      "scale": 0.2
+    },
+    "Tile_T22": {
+      "path": "/Users/s3nik/Desktop/breaking-GDF-plate/cad/views/Tile_T22.svg",
+      "bytes": 5717,
+      "scale": 0.5
+    },
+    "Tile_Open": {
+      "path": "/Users/s3nik/Desktop/breaking-GDF-plate/cad/views/Tile_Open.svg",
+      "bytes": 5391,
+      "scale": 0.5
+    },
+    "Detail_Cell": {
+      "path": "/Users/s3nik/Desktop/breaking-GDF-plate/cad/views/Detail_Cell.svg",
+      "bytes": 927,
+      "scale": 2.0
+    },
+    "Section_A_A": {
+      "path": "/Users/s3nik/Desktop/breaking-GDF-plate/cad/views/Section_A_A.svg",
+      "bytes": 5260,
+      "scale": 0.5
+    },
+    "Detail_B": {
+      "path": "/Users/s3nik/Desktop/breaking-GDF-plate/cad/views/Detail_B.svg",
+      "bytes": 1411,
+      "scale": 5.0
+    },
+    "Detail_C": {
+      "path": "/Users/s3nik/Desktop/breaking-GDF-plate/cad/views/Detail_C.svg",
+      "bytes": 2135,
+      "scale": 2.0
+    }
+  },
+  "note": "TechDraw page is editable in FreeCAD; exported view SVGs feed the final BF-A-01 sheet"
+}
