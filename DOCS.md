@@ -1,7 +1,7 @@
 # DOCS — developer's board
 
 ## Active
-- Legibility pass at 16:11: TechDraw paths clamped to a 1.8 px screen floor with non-scaling-stroke; frame 13 panels reflowed to 300×330 and down to the safe-area edge, no annotations added
+- Line weights balanced at 16:26: TechDraw floor 1.2 px (between sub-pixel and the 16:11 1.8 px pass), chrome 2.2 / 1.4 / 2.5 / 1.9 px; frame 13 panels stay 300×330 at the safe-area edge, no annotations added
 - Six CAD models and eight A1 TechDraw pages, each clean and commented; model gate 35/35, page gate 36/36
 - TechDraw `addView` resets view X/Y to page centre; set position after `addView`, and use `LineSpace=80` for legible annotation lines
 - IKB section at 16:00: all fifteen Story frames in International Klein Blue #002fa7 with white linework, plus a standalone frame 13 pair; paper and blueprint hashes unchanged
@@ -32,6 +32,7 @@
 - [x] 2026-11-26 — Commit the blueprint alternative of ASSEMBLED at 1× and 2×
 - [x] 2026-11-26 — Commit the IKB section: fifteen blue Story frames, contact proof and standalone pair
 - [x] 2026-11-26 — Commit the legibility pass: clamped line weights and frame 13 reflow across all three sets
+- [x] 2026-11-26 — Balance Story line weights at a 1.2 px floor across all three sets and both proofs
 - [ ] 2026-11-26 — Wire freecad-mcp addon and server into opencode
 - [ ] 2026-11-26 — Run FreeCAD FEM: 2500 N point load, four cell seats fixed, modal check
 - [ ] 2026-11-26 — Validate against a reference 3D force plate before any clinical claim

@@ -43,7 +43,7 @@ function bbox(d) {
 }
 function sCadGroup(ds, cx, cy, k, dx = 0, dy = 0) {
   const grp = g({ transform: `translate(${cx + dx} ${cy + dy}) scale(${k})`, class: 'cadview' });
-  grp.setAttribute('style', `--lw:${Math.max(1.8, 0.45 * k).toFixed(2)}px`);
+  grp.setAttribute('style', `--lw:${Math.max(1.2, 0.45 * k).toFixed(2)}px`);
   ds.forEach(d => mk('path', { d }, grp));
   return grp;
 }
@@ -274,7 +274,7 @@ function p14() {
   EXPLODED.forEach(L => {
     const [cx, cy] = place[L.label];
     const grp = g({ transform: `translate(${cx} ${cy}) scale(${k})`, class: 'cadview' });
-    grp.setAttribute('style', `--lw:${Math.max(1.8, 0.45 * k).toFixed(2)}px`);
+    grp.setAttribute('style', `--lw:${Math.max(1.2, 0.45 * k).toFixed(2)}px`);
     L.paths.forEach(d => mk('path', { d }, grp));
     const s = side[L.label], lx = s === 'L' ? 96 : 984;
     const ex = cx + (s === 'L' ? -L.bbox.x1 * k : L.bbox.x1 * k);
@@ -361,7 +361,7 @@ function p15() {
 
     /* the real projected solid, bolder for the hero frame */
     const grp = g({ transform: `translate(${cx} ${cy}) scale(${st.k})`, class: 'cadview' });
-    grp.setAttribute('style', `--lw:${Math.max(1.8, 0.85 * st.k).toFixed(2)}px`);
+    grp.setAttribute('style', `--lw:${Math.max(1.2, 0.85 * st.k).toFixed(2)}px`);
     L.paths.forEach(d => mk('path', { d }, grp));
 
     /* datum tick at the part's centre */

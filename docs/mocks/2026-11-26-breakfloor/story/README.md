@@ -48,15 +48,21 @@ set in one run. Geometry, type and spacing match the paper originals.
 The fifth pass at 16:11 fixes legibility and the empty bottom of frame 13.
 TechDraw paths were drawn at `0.45 × view scale`, so the small panels rendered
 at about 0.5 px. `story.css` now applies `vector-effect:non-scaling-stroke` and
-JS sets `--lw` to `max(1.8px, 0.45 × scale)`: large views keep their old weight,
-small panels get a hard 1.8 px floor. `.thin`, `.hair`, `.acc` and `.dash` moved
-to 2.4 / 1.8 / 2.6 / 2.2 px. Frame 13's isometric sits at k=3.3, y=855; its
+JS sets `--lw` to `max(1.2px, 0.45 × scale)`: large views keep their old weight,
+small panels get a 1.2 px floor. `.thin`, `.hair`, `.acc` and `.dash` sit at
+2.2 / 1.4 / 2.5 / 1.9 px. Frame 13's isometric sits at k=3.3, y=855; its
 panels grew to 300×330 at y=1170 with labels at 1542, filling the safe area to
 y=1580. Frame 15's inline `stroke-width` override was removed so the same rule
 reaches the hologram. Every line is still a FreeCAD B-rep projection; no
 annotations were added.
 
-`BF-STORY-contact.png` is a full 5×3 proof sheet regenerated at 16:11 from the
+The sixth pass at 16:26 balances the weights. The 16:11 floor was 1.8 px and
+the pre-pass panels were sub-pixel; 1.2 px is the common ground. The chrome
+widths are the midpoints of the 2 / 1 / 2.4 / 1.6 and 2.4 / 1.8 / 2.6 / 2.2 px
+sets. Geometry, type, spacing and colour are untouched; all three raster sets
+and both contact sheets were re-exported.
+
+`BF-STORY-contact.png` is a full 5×3 proof sheet regenerated at 16:26 from the
 fifteen frames. `story-render.sh` reproduces all fifteen; `hero-render.sh` writes
 the 2× ASSEMBLY export; the contact sheet is composed from that output.
 `STORY-PHILOSOPHY.md` (13:24) records the visual brief.

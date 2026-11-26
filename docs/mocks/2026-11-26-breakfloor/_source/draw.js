@@ -70,7 +70,7 @@ function txt(x, y, s, o = {}, p) {
 function cadView(name, cx, cy, k = 1, cls = '') {
   const holder = g({ class: 'cadview-holder ' + cls });
   const inner = g({ transform: `translate(${cx} ${cy}) scale(${k})`, class: 'cadview' }, holder);
-  inner.setAttribute('style', `--lw:${Math.max(1.8, 0.45 * k).toFixed(2)}px`);
+  inner.setAttribute('style', `--lw:${Math.max(1.2, 0.45 * k).toFixed(2)}px`);
   inner.innerHTML = CAD[name];
   return holder;
 }

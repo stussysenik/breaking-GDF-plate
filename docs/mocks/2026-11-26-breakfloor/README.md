@@ -28,6 +28,7 @@ local time (+0100). In short:
 - 15:50 blueprint alternative of ASSEMBLED — sampled cyanotype blue, white linework
 - 16:00 International Klein Blue section — all fifteen Story frames in IKB and white
 - 16:11 legibility pass — clamped screen line weights, frame 13 reflowed into the safe area
+- 16:26 weight balance — 1.2 px floor between the old sub-pixel lines and the 1.8 px pass
 
 ## Start here
 
