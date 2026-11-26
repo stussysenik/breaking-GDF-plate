@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BREAKFLOOR 3×3 — Views</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="draw.css">
+<script>if(/[?&]fit=16x9/.test(location.search))document.documentElement.classList.add('fit')</script>
+<style>
+  /* Views drawn larger than 1:1 keep the same printed stroke weight. */
+  .cad-fine .cadview path,.cad-fine .cadview line,.cad-fine .cadview polyline,
+  .cad-fine .cadview polygon,.cad-fine .cadview circle{stroke-width:.1}
+</style>
+</head>
+<body>
+<svg id="sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"></svg>
+<script src="cad_views.js"></script>
+<script src="draw.js"></script>
+<script src="views.js"></script>
+</body>
+</html>

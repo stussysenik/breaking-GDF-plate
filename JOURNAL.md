@@ -80,3 +80,19 @@ Append-only. Dated entries; a changed mind is a new entry marking the old one su
 - Both exploded frames are derived from real TechDraw paths, not drawn illustrations. `OPENED` regroups `Section_A_A` into the seven measured layer bands; `APART` regroups `Plan` by tile. First render double-shifted the tiles because CAD paths already carry their native ±30-unit centres; corrected to a 10-unit extra separation and verified the three column ink runs land at x 246–407, 459–620, 672–833.
 - Plan frame was reduced from all 1336 projection paths to the 344 structural lines after the full projection turned to noise on a phone; nine red dots mark the nine tile centres.
 - `STORY-PHILOSOPHY.md` records the visual brief; `story-render.sh` reproduces `story-01.png` … `story-10.png` and `story-contact.png`. All ten frames inspected in Chrome at the destination size; corner pixel remains `srgb(251,250,247)`. No push in this turn.
+
+## 2026-11-26 — consolidated named-perspective sheet
+
+- Owner said the sheets say too much: keep only primordial information, put every perspective on one sheet, name each perspective, and drop the awkward numbering at the bottom. Focus on the drawing.
+- Added `BF-VIEWS.html` + `views.js`: one A1 sheet, six named views — PLAN, ISOMETRIC, FRONT, SECTION A-A, TILE, CELL — each with only its name and scale. No section numbers, no BOM, no stats, no validation block, no reading-order list.
+- Geometry is unchanged. All six views are the existing TechDraw projections from `cad_views.js`; the only added linework is the 904 dimension, the 124 height dimension, and the A-A cutting plane that grounds the section name.
+- First render had row-two labels drawn at y=88, overlapping the row-one names; `perspective()` now takes an explicit y and the two rows sit at 88 and 372. Verified both `views-2400.png` and `views-16x9.png` in Chrome after the fix; no label collisions, no clipped views.
+- `render.sh` reproduces both rasters. No push in this turn — publishing needs owner yes.
+
+## 2026-11-26 — R&D folder organization
+
+- Owner was confused by the flat folder: name the pictures properly, nest folders, put dates and brief `.md` files at the source, include the CAD files, and say where each output is destined.
+- `docs/mocks/2026-11-26-breakfloor/` now splits into `_source/` (HTML/JS/CSS/scripts), `views/`, `sheets/`, `deck/`, `story/`, `parts/`, `archive/`. `archive/` holds `prototypes/` and `inspections/{early-crops,fix-crops,quadrants}`.
+- Rasters renamed to their source: `sheet-a01-2400.png` → `sheets/BF-A-01-2400.png`, `story-01.png` → `story/BF-STORY-01.png`, `eng-iso.png` → `archive/prototypes/engineering-iso.png`, `shot-A0-dark.png` → `archive/prototypes/mock-A0-dark.png`. Old names are superseded; earlier journal entries are left intact.
+- Each folder has a brief `README.md` mapping source → output → destination with dates. Added `cad/README.md` and `docs/blueprint/README.md`. Root folder `README.md` rewritten as the index.
+- `render.sh` and `story-render.sh` moved into `_source/` and repointed to the new output folders; full re-render verified 2 + 7 + 24 + 10 files. No source HTML/JS/geometry changed. No push in this turn.

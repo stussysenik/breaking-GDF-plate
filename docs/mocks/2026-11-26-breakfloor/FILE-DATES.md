@@ -1,0 +1,234 @@
+# File dates and progression
+
+The date of every file, earliest first. `Created` is the first git commit
+that added the file; `last` is its most recent commit. Times are local (+0100).
+A `*` after the commit means the file is also modified in the working tree.
+A `—` means the file is new and uncommitted. Paths are current paths;
+renamed files keep the date of their earlier name.
+
+## Progression — 2026-11-26
+
+| Time | Pass | What changed |
+|---|---|---|
+| 01:23 | scope + first mock | blueprint scope; `mock.html` and its three screenshots; DOCS, JOURNAL, folder README |
+| 01:37 | engineering canvas | `engineering.html` and four captures — analysis, cell, iso, wiring |
+| 01:38 | blueprint restored | `docs/blueprint/BOM.md` + `DESIGN.md` moved from `blueprint/` |
+| 03:18 | FreeCAD B-rep | model, TechDraw, nine SVG projections, STEP, baseline 23/23 GREEN; parts photos; first composed sheet |
+| 03:30 | 16:9 exports | letterboxed A1 at 1920 and 3840 |
+| 03:47 | primitives + review | `draw.js`/`draw.css`, TechDraw manifest, IDEA research, inspection crops |
+| 04:02 | four A1 sheets + deck | sheets 01–04, twelve 16:9 pages, `render.sh`; `sheet.js` superseded |
+| 13:24 | Story set | ten 1080×1920 frames, contact proof, visual philosophy |
+| 13:45 | consolidated views | one A1 front sheet, six named perspectives; rasters at 13:48 |
+| 13:59 | R&D organization | nested folders, per-folder READMEs, named rasters, this date index |
+
+Superseded in order: `mock.html` → `engineering.html` → `sheet.js` →
+`sheet-01…04.js` + `deck.js` → `views.js` as the front sheet.
+Flat rasters `sheet-v*`, `eng-*`, `shot-*`, `crop-*`, `crops/`, `audit/` are
+now in `archive/`; `blueprint/` is now `docs/blueprint/`.
+
+## Every file
+
+| Created | File | Commit | Subject |
+|---|---|---|---|
+| 2026-11-26 01:23 · last 2026-11-26 03:18 | `DOCS.md` | c625c2a* | docs(geometry): rails mass gates |
+| 2026-11-26 01:23 · last 2026-11-26 13:24 | `JOURNAL.md` | 01cdc31* | draw(story): ten instagram frames |
+| 2026-11-26 01:23 · last 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/README.md` | 01cdc31* | draw(story): ten instagram frames |
+| 2026-11-26 01:23 | `docs/mocks/2026-11-26-breakfloor/_source/mock.html` | cb5228f | feat(mock): preview deck blueprints |
+| 2026-11-26 01:23 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/mock-A0-dark.png` | cb5228f | feat(mock): preview deck blueprints |
+| 2026-11-26 01:23 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/mock-iso.png` | cb5228f | feat(mock): preview deck blueprints |
+| 2026-11-26 01:23 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/mock-plan.png` | cb5228f | feat(mock): preview deck blueprints |
+| 2026-11-26 01:37 | `docs/mocks/2026-11-26-breakfloor/_source/engineering.html` | bf38d7e | feat(canvas): verify deck deflection |
+| 2026-11-26 01:37 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/engineering-analysis.png` | bf38d7e | feat(canvas): verify deck deflection |
+| 2026-11-26 01:37 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/engineering-cell.png` | bf38d7e | feat(canvas): verify deck deflection |
+| 2026-11-26 01:37 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/engineering-iso.png` | bf38d7e | feat(canvas): verify deck deflection |
+| 2026-11-26 01:37 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/engineering-wiring.png` | bf38d7e | feat(canvas): verify deck deflection |
+| 2026-11-26 01:38 · last 2026-11-26 03:18 | `docs/blueprint/BOM.md` | c625c2a | docs(geometry): rails mass gates |
+| 2026-11-26 01:38 · last 2026-11-26 03:18 | `docs/blueprint/DESIGN.md` | c625c2a | docs(geometry): rails mass gates |
+| 2026-11-26 03:18 | `cad/.gitignore` | ceb2ffe | chore(cad): ignore generated backups |
+| 2026-11-26 03:18 | `cad/BF-A-01-TechDraw.FCStd` | 4f21d92* | cad(model): brep baseline green |
+| 2026-11-26 03:18 | `cad/BF-A-01.FCStd` | 4f21d92 | cad(model): brep baseline green |
+| 2026-11-26 03:18 | `cad/BF-A-01.step` | 4f21d92 | cad(model): brep baseline green |
+| 2026-11-26 03:18 | `cad/baseline.json` | 4f21d92 | cad(model): brep baseline green |
+| 2026-11-26 03:18 · last 2026-11-26 03:27 | `cad/build_model.py` | 85b990c | draw(review): bom symbols torque |
+| 2026-11-26 03:18 · last 2026-11-26 03:27 | `cad/build_sheet.py` | 85b990c | draw(review): bom symbols torque |
+| 2026-11-26 03:18 | `cad/cad_views.js` | 4f21d92 | cad(model): brep baseline green |
+| 2026-11-26 03:18 | `cad/check_baseline.py` | 4f21d92 | cad(model): brep baseline green |
+| 2026-11-26 03:18 | `cad/views/Detail_B.svg` | 4f21d92 | cad(model): brep baseline green |
+| 2026-11-26 03:18 | `cad/views/Detail_C.svg` | 4f21d92 | cad(model): brep baseline green |
+| 2026-11-26 03:18 | `cad/views/Detail_Cell.svg` | 4f21d92 | cad(model): brep baseline green |
+| 2026-11-26 03:18 | `cad/views/Front.svg` | 4f21d92 | cad(model): brep baseline green |
+| 2026-11-26 03:18 | `cad/views/Isometric.svg` | 4f21d92 | cad(model): brep baseline green |
+| 2026-11-26 03:18 | `cad/views/Plan.svg` | 4f21d92 | cad(model): brep baseline green |
+| 2026-11-26 03:18 | `cad/views/Section_A_A.svg` | 4f21d92 | cad(model): brep baseline green |
+| 2026-11-26 03:18 | `cad/views/Tile_Open.svg` | 4f21d92 | cad(model): brep baseline green |
+| 2026-11-26 03:18 | `cad/views/Tile_T22.svg` | 4f21d92 | cad(model): brep baseline green |
+| 2026-11-26 03:18 · last 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/_source/BF-A-01.html` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/_source/cad_views.js` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/adc_use.png` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/ads131m04evm.png` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/dyx301.jpg` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/dyx_use.jpg` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/extrusion4040.jpg` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/extrusion_amazon.jpg` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/extrusion_photo.png` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/extrusion_use.jpg` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/iphone-blacktitanium.jpg` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/iphone-deserttitanium.jpg` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/iphone-naturaltitanium.jpg` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/iphone16pro.jpg` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/iphone_big.jpg` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/iphone_crop.png` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/rpi5.jpg` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/rpi_use.jpg` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/teensy41.jpg` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/teensy_crop.jpg` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/tripod.jpg` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 | `docs/mocks/2026-11-26-breakfloor/parts/tripod.png` | eea3eef | draw(sheet): cad projections composed |
+| 2026-11-26 03:18 · last 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/sheets/BF-A-01-2000.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 03:30 · last 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/sheets/BF-A-01-16x9-1920.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 03:30 · last 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/sheets/BF-A-01-16x9-3840.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 03:47 | `.gitignore` | 1791261 | chore(git): ignore mac metadata |
+| 2026-11-26 03:47 | `IDEA.md` | 5e06932 | docs(idea): preserve source research |
+| 2026-11-26 03:47 | `cad/techdraw.json` | e765ad2 | cad(export): record techdraw manifest |
+| 2026-11-26 03:47 · last 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/_source/draw.css` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/_source/draw.js` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/early-crops/c1.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/early-crops/c2.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/early-crops/c3.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/early-crops/c4.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/early-crops/crop-bomtot.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/early-crops/crop-bottomleft.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/early-crops/crop-plan.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/early-crops/crop-plan2.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/early-crops/crop-pocket.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/early-crops/crop-rig.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/early-crops/crop-section.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-ballfix.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-bomfix.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-bottom.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-bottom2.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-details.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-details3.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-details4.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-iso.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-iso2.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-iso3.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-notesfix.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-photos.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-plan.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-plan2.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-projfix.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-rig.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-section.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-section3.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-tile.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/fix-crops/c-tilefix.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/quadrants/q-bl.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/quadrants/q-br.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/quadrants/q-tl.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/quadrants/q-tr.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/sheet-v1-full.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/sheet-v1.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 03:47 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/sheet-v2.png` | d4da066 | draw(sheets): add primitives and captures |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/_source/BF-A-02.html` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/_source/BF-A-03.html` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/_source/BF-A-04.html` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/_source/BF-DECK.html` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/_source/deck.js` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/_source/render.sh` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/_source/sheet-01.js` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/_source/sheet-02.js` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/_source/sheet-03.js` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/_source/sheet-04.js` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-01-4k.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-01.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-02-4k.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-02.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-03-4k.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-03.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-04-4k.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-04.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-05-4k.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-05.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-06-4k.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-06.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-07-4k.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-07.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-08-4k.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-08.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-09-4k.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-09.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-10-4k.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-10.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-11-4k.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-11.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-12-4k.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK-12.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/deck/BF-DECK.pdf` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/sheets/BF-A-01-2400.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/sheets/BF-A-02-2400.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/sheets/BF-A-03-2400.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/sheets/BF-A-04-2400.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/BF-STORY.html` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story-render.sh` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story.css` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story.js` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-01.png` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-02.png` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-03.png` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-04.png` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-05.png` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-06.png` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-07.png` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-08.png` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-09.png` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-10.png` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-contact.png` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/STORY-PHILOSOPHY.md` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:45 | `docs/mocks/2026-11-26-breakfloor/_source/BF-VIEWS.html` | — | new this session, uncommitted |
+| 2026-11-26 13:45 | `docs/mocks/2026-11-26-breakfloor/_source/views.js` | — | new this session, uncommitted |
+| 2026-11-26 13:48 | `docs/mocks/2026-11-26-breakfloor/views/views-16x9.png` | — | new this session, uncommitted |
+| 2026-11-26 13:48 | `docs/mocks/2026-11-26-breakfloor/views/views-2400.png` | — | new this session, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-A-01-TechDraw-commented.20261126-140133.FCBak` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-A-01-TechDraw-commented.FCStd` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-A-01-TechDraw.20261126-140133.FCBak` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-A-01-commented.FCStd` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-A-02-TechDraw-commented.20261126-140134.FCBak` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-A-02-TechDraw-commented.FCStd` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-A-02-TechDraw.20261126-140134.FCBak` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-A-02-TechDraw.FCStd` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-A-03-TechDraw-commented.20261126-140134.FCBak` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-A-03-TechDraw-commented.FCStd` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-A-03-TechDraw.20261126-140134.FCBak` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-A-03-TechDraw.FCStd` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-A-04-TechDraw-commented.20261126-140134.FCBak` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-A-04-TechDraw-commented.FCStd` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-A-04-TechDraw.20261126-140134.FCBak` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-A-04-TechDraw.FCStd` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-SignalChain-commented.FCStd` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-SignalChain.FCStd` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-SignalChain.step` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-VisionRig-commented.FCStd` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-VisionRig.FCStd` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/BF-VisionRig.step` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/README.md` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/build_comments.py` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/build_pages.py` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/build_signal.py` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/build_vision.py` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/check_models.py` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/check_pages.py` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/pages-check.txt` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/signal-baseline.json` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `cad/vision-baseline.json` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `docs/blueprint/README.md` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `docs/mocks/2026-11-26-breakfloor/FILE-DATES.md` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `docs/mocks/2026-11-26-breakfloor/_source/README.md` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `docs/mocks/2026-11-26-breakfloor/archive/README.md` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/README.md` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/README.md` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `docs/mocks/2026-11-26-breakfloor/deck/README.md` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `docs/mocks/2026-11-26-breakfloor/parts/README.md` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `docs/mocks/2026-11-26-breakfloor/sheets/README.md` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `docs/mocks/2026-11-26-breakfloor/story/README.md` | — | concurrent or organization work, uncommitted |
+| 2026-11-26 13:59 | `docs/mocks/2026-11-26-breakfloor/views/README.md` | — | concurrent or organization work, uncommitted |

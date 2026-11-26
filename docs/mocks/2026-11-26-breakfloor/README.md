@@ -1,85 +1,78 @@
-# BREAKFLOOR 3×3 — drawing set
+# BREAKFLOOR 3×3 — R&D source map
 
-Four A1 sheets and a twelve-page 16:9 deck, all derived from the same numbers in
-`cad/BF-A-01.FCStd`, `docs/blueprint/BOM.md` and `docs/blueprint/DESIGN.md`.
-The A1 sheets are the master. The 16:9 pages are a reading aid, not a second spec.
+Date: 2026-11-26 · Rev A · units mm · nine cells, three LiDAR iPhones.
 
-## Why it is multi-page
+Every number here comes from `cad/BF-A-01.FCStd`, `docs/blueprint/BOM.md` and
+`docs/blueprint/DESIGN.md`. Every raster here is rendered from a source in
+`_source/`. This file is the index: what matches what, and where the output goes.
 
-One A1 sheet cannot carry the plan, section, both details, the electrical chain,
-the vision rig, six real parts and a fifteen-row parts list at a size a person can
-study. Spreading them over four sheets and twelve slides gives each view the space
-its information needs. The eye path on every surface is the same:
-title → what it is → how it is arranged → how it is built → what it records →
-what is still unproven.
+## Dates and progression
 
-## Read distance and size distribution
+`FILE-DATES.md` is the authoritative list: the date of every file, its last
+commit, and the ten passes that produced the set. All dates are 2026-11-26,
+local time (+0100). In short:
 
-| Tier | A1 size | Reads at | Used for |
+- 01:23 blueprint scope and the first `mock.html`
+- 01:37 the `engineering.html` canvas and four captures
+- 01:38 blueprint specs restored to `docs/blueprint/`
+- 03:18 FreeCAD B-rep, TechDraw projections, parts photos; baseline GREEN
+- 03:30 letterboxed 16:9 exports
+- 03:47 drawing primitives, manifest, IDEA research, inspection crops
+- 04:02 four A1 sheets, twelve deck pages, `render.sh`
+- 13:24 ten Story frames and the visual philosophy
+- 13:45 consolidated views sheet, rasters at 13:48
+- 13:59 nested folders, named rasters, per-folder READMEs
+
+## Start here
+
+- `views/` — the front sheet: six named perspectives on one A1 page
+- `sheets/` — four detail A1 sheets, for tolerances and parts
+- `deck/` — twelve 16:9 slides, a reading aid
+- `story/` — ten 1080×1920 Story frames
+- `_source/` — HTML/JS/CSS that generates the rasters
+- `parts/` — manufacturer photographs used on the sheets
+- `archive/` — early passes and review crops; not deliverables
+- `FILE-DATES.md` — the dated inventory of every file
+
+## Source → output → destination
+
+| Source (in `_source/`) | Output | Destination / use | Date |
 |---|---|---|---|
-| Title / key numbers | 14–16 mm | 3 m+ | `36`, `1 kHz`, `904`, `$3 087` |
-| Section heads | 7.2 mm | 1.5 m | numbered `01 PLAN`, `02 ISOMETRIC`, … |
-| Subheads | 4.2–4.8 mm | 1 m | `WHY FOUR CELLS`, `CoP FROM FOUR READINGS` |
-| Body | 3.0–3.4 mm | arm's length | sentences, dimension labels |
-| Captions / tables | 2.4–2.8 mm | up close | BOM, notes, title block |
+| `BF-VIEWS.html` + `views.js` | `views/views-2400.png` | A1 proof, 2400×1695 | 13:45 / 13:48 |
+| `BF-VIEWS.html?fit=16x9` | `views/views-16x9.png` | 16:9 letterbox, 1920×1080 | 13:45 / 13:48 |
+| `BF-A-01.html` + `sheet-01.js` | `sheets/BF-A-01-2400.png` | A1 general arrangement | 04:02 |
+| `BF-A-01.html` | `sheets/BF-A-01-2000.png` | A1 master proof | 03:18 |
+| `BF-A-01.html?fit=16x9` | `sheets/BF-A-01-16x9-1920.png`, `-3840.png` | letterboxed A1 | 03:30 |
+| `BF-A-02.html` + `sheet-02.js` | `sheets/BF-A-02-2400.png` | tile & cell interface | 04:02 |
+| `BF-A-03.html` + `sheet-03.js` | `sheets/BF-A-03-2400.png` | vision rig, signal chain, parts | 04:02 |
+| `BF-A-04.html` + `sheet-04.js` | `sheets/BF-A-04-2400.png` | parts list & validation | 04:02 |
+| `BF-DECK.html` + `deck.js` | `deck/BF-DECK-01…12.png`, `-4k.png` | 16:9 slide deck | 04:02 |
+| `BF-STORY.html` + `story.js` + `story.css` | `story/BF-STORY-01…10.png` | Instagram Story upload | 13:24 |
+| `cad/views/*.svg` → `cad_views.js` | all sheets and slides | geometry, never edited by hand | 03:18 |
 
-Warm paper `#fbfaf7`, graphite ink `#17181a`, one oxide red `#a6402c`. Red marks
-only two things: the A-A cutting plane and gates that are **UNRUN**. It is never
-decoration. Helvetica Neue throughout. ISO 5457 frame, ISO 128 line hierarchy,
-ISO 7200 title block, ISO 2768-m general tolerances, ASME Y14.5-2018 callouts,
-first-angle projection.
+`BF-DECK.pdf` and `story/BF-STORY-contact.png` are earlier static exports; the
+render scripts do not regenerate them. Everything else is reproduced with:
 
-## Files
+```
+cd docs/mocks/2026-11-26-breakfloor/_source
+sh render.sh          # views/ + sheets/ + deck/
+sh story-render.sh    # story/
+```
 
-- `BF-A-01.html` … `BF-A-04.html` + `sheet-01.js` … `sheet-04.js` — the four A1
-  sheets. 01 general arrangement, 02 tile and cell interface, 03 system and parts,
-  04 parts list and validation.
-- `BF-DECK.html?p=1…12` + `deck.js` — the 16:9 set. One idea per page: cover,
-  deck, tile, stack, cell interface, edge joint, load path, electronics, vision,
-  parts, parts list, validation.
-- `draw.js` + `draw.css` — shared primitives, type scale, hatches, title block,
-  section heads. `cad_views.js` is generated from the TechDraw SVG views and is
-  not edited by hand.
-- `sheet-a01-2400.png` … `sheet-a04-2400.png` — A1 visual proof, 2400×1695.
-  `sheet-2000.png` — 2000×1413 master proof.
-- `deck-01.png` … `deck-12.png` — 1920×1080. `deck-01-4k.png` … `deck-12-4k.png`
-  — 3840×2160, rendered with `?scale=2` so the vector page fills the viewport.
-- `BF-DECK.pdf` — the twelve pages as one 16:9 PDF, 960×540 pt.
-- `sheet-16x9-1920.png` and `sheet-16x9-3840.png` — the whole A1 master letterboxed
-  on warm paper via `?fit=16x9`; uncropped and undistorted. Kept for continuity
-  with the earlier single-sheet export.
-- `render.sh` — reproduces every committed raster from the same sources.
+## Rules that stay true
 
-## Instagram Story set
+- Geometry comes from FreeCAD TechDraw projections, never from a hand-drawn path.
+- Warm paper `#fbfaf7`, graphite ink `#17181a`, oxide red `#a6402c` only for the
+  A-A cut and gates that are **UNRUN**.
+- Closed-form plate check: 6 mm gave 0.688 mm (FAIL); the shipped 10 mm gives
+  0.288 mm, SF 12.99. FEM, modal ≥ 40 Hz, ASTM E74 calibration and reference-plate
+  CoP validation are **UNRUN**.
+- This is the accepted mock. No layout code is imported into production. Undo is
+  deleting this folder.
 
-`BF-STORY.html?p=1…10` + `story.js` — ten frames at the exact Story destination,
-**1080 × 1920 px, 9:16**. The sequence is a tap-through: `FLOOR → PLAN → TILE →
-STACK → CELL → JOINT → VISION → OPENED → APART → TOGETHER`. Each frame carries one
-noun, one number and one physical view. Essential content stays inside x 72…1008,
-y 248…1580 so the Instagram profile bar and reply bar cannot cover it.
+## Earlier layout
 
-`OPENED` and `APART` are true exploded views, not illustrations: the first regroups
-the `Section_A_A` TechDraw paths into the seven measured layer bands and pulls them
-apart in assembly order; the second regroups the `Plan` paths by tile and adds a
-10-unit separation beyond the native 30-unit pitch. The dashed square in `APART` is
-the assembled 904 mm footprint. `TOGETHER` composes the isometric with the plan,
-section and cell interface as three thumbnails.
-
-`story-01.png` … `story-10.png` are the ten delivery files, each 1080×1920.
-`story-contact.png` is a 5×2 proof sheet, not a Story frame. `story-render.sh`
-reproduces all ten. `STORY-PHILOSOPHY.md` records the visual brief: warm paper,
-graphite linework, oxide red only where force enters or a boundary is crossed.
-
-## Verified and not verified
-
-Closed-form plate deflection and safety factor are arithmetic, not validation:
-6 mm gave 0.688 mm (FAIL); the shipped 10 mm plate gives 0.288 mm, SF 12.99.
-FEM, modal ≥ 40 Hz, ASTM E74 calibration and reference-plate CoP validation are
-**UNRUN**, stated as such on sheets 01 and 04 and on deck page 12. Rev A reads
-vertical force only; shear is inferred by the model. No clinical or injury-risk
-claim is made.
-
-## Mocks before production
-
-This drawing set is the accepted mock. It stays as HTML/SVG on the project's real
-palette; no layout code is imported into production. Undo is deleting this folder.
+Before the 13:59 pass these files were flat in this folder. The old names
+`sheet-a0*-2400.png`, `sheet-2000.png`, `sheet-16x9-*`, `story-0*`, `eng-*`,
+`shot-*`, `crop-*`, `crops/` and `audit/` are superseded by the folders above;
+`JOURNAL.md` holds the record. `FILE-DATES.md` keeps their original dates.

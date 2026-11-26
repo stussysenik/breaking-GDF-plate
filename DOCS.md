@@ -1,6 +1,8 @@
 # DOCS — developer's board
 
 ## Active
+- R&D folder organized into `views/`, `sheets/`, `deck/`, `story/`, `_source/`, `parts/`, `archive/`; each with a source → output → destination README
+- Consolidated `BF-VIEWS` sheet: six named perspectives, one A1 page, no prose or section numbers
 - A1 sheet BF-A-01 Rev A composed from real FreeCAD TechDraw projections; baseline 23/23 GREEN
 - FreeCAD 1.1.4 installed at /Applications/FreeCAD.app; headless CLI at Contents/Resources/bin/freecadcmd
 - FEM, modal, ASTM E74 and reference-plate gates remain unrun and are stated as such on the sheet
@@ -13,6 +15,27 @@
 - [ ] 2026-11-26 — Approve drawing set scope
 - [x] 2026-11-26 — Install FreeCAD 1.1.4 and build the parametric B-rep; baseline GREEN
 - [x] 2026-11-26 — Export TechDraw A1 views and compose BF-A-01 with GD&T, BOM and real parts
+- [x] 2026-11-26 — Compose six named perspectives on one A1 sheet; verify 2400 px and 16:9 renders
+- [x] 2026-11-26 — Nested R&D folders, dated READMEs, descriptive raster names; render scripts repointed and verified
 - [ ] 2026-11-26 — Wire freecad-mcp addon and server into opencode
 - [ ] 2026-11-26 — Run FreeCAD FEM: 2500 N point load, four cell seats fixed, modal check
 - [ ] 2026-11-26 — Validate against a reference 3D force plate before any clinical claim
+
+## Plan — more pages and models (2026-11-26, owner "do all that")
+
+Four A1 sheets become native FreeCAD TechDraw pages; the two sheet domains that
+were BOM-only become real B-rep models. Every model and every page ships in a
+clean variant (geometry only) and a commented variant (one-line role notes on
+each solid / annotation notes on each page). No claim is promoted: FEM, modal,
+ASTM E74 and reference-plate stay UNRUN.
+
+- [ ] P1 — `build_vision.py`: model three cameras, tripods, floor proxy; clean `BF-VisionRig.FCStd` + STEP
+- [ ] P2 — `build_signal.py`: model ADC/MCU/host/power envelopes; clean `BF-SignalChain.FCStd` + STEP
+- [ ] P3 — `build_comments.py`: commented variants of all three clean models, one `Comment` per solid
+- [ ] P4 — `check_models.py`: counts, bbox and comment coverage on all six models
+- [ ] P5 — `build_pages.py`: four clean A1 TechDraw pages from the three models
+- [ ] P6 — `build_pages.py`: four commented pages = same views + `DrawViewAnnotation` notes
+- [ ] P7 — verify every FCStd reopens in FreeCAD and every page has template + views
+- [ ] P8 — update `cad/README.md`, `JOURNAL.md`, root `DOCS.md` in the same change
+
+Dependency order P1→P2→P3→P4→P5→P6→P7→P8. Checkpoint after P4 and P7.
