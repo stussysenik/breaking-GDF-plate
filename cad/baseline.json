@@ -1,0 +1,94 @@
+{
+  "sheet": "BF-A-01",
+  "rev": "A",
+  "units": "mm",
+  "model": "FreeCAD B-rep",
+  "bbox": [
+    904.0,
+    904.0,
+    124.0
+  ],
+  "bbox_min": [
+    -452.0,
+    -452.0,
+    0.0
+  ],
+  "bbox_max": [
+    452.0,
+    452.0,
+    124.0
+  ],
+  "solids": 157,
+  "counts": {
+    "Rail": 4,
+    "Bearer": 6,
+    "Base": 9,
+    "Top": 9,
+    "Grip": 9,
+    "Cell": 36,
+    "Button": 36,
+    "Foot": 36,
+    "Seal": 12
+  },
+  "mass_kg": 94.913,
+  "mass_by_group_kg": {
+    "Rail": 3.748,
+    "Bearer": 5.124,
+    "Base": 17.496,
+    "Top": 21.87,
+    "Grip": 1.944,
+    "Cell": 37.62,
+    "Button": 0.9,
+    "Foot": 6.12,
+    "Seal": 0.096
+  },
+  "stack_mm": 124,
+  "z_levels": {
+    "floor": 0,
+    "rail_top": 40,
+    "foot_top": 64,
+    "base_top": 72,
+    "cell_top": 104,
+    "button_top": 112,
+    "plate_top": 122,
+    "deck_top": 124
+  },
+  "cells_per_tile": 4,
+  "tiles": 9,
+  "channels": 36,
+  "rails_x": [
+    -422,
+    -151,
+    151,
+    422
+  ],
+  "bearers_y": [
+    -387,
+    -217,
+    -85,
+    85,
+    217,
+    387
+  ],
+  "bearer_l": 824,
+  "load_points_xy": [
+    125,
+    85
+  ],
+  "foot_points_xy": [
+    135,
+    85
+  ],
+  "design_load_N": 2500,
+  "deflection_closed_form_mm": 0.288,
+  "gates": {
+    "fem": "NOT RUN",
+    "modal": "NOT RUN",
+    "astm_e74": "NOT RUN",
+    "reference_plate": "NOT RUN"
+  },
+  "findings": [
+    "solid-model mass is conservative: 36 cells are modelled as solid steel envelopes; DYX-301 is lighter, so the 83.4 kg BOM figure stands and the geometric figure is an upper bound",
+    "outer rails moved from x=+/-452 to +/-422 so the frame stays inside the 904 envelope and the 824 bearers overlap the outer rails"
+  ]
+}
