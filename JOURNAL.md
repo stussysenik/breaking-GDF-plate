@@ -72,3 +72,11 @@ Append-only. Dated entries; a changed mind is a new entry marking the old one su
 - Misregistered material hatches were removed from the two details rather than shipped offset from the CAD linework. The section hatches that were verified aligned remain.
 - `sheet.js` is superseded by `sheet-01.js` … `sheet-04.js` + `deck.js`; removed so the drawing has one source. `sheet-2000.png` and both `sheet-16x9-*.png` were regenerated from the new sheet 01.
 - Verified in the real Chrome render: 4 A1 sheets at 2400 px, 24 deck PNGs at both sizes, corner pixel `srgb(251,250,247)`. FEM, modal ≥ 40 Hz, ASTM E74 and reference-plate validation remain UNRUN at sheet 01 and deck 12. No push in this turn — publishing needs owner yes in the turn.
+
+## 2026-11-26 — Instagram Story set, ten frames at 1080 × 1920
+
+- Owner asked for clean visual diagrams that read as a product showcase at the exact Instagram Story destination, with individual views, exploded views and a composed finale, minimal type and numbers.
+- Built `BF-STORY.html?p=1…10` + `story.js` at 1080×1920, 9:16, with all essential content inside x 72…1008 and y 248…1580 for the profile and reply bars. One noun, one number and one physical view per frame: FLOOR, PLAN, TILE, STACK, CELL, JOINT, VISION, OPENED, APART, TOGETHER.
+- Both exploded frames are derived from real TechDraw paths, not drawn illustrations. `OPENED` regroups `Section_A_A` into the seven measured layer bands; `APART` regroups `Plan` by tile. First render double-shifted the tiles because CAD paths already carry their native ±30-unit centres; corrected to a 10-unit extra separation and verified the three column ink runs land at x 246–407, 459–620, 672–833.
+- Plan frame was reduced from all 1336 projection paths to the 344 structural lines after the full projection turned to noise on a phone; nine red dots mark the nine tile centres.
+- `STORY-PHILOSOPHY.md` records the visual brief; `story-render.sh` reproduces `story-01.png` … `story-10.png` and `story-contact.png`. All ten frames inspected in Chrome at the destination size; corner pixel remains `srgb(251,250,247)`. No push in this turn.

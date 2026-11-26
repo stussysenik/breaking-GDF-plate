@@ -50,6 +50,26 @@ first-angle projection.
   with the earlier single-sheet export.
 - `render.sh` — reproduces every committed raster from the same sources.
 
+## Instagram Story set
+
+`BF-STORY.html?p=1…10` + `story.js` — ten frames at the exact Story destination,
+**1080 × 1920 px, 9:16**. The sequence is a tap-through: `FLOOR → PLAN → TILE →
+STACK → CELL → JOINT → VISION → OPENED → APART → TOGETHER`. Each frame carries one
+noun, one number and one physical view. Essential content stays inside x 72…1008,
+y 248…1580 so the Instagram profile bar and reply bar cannot cover it.
+
+`OPENED` and `APART` are true exploded views, not illustrations: the first regroups
+the `Section_A_A` TechDraw paths into the seven measured layer bands and pulls them
+apart in assembly order; the second regroups the `Plan` paths by tile and adds a
+10-unit separation beyond the native 30-unit pitch. The dashed square in `APART` is
+the assembled 904 mm footprint. `TOGETHER` composes the isometric with the plan,
+section and cell interface as three thumbnails.
+
+`story-01.png` … `story-10.png` are the ten delivery files, each 1080×1920.
+`story-contact.png` is a 5×2 proof sheet, not a Story frame. `story-render.sh`
+reproduces all ten. `STORY-PHILOSOPHY.md` records the visual brief: warm paper,
+graphite linework, oxide red only where force enters or a boundary is crossed.
+
 ## Verified and not verified
 
 Closed-form plate deflection and safety factor are arithmetic, not validation:

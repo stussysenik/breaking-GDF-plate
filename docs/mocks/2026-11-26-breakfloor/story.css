@@ -1,0 +1,15 @@
+/* Instagram Story — exact destination 1080 × 1920 px, 9:16.
+   Safe area: x 72…1008, y 248…1580 (top profile bar, bottom reply bar). */
+svg.story{width:1080px;height:1920px}
+.story .thin{stroke-width:2}
+.story .hair{stroke-width:1}
+.story .acc{stroke-width:2.4}
+.story .dash{stroke-width:1.6;stroke-dasharray:12 7}
+
+/* TechDraw linework arrives in millimetre units and is scaled per view. */
+.story .cadview path,.story .cadview line,.story .cadview polyline,
+.story .cadview polygon,.story .cadview circle{
+  stroke:var(--ink);stroke-width:.45;fill:none;stroke-linecap:butt;stroke-linejoin:miter
+}
+.story text{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;fill:var(--ink)}
+.story .lbl{paint-order:stroke;stroke:var(--paper);stroke-width:6;stroke-linejoin:round}
