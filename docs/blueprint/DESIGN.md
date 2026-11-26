@@ -5,7 +5,7 @@ Mechatronic + electrical + industrial design of a 3×3 ground-force floor with t
 ## 1. What the machine is
 
 - **Deck:** 9 independent force cells, 300×300 mm each, 2 mm gap, 904×904 mm overall.
-- **Per cell:** 4 shear-beam load cells at (±85, ±85) mm → vertical GRF Fz and centre of pressure (CoP x,y).
+- **Per cell:** 4 shear-beam load cells at (±125, ±85) mm → vertical GRF Fz and centre of pressure (CoP x,y).
 - **Acquisition:** ADS131M04 4-channel simultaneous 24-bit ADC per cell; 36 channels at 1 kHz, common clock, hardware sync pulse.
 - **Vision:** 3 matched iPhone Pros, ARKit `sceneDepth` at 60 Hz (depth stream effectively 30 Hz, 320×240, 1–3 cm accurate to ~4 m), RGB at 60 Hz.
 - **Sync:** MCU drives visible LED cue inside all three frustums; optical cue frame + keypoint-velocity cross-correlation align video to the force clock. iPhone has no hardware genlock — this is software alignment with a stated residual, not a claim of genlock.
@@ -17,7 +17,7 @@ Mechatronic + electrical + industrial design of a 3×3 ground-force floor with t
 |---|---|---|
 | C1 | Impact transients < 10 ms | ≥1 kHz sampling, simultaneous ADC, analog anti-alias at ~500 Hz. HX711 and ADS1256-multiplexed are rejected. |
 | C2 | Load range: chair freeze ≈ 0.69 BW on one hand (247 kPa radial palm) to 3–5 BW flare landings | 500 kg cells → 19.6 kN headroom per cell; PGA 64 on 10 mV full scale; 24-bit noise floor ~0.1 N. |
-| C3 | Deflection < 0.3 mm at peak load | 10 mm top plate + 8 mm base plate + two 40×40×2 mm box tubes per cell; structural epoxy; steel brackets. Closed form at 2500 N: 6 mm top plate gave 0.688 mm (FAIL); 10 mm gives 0.288 mm (PASS). FEM not yet run. |
+| C3 | Deflection < 0.3 mm at peak load | 10 mm top plate + 8 mm base plate on a 60×40×2 mm RHS frame; four feet per tile under the cell load points. Closed form at 2500 N: 6 mm top plate gave 0.688 mm (FAIL); 10 mm gives 0.288 mm (PASS). FEM not yet run. |
 | C4 | Cross-talk: single-axis beams see shear as Fz | Mechanical isolation + a calibrated 6×n cross-talk matrix + learned residual (Rev A). Rev B adds 4 mid-side cantilever beams per cell for direct Fx/Fy. |
 | C5 | 2 mm inter-cell gap → hand/foot can straddle two cells | Sum Fz across loaded cells, interpolate CoP across the gap, EPDM bridge strip bonded one side only. |
 | C6 | iPhone sync is not genlock | Optical cue + OpenCap-style keypoint cross-correlation; report residual ≤ 8 ms (half a 60 fps frame) as a measured field, not an assumption. |
@@ -28,10 +28,12 @@ Mechatronic + electrical + industrial design of a 3×3 ground-force floor with t
 
 ## 3. Geometry and datums
 
-- Datum A = finished walking surface, Z = 0. X along deck row, Y along deck column.
+- Datum A = finished walking surface, Z = 124 mm above the floor. X along deck row, Y along deck column.
 - Cell centres: X,Y ∈ {−302, 0, +302} mm. Overall envelope 904×904 mm.
-- Load-cell centres within a cell: (±85, ±85) mm. CoP_x = Σ F_i x_i / Σ F_i with x_i = ±85 mm.
-- Stack (top → bottom): top plate 0…−10; cell −10…−42; base plate −42…−50; levelling foot −50…−74; subframe −74…−114. Total deck height 114 mm.
+- Load-cell load points within a tile: (±125, ±85) mm. Fixed ends at x = ±20, so each 130 mm DYX-301 beam runs outward from the tile centre. CoP_x = Σ F_i x_i / Σ F_i with x_i = ±125 mm.
+- Four levelling feet per tile at (±135, ±85) mm, directly under the cell load points.
+- Stack (floor → top): 60×40 RHS frame 0–40; levelling foot 40–64; base plate 64–72; cell 72–104; load button 104–112; top plate 112–122; PU grip 122–124. Total deck height **124 mm**.
+- Frame: 4 longitudinal 60×40 RHS at x = ±151, ±422, 904 mm long; 6 cross bearers 60×40 RHS at y = ±85, ±217, ±387, 824 mm long. Outer rails stay inside the 904 envelope and overlap the cross bearers by 20 mm.
 - Cameras (azimuth / radius / height, aimed at (0,0,600)):
   - C1 −45° / 2200 mm / 1500 mm → pitch 22.2°
   - C2 +45° / 2200 mm / 1500 mm → pitch 22.2°

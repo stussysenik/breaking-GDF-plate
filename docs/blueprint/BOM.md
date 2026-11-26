@@ -14,7 +14,7 @@ Prices are indicative street prices checked 2026-11-26; `est.` means scaled from
 | M05 | M12 cell bolts + washers + threadlock | A2-70, M12×1.75, 60 mm | 36 | $4 | $144 | |
 | M06 | Levelling foot | M10 adjust screw + locknut, ±10 mm | 36 | $3 | $108 | Needed: 9-cell coplanarity is the calibration baseline |
 | M07 | Gap bridge strip | EPDM 2×12×300 mm, bonded one side only | 12 | $2.5 | $30 | Prevents hand/foot falling into the 2 mm cell gap |
-| M08 | Subframe rail | 40×40×2 mm Al extrusion, 904 mm + cross members | 1 set | $120 | $120 | 6 longitudinal + 4 cross, bolted |
+| M08 | Subframe rail | 60×40×2 mm Al RHS, 4 × 904 mm + 6 × 824 mm | 1 set | $120 | $120 | Outer rails at x=±422 keep the frame inside 904; cross bearers overlap them by 20 mm |
 | M09 | Rail corner brackets | 90° Al gusset + M8 hardware | 24 | $2.5 | $60 | |
 | M10 | Cable tray | 60 mm slotted trunking + 9 dropouts | 1 set | $50 | $50 | Separates cell cable from sync/power |
 

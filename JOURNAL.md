@@ -25,3 +25,15 @@ Append-only. Dated entries; a changed mind is a new entry marking the old one su
 
 - `blueprint/BOM.md` and `blueprint/DESIGN.md` now live at `docs/blueprint/BOM.md` and `docs/blueprint/DESIGN.md`. Earlier entries use the old path and are left intact.
 - Commit `bf38d7e` staged the old paths as deletions; this entry restores both files at their current path. Content is unchanged from the 10 mm revision.
+
+## 2026-11-26 — FreeCAD B-rep and the A1 drawing
+
+- Owner asked whether the sheet was CAD. It was SVG only. Web research settled the tool: FreeCAD 1.1 has A1 ISO 5457/ISO 7200 TechDraw templates, scriptable B-Rep and FEM; Rhino 8 is installed but its Mac MCP bridge is unproven; Blender is mesh-only. Picked FreeCAD, Blender reserved for final renders.
+- Installed `freecad` cask 1.1.4. Headless CLI is `/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd`; no `FreeCADCmd` binary in this build.
+- `cad/build_model.py` builds the assembly from one constant table: 9 tiles, 36 DYX-301 envelopes, 36 feet, 12 EPDM strips, hollow 60×40 RHS frame. `cad/check_baseline.py` was written first and read RED with no baseline file; after the build it went GREEN 23/23.
+- Ruling: outer rails moved from x=±452 to x=±422 — the frame stays inside the 904 envelope and the 824 mm cross bearers overlap the outer rails by 20 mm. Cost: BOM M08 and DESIGN §3 were corrected in the same change.
+- Two baseline defects found and fixed before GREEN: longitudinal RHS outer boxes were 904 mm along X instead of Y (bbox X=1748), and the origin assertion expected 0 instead of −452.
+- `cad/build_sheet.py` creates an A1 TechDraw page on the shipped `A1_Landscape_ISO5457_advanced.svg` template and exports eight view SVGs. Headless whole-page SVG export is unavailable in FreeCAD 1.1, so views are exported individually and composed into `BF-A-01.html` with `cad_views.js`.
+- Visual gate at 2000 px: the first hidden-line isometric collapsed into a wireframe mess, so its source was restricted to frame, feet, top plates and grip; section and detail hatch fills were restored behind the CAD line work; Detail B's stray cell outlines were masked; the header was wrapped and the BOM moved up 6 mm off the frame line.
+- Mass discrepancy recorded, not hidden: 83.4 kg is the BOM figure; the solid model gives 94.9 kg because all 36 cell envelopes are solid steel. Note 14 on the sheet states both.
+- FEM, modal, ASTM E74 calibration and reference-plate validation remain unrun. Notes 10 and 12 on the sheet say so; no closed-form result is presented as validation.
