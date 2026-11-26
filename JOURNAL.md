@@ -20,3 +20,8 @@ Append-only. Dated entries; a changed mind is a new entry marking the old one su
 - No FEM has been run. Analysis sheet lists five unrun verification gates; no simulation result is presented as validation.
 - GD&T callouts cite ASME Y14.5-2018, general tolerance ISO 2768-m, surface finish Ra 1.6/3.2. M12 torque marked "per datasheet — VERIFY" rather than invented.
 - Verified in Chrome: six sheets render, no console errors, screenshots `eng-*.png` saved beside the canvas.
+
+## 2026-11-26 — path correction
+
+- `blueprint/BOM.md` and `blueprint/DESIGN.md` now live at `docs/blueprint/BOM.md` and `docs/blueprint/DESIGN.md`. Earlier entries use the old path and are left intact.
+- Commit `bf38d7e` staged the old paths as deletions; this entry restores both files at their current path. Content is unchanged from the 10 mm revision.
