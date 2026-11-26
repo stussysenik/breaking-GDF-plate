@@ -17,8 +17,9 @@ the scripts resolve against this folder's parent.
 | `sheet-01.js` | 04:02 | general arrangement composition | `../sheets/BF-A-01-*` |
 | `BF-DECK.html`, `deck.js` | 04:02 | twelve 16:9 pages | `../deck/` |
 | `render.sh` | 04:02 | reproduces views, sheets, deck | `../views/`, `../sheets/`, `../deck/` |
-| `BF-STORY.html`, `story.js`, `story.css`, `story-render.sh` | 13:24 | ten 9:16 frames | `../story/` |
+| `BF-STORY.html`, `story.js`, `story.css`, `story-render.sh` | 13:24 / 14:36 | fourteen 9:16 frames | `../story/` |
 | `BF-VIEWS.html`, `views.js` | 13:45 | one A1 sheet, six named perspectives | `../views/` |
+| `exploded_view.js` | 14:36 | eight separated solids from `cad/exploded_layers/` | `BF-STORY-14.png` |
 | `README.md` | 13:59 | this index | — |
 
 `engineering.html` and `mock.html` are stand-alone: their CSS and JS are inline.

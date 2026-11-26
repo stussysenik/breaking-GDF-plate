@@ -26,16 +26,23 @@ geometry; extrusion stays specified in `docs/blueprint/BOM.md`.
 | `BF-A-0{1..4}-TechDraw.FCStd` | 14:01 | four clean native A1 pages; A04 is annotation-only | drawing source in FreeCAD |
 | `BF-A-0{1..4}-TechDraw-commented.FCStd` | 14:01 | same pages with one annotation block each | annotated native drawing source |
 | `build_pages.py`, `check_pages.py` | 14:01–14:15 | rebuild all eight pages; 36/36 gate | regenerates the native page set |
+| `build_exploded.py` | 14:36 | separates one representative solid per layer; eight layer views | regenerates `BF-Exploded.FCStd`, `views/Exploded.svg`, `exploded_layers/*.svg`, `exploded.json` |
+| `BF-Exploded.FCStd` | 14:36 | editable TechDraw page of the separated solids | source of the exploded Story frame |
+| `views/Exploded.svg` | 14:36 | combined isometric of the separated stack | real geometry for the exploded frame |
+| `exploded_layers/*.svg` | 14:36 | one isometric projection per layer, eight files | per-part paths in `exploded_view.js` |
+| `exploded.json` | 14:36 | labels, source part names and Z offsets of each layer | manifest of what was separated |
+| `build_exploded_bundle.py` | 14:36 | writes `docs/mocks/2026-11-26-breakfloor/_source/exploded_view.js` | reproduces the Story bundle from the layer SVGs |
 
 ## View map
 
 `Plan`, `Front`, `Isometric`, `Tile_Open`, `Tile_T22`, `Section_A_A`,
-`Detail_Cell`, `Detail_B`, `Detail_C`. The sheets and Story frames name these
-same views; no alternative geometry is drawn by hand.
+`Detail_Cell`, `Detail_B`, `Detail_C`, plus `Exploded` (14:36). The sheets and
+Story frames name these same views; no alternative geometry is drawn by hand.
 
 Rebuild order: `build_model.py` → `check_baseline.py` → `build_vision.py` →
 `build_signal.py` → `build_comments.py` → `check_models.py` → `build_sheet.py` →
-`build_pages.py` → `check_pages.py` → copy `cad_views.js`. Page `addView` resets
+`build_pages.py` → `check_pages.py` → `build_exploded.py` →
+`build_exploded_bundle.py` → copy `cad_views.js`. Page `addView` resets
 view position to page centre, so scripts set `X`/`Y` **after** `addView`. The
 copy is byte-identical, checked with `cmp -s`. Generated `.FCBak` and
 `__pycache__` files are ignored by `cad/.gitignore`. The full dated inventory of

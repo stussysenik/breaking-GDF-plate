@@ -22,6 +22,7 @@ renamed files keep the date of their earlier name.
 | 13:45 | consolidated views | one A1 front sheet, six named perspectives; rasters at 13:48 |
 | 13:59 | R&D organization | nested folders, per-folder READMEs, named rasters, this date index |
 | 14:09 | Story v2 | chrome removed, spacing redistributed, SENSORS / PARTS / ASSEMBLED added; all rasters re-exported |
+| 14:36 | Story v3 — exploded | eight real B-rep layers separated in FreeCAD, per-layer TechDraw SVGs, leader callouts in frame 14 |
 
 Superseded in order: `mock.html` → `engineering.html` → `sheet.js` →
 `sheet-01…04.js` + `deck.js` → `views.js` as the front sheet.
@@ -32,9 +33,9 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 
 | Created | File | Commit | Subject |
 |---|---|---|---|
-| 2026-11-26 01:23 · last 2026-11-26 14:13 | `DOCS.md` | 027dd8c | draw(story): clean thirteen frames |
-| 2026-11-26 01:23 · last 2026-11-26 14:13 | `JOURNAL.md` | 027dd8c | draw(story): clean thirteen frames |
-| 2026-11-26 01:23 · last 2026-11-26 14:13 | `docs/mocks/2026-11-26-breakfloor/README.md` | 027dd8c | draw(story): clean thirteen frames |
+| 2026-11-26 01:23 · last 2026-11-26 14:21 | `DOCS.md` | 7d6ded1* | cad(set): clean commented variants |
+| 2026-11-26 01:23 · last 2026-11-26 14:21 | `JOURNAL.md` | 7d6ded1* | cad(set): clean commented variants |
+| 2026-11-26 01:23 · last 2026-11-26 14:13 | `docs/mocks/2026-11-26-breakfloor/README.md` | 027dd8c* | draw(story): clean thirteen frames |
 | 2026-11-26 01:23 | `docs/mocks/2026-11-26-breakfloor/_source/mock.html` | cb5228f | feat(mock): preview deck blueprints |
 | 2026-11-26 01:23 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/mock-A0-dark.png` | cb5228f | feat(mock): preview deck blueprints |
 | 2026-11-26 01:23 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/mock-iso.png` | cb5228f | feat(mock): preview deck blueprints |
@@ -47,12 +48,12 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 | 2026-11-26 01:38 · last 2026-11-26 03:18 | `docs/blueprint/BOM.md` | c625c2a | docs(geometry): rails mass gates |
 | 2026-11-26 01:38 · last 2026-11-26 03:18 | `docs/blueprint/DESIGN.md` | c625c2a | docs(geometry): rails mass gates |
 | 2026-11-26 03:18 | `cad/.gitignore` | ceb2ffe | chore(cad): ignore generated backups |
-| 2026-11-26 03:18 | `cad/BF-A-01-TechDraw.FCStd` | 4f21d92* | cad(model): brep baseline green |
+| 2026-11-26 03:18 · last 2026-11-26 14:21 | `cad/BF-A-01-TechDraw.FCStd` | 7d6ded1 | cad(set): clean commented variants |
 | 2026-11-26 03:18 | `cad/BF-A-01.FCStd` | 4f21d92 | cad(model): brep baseline green |
 | 2026-11-26 03:18 | `cad/BF-A-01.step` | 4f21d92 | cad(model): brep baseline green |
 | 2026-11-26 03:18 | `cad/baseline.json` | 4f21d92 | cad(model): brep baseline green |
 | 2026-11-26 03:18 · last 2026-11-26 03:27 | `cad/build_model.py` | 85b990c | draw(review): bom symbols torque |
-| 2026-11-26 03:18 · last 2026-11-26 03:27 | `cad/build_sheet.py` | 85b990c* | draw(review): bom symbols torque |
+| 2026-11-26 03:18 · last 2026-11-26 14:21 | `cad/build_sheet.py` | 7d6ded1 | cad(set): clean commented variants |
 | 2026-11-26 03:18 | `cad/cad_views.js` | 4f21d92 | cad(model): brep baseline green |
 | 2026-11-26 03:18 | `cad/check_baseline.py` | 4f21d92 | cad(model): brep baseline green |
 | 2026-11-26 03:18 | `cad/views/Detail_B.svg` | 4f21d92 | cad(model): brep baseline green |
@@ -171,10 +172,10 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 | 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/sheets/BF-A-02-2400.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
 | 2026-11-26 04:02 · last 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/sheets/BF-A-03-2400.png` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/sheets/BF-A-04-2400.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
-| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/BF-STORY.html` | 01cdc31 | draw(story): ten instagram frames |
-| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story-render.sh` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/BF-STORY.html` | 01cdc31* | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story-render.sh` | 01cdc31* | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story.css` | 01cdc31 | draw(story): ten instagram frames |
-| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story.js` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story.js` | 01cdc31* | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-01.png` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-02.png` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-03.png` | 01cdc31 | draw(story): ten instagram frames |
@@ -185,44 +186,13 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-08.png` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-09.png` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-10.png` | 01cdc31 | draw(story): ten instagram frames |
-| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-contact.png` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-contact.png` | 01cdc31* | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/STORY-PHILOSOPHY.md` | 01cdc31 | draw(story): ten instagram frames |
-| 2026-11-26 13:59 | `cad/BF-A-01-TechDraw-commented.20261126-140805.FCBak` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-A-01-TechDraw-commented.FCStd` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-A-01-TechDraw.20261126-140805.FCBak` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-A-01-commented.FCStd` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-A-02-TechDraw-commented.20261126-140805.FCBak` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-A-02-TechDraw-commented.FCStd` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-A-02-TechDraw.20261126-140805.FCBak` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-A-02-TechDraw.FCStd` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-A-03-TechDraw-commented.20261126-140805.FCBak` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-A-03-TechDraw-commented.FCStd` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-A-03-TechDraw.20261126-140805.FCBak` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-A-03-TechDraw.FCStd` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-A-04-TechDraw-commented.20261126-140805.FCBak` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-A-04-TechDraw-commented.FCStd` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-A-04-TechDraw.20261126-140805.FCBak` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-A-04-TechDraw.FCStd` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-SignalChain-commented.FCStd` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-SignalChain.FCStd` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-SignalChain.step` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-VisionRig-commented.FCStd` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-VisionRig.FCStd` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/BF-VisionRig.step` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/build_comments.py` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/build_pages.py` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/build_signal.py` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/build_vision.py` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/check_models.py` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/check_pages.py` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/pages-check.txt` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/signal-baseline.json` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 13:59 | `cad/vision-baseline.json` | — | concurrent or organization work, uncommitted |
-| 2026-11-26 14:03 | `cad/README.md` | ea0f2ae | docs(rnd): nest dated folders |
+| 2026-11-26 14:03 · last 2026-11-26 14:21 | `cad/README.md` | 7d6ded1* | cad(set): clean commented variants |
 | 2026-11-26 14:03 | `docs/blueprint/README.md` | ea0f2ae | docs(rnd): nest dated folders |
-| 2026-11-26 14:03 · last 2026-11-26 14:13 | `docs/mocks/2026-11-26-breakfloor/FILE-DATES.md` | 027dd8c | draw(story): clean thirteen frames |
+| 2026-11-26 14:03 · last 2026-11-26 14:13 | `docs/mocks/2026-11-26-breakfloor/FILE-DATES.md` | 19a2453* | docs(dates): refresh inventory |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/_source/BF-VIEWS.html` | ea0f2ae | docs(rnd): nest dated folders |
-| 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/_source/README.md` | ea0f2ae | docs(rnd): nest dated folders |
+| 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/_source/README.md` | ea0f2ae* | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/_source/views.js` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/archive/README.md` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/README.md` | ea0f2ae | docs(rnd): nest dated folders |
@@ -230,10 +200,47 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/deck/README.md` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/parts/README.md` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/sheets/README.md` | ea0f2ae | docs(rnd): nest dated folders |
-| 2026-11-26 14:03 · last 2026-11-26 14:13 | `docs/mocks/2026-11-26-breakfloor/story/README.md` | 027dd8c | draw(story): clean thirteen frames |
+| 2026-11-26 14:03 · last 2026-11-26 14:13 | `docs/mocks/2026-11-26-breakfloor/story/README.md` | 027dd8c* | draw(story): clean thirteen frames |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/views/README.md` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/views/views-16x9.png` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/views/views-2400.png` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:13 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-11.png` | 027dd8c | draw(story): clean thirteen frames |
 | 2026-11-26 14:13 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-12.png` | 027dd8c | draw(story): clean thirteen frames |
 | 2026-11-26 14:13 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-13.png` | 027dd8c | draw(story): clean thirteen frames |
+| 2026-11-26 14:21 | `cad/BF-A-01-TechDraw-commented.FCStd` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/BF-A-01-commented.FCStd` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/BF-A-02-TechDraw-commented.FCStd` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/BF-A-02-TechDraw.FCStd` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/BF-A-03-TechDraw-commented.FCStd` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/BF-A-03-TechDraw.FCStd` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/BF-A-04-TechDraw-commented.FCStd` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/BF-A-04-TechDraw.FCStd` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/BF-SignalChain-commented.FCStd` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/BF-SignalChain.FCStd` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/BF-SignalChain.step` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/BF-VisionRig-commented.FCStd` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/BF-VisionRig.FCStd` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/BF-VisionRig.step` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/build_comments.py` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/build_pages.py` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/build_signal.py` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/build_vision.py` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/check_models.py` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/check_pages.py` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/signal-baseline.json` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:21 | `cad/vision-baseline.json` | 7d6ded1 | cad(set): clean commented variants |
+| 2026-11-26 14:36 | `cad/BF-Exploded.FCStd` | — | new this session, uncommitted |
+| 2026-11-26 14:36 | `cad/build_exploded.py` | — | new this session, uncommitted |
+| 2026-11-26 14:36 | `cad/build_exploded_bundle.py` | — | new this session, uncommitted |
+| 2026-11-26 14:36 | `cad/exploded.json` | — | new this session, uncommitted |
+| 2026-11-26 14:36 | `cad/exploded_layers/X_M01_TOP.svg` | — | new this session, uncommitted |
+| 2026-11-26 14:36 | `cad/exploded_layers/X_M02_BASE.svg` | — | new this session, uncommitted |
+| 2026-11-26 14:36 | `cad/exploded_layers/X_M03_BUTTON.svg` | — | new this session, uncommitted |
+| 2026-11-26 14:36 | `cad/exploded_layers/X_M03_CELL.svg` | — | new this session, uncommitted |
+| 2026-11-26 14:36 | `cad/exploded_layers/X_M06_FOOT.svg` | — | new this session, uncommitted |
+| 2026-11-26 14:36 | `cad/exploded_layers/X_M07_GRIP.svg` | — | new this session, uncommitted |
+| 2026-11-26 14:36 | `cad/exploded_layers/X_M08_BEARER.svg` | — | new this session, uncommitted |
+| 2026-11-26 14:36 | `cad/exploded_layers/X_M08_RAIL.svg` | — | new this session, uncommitted |
+| 2026-11-26 14:36 | `cad/views/Exploded.svg` | — | new this session, uncommitted |
+| 2026-11-26 14:36 | `docs/mocks/2026-11-26-breakfloor/_source/exploded_view.js` | — | new this session, uncommitted |
+| 2026-11-26 14:36 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-14.png` | — | new this session, uncommitted |

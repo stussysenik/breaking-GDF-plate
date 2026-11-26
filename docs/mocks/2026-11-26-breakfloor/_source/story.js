@@ -254,5 +254,34 @@ function p13() {
   });
 }
 
-const frames = [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13];
+/* 14 — exploded assembly, one representative part per layer, leader callouts.
+   Each layer is a real TechDraw projection of a solid from BF-A-01.FCStd;
+   only the on-screen spacing is composed. */
+function p14() {
+  shell('EXPLODED');
+  const k = 2;
+  const place = {
+    'M01 TOP': [540, 735], 'M02 BASE': [520, 1175],
+    'M03 BUTTON': [560, 880], 'M03 CELL': [575, 975],
+    'M06 FOOT': [540, 1315], 'M07 GRIP': [540, 500],
+    'M08 BEARER': [540, 1395], 'M08 RAIL': [540, 1500]
+  };
+  const side = {
+    'M01 TOP': 'R', 'M02 BASE': 'R', 'M03 BUTTON': 'R', 'M03 CELL': 'L',
+    'M06 FOOT': 'L', 'M07 GRIP': 'L', 'M08 BEARER': 'R', 'M08 RAIL': 'L'
+  };
+  EXPLODED.forEach(L => {
+    const [cx, cy] = place[L.label];
+    const grp = g({ transform: `translate(${cx} ${cy}) scale(${k})`, class: 'cadview' });
+    L.paths.forEach(d => mk('path', { d }, grp));
+    const s = side[L.label], lx = s === 'L' ? 96 : 984;
+    const ex = cx + (s === 'L' ? -L.bbox.x1 * k : L.bbox.x1 * k);
+    const tx = ex + (s === 'L' ? -18 : 18);
+    line(lx + (s === 'L' ? 8 : -8), cy, tx, cy, 'hair');
+    circ(tx, cy, 3, '', ACC);
+    txt(lx, cy - 12, L.label, { size: 22, anchor: s === 'L' ? 'start' : 'end', weight: 500, cls: 'lbl' });
+  });
+}
+
+const frames = [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14];
 frames[P - 1]();

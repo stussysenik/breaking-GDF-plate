@@ -1,0 +1,53 @@
+{
+  "view": "Exploded",
+  "direction": [
+    1,
+    -1,
+    1
+  ],
+  "scale": 0.5,
+  "svg": "/Users/s3nik/Desktop/breaking-GDF-plate/cad/views/Exploded.svg",
+  "bytes": 5027,
+  "layers": [
+    {
+      "label": "M08 RAIL",
+      "source": "Rail_L3 segment",
+      "z_mm": 0
+    },
+    {
+      "label": "M08 BEARER",
+      "source": "Bearer_B4 segment",
+      "z_mm": 40
+    },
+    {
+      "label": "M06 FOOT",
+      "source": "Foot_T22_PP",
+      "z_mm": 120
+    },
+    {
+      "label": "M02 BASE",
+      "source": "Base_T22",
+      "z_mm": 200
+    },
+    {
+      "label": "M03 CELL",
+      "source": "Cell_T22_PP",
+      "z_mm": 280
+    },
+    {
+      "label": "M03 BUTTON",
+      "source": "Button_T22_PP",
+      "z_mm": 360
+    },
+    {
+      "label": "M01 TOP",
+      "source": "Top_T22",
+      "z_mm": 440
+    },
+    {
+      "label": "M07 GRIP",
+      "source": "Grip_T22",
+      "z_mm": 520
+    }
+  ]
+}

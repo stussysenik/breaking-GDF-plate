@@ -105,6 +105,15 @@ Append-only. Dated entries; a changed mind is a new entry marking the old one su
 - Added three frames: `SENSORS` places all 36 load cells at ±85 mm from each tile centre, `PARTS` lays out tile / cell / joint with BOM IDs, `ASSEMBLED` composes four views with the sensor map. `OPENED` labels each exploded layer with its BOM ID; label anchors moved to each band's native top edge after the first render shifted them one band down.
 - Re-exported all 13 Story frames and the full 2 + 7 + 24 raster set, regenerated `BF-STORY-contact.png` as a 5×3 proof, and visually checked frames 01, 08, 11, 12, 13. No push in this turn.
 
+## 2026-11-26 — exploded Story frame
+
+- Owner asked for an exploded view in the Story format, in the manner of a conventional parts illustration with leader callouts. Kept the noun-and-rule shell, warm paper, graphite ink and safe area; no counter, brand or statistic.
+- `cad/build_exploded.py` opens the verified `BF-A-01.FCStd`, takes one representative solid per layer (rail segment, bearer segment, foot, base, cell, button, top, grip), translates each along Z and exports a TechDraw isometric at (1,-1,1). Outputs `BF-Exploded.FCStd`, `views/Exploded.svg`, `exploded_layers/*.svg`, `exploded.json`.
+- First attempt failed on `o.Shape.translate()` — a shape fetched from a document object is immutable in FreeCAD 1.1.4. Fix: copy the shape, translate the copy, reassign. Cut segments were halved so the rail and bearer do not dominate the frame.
+- `cad/build_exploded_bundle.py` recovers each layer's registration by translation-invariant path signatures, then writes `_source/exploded_view.js` with one callable path group per BOM-labelled layer. Combined-view matching was rejected: per-layer views are centred on their own geometry, so only signature matching survives.
+- `story.js` frame 14 places the eight groups in a vertical cascade at scale 2, alternating leader callouts left and right with a red terminal dot. Geometry stays real; only screen spacing is composed.
+- Re-rendered all 14 frames, rebuilt the 5×3 contact proof at 14:36 and visually checked frame 14 and the contact sheet. No push in this turn.
+
 ## 2026-11-26 — more FreeCAD pages and models
 
 - Owner said "make sure to have all the CAD files ... clean versions but also commented versions", then "more pages and models": all four A1 sheets are now native TechDraw pages, and the two BOM-only domains are real B-rep envelopes.
