@@ -1,6 +1,6 @@
 """BF-A-01 — TechDraw page from the verified B-rep.
 
-Run: FreeCADCmd build_sheet.py
+Run: /Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd build_sheet.py
 Out: BF-A-01-TechDraw.FCStd, views/*.svg, techdraw.json
 
 The page holds the real projections; the SVG files are the line work the

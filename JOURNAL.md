@@ -37,3 +37,12 @@ Append-only. Dated entries; a changed mind is a new entry marking the old one su
 - Visual gate at 2000 px: the first hidden-line isometric collapsed into a wireframe mess, so its source was restricted to frame, feet, top plates and grip; section and detail hatch fills were restored behind the CAD line work; Detail B's stray cell outlines were masked; the header was wrapped and the BOM moved up 6 mm off the frame line.
 - Mass discrepancy recorded, not hidden: 83.4 kg is the BOM figure; the solid model gives 94.9 kg because all 36 cell envelopes are solid steel. Note 14 on the sheet states both.
 - FEM, modal, ASTM E74 calibration and reference-plate validation remain unrun. Notes 10 and 12 on the sheet say so; no closed-form result is presented as validation.
+
+## 2026-11-26 — reviewer corrections to BF-A-01
+
+- Fresh read-only review of `4f21d92..ceb2ffe`: no Critical; two Important, three Minor. All five fixed here.
+- Drawing BOM IDs and quantities now match `docs/blueprint/BOM.md` exactly; the sheet is an abridged list. Section balloons re-ordered to follow their targets (top plate, M12 bolt, cell, base plate, foot, rail) so leaders do not cross. The stack-up column is now headed LYR — its 1–7 are layer indices, not BOM item numbers.
+- First-angle symbol corrected: the trapezoid's narrow end now points away from the concentric circles, per ISO 5456-2 and ISO 128-3 (verified against gdandtbasics and checkedcalc, 2026-11-26).
+- Deleted the hand-drawn tile outline that duplicated the TechDraw `Tile_Open` view; all drawn geometry on the sheet now comes from the B-rep.
+- M12 40 N·m, M10 20 N·m and M6 9 N·m were invented — removed. Note 6 and Detail C now say "per DYX-301 datasheet — VERIFY before release", matching the earlier recorded decision.
+- Both CAD script docstrings name the verified absolute `freecadcmd` path; `FreeCADCmd` does not exist in this build.

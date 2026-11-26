@@ -225,7 +225,7 @@ function titleBlock() {
 
   // first-angle projection symbol
   const sx = x + 128, sy = y + 75;
-  poly([[sx, sy - 3.4], [sx + 6, sy - 1.6], [sx + 6, sy + 1.6], [sx, sy + 3.4]], 'thin');
+  poly([[sx, sy - 1.6], [sx + 6, sy - 3.4], [sx + 6, sy + 3.4], [sx, sy + 1.6]], 'thin');
   circ(sx + 13, sy, 4.2, 'thin');
   circ(sx + 13, sy, 1.8, 'thin');
   text(x + w - 2, y + 72.2, 'FIRST ANGLE', { size: 1.5, anchor: 'end', fill: MUT, ls: .08 });
@@ -342,12 +342,11 @@ function section() {
 
   // balloons (right column)
   balloon(1, 697, 132, SX(181) - 1, y(118));
-  balloon(2, 697, 140, SX(181) - 1, y(123));
-  balloon(4, 697, 148, SX(125) + 3, y(108));
-  balloon(3, 697, 156, SX(150) - 1, y(88));
-  balloon(5, 697, 166, SX(181) - 1, y(68));
-  balloon(6, 697, 176, SX(167) + 2, y(55));
-  balloon(7, 697, 190, SX(181) - 1, y(20));
+  balloon(5, 697, 140, SX(125) + 3, y(108));
+  balloon(3, 697, 148, SX(150) - 1, y(88));
+  balloon(2, 697, 156, SX(181) - 1, y(68));
+  balloon(6, 697, 166, SX(167) + 2, y(55));
+  balloon(8, 697, 176, SX(181) - 1, y(20));
 
   // gap note
   leader([[SX(151), y(126)], [SX(151) + 6, 126], [SX(151) + 6, 120]], SX(151) + 7.5, 119.4, '2 GAP');
@@ -363,6 +362,7 @@ function section() {
 function stackTable() {
   const x = 480, y = 240;
   text(x, y, 'STACK-UP', { size: 2.0, fill: MUT, ls: .16, weight: 500 });
+  text(x, y + 4.4, 'LYR', { size: 1.6, fill: MUT, ls: .06 });
   text(x + 60, y, 't', { size: 1.8, fill: MUT, anchor: 'middle' });
   text(x + 96, y, 'z', { size: 1.8, fill: MUT, anchor: 'middle' });
   line(x, y + 1.6, x + 220, y + 1.6, 'hair');
@@ -400,7 +400,6 @@ function tilePlan() {
   text(24, 192, 'TILE PLAN', { size: 3.6, weight: 500, ls: .14 });
   text(24, 196.4, 'SCALE 1:2  ·  TOP PLATE REMOVED', { size: 2.1, fill: MUT, ls: .08 });
 
-  rect(tx(-150), ty(150), 300 * TP.s, 300 * TP.s, 'thick');
   cadView('Tile_Open', TP.cx, TP.cy);
   line(tx(-150), ty(0), tx(150), ty(0), 'chain');
   line(tx(0), ty(-150), tx(0), ty(150), 'chain');
@@ -544,7 +543,7 @@ function detailC() {
   fcf(360, 458, ['perp', '0.10', 'A']);
   text(392, 462.2, 'STUD TO DATUM A', { size: 1.9, fill: MUT });
 
-  text(360, 472, 'M12 TORQUE 40 N·m · LOCTITE 243 · 10 MIN ENGAGEMENT', { size: 1.9, fill: MUT });
+  text(360, 472, 'M12 TORQUE PER DATASHEET — VERIFY · LOCTITE 243', { size: 1.9, fill: MUT });
 }
 
 /* ============================================================================
@@ -699,22 +698,23 @@ function photoCards() {
 /* ============================================================================
    10. BOM
    ========================================================================== */
+// Item IDs and quantities follow docs/blueprint/BOM.md exactly; this is an abridged list.
 const BOM = [
-  ['1', 'M01', 'TOP PLATE 300×300×10', '9', '6061-T6, anodised'],
-  ['2', 'M02', 'GRIP PAD 300×300×2', '9', 'PU 60A, VHB bonded'],
-  ['3', 'M03', 'LOAD CELL DYX-301', '36', '500 kg, 2.0 mV/V'],
-  ['4', 'M04', 'LOAD BUTTON M12', '36', 'steel, spherical seat'],
-  ['5', 'M05', 'BASE PLATE 300×300×8', '9', '6061-T6'],
+  ['1', 'M01', 'TOP PLATE + GRIP 300×300×10+2', '9', '6061-T6, PU 60A'],
+  ['2', 'M02', 'BASE PLATE 300×300×8', '9', '6061-T6'],
+  ['3', 'M03', 'SHEAR-BEAM CELL DYX-301', '36', '500 kg, 2 mV/V, button'],
+  ['4', 'M04', 'CELL MOUNT BRACKET', '36', '6 mm steel'],
+  ['5', 'M05', 'M12 CELL BOLT + WASHER', '36', 'A2-70, threadlock'],
   ['6', 'M06', 'LEVELLING FOOT M10', '36', '±10 mm, locknut'],
-  ['7', 'M08', 'RAIL 60×40×904', '4', '6061-T6 extrusion'],
-  ['8', 'M08', 'RAIL 60×40×824', '6', '6061-T6 extrusion'],
-  ['9', 'M09', 'CORNER GUSSET 60×60', '32', 'aluminium, M8'],
-  ['10', 'E01', 'ADC CARRIER ADS131M04', '9', '4 ch, 24 bit'],
-  ['11', 'E03', 'TEENSY 4.1', '1', 'SPI master'],
-  ['12', 'E04', 'RASPBERRY PI 5', '1', '8 GB, NVMe'],
-  ['13', 'C01', 'iPHONE 16 PRO', '3', 'LiDAR, matched set'],
-  ['14', 'C02', 'TRIPOD + CLAMP', '3', '1.5–2.3 m'],
-  ['15', '—',   'FASTENERS & SEALS', '1', 'M12/M10/M6, EPDM']
+  ['7', 'M07', 'GAP BRIDGE STRIP EPDM', '12', '2×12×300'],
+  ['8', 'M08', 'SUBFRAME RAIL 60×40×2', '1 set', '4 × 904 + 6 × 824'],
+  ['9', 'M09', 'CORNER GUSSET + M8', '24', '90° aluminium'],
+  ['10', 'M10', 'CABLE TRAY', '1 set', '60 mm, 9 dropouts'],
+  ['11', 'E01/E02', 'ADC CARRIER + INPUT', '9', '4 ch, 24 bit'],
+  ['12', 'E03', 'TEENSY 4.1', '1', 'SPI master'],
+  ['13', 'E04', 'RASPBERRY PI 5', '1', '8 GB, NVMe'],
+  ['14', 'C01', 'LiDAR iPHONE PRO', '3', 'matched, locked iOS'],
+  ['15', 'C02/C03', 'TRIPOD + CLAMP', '3', '1.5–2.3 m']
 ];
 
 function bom() {
@@ -747,7 +747,7 @@ const NOTES_L = [
   ['3', 'REMOVE BURRS; BREAK SHARP EDGES 0.2–0.5.'],
   ['4', 'DATUM A = WALKING SURFACE. B, C = TILE EDGES.'],
   ['5', 'TOP PLATE FLATNESS 0.10. DECK COPLANARITY', '0.30 ACROSS ALL NINE TILES.'],
-  ['6', 'CELL PRELOAD 20 % FS. TORQUE: M12 40 N·m,', 'M10 20 N·m, M6 9 N·m.'],
+  ['6', 'CELL PRELOAD 20 % FS. M12 TORQUE PER DYX-301', 'DATASHEET — VERIFY BEFORE RELEASE.'],
   ['7', 'CALIBRATE EACH TILE IN SITU PER ASTM E74;', 'VERIFY 50 kg AT EACH CORNER.']
 ];
 const NOTES_R = [

@@ -1,6 +1,6 @@
 """BF-A-01 — parametric B-rep assembly, authored in millimetres.
 
-Run:  FreeCADCmd build_model.py
+Run:  /Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd build_model.py
 Out:  BF-A-01.FCStd, BF-A-01.step, baseline.json
 
 The constants in M are the single source of truth. Every check in
