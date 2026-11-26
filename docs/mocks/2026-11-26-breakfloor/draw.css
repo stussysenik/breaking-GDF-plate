@@ -1,0 +1,34 @@
+:root{--paper:#fbfaf7;--ink:#17181a;--mut:#6f6f68;--acc:#a6402c}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{background:#dedbd4}
+body{display:flex;justify-content:center;align-items:flex-start}
+svg{display:block;background:var(--paper)}
+svg.a1{width:2400px;height:1694.7px}
+svg.deck{width:1920px;height:1080px}
+
+/* ISO 128 line weights, authored in sheet millimetres / deck pixels */
+.thin{stroke:var(--ink);stroke-width:.34;fill:none;stroke-linecap:butt;stroke-linejoin:miter}
+.hair{stroke:var(--ink);stroke-width:.14;fill:none;stroke-linecap:butt}
+.thick{stroke:var(--ink);stroke-width:.62;fill:none;stroke-linecap:butt;stroke-linejoin:miter}
+.frame{stroke:var(--ink);stroke-width:.68;fill:none}
+.dash{stroke:var(--ink);stroke-width:.3;fill:none;stroke-dasharray:3 1.4}
+.chain{stroke:var(--ink);stroke-width:.3;fill:none;stroke-dasharray:8 1.8 1 1.8}
+.acc{stroke:var(--acc);stroke-width:.5;fill:none}
+.lbl{paint-order:stroke;stroke:var(--paper);stroke-width:1.2;stroke-linejoin:round}
+text{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;fill:var(--ink)}
+text.lead{font-weight:500}
+text.cap{fill:var(--mut)}
+
+/* TechDraw linework: CSS wins over the generated presentation attribute */
+.cadview path,.cadview line,.cadview polyline,.cadview polygon,.cadview circle{stroke:var(--ink);stroke-width:.26;fill:none;stroke-linecap:butt;stroke-linejoin:miter}
+.cad-detail .cadview path,.cad-detail .cadview line,.cad-detail .cadview polyline,.cad-detail .cadview polygon,.cad-detail .cadview circle{stroke-width:.42}
+.deck .cadview path,.deck .cadview line,.deck .cadview polyline,.deck .cadview polygon,.deck .cadview circle{stroke-width:.18}
+.deck .cad-detail .cadview path,.deck .cad-detail .cadview line,.deck .cad-detail .cadview polyline,.deck .cad-detail .cadview polygon,.deck .cad-detail .cadview circle{stroke-width:.3}
+.deck .thin{stroke-width:1.4}
+.deck .hair{stroke-width:1}
+.deck .thick{stroke-width:2.6}
+.deck .frame{stroke-width:2}
+.deck .lbl{stroke-width:4}
+
+@page{size:A1 landscape;margin:0}
+@media print{html,body{background:none}svg.a1{width:841mm;height:594mm}svg.deck{width:338.67mm;height:190.5mm}}

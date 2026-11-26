@@ -52,3 +52,12 @@ Append-only. Dated entries; a changed mind is a new entry marking the old one su
 - Owner asked for extra 16:9 exports. Added `?fit=16x9` to `BF-A-01.html`: the same A1 SVG is centred on warm paper, scaled to viewport height, uncropped and undistorted. The A1 sheet stays the master; 16:9 files are derived.
 - Rendered `sheet-16x9-1920.png` (1920×1080) and `sheet-16x9-3840.png` (3840×2160) from the same `sheet.js` + `cad_views.js` source; both inspected in the real Chrome render.
 - No remote existed in `.git/config` and no GitHub repo by this name existed under `stussysenik`. Owner gave explicit push approval in this turn. Created private `stussysenik/breaking-GDF-plate` as `origin` — private is the reversible default for a BOM with prices; flipping to public is one command.
+
+## 2026-11-26 — pending work pushed
+
+- Owner said "push everything to remote"; staged the untracked work on `feat/freecad-brep` and pushed to `origin`.
+- `IDEA.md` preserves the source prompt and research behind the blueprint; committed as-is, not edited.
+- `cad/techdraw.json` records the A1 TechDraw template and exported view manifest; its absolute FreeCAD paths match the docstrings already in `cad/`.
+- `draw.css` and `draw.js` hold the shared line-weight, type-scale and hatch primitives for the four A1 sheets and the 16:9 deck.
+- Captures `c1–c4`, `crop-*`, `sheet-v*`, `crops/` and `audit/` are the revision proofs for that render pass, kept beside the source as earlier screenshot sets are.
+- `docs/mocks/.DS_Store` excluded through a root `.gitignore`; macOS metadata is not work.
