@@ -33,9 +33,9 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 
 | Created | File | Commit | Subject |
 |---|---|---|---|
-| 2026-11-26 01:23 · last 2026-11-26 14:21 | `DOCS.md` | 7d6ded1* | cad(set): clean commented variants |
-| 2026-11-26 01:23 · last 2026-11-26 14:21 | `JOURNAL.md` | 7d6ded1* | cad(set): clean commented variants |
-| 2026-11-26 01:23 · last 2026-11-26 14:13 | `docs/mocks/2026-11-26-breakfloor/README.md` | 027dd8c* | draw(story): clean thirteen frames |
+| 2026-11-26 01:23 · last 2026-11-26 14:41 | `DOCS.md` | ca3d593 | docs(board): close story task |
+| 2026-11-26 01:23 · last 2026-11-26 14:40 | `JOURNAL.md` | 5d1fe3b | draw(story): explode eight layers |
+| 2026-11-26 01:23 · last 2026-11-26 14:40 | `docs/mocks/2026-11-26-breakfloor/README.md` | 5d1fe3b | draw(story): explode eight layers |
 | 2026-11-26 01:23 | `docs/mocks/2026-11-26-breakfloor/_source/mock.html` | cb5228f | feat(mock): preview deck blueprints |
 | 2026-11-26 01:23 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/mock-A0-dark.png` | cb5228f | feat(mock): preview deck blueprints |
 | 2026-11-26 01:23 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/mock-iso.png` | cb5228f | feat(mock): preview deck blueprints |
@@ -172,10 +172,10 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 | 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/sheets/BF-A-02-2400.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
 | 2026-11-26 04:02 · last 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/sheets/BF-A-03-2400.png` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/sheets/BF-A-04-2400.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
-| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/BF-STORY.html` | 01cdc31* | draw(story): ten instagram frames |
-| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story-render.sh` | 01cdc31* | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/BF-STORY.html` | 01cdc31 | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story-render.sh` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story.css` | 01cdc31 | draw(story): ten instagram frames |
-| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story.js` | 01cdc31* | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story.js` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-01.png` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-02.png` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-03.png` | 01cdc31 | draw(story): ten instagram frames |
@@ -186,13 +186,13 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-08.png` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-09.png` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-10.png` | 01cdc31 | draw(story): ten instagram frames |
-| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-contact.png` | 01cdc31* | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-contact.png` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/STORY-PHILOSOPHY.md` | 01cdc31 | draw(story): ten instagram frames |
-| 2026-11-26 14:03 · last 2026-11-26 14:21 | `cad/README.md` | 7d6ded1* | cad(set): clean commented variants |
+| 2026-11-26 14:03 · last 2026-11-26 14:40 | `cad/README.md` | 5d1fe3b | draw(story): explode eight layers |
 | 2026-11-26 14:03 | `docs/blueprint/README.md` | ea0f2ae | docs(rnd): nest dated folders |
-| 2026-11-26 14:03 · last 2026-11-26 14:13 | `docs/mocks/2026-11-26-breakfloor/FILE-DATES.md` | 19a2453* | docs(dates): refresh inventory |
+| 2026-11-26 14:03 · last 2026-11-26 14:40 | `docs/mocks/2026-11-26-breakfloor/FILE-DATES.md` | 5d1fe3b | draw(story): explode eight layers |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/_source/BF-VIEWS.html` | ea0f2ae | docs(rnd): nest dated folders |
-| 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/_source/README.md` | ea0f2ae* | docs(rnd): nest dated folders |
+| 2026-11-26 14:03 · last 2026-11-26 14:40 | `docs/mocks/2026-11-26-breakfloor/_source/README.md` | 5d1fe3b | draw(story): explode eight layers |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/_source/views.js` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/archive/README.md` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/README.md` | ea0f2ae | docs(rnd): nest dated folders |
@@ -200,7 +200,7 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/deck/README.md` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/parts/README.md` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/sheets/README.md` | ea0f2ae | docs(rnd): nest dated folders |
-| 2026-11-26 14:03 · last 2026-11-26 14:13 | `docs/mocks/2026-11-26-breakfloor/story/README.md` | 027dd8c* | draw(story): clean thirteen frames |
+| 2026-11-26 14:03 · last 2026-11-26 14:40 | `docs/mocks/2026-11-26-breakfloor/story/README.md` | 5d1fe3b | draw(story): explode eight layers |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/views/README.md` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/views/views-16x9.png` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/views/views-2400.png` | ea0f2ae | docs(rnd): nest dated folders |
@@ -229,18 +229,18 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 | 2026-11-26 14:21 | `cad/check_pages.py` | 7d6ded1 | cad(set): clean commented variants |
 | 2026-11-26 14:21 | `cad/signal-baseline.json` | 7d6ded1 | cad(set): clean commented variants |
 | 2026-11-26 14:21 | `cad/vision-baseline.json` | 7d6ded1 | cad(set): clean commented variants |
-| 2026-11-26 14:36 | `cad/BF-Exploded.FCStd` | — | new this session, uncommitted |
-| 2026-11-26 14:36 | `cad/build_exploded.py` | — | new this session, uncommitted |
-| 2026-11-26 14:36 | `cad/build_exploded_bundle.py` | — | new this session, uncommitted |
-| 2026-11-26 14:36 | `cad/exploded.json` | — | new this session, uncommitted |
-| 2026-11-26 14:36 | `cad/exploded_layers/X_M01_TOP.svg` | — | new this session, uncommitted |
-| 2026-11-26 14:36 | `cad/exploded_layers/X_M02_BASE.svg` | — | new this session, uncommitted |
-| 2026-11-26 14:36 | `cad/exploded_layers/X_M03_BUTTON.svg` | — | new this session, uncommitted |
-| 2026-11-26 14:36 | `cad/exploded_layers/X_M03_CELL.svg` | — | new this session, uncommitted |
-| 2026-11-26 14:36 | `cad/exploded_layers/X_M06_FOOT.svg` | — | new this session, uncommitted |
-| 2026-11-26 14:36 | `cad/exploded_layers/X_M07_GRIP.svg` | — | new this session, uncommitted |
-| 2026-11-26 14:36 | `cad/exploded_layers/X_M08_BEARER.svg` | — | new this session, uncommitted |
-| 2026-11-26 14:36 | `cad/exploded_layers/X_M08_RAIL.svg` | — | new this session, uncommitted |
-| 2026-11-26 14:36 | `cad/views/Exploded.svg` | — | new this session, uncommitted |
-| 2026-11-26 14:36 | `docs/mocks/2026-11-26-breakfloor/_source/exploded_view.js` | — | new this session, uncommitted |
-| 2026-11-26 14:36 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-14.png` | — | new this session, uncommitted |
+| 2026-11-26 14:40 | `cad/BF-Exploded.FCStd` | 5d1fe3b | draw(story): explode eight layers |
+| 2026-11-26 14:40 | `cad/build_exploded.py` | 5d1fe3b | draw(story): explode eight layers |
+| 2026-11-26 14:40 | `cad/build_exploded_bundle.py` | 5d1fe3b | draw(story): explode eight layers |
+| 2026-11-26 14:40 | `cad/exploded.json` | 5d1fe3b | draw(story): explode eight layers |
+| 2026-11-26 14:40 | `cad/exploded_layers/X_M01_TOP.svg` | 5d1fe3b | draw(story): explode eight layers |
+| 2026-11-26 14:40 | `cad/exploded_layers/X_M02_BASE.svg` | 5d1fe3b | draw(story): explode eight layers |
+| 2026-11-26 14:40 | `cad/exploded_layers/X_M03_BUTTON.svg` | 5d1fe3b | draw(story): explode eight layers |
+| 2026-11-26 14:40 | `cad/exploded_layers/X_M03_CELL.svg` | 5d1fe3b | draw(story): explode eight layers |
+| 2026-11-26 14:40 | `cad/exploded_layers/X_M06_FOOT.svg` | 5d1fe3b | draw(story): explode eight layers |
+| 2026-11-26 14:40 | `cad/exploded_layers/X_M07_GRIP.svg` | 5d1fe3b | draw(story): explode eight layers |
+| 2026-11-26 14:40 | `cad/exploded_layers/X_M08_BEARER.svg` | 5d1fe3b | draw(story): explode eight layers |
+| 2026-11-26 14:40 | `cad/exploded_layers/X_M08_RAIL.svg` | 5d1fe3b | draw(story): explode eight layers |
+| 2026-11-26 14:40 | `cad/views/Exploded.svg` | 5d1fe3b | draw(story): explode eight layers |
+| 2026-11-26 14:40 | `docs/mocks/2026-11-26-breakfloor/_source/exploded_view.js` | 5d1fe3b | draw(story): explode eight layers |
+| 2026-11-26 14:40 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-14.png` | 5d1fe3b | draw(story): explode eight layers |
