@@ -61,3 +61,14 @@ Append-only. Dated entries; a changed mind is a new entry marking the old one su
 - `draw.css` and `draw.js` hold the shared line-weight, type-scale and hatch primitives for the four A1 sheets and the 16:9 deck.
 - Captures `c1–c4`, `crop-*`, `sheet-v*`, `crops/` and `audit/` are the revision proofs for that render pass, kept beside the source as earlier screenshot sets are.
 - `docs/mocks/.DS_Store` excluded through a root `.gitignore`; macOS metadata is not work.
+
+## 2026-11-26 — legibility pass, four A1 sheets, twelve 16:9 pages
+
+- Owner asked for a proofread pass at 1–1.5 m and up close, with a size distribution, then a clear 16:9 export and multi-page individual sheets. Three reading perspectives were applied in sequence: distance legibility, information architecture, then collision/paint inspection of each rendered surface.
+- Audit of the single A1 sheet found: body type 2.1–2.5 mm (unreadable at 1.5 m), Detail C clipped by the sheet frame, the tile plan overrunning its own dimension overlay, hand-drawn hatch fills misregistered with TechDraw linework, and no electrical diagram. All confirmed against the 2000 px render before any edit.
+- Rebuilt as four A1 sheets with a declared hierarchy: 15 mm title, 14–16 mm key numbers, 7.2 mm numbered section heads, 3.0–3.4 mm body, 2.4–2.8 mm reference. 01 arrangement, 02 tile and cell interface, 03 system and parts, 04 parts list and validation. Every view is still a real TechDraw projection of `cad/BF-A-01.FCStd`.
+- Added the missing signal-chain diagram (36 channels → 9 ADS131M04 → 9 CS SPI → Teensy 4.1 → Pi 5, with the LED cue branch) and a load-path diagram on the deck. Rejected alternatives (HX711, ADS1256, tri-axial cells, custom PCB fab) moved from prose into a visible design-decision block on sheet 04.
+- Twelve 16:9 pages at 1920×1080 and 3840×2160, one idea per page, plus a 12-page 960×540 pt PDF. `?scale=2` fills the viewport at 4K; `?fit=16x9` letterboxes the whole A1 master. `render.sh` reproduces every raster.
+- Misregistered material hatches were removed from the two details rather than shipped offset from the CAD linework. The section hatches that were verified aligned remain.
+- `sheet.js` is superseded by `sheet-01.js` … `sheet-04.js` + `deck.js`; removed so the drawing has one source. `sheet-2000.png` and both `sheet-16x9-*.png` were regenerated from the new sheet 01.
+- Verified in the real Chrome render: 4 A1 sheets at 2400 px, 24 deck PNGs at both sizes, corner pixel `srgb(251,250,247)`. FEM, modal ≥ 40 Hz, ASTM E74 and reference-plate validation remain UNRUN at sheet 01 and deck 12. No push in this turn — publishing needs owner yes in the turn.

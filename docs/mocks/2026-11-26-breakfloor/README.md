@@ -1,58 +1,65 @@
-# Canvas — BREAKFLOOR-3×3 engineering blueprint
+# BREAKFLOOR 3×3 — drawing set
 
-Target: web app, desktop-first. Light theme is base; dark is a proved variant.
+Four A1 sheets and a twelve-page 16:9 deck, all derived from the same numbers in
+`cad/BF-A-01.FCStd`, `docs/blueprint/BOM.md` and `docs/blueprint/DESIGN.md`.
+The A1 sheets are the master. The 16:9 pages are a reading aid, not a second spec.
 
-Two files:
-- `engineering.html` — the real canvas. One parametric model drives six sheets: Iso, Plan, Section A-A, Cell machining/GD&T, Wiring netlist, Analysis. Inputs update geometry, stack-up, mass, deflection and cost live. No server, no dependencies, no build step.
-- `mock.html` — the earlier layout sketch, kept for provenance only. Superseded by `engineering.html`.
+## Why it is multi-page
 
-## What is verified and what is not
-- Closed-form beam and plate deflection is computed in-browser from `I = b·t³/12`, `M = P·L/4`, `δ = P·L³/(48EI)`. At 2500 N the original 6 mm top plate gave 0.688 mm — a FAIL against the 0.30 mm target. Rev A revised the top plate to 10 mm, giving 0.288 mm and a 12.99 safety factor.
-- FEM has not been run. The Analysis sheet marks every simulation and calibration gate as not yet executed. No result is presented as validation.
-- GD&T uses ASME Y14.5-2018 callouts; general tolerance ISO 2768-m. Machining notes name the standard, not a guessed torque — the M12 torque is marked "per DYX-301 datasheet — VERIFY".
+One A1 sheet cannot carry the plan, section, both details, the electrical chain,
+the vision rig, six real parts and a fifteen-row parts list at a size a person can
+study. Spreading them over four sheets and twelve slides gives each view the space
+its information needs. The eye path on every surface is the same:
+title → what it is → how it is arranged → how it is built → what it records →
+what is still unproven.
 
-## Views
-- **Plan** — 3×3 deck, 4 load-cell seats per cell, camera frusta and true distances, 904 / 302 / 300 mm dimensions
-- **Section** — A-A through the deck stack, 6/32/8/110 mm layer dimensions
-- **Cell** — single cell, load-cell centres at ±85 mm, CoP equations
-- **Iso** — axonometric of the full rig, camera masts and callouts
+## Read distance and size distribution
 
-## Controls
-- `1`–`4` switch view; buttons do the same
-- **Dims On/Off** toggles dimension geometry
-- **Dark** toggles the proved dark variant
-- **Rev A · 9 cells** / **A0 · 4 cells** switches geometry and cost
-- **Phones in BOM** toggles three LiDAR iPhones at $750 each
-- Click any balloon or callout row for part spec, quantity and extended cost
+| Tier | A1 size | Reads at | Used for |
+|---|---|---|---|
+| Title / key numbers | 14–16 mm | 3 m+ | `36`, `1 kHz`, `904`, `$3 087` |
+| Section heads | 7.2 mm | 1.5 m | numbered `01 PLAN`, `02 ISOMETRIC`, … |
+| Subheads | 4.2–4.8 mm | 1 m | `WHY FOUR CELLS`, `CoP FROM FOUR READINGS` |
+| Body | 3.0–3.4 mm | arm's length | sentences, dimension labels |
+| Captions / tables | 2.4–2.8 mm | up close | BOM, notes, title block |
 
-## Cost states (verified in-browser, 2026-11-26)
-- Rev A, phones owned: **$3086.60**
-- Rev A, phones purchased: **$5336.60**
-- A0, phones owned: **$1493.60**
-- A0, phones purchased: **$2243.60**
+Warm paper `#fbfaf7`, graphite ink `#17181a`, one oxide red `#a6402c`. Red marks
+only two things: the A-A cutting plane and gates that are **UNRUN**. It is never
+decoration. Helvetica Neue throughout. ISO 5457 frame, ISO 128 line hierarchy,
+ISO 7200 title block, ISO 2768-m general tolerances, ASME Y14.5-2018 callouts,
+first-angle projection.
 
-## Screenshots
-- `eng-cell.png` — machining and GD&T sheet, Rev A
-- `eng-wiring.png` — signal chain, pinout, calibration gates
-- `eng-analysis.png` — closed-form calculations, stack-up table, unrun verification gates
-- `eng-iso.png` — assembly isometric
-- `shot-plan.png`, `shot-iso.png`, `shot-A0-dark.png` — superseded layout sketch
+## Files
 
-## A1 drawing (CAD-derived)
+- `BF-A-01.html` … `BF-A-04.html` + `sheet-01.js` … `sheet-04.js` — the four A1
+  sheets. 01 general arrangement, 02 tile and cell interface, 03 system and parts,
+  04 parts list and validation.
+- `BF-DECK.html?p=1…12` + `deck.js` — the 16:9 set. One idea per page: cover,
+  deck, tile, stack, cell interface, edge joint, load path, electronics, vision,
+  parts, parts list, validation.
+- `draw.js` + `draw.css` — shared primitives, type scale, hatches, title block,
+  section heads. `cad_views.js` is generated from the TechDraw SVG views and is
+  not edited by hand.
+- `sheet-a01-2400.png` … `sheet-a04-2400.png` — A1 visual proof, 2400×1695.
+  `sheet-2000.png` — 2000×1413 master proof.
+- `deck-01.png` … `deck-12.png` — 1920×1080. `deck-01-4k.png` … `deck-12-4k.png`
+  — 3840×2160, rendered with `?scale=2` so the vector page fills the viewport.
+- `BF-DECK.pdf` — the twelve pages as one 16:9 PDF, 960×540 pt.
+- `sheet-16x9-1920.png` and `sheet-16x9-3840.png` — the whole A1 master letterboxed
+  on warm paper via `?fit=16x9`; uncropped and undistorted. Kept for continuity
+  with the earlier single-sheet export.
+- `render.sh` — reproduces every committed raster from the same sources.
 
-- `BF-A-01.html` + `sheet.js` + `cad_views.js` — the single A1 sheet, authored in mm. Plan, isometric, section A-A, tile plan and both details are real TechDraw projections of `cad/BF-A-01.FCStd`, not hand-drawn geometry.
-- `sheet-2000.png` — A1 raster proof, 2000×1413. `sheet-16x9-1920.png` and `sheet-16x9-3840.png` — 16:9 presentation exports at 1920×1080 and 3840×2160; `?fit=16x9` centres the uncropped, undistorted A1 sheet on paper. The A1 sheet remains the master; 16:9 files are derived.
-- `cad/build_model.py` — parametric B-rep builder; `cad/check_baseline.py` — 23 assertions; `cad/build_sheet.py` — TechDraw page and view SVG export.
-- `cad/BF-A-01.FCStd` and `cad/BF-A-01.step` — editable model and neutral solid. `cad/baseline.json` records the verified geometry and the unrun gates.
-- Verified: 904×904×124 mm envelope, 9 tiles, 36 cells, 36 feet, 12 seals, 60×40 hollow frame. Baseline 23/23 GREEN.
-- Not verified: FEM, modal, ASTM E74 calibration, reference-plate validation. The sheet states all four as unrun.
+## Verified and not verified
 
-## Approval gate
-Nothing beyond this folder is built until the owner approves a screenshot. Approval fixes:
-1. cell count and deck envelope (9 cells / 904 mm vs 4 cells / 604 mm)
-2. load-cell topology (4 vertical beams per cell; shear inferred vs Rev B direct shear)
-3. camera geometry (3 positions, heights, distances)
-4. drawing set scope (plan / section / elevations / cell detail / exploded / electrical)
-5. whether the full vector sheets and 3D render are generated now
+Closed-form plate deflection and safety factor are arithmetic, not validation:
+6 mm gave 0.688 mm (FAIL); the shipped 10 mm plate gives 0.288 mm, SF 12.99.
+FEM, modal ≥ 40 Hz, ASTM E74 calibration and reference-plate CoP validation are
+**UNRUN**, stated as such on sheets 01 and 04 and on deck page 12. Rev A reads
+vertical force only; shear is inferred by the model. No clinical or injury-risk
+claim is made.
 
-Undo = delete this folder. Nothing here is imported by production code.
+## Mocks before production
+
+This drawing set is the accepted mock. It stays as HTML/SVG on the project's real
+palette; no layout code is imported into production. Undo is deleting this folder.

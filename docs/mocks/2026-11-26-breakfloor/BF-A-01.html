@@ -4,57 +4,13 @@
 <meta charset="utf-8">
 <title>BF-A-01 — Breakfloor 3×3 — General Arrangement</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<style>
-  :root{
-    --paper:#fbfaf7;
-    --ink:#17181a;
-    --mut:#6f6f68;
-    --acc:#a6402c;
-  }
-  *{margin:0;padding:0;box-sizing:border-box}
-  html,body{background:#dedbd4}
-  body{display:flex;justify-content:center;align-items:flex-start}
-  svg{display:block;width:2000px;height:1412.6px;background:var(--paper)}
-  .thin{stroke:var(--ink);stroke-width:.28;fill:none;stroke-linecap:butt;stroke-linejoin:miter}
-  .hair{stroke:var(--ink);stroke-width:.16;fill:none;stroke-linecap:butt}
-  .thick{stroke:var(--ink);stroke-width:.58;fill:none;stroke-linecap:butt;stroke-linejoin:miter}
-  .frame{stroke:var(--ink);stroke-width:.7;fill:none}
-  .dash{stroke:var(--ink);stroke-width:.24;fill:none;stroke-dasharray:2.8 1.3}
-  .chain{stroke:var(--ink);stroke-width:.24;fill:none;stroke-dasharray:7 1.6 .8 1.6}
-  .acc{stroke:var(--acc);stroke-width:.5;fill:none;stroke-linecap:butt}
-  .lbl{paint-order:stroke;stroke:var(--paper);stroke-width:1.1;stroke-linejoin:round}
-  .cadview path,.cadview line,.cadview polyline,.cadview polygon{stroke:var(--ink);stroke-width:.28;vector-effect:non-scaling-stroke;fill:none}
-  text{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;fill:var(--ink)}
-  @page{size:A1 landscape;margin:0}
-  @media print{html,body{background:none}svg{width:841mm;height:594mm}}
-  /* ?fit=16x9 — presentation export: whole A1 sheet centred, no distortion */
-  html.fit{background:var(--paper)}
-  html.fit body{width:100vw;height:100vh;align-items:center;background:var(--paper)}
-  html.fit svg{width:auto;height:100vh;max-width:100vw;max-height:100vh}
-</style>
+<link rel="stylesheet" href="draw.css">
 <script>if(/[?&]fit=16x9/.test(location.search))document.documentElement.classList.add('fit')</script>
 </head>
 <body>
-<svg id="sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-  <defs>
-    <pattern id="hAl" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <line x1="0" y1="0" x2="0" y2="4" stroke="#17181a" stroke-width="0.22"/>
-    </pattern>
-    <pattern id="hAl2" width="3.6" height="3.6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
-      <line x1="0" y1="0" x2="0" y2="3.6" stroke="#17181a" stroke-width="0.2"/>
-    </pattern>
-    <pattern id="hSteel" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
-      <line x1="0" y1="0" x2="0" y2="3" stroke="#17181a" stroke-width="0.2"/>
-    </pattern>
-    <pattern id="hPU" width="2.6" height="2.6" patternUnits="userSpaceOnUse">
-      <path d="M0 0L2.6 2.6M2.6 0L0 2.6" stroke="#17181a" stroke-width="0.16" fill="none"/>
-    </pattern>
-    <pattern id="hRub" width="2.2" height="2.2" patternUnits="userSpaceOnUse">
-      <path d="M0 0L2.2 2.2M2.2 0L0 2.2" stroke="#17181a" stroke-width="0.14" fill="none"/>
-    </pattern>
-  </defs>
-</svg>
+<svg id="sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"></svg>
 <script src="cad_views.js"></script>
-<script src="sheet.js"></script>
+<script src="draw.js"></script>
+<script src="sheet-01.js"></script>
 </body>
 </html>
