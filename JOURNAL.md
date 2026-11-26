@@ -46,3 +46,9 @@ Append-only. Dated entries; a changed mind is a new entry marking the old one su
 - Deleted the hand-drawn tile outline that duplicated the TechDraw `Tile_Open` view; all drawn geometry on the sheet now comes from the B-rep.
 - M12 40 N·m, M10 20 N·m and M6 9 N·m were invented — removed. Note 6 and Detail C now say "per DYX-301 datasheet — VERIFY before release", matching the earlier recorded decision.
 - Both CAD script docstrings name the verified absolute `freecadcmd` path; `FreeCADCmd` does not exist in this build.
+
+## 2026-11-26 — 16:9 exports and remote
+
+- Owner asked for extra 16:9 exports. Added `?fit=16x9` to `BF-A-01.html`: the same A1 SVG is centred on warm paper, scaled to viewport height, uncropped and undistorted. The A1 sheet stays the master; 16:9 files are derived.
+- Rendered `sheet-16x9-1920.png` (1920×1080) and `sheet-16x9-3840.png` (3840×2160) from the same `sheet.js` + `cad_views.js` source; both inspected in the real Chrome render.
+- No remote existed in `.git/config` and no GitHub repo by this name existed under `stussysenik`. Owner gave explicit push approval in this turn. Created private `stussysenik/breaking-GDF-plate` as `origin` — private is the reversible default for a BOM with prices; flipping to public is one command.

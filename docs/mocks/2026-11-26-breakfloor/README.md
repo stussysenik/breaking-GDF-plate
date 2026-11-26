@@ -41,6 +41,7 @@ Two files:
 ## A1 drawing (CAD-derived)
 
 - `BF-A-01.html` + `sheet.js` + `cad_views.js` — the single A1 sheet, authored in mm. Plan, isometric, section A-A, tile plan and both details are real TechDraw projections of `cad/BF-A-01.FCStd`, not hand-drawn geometry.
+- `sheet-2000.png` — A1 raster proof, 2000×1413. `sheet-16x9-1920.png` and `sheet-16x9-3840.png` — 16:9 presentation exports at 1920×1080 and 3840×2160; `?fit=16x9` centres the uncropped, undistorted A1 sheet on paper. The A1 sheet remains the master; 16:9 files are derived.
 - `cad/build_model.py` — parametric B-rep builder; `cad/check_baseline.py` — 23 assertions; `cad/build_sheet.py` — TechDraw page and view SVG export.
 - `cad/BF-A-01.FCStd` and `cad/BF-A-01.step` — editable model and neutral solid. `cad/baseline.json` records the verified geometry and the unrun gates.
 - Verified: 904×904×124 mm envelope, 9 tiles, 36 cells, 36 feet, 12 seals, 60×40 hollow frame. Baseline 23/23 GREEN.
