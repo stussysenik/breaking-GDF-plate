@@ -23,7 +23,7 @@
 - [x] 2026-11-26 — Nested R&D folders, dated READMEs, descriptive raster names; render scripts repointed and verified
 - [x] 2026-11-26 — Commit ea0f2ae: docs(rnd): nest dated folders
 - [x] 2026-11-26 — Commit the Story v2 generation and 13-frame re-export
-- [x] 2026-11-26 — Commit 847fa8f: draw(story): explode eight layers
+- [x] 2026-11-26 — Commit 5d1fe3b: draw(story): explode eight layers
 - [ ] 2026-11-26 — Wire freecad-mcp addon and server into opencode
 - [ ] 2026-11-26 — Run FreeCAD FEM: 2500 N point load, four cell seats fixed, modal check
 - [ ] 2026-11-26 — Validate against a reference 3D force plate before any clinical claim
