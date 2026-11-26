@@ -38,6 +38,14 @@ Two files:
 - `eng-iso.png` — assembly isometric
 - `shot-plan.png`, `shot-iso.png`, `shot-A0-dark.png` — superseded layout sketch
 
+## A1 drawing (CAD-derived)
+
+- `BF-A-01.html` + `sheet.js` + `cad_views.js` — the single A1 sheet, authored in mm. Plan, isometric, section A-A, tile plan and both details are real TechDraw projections of `cad/BF-A-01.FCStd`, not hand-drawn geometry.
+- `cad/build_model.py` — parametric B-rep builder; `cad/check_baseline.py` — 23 assertions; `cad/build_sheet.py` — TechDraw page and view SVG export.
+- `cad/BF-A-01.FCStd` and `cad/BF-A-01.step` — editable model and neutral solid. `cad/baseline.json` records the verified geometry and the unrun gates.
+- Verified: 904×904×124 mm envelope, 9 tiles, 36 cells, 36 feet, 12 seals, 60×40 hollow frame. Baseline 23/23 GREEN.
+- Not verified: FEM, modal, ASTM E74 calibration, reference-plate validation. The sheet states all four as unrun.
+
 ## Approval gate
 Nothing beyond this folder is built until the owner approves a screenshot. Approval fixes:
 1. cell count and deck envelope (9 cells / 904 mm vs 4 cells / 604 mm)
