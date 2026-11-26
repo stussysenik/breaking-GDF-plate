@@ -131,3 +131,12 @@ Append-only. Dated entries; a changed mind is a new entry marking the old one su
 - First render exposed a real defect: `exploded_view.js` stores bbox corners (`x0/x1/y0/y1`), not `w/h`, so every leader endpoint and targeting bracket was `NaN`. Derived width and height from the corners; verified the DOM has zero `NaN` elements.
 - Second pass fixed label/badge collisions by balancing the node columns at x 328/752 and shortening noun strings; added continuous leaders from label to node to part.
 - Re-rendered all 15 frames, rebuilt the full 5×3 contact proof, wrote `hero-render.sh` and exported `BF-STORY-15@2x.png` at 2160×3840. Visually checked frames 15, the 2× hero and the contact sheet. No push in this turn.
+
+An annotations pass on frame 13 was committed then rejected by the owner, who preferred the clean frame. It was removed with a hard reset to `856281e`; the branch is back to 4 commits ahead and the paper frame is byte-identical to its original.
+
+## 2026-11-26 — blueprint alternative
+
+- Owner asked for another alternative in a blueprint colour scheme and supplied two references. Sampled both: the first gave `#4988cb`, the second and the later instruction to focus on contrast and full colours gave `#00419f`. Used the deeper field — about 9:1 white-on-blue contrast against roughly 3.7:1 for the first sample.
+- `draw.js` now reads `?theme=blueprint` and swaps the four semantic colour roles (field, ink, muted, accent) plus the page background. Paper defaults are unchanged; the paper frame hash was checked before and after and is byte-identical.
+- `blueprint-render.sh` exports frame 13 at 1080×1920 and 2160×3840. Geometry, type scale and spacing are untouched — only colour, so every line still comes from the FreeCAD B-rep.
+- Visually checked the blueprint frame at full size and verified the dominant pixel is exactly `#00419f`. No push in this turn.

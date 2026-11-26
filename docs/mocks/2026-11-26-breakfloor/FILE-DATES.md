@@ -24,6 +24,7 @@ renamed files keep the date of their earlier name.
 | 14:09 | Story v2 | chrome removed, spacing redistributed, SENSORS / PARTS / ASSEMBLED added; all rasters re-exported |
 | 14:36 | Story v3 — exploded | eight real B-rep layers separated in FreeCAD, per-layer TechDraw SVGs, leader callouts in frame 14 |
 | 15:13 | Story v4 — assembly hologram | frame 15 stages the same eight solids on a reticle with build-order nodes, material and quantity callouts, a seated ghost, and a 2x hero export |
+| 15:50 | Blueprint alternative | frame 13 in sampled 00419f field with white linework at 1x and 2x; paper frame byte-identical |
 
 Superseded in order: `mock.html` → `engineering.html` → `sheet.js` →
 `sheet-01…04.js` + `deck.js` → `views.js` as the front sheet.
@@ -34,9 +35,9 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 
 | Created | File | Commit | Subject |
 |---|---|---|---|
-| 2026-11-26 01:23 · last 2026-11-26 14:41 | `DOCS.md` | ca3d593* | docs(board): close story task |
-| 2026-11-26 01:23 · last 2026-11-26 14:40 | `JOURNAL.md` | 5d1fe3b* | draw(story): explode eight layers |
-| 2026-11-26 01:23 · last 2026-11-26 14:40 | `docs/mocks/2026-11-26-breakfloor/README.md` | 5d1fe3b* | draw(story): explode eight layers |
+| 2026-11-26 01:23 · last 2026-11-26 15:53 | `DOCS.md` | 222ba75* | draw(story): add blueprint theme |
+| 2026-11-26 01:23 · last 2026-11-26 15:53 | `JOURNAL.md` | 222ba75 | draw(story): add blueprint theme |
+| 2026-11-26 01:23 · last 2026-11-26 15:53 | `docs/mocks/2026-11-26-breakfloor/README.md` | 222ba75 | draw(story): add blueprint theme |
 | 2026-11-26 01:23 | `docs/mocks/2026-11-26-breakfloor/_source/mock.html` | cb5228f | feat(mock): preview deck blueprints |
 | 2026-11-26 01:23 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/mock-A0-dark.png` | cb5228f | feat(mock): preview deck blueprints |
 | 2026-11-26 01:23 | `docs/mocks/2026-11-26-breakfloor/archive/prototypes/mock-iso.png` | cb5228f | feat(mock): preview deck blueprints |
@@ -174,9 +175,9 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 | 2026-11-26 04:02 · last 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/sheets/BF-A-03-2400.png` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 04:02 | `docs/mocks/2026-11-26-breakfloor/sheets/BF-A-04-2400.png` | dc5e54b | draw(set): four a1 sheets and 16x9 deck |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/BF-STORY.html` | 01cdc31 | draw(story): ten instagram frames |
-| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story-render.sh` | 01cdc31* | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story-render.sh` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story.css` | 01cdc31 | draw(story): ten instagram frames |
-| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story.js` | 01cdc31* | draw(story): ten instagram frames |
+| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/_source/story.js` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-01.png` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-02.png` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-03.png` | 01cdc31 | draw(story): ten instagram frames |
@@ -187,13 +188,12 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-08.png` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-09.png` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-10.png` | 01cdc31 | draw(story): ten instagram frames |
-| 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-contact.png` | 01cdc31* | draw(story): ten instagram frames |
 | 2026-11-26 13:24 | `docs/mocks/2026-11-26-breakfloor/story/STORY-PHILOSOPHY.md` | 01cdc31 | draw(story): ten instagram frames |
 | 2026-11-26 14:03 · last 2026-11-26 14:40 | `cad/README.md` | 5d1fe3b | draw(story): explode eight layers |
 | 2026-11-26 14:03 | `docs/blueprint/README.md` | ea0f2ae | docs(rnd): nest dated folders |
-| 2026-11-26 14:03 · last 2026-11-26 14:41 | `docs/mocks/2026-11-26-breakfloor/FILE-DATES.md` | 92bdf2b | docs(dates): refresh inventory |
+| 2026-11-26 14:03 · last 2026-11-26 15:53 | `docs/mocks/2026-11-26-breakfloor/FILE-DATES.md` | 222ba75 | draw(story): add blueprint theme |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/_source/BF-VIEWS.html` | ea0f2ae | docs(rnd): nest dated folders |
-| 2026-11-26 14:03 · last 2026-11-26 14:40 | `docs/mocks/2026-11-26-breakfloor/_source/README.md` | 5d1fe3b* | draw(story): explode eight layers |
+| 2026-11-26 14:03 · last 2026-11-26 15:53 | `docs/mocks/2026-11-26-breakfloor/_source/README.md` | 222ba75 | draw(story): add blueprint theme |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/_source/views.js` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/archive/README.md` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/archive/inspections/README.md` | ea0f2ae | docs(rnd): nest dated folders |
@@ -201,7 +201,8 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/deck/README.md` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/parts/README.md` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/sheets/README.md` | ea0f2ae | docs(rnd): nest dated folders |
-| 2026-11-26 14:03 · last 2026-11-26 14:40 | `docs/mocks/2026-11-26-breakfloor/story/README.md` | 5d1fe3b* | draw(story): explode eight layers |
+| 2026-11-26 14:03 · last 2026-11-26 15:15 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-contact.png` | 856281e | draw(story): stage assembly hologram |
+| 2026-11-26 14:03 · last 2026-11-26 15:53 | `docs/mocks/2026-11-26-breakfloor/story/README.md` | 222ba75 | draw(story): add blueprint theme |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/views/README.md` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/views/views-16x9.png` | ea0f2ae | docs(rnd): nest dated folders |
 | 2026-11-26 14:03 | `docs/mocks/2026-11-26-breakfloor/views/views-2400.png` | ea0f2ae | docs(rnd): nest dated folders |
@@ -245,6 +246,9 @@ now in `archive/`; `blueprint/` is now `docs/blueprint/`.
 | 2026-11-26 14:40 | `cad/views/Exploded.svg` | 5d1fe3b | draw(story): explode eight layers |
 | 2026-11-26 14:40 | `docs/mocks/2026-11-26-breakfloor/_source/exploded_view.js` | 5d1fe3b | draw(story): explode eight layers |
 | 2026-11-26 14:40 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-14.png` | 5d1fe3b | draw(story): explode eight layers |
-| 2026-11-26 15:13 | `docs/mocks/2026-11-26-breakfloor/_source/hero-render.sh` | — | new this session, uncommitted |
-| 2026-11-26 15:13 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-15.png` | — | new this session, uncommitted |
-| 2026-11-26 15:13 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-15@2x.png` | — | new this session, uncommitted |
+| 2026-11-26 15:15 | `docs/mocks/2026-11-26-breakfloor/_source/hero-render.sh` | 856281e | draw(story): stage assembly hologram |
+| 2026-11-26 15:15 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-15.png` | 856281e | draw(story): stage assembly hologram |
+| 2026-11-26 15:15 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-15@2x.png` | 856281e | draw(story): stage assembly hologram |
+| 2026-11-26 15:53 | `docs/mocks/2026-11-26-breakfloor/_source/blueprint-render.sh` | 222ba75 | draw(story): add blueprint theme |
+| 2026-11-26 15:53 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-13-blueprint.png` | 222ba75 | draw(story): add blueprint theme |
+| 2026-11-26 15:53 | `docs/mocks/2026-11-26-breakfloor/story/BF-STORY-13-blueprint@2x.png` | 222ba75 | draw(story): add blueprint theme |

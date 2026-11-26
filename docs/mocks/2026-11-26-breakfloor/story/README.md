@@ -26,6 +26,15 @@ space was redistributed so the drawing sits centred inside the safe area.
 | `BF-STORY-14.png` | EXPLODED — one representative solid per layer, leader callouts | 14:36 |
 | `BF-STORY-15.png` | ASSEMBLY — reticle hologram, build order 01→08, material and quantity callouts, seated ghost | 15:13 |
 | `BF-STORY-15@2x.png` | ASSEMBLY hero, 2160×3840 | 15:13 |
+| `BF-STORY-13-blueprint.png` | ASSEMBLED in cyanotype blue and white, 1080×1920 | 15:50 |
+| `BF-STORY-13-blueprint@2x.png` | blueprint ASSEMBLED, 2160×3840 | 15:50 |
+
+The blueprint is an alternative colour version of frame 13, not a new frame.
+`draw.js` reads `?theme=blueprint` and swaps the four semantic roles; the field
+`#00419f` and white linework are sampled from the high-contrast reference and
+give about 9:1 contrast. Geometry, type scale and spacing are unchanged, and
+the paper version is byte-identical to before. `blueprint-render.sh` exports
+both sizes; the same query parameter works on any frame.
 
 `BF-STORY-contact.png` is a full 5×3 proof sheet regenerated at 15:13 from the
 fifteen frames. `story-render.sh` reproduces all fifteen; `hero-render.sh` writes

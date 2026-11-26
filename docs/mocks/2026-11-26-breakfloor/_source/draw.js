@@ -3,7 +3,23 @@
    type scale and sheet furniture across the four A1 sheets and the deck. */
 
 const NS = 'http://www.w3.org/2000/svg';
-const INK = '#17181a', MUT = '#6f6f68', ACC = '#a6402c', PAPER = '#fbfaf7';
+/* Two palettes, one drawing. The blueprint field is sampled from the
+   high-contrast reference at 00419f; white linework gives ~9:1 contrast.
+   ?theme=blueprint switches the Story renderer without touching the paper
+   defaults. */
+const BLUEPRINT = new URLSearchParams(location.search).get('theme') === 'blueprint';
+const PAL = BLUEPRINT
+  ? { ink: '#ffffff', mut: '#cfe0f5', acc: '#ffffff', paper: '#00419f' }
+  : { ink: '#17181a', mut: '#6f6f68', acc: '#a6402c', paper: '#fbfaf7' };
+if (BLUEPRINT) {
+  const root = document.documentElement.style;
+  root.setProperty('--paper', PAL.paper);
+  root.setProperty('--ink', PAL.ink);
+  root.setProperty('--mut', PAL.mut);
+  root.setProperty('--acc', PAL.acc);
+  document.body.style.background = '#002d70';
+}
+const INK = PAL.ink, MUT = PAL.mut, ACC = PAL.acc, PAPER = PAL.paper;
 const FONT = '"Helvetica Neue",Helvetica,Arial,sans-serif';
 const T = { display: 15, h1: 7.2, h2: 4.8, lead: 3.8, body: 3.2, label: 2.8, micro: 2.4 };
 const SVG = document.getElementById('sheet');

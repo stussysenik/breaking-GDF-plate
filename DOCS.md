@@ -3,6 +3,7 @@
 ## Active
 - Six CAD models and eight A1 TechDraw pages, each clean and commented; model gate 35/35, page gate 36/36
 - TechDraw `addView` resets view X/Y to page centre; set position after `addView`, and use `LineSpace=80` for legible annotation lines
+- Blueprint alternative at 15:50: frame 13 in sampled #00419f field with white linework, 1× and 2×; paper version byte-identical
 - Story set v4 at 15:13: ASSEMBLY hologram — reticle, build order 01→08, material/quantity callouts, seated ghost, 2× hero (15 frames)
 - Story set v3 at 14:36: EXPLODED frame from eight real B-rep layers with leader callouts (14 frames)
 - Story set v2 at 14:09: chrome removed from every frame, spacing redistributed, SENSORS / PARTS / ASSEMBLED added (13 frames)
@@ -26,6 +27,7 @@
 - [x] 2026-11-26 — Commit the Story v2 generation and 13-frame re-export
 - [x] 2026-11-26 — Commit 5d1fe3b: draw(story): explode eight layers
 - [x] 2026-11-26 — Commit the ASSEMBLY hologram frame and 2× hero export
+- [x] 2026-11-26 — Commit the blueprint alternative of ASSEMBLED at 1× and 2×
 - [ ] 2026-11-26 — Wire freecad-mcp addon and server into opencode
 - [ ] 2026-11-26 — Run FreeCAD FEM: 2500 N point load, four cell seats fixed, modal check
 - [ ] 2026-11-26 — Validate against a reference 3D force plate before any clinical claim
