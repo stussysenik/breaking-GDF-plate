@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BREAKFLOOR-3x3 — engineering mock</title>
+<style>
+:root{
+  --bg:#f6f8fa; --paper:#ffffff; --ink:#1b2430; --muted:#5b6774;
+  --line:#c9d1da; --hair:#e4e9ee; --accent:#1f6feb; --accent-soft:#e8f0fe;
+  --warn:#b26a00; --ok:#0a7f5a; --shadow:0 1px 2px rgba(16,24,40,.06);
+}
+[data-theme="dark"]{
+  --bg:#11161d; --paper:#171e27; --ink:#e6edf6; --muted:#9aa7b6;
+  --line:#39434f; --hair:#29323d; --accent:#5b9dff; --accent-soft:#1b2c48;
+  --warn:#e0a33c; --ok:#4cc9a0; --shadow:none;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  background:var(--bg); color:var(--ink);
+  font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  letter-spacing:.01em;
+}
+button{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);
+  border-radius:3px;padding:4px 9px;min-height:24px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.mono{font-variant-numeric:tabular-nums}
+header{height:48px;display:flex;align-items:center;gap:8px;padding:0 12px;
+  border-bottom:1px solid var(--line);background:var(--paper)}
+.brand{font-size:14px;font-weight:600;letter-spacing:.04em;margin-right:8px}
+.tag{border:1px solid var(--line);border-radius:3px;padding:2px 6px;color:var(--muted);font-size:11px}
+.spacer{flex:1}
+main{height:calc(100% - 76px);display:grid;grid-template-columns:minmax(0,7fr) minmax(300px,3fr)}
+#stage{position:relative;overflow:hidden;border-right:1px solid var(--line);background:var(--paper)}
+#dwg{width:100%;height:100%;display:block}
+aside{overflow:auto;background:var(--bg)}
+.panel{border-bottom:1px solid var(--line);padding:10px 12px}
+.panel h2{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);
+  margin:0 0 8px;font-weight:600}
+.row{display:flex;align-items:center;gap:6px;min-height:24px;flex-wrap:wrap}
+.row + .row{margin-top:2px}
+.list{width:100%;border-collapse:collapse;font-size:11px}
+.list td{padding:3px 4px;border-bottom:1px solid var(--hair)}
+.list tr{cursor:pointer}
+.list tr:hover td{background:var(--accent-soft)}
+.list tr[aria-selected="true"] td{background:var(--accent-soft);color:var(--accent)}
+.list td.n{text-align:right}
+.note{color:var(--muted);font-size:11px}
+#detail .name{font-size:13px;font-weight:600;margin-bottom:4px}
+#detail .spec{color:var(--muted);font-size:11px}
+#detail .kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin-top:8px;font-size:11px}
+#detail .kv span:nth-child(odd){color:var(--muted)}
+.total{display:flex;justify-content:space-between;border-top:1px solid var(--line);
+  margin-top:6px;padding-top:6px;font-weight:600;font-size:12px}
+.sub{color:var(--muted);font-size:11px}
+footer{height:28px;display:flex;align-items:center;gap:8px;padding:0 12px;
+  border-top:1px solid var(--line);background:var(--paper);color:var(--muted);font-size:11px}
+svg text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:var(--ink)}
+svg .ln{stroke:var(--line);stroke-width:1;fill:none}
+svg .hair{stroke:var(--hair);stroke-width:1;fill:none}
+svg .heavy{stroke:var(--ink);stroke-width:1.4;fill:none}
+svg .ctr{stroke:var(--muted);stroke-width:.8;stroke-dasharray:12 3 2 3;fill:none}
+svg .dim{stroke:var(--muted);stroke-width:.8;fill:none}
+svg .fill-a{fill:var(--paper)}
+svg .fill-b{fill:var(--hair)}
+svg .acc{stroke:var(--accent);fill:var(--accent-soft)}
+svg .callout{cursor:pointer}
+svg .callout circle{fill:var(--paper);stroke:var(--accent);stroke-width:1}
+svg .callout.sel circle{fill:var(--accent)}
+svg .callout.sel text{fill:#fff}
+svg .callout:hover circle{fill:var(--accent-soft)}
+svg .cl{font-size:11px;fill:var(--muted)}
+svg .dl{font-size:10px;fill:var(--muted)}
+svg .ttl{font-size:15px;font-weight:600;letter-spacing:.06em}
+svg .sub{font-size:10px;fill:var(--muted)}
+svg .ddim{display:none}
+svg.show-dims .ddim{display:inline}
+svg .hidden{display:none}
+#totalPanel{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);border-bottom:0}
+@media(max-width:900px){main{grid-template-columns:1fr}aside{max-height:44vh}}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">BREAKFLOOR-3×3</span>
+  <span class="tag">engineering mock · 2026-11-26</span>
+  <span class="spacer"></span>
+  <button id="vPlan" data-view="plan" aria-pressed="true">Plan</button>
+  <button id="vSec" data-view="section" aria-pressed="false">Section</button>
+  <button id="vStack" data-view="stack" aria-pressed="false">Cell</button>
+  <button id="vIso" data-view="iso" aria-pressed="false">Iso</button>
+  <span class="tag">1–4 views</span>
+  <button id="dims" aria-pressed="true">Dims On</button>
+  <button id="theme" aria-pressed="false">Dark</button>
+</header>
+<main>
+  <section id="stage"><svg id="dwg" xmlns="http://www.w3.org/2000/svg"></svg></section>
+  <aside>
+    <div class="panel">
+      <h2>Variant</h2>
+      <div class="row">
+        <button id="mA" data-mode="A" aria-pressed="true">Rev A · 9 cells</button>
+        <button id="mA0" data-mode="A0" aria-pressed="false">A0 · 4 cells</button>
+      </div>
+      <div class="row">
+        <button id="phones" aria-pressed="false">Phones in BOM</button>
+        <span class="note" id="phoneNote">3 owned · $0</span>
+      </div>
+    </div>
+    <div class="panel" id="detail"></div>
+    <div class="panel">
+      <h2>Callouts</h2>
+      <table class="list"><tbody id="callouts"></tbody></table>
+    </div>
+    <div class="panel">
+      <h2>Cost</h2>
+      <table class="list"><tbody id="cost"></tbody></table>
+      <div class="sub" id="costNote"></div>
+    </div>
+    <div class="panel" id="totalPanel"><div class="total"><span>TOTAL</span><span id="grand" class="mono">—</span></div></div>
+  </aside>
+</main>
+<footer>
+  <span id="status">—</span>
+  <span class="spacer"></span>
+  <span>Light base · dark variant · camera layout NTS, distances dimensioned</span>
+</footer>
+<script>
+"use strict";
+const S = {view:"plan", mode:"A", phones:false, dims:true, theme:"light", sel:"M03"};
+const A = {
+  M01:{n:"M01",name:"Top walking plate",spec:"6061-T6 · 300×300×6 mm · 2 mm PU grip",qty:9,u:32,g:"Mechanical"},
+  M02:{n:"M02",name:"Base frame plate",spec:"6061-T6 · 300×300×8 mm · 4 pockets",qty:9,u:26,g:"Mechanical"},
+  M03:{n:"M03",name:"Shear-beam load cell",spec:"DYX-301 · 500 kg · 2.0 mV/V · 130×32×32",qty:36,u:20,g:"Mechanical"},
+  M04:{n:"M04",name:"Cell mount bracket",spec:"6 mm steel · 60×60×25 mm · M12",qty:36,u:4,g:"Mechanical"},
+  M05:{n:"M05",name:"Cell bolts",spec:"M12×1.75 · A2-70 · 60 mm + washers",qty:36,u:4,g:"Mechanical"},
+  M06:{n:"M06",name:"Levelling foot",spec:"M10 screw + locknut · ±10 mm",qty:36,u:3,g:"Mechanical"},
+  M07:{n:"M07",name:"Gap bridge strip",spec:"EPDM 2×12×300 mm · bond one edge",qty:12,u:2.5,g:"Mechanical"},
+  M08:{n:"M08",name:"Subframe rail",spec:"40×40×2 mm Al extrusion · 904 mm",qty:1,u:120,g:"Mechanical"},
+  M09:{n:"M09",name:"Rail corner bracket",spec:"90° Al gusset + M8 hardware",qty:24,u:2.5,g:"Mechanical"},
+  M10:{n:"M10",name:"Cable tray",spec:"60 mm slotted trunking + 9 dropouts",qty:1,u:50,g:"Mechanical"},
+  E01:{n:"E01",name:"ADC module",spec:"ADS131M04 · 4 ch simultaneous · 24 bit · 2 kSPS",qty:9,u:21.4,g:"Electronics"},
+  E02:{n:"E02",name:"Cell input board",spec:"4× terminal + RC anti-alias fc≈500 Hz",qty:9,u:6,g:"Electronics"},
+  E03:{n:"E03",name:"MCU",spec:"Teensy 4.1 · SPI master · 1 kHz · USB",qty:1,u:32,g:"Electronics"},
+  E04:{n:"E04",name:"Host logger",spec:"Raspberry Pi 5 · 8 GB · 512 GB NVMe",qty:1,u:180,g:"Electronics"},
+  E05:{n:"E05",name:"Power",spec:"5 V/10 A PSU + 3× buck + fuse",qty:1,u:55,g:"Electronics"},
+  E06:{n:"E06",name:"Sync cue bar",spec:"1 m LED strip + MOSFET · MCU GPIO",qty:3,u:15,g:"Electronics"},
+  E07:{n:"E07",name:"Cables",spec:"36× shielded 4-wire · 3 m · USB-C · CAT6",qty:1,u:120,g:"Electronics"},
+  E08:{n:"E08",name:"Enclosure + UI",spec:"DIN box · switch · 9 LEDs · e-stop",qty:1,u:60,g:"Electronics"},
+  C01:{n:"C01",name:"iPhone Pro · LiDAR",spec:"12–18 Pro · sceneDepth 60 Hz · 320×240 @30 Hz",qty:3,u:750,g:"Vision"},
+  C02:{n:"C02",name:"Tripod",spec:"1.5–2.3 m · geared column",qty:3,u:65,g:"Vision"},
+  C03:{n:"C03",name:"Phone clamp + arm",spec:"metal clamp · 1/4-20 · counterweight",qty:3,u:35,g:"Vision"},
+  C04:{n:"C04",name:"Checkerboard",spec:"720×540 mm · Al substrate",qty:1,u:40,g:"Vision"},
+  C05:{n:"C05",name:"LED calibration wand",spec:"red/green · 600 mm baseline",qty:1,u:35,g:"Vision"},
+  C06:{n:"C06",name:"Power banks",spec:"20 000 mAh USB-C PD · 3×",qty:3,u:25,g:"Vision"}
+};
+const A0 = JSON.parse(JSON.stringify(A));
+Object.assign(A0,{
+  M01:{...A.M01,qty:4,u:12,spec:"plywood + Al skin · 300×300×6 mm"},
+  M02:{...A.M02,qty:4,u:12,spec:"plywood · 300×300×8 mm"},
+  M03:{...A.M03,qty:16}, M04:{...A.M04,qty:16}, M05:{...A.M05,qty:16}, M06:{...A.M06,qty:16},
+  M07:{...A.M07,qty:4}, M08:{...A.M08,u:40,spec:"40×40×2 mm Al · 608 mm"}, M09:{...A.M09,qty:12},
+  E01:{...A.E01,qty:4}, E02:{...A.E02,qty:4}, E06:{...A.E06,qty:1,u:15},
+  C01:{...A.C01,qty:1}, C02:{...A.C02,qty:1}, C03:{...A.C03,qty:1}, C06:{...A.C06,qty:1}
+});
+const G = {cell:300,gap:2,pitch:302,deck:904,cent:[-302,0,302],
+  z:{top:0,tb:6,cb:38,bb:46,fb:70,sb:110}};
+const CAMS = [
+  {id:"C1",x:-1555,y:-1555,h:1500,p:22.2,lx:-470,ly:-470},
+  {id:"C2",x: 1555,y:-1555,h:1500,p:22.2,lx: 470,ly:-470},
+  {id:"C3",x:0,y:2600,h:2300,p:33.2,lx:0,ly:520}
+];
+const money = n => "$"+n.toFixed(n%1?2:0);
+const esc = s => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+function bom(){ const d = S.mode==="A"?A:A0; const o={}; for(const k in d) o[k]={...d[k]};
+  if(!S.phones){o.C01.qty=0;} return o; }
+function total(){return Object.values(bom()).reduce((s,c)=>s+c.qty*c.u,0);}
+
+/* ---- svg primitives ---- */
+const P = {
+  line:(x1,y1,x2,y2,c="ln")=>`<line class="${c}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`,
+  rect:(x,y,w,h,c="ln",f="fill-a")=>`<rect class="${c}" x="${x}" y="${y}" width="${w}" height="${h}" style="fill:var(--${f==='fill-a'?'paper':'hair'})"/>`,
+  txt:(x,y,t,c="cl",anchor="start",extra="")=>`<text class="${c}" x="${x}" y="${y}" text-anchor="${anchor}" ${extra}>${esc(t)}</text>`,
+  dimH:(x1,x2,y,label)=>`<g class="ddim">${P.line(x1,y,x2,y,"dim")}${P.line(x1,y-5,x1,y+5,"dim")}${P.line(x2,y-5,x2,y+5,"dim")}${P.txt((x1+x2)/2,y-4,label,"dl","middle")}</g>`,
+  dimV:(y1,y2,x,label)=>`<g class="ddim">${P.line(x,y1,x,y2,"dim")}${P.line(x-5,y1,x+5,y1,"dim")}${P.line(x-5,y2,x+5,y2,"dim")}${P.txt(x+6,(y1+y2)/2,label,"dl")}</g>`,
+  balloon:(x,y,id,num)=>`<g class="callout ${S.sel===id?'sel':''}" data-id="${id}"><line class="ln" x1="${x}" y1="${y}" x2="${x+14}" y2="${y-14}"/><circle cx="${x+22}" cy="${y-22}" r="11"/><text x="${x+22}" y="${y-18}" text-anchor="middle" style="font-size:10px;fill:${S.sel===id?'#fff':'var(--accent)'}">${num}</text></g>`
+};
+function defs(){return `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="var(--muted)" stroke-width=".5" opacity=".5"/></pattern></defs>`;}
+function frame(vb,title,scale){return `<svg viewBox="${vb}" class="${S.dims?'show-dims':''}" preserveAspectRatio="xMidYMid meet">${defs()}
+  ${P.txt(-vb.split(' ')[2]/2+20,-vb.split(' ')[3]/2+26,title,"ttl")}
+  ${P.txt(-vb.split(' ')[2]/2+20,-vb.split(' ')[3]/2+42,scale+" · BREAKFLOOR-3×3 · DWG BF-A-01","sub")}
+  `;}
+function head(){const t=document.getElementById("dwg");return t;}
+function draw(){
+  const b=bom(), cells=Number(S.mode==="A"?9:4), ch=S.mode==="A"?36:16;
+  let s="";
+  if(S.view==="plan") s=plan(b,cells);
+  if(S.view==="section") s=section(b);
+  if(S.view==="stack") s=stack(b);
+  if(S.view==="iso") s=iso(b,cells);
+  const vb = s.match(/viewBox="([^"]+)"/)[1];
+  head().setAttribute("viewBox", vb);
+  head().setAttribute("class", S.dims?"show-dims":"");
+  head().innerHTML = s.replace(/<svg[^>]*>/g,"").replace(/<\/svg>/g,"");
+  head().querySelectorAll(".callout").forEach(el=>el.addEventListener("click",()=>{S.sel=el.dataset.id;draw();}));
+  document.querySelectorAll("[data-view]").forEach(el=>el.setAttribute("aria-pressed",el.dataset.view===S.view));
+  document.getElementById("status").textContent=`VIEW ${S.view.toUpperCase()} · ${S.mode==='A'?'REV A':'A0'} · ${cells} CELLS · ${ch} CH @ 1 kHz · PHONES ${S.phones?'IN':'OUT'}`;
+}
+function plan(b,cells){
+  const cent = cells===9?G.cent:[-151,151], half = cells===9?452:301, deck=half*2;
+  let s=frame("-560 -560 1120 1120","PLAN — DECK + CAMERA LAYOUT","SCALE 1:1");
+  s+=P.line(-520,0,520,0,"ctr")+P.line(0,-520,0,520,"ctr");
+  s+=P.rect(-half,-half,deck,deck,"heavy");
+  cent.forEach(cx=>cent.forEach(cy=>{
+    s+=P.rect(cx-150,cy-150,300,300,"ln");
+    s+=P.line(cx-150,cy,cx+150,cy,"hair")+P.line(cx,cy-150,cx,cy+150,"hair");
+    [[-85,-85],[85,-85],[-85,85],[85,85]].forEach(([dx,dy])=>{
+      s+=`<rect class="acc" x="${cx+dx-16}" y="${cy+dy-7}" width="32" height="14" rx="1"/>`;
+    });
+    s+=P.txt(cx-144,cy+144,"P"+(cent.indexOf(cx)+1)+(cent.indexOf(cy)+1),"sub");
+  }));
+  CAMS.slice(0,S.mode==="A"?3:1).forEach(c=>{
+    s+=`<path class="hair" d="M ${c.lx} ${c.ly} L -380 -380 L 380 -380 Z"/>`;
+    s+=`<circle class="acc" cx="${c.lx}" cy="${c.ly}" r="13"/>`;
+    s+=P.txt(c.lx+18,c.ly-16,`${c.id} ${c.h} mm`, "cl");
+    s+=P.txt(c.lx+18,c.ly-4,`r ${Math.round(Math.hypot(c.x,c.y))} mm`, "sub");
+  });
+  s+=P.dimH(-half,half,-492,String(deck));
+  s+=P.dimH(-half,-half+302,-470,"302");
+  s+=P.dimV(-half,half,492,String(deck));
+  s+=P.dimH(-150,150,-440,"300");
+  s+=P.balloon(-452,-452,"M01","1")+P.balloon(0,-452,"M07","2")+P.balloon(452,-452,"C01","3");
+  s+=P.balloon(-452,452,"M03","4")+P.balloon(452,452,"E01","5");
+  s+=P.txt(-540,535,"CAMERA LAYOUT NTS — DIMENSIONS ARE TRUE","sub");
+  return `<svg viewBox="-560 -560 1120 1120">${s}</svg>`;
+}
+function section(b){
+  let s=frame("-540 -170 1120 340","SECTION A-A — DECK STACK","SCALE 1:1");
+  const z=G.z, half=S.mode==="A"?452:301, deck=half*2;
+  s+=P.rect(-half,z.top,deck,z.tb,"heavy");
+  (S.mode==="A"?[-302,0,302]:[-151,151]).forEach(cx=>{
+    [-85,85].forEach(dx=>{s+=`<rect class="acc" x="${cx+dx-65}" y="${z.tb}" width="130" height="32" rx="1"/>`;});
+    s+=P.rect(cx-150,z.bb,300,8,"ln");
+    [-120,120].forEach(dx=>s+=P.rect(cx+dx-12,z.fb,24,24,"ln"));
+  });
+  s+=P.rect(-half,z.fb,deck,40,"ln");
+  s+=P.line(-500,z.top,500,z.top,"ctr");
+  s+=P.dimH(-half,half,-40,String(deck));
+  s+=P.dimH(-half,-half+302,-24,"302");
+  s+=P.dimV(z.top,z.tb,485,"6");
+  s+=P.dimV(z.tb,z.cb,505,"32");
+  s+=P.dimV(z.cb,z.bb,525,"8");
+  s+=P.dimV(z.top,z.sb,545,"110");
+  s+=P.balloon(-380,0,"M01","1")+P.balloon(-217,22,"M03","4")+P.balloon(-217,42,"M02","2");
+  s+=P.balloon(-182,58,"M06","6")+P.balloon(400,90,"M08","7");
+  s+=P.txt(-520,150,"Z0 = FINISHED WALKING SURFACE","sub");
+  return `<svg viewBox="-540 -170 1120 340">${s}</svg>`;
+}
+function stack(b){
+  let s=frame("-200 -240 400 470","CELL DETAIL — CoP GEOMETRY","SCALE 1:1");
+  s+=P.rect(-150,-150,300,300,"heavy");
+  s+=P.line(-190,0,190,0,"ctr")+P.line(0,-190,0,190,"ctr");
+  [[-85,-85],[85,-85],[-85,85],[85,85]].forEach(([x,y])=>{
+    s+=`<rect class="acc" x="${x-65}" y="${y-16}" width="130" height="32" rx="1"/>`;
+    s+=P.txt(x,y+4,"LC","dl","middle");
+  });
+  s+=P.dimH(-150,150,-175,"300");
+  s+=P.dimH(-85,85,-155,"170");
+  s+=P.dimV(-150,150,175,"300");
+  s+=P.txt(-185,190,"CoP_x = Σ Fᵢ xᵢ / Σ Fᵢ   xᵢ = ±85","dl");
+  s+=P.txt(-185,202,"CoP_y = Σ Fᵢ yᵢ / Σ Fᵢ   yᵢ = ±85","dl");
+  s+=P.balloon(-85,-85,"M03","4")+P.balloon(85,85,"M04","8");
+  return `<svg viewBox="-200 -240 400 470">${s}</svg>`;
+}
+function iso(b,cells){
+  const k=.72, iso=(x,y,z)=>[(x-y)*.866*k,((x+y)*.5-z)*k];
+  let s=frame("-720 -500 1440 1000","ISOMETRIC — FULL RIG","NTS · DIMENSIONS ON PLAN");
+  const h=cells===9?452:301;
+  const corners=[[-h,-h],[h,-h],[h,h],[-h,h]].map(([x,y])=>iso(x,y,0));
+  s+=`<polygon class="heavy" style="fill:var(--paper)" points="${corners.map(p=>p.join(',')).join(' ')}"/>`;
+  const c2 = cells===9?G.cent:[-151,151];
+  c2.forEach(cx=>c2.forEach(cy=>{
+    const pts=[[cx-150,cy-150],[cx+150,cy-150],[cx+150,cy+150],[cx-150,cy+150]].map(([x,y])=>iso(x,y,0));
+    s+=`<polygon class="ln" points="${pts.map(p=>p.join(',')).join(' ')}"/>`;
+    [[-85,-85],[85,-85],[-85,85],[85,85]].forEach(([dx,dy])=>{
+      const [lx,ly]=iso(cx+dx,cy+dy,0);
+      s+=`<circle class="acc" cx="${lx}" cy="${ly}" r="3.2"/>`;
+    });
+  }));
+  const bot=corners.map(([x,y])=>[x,y+110*k]);
+  s+=`<polygon class="hair" points="${bot.map(p=>p.join(',')).join(' ')}"/>`;
+  [0,1,2,3].forEach(i=>s+=P.line(corners[i][0],corners[i][1],bot[i][0],bot[i][1],"ln"));
+  const nc=S.mode==="A"?3:1;
+  CAMS.slice(0,nc).forEach(c=>{
+    const x=c.x*.32, y=c.y*.32, [px,py]=iso(x,y,c.h*.18);
+    const [fx,fy]=iso(x,y,0);
+    s+=P.line(px,py,fx,fy,"ln")+P.line(fx-8,fy,fx+8,fy,"ln")+P.line(fx,fy-8,fx,fy+8,"ln");
+    s+=`<rect class="acc" x="${px-14}" y="${py-8}" width="28" height="16" rx="2"/>`;
+    s+=P.txt(px+18,py-2,c.id+" "+c.h,"cl");
+  });
+  s+=P.balloon(corners[0][0],corners[0][1],"M01","1");
+  s+=P.balloon(corners[1][0],corners[1][1],"C01","3");
+  s+=P.balloon(corners[2][0],corners[2][1],"E06","6");
+  s+=P.balloon(corners[3][0],corners[3][1],"M08","7");
+  s+=P.txt(-700,470,"ISOMETRIC PROJECTION · X/Y AT 30° · Z VERTICAL","sub");
+  return `<svg viewBox="-720 -500 1440 1000">${s}</svg>`;
+}
+function panels(){
+  const b=bom();
+  const c=b[S.sel];
+  document.getElementById("detail").innerHTML=
+    `<h2>Detail · ${c.n}</h2><div class="name">${esc(c.name)}</div><div class="spec">${esc(c.spec)}</div>
+     <div class="kv"><span>Quantity</span><span>${c.qty}</span><span>Unit</span><span>${money(c.u)}</span>
+     <span>Extended</span><span>${money(c.qty*c.u)}</span><span>Group</span><span>${c.g}</span></div>`;
+  document.getElementById("callouts").innerHTML=Object.values(b).filter(x=>x.qty>0).map(x=>
+    `<tr data-id="${x.n}" aria-selected="${x.n===S.sel}"><td>${x.n}</td><td>${esc(x.name)}</td><td class="n">${x.qty}</td><td class="n">${money(x.u)}</td></tr>`).join("");
+  document.querySelectorAll("#callouts tr").forEach(el=>el.addEventListener("click",()=>{S.sel=el.dataset.id;draw();}));
+  const groups={};Object.values(b).forEach(x=>{groups[x.g]=(groups[x.g]||0)+x.qty*x.u;});
+  document.getElementById("cost").innerHTML=Object.entries(groups).map(([g,v])=>
+    `<tr><td>${g}</td><td></td><td class="n">${money(v)}</td></tr>`).join("")+
+    Object.values(b).filter(x=>x.qty>0).map(x=>`<tr><td>${x.n}</td><td>${x.qty} × ${money(x.u)}</td><td class="n">${money(x.qty*x.u)}</td></tr>`).join("");
+  document.getElementById("grand").textContent=money(total());
+  document.getElementById("phoneNote").textContent=S.phones?"3 × "+money(A.C01.u):"3 owned · $0";
+  document.getElementById("costNote").textContent=S.mode==="A"?"36 force channels · 3 cameras":"16 force channels · 1 camera · plywood substrate";
+}
+function wire(){
+  document.querySelectorAll("[data-view]").forEach(el=>el.onclick=()=>{S.view=el.dataset.view;draw();});
+  document.querySelectorAll("[data-mode]").forEach(el=>el.onclick=()=>{S.mode=el.dataset.mode;draw();panels();});
+  document.getElementById("dims").onclick=e=>{S.dims=!S.dims;e.currentTarget.setAttribute("aria-pressed",S.dims);e.currentTarget.textContent=S.dims?"Dims On":"Dims Off";draw();};
+  document.getElementById("theme").onclick=e=>{S.theme=S.theme==="light"?"dark":"light";document.documentElement.dataset.theme=S.theme;e.currentTarget.setAttribute("aria-pressed",S.theme==="dark");e.currentTarget.textContent=S.theme==="light"?"Dark":"Light";};
+  document.getElementById("phones").onclick=e=>{S.phones=!S.phones;e.currentTarget.setAttribute("aria-pressed",S.phones);draw();panels();};
+  document.addEventListener("keydown",e=>{
+    const v={"1":"plan","2":"section","3":"stack","4":"iso"}[e.key];
+    if(v){S.view=v;draw();}
+  });
+}
+wire();draw();panels();
+</script>
+</body>
+</html>
