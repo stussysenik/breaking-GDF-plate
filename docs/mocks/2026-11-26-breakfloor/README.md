@@ -27,6 +27,7 @@ local time (+0100). In short:
 - 15:13 fourth Story generation: ASSEMBLY hologram and 2× hero export
 - 15:50 blueprint alternative of ASSEMBLED — sampled cyanotype blue, white linework
 - 16:00 International Klein Blue section — all fifteen Story frames in IKB and white
+- 16:11 legibility pass — clamped screen line weights, frame 13 reflowed into the safe area
 
 ## Start here
 

@@ -43,6 +43,7 @@ function bbox(d) {
 }
 function sCadGroup(ds, cx, cy, k, dx = 0, dy = 0) {
   const grp = g({ transform: `translate(${cx + dx} ${cy + dy}) scale(${k})`, class: 'cadview' });
+  grp.setAttribute('style', `--lw:${Math.max(1.8, 0.45 * k).toFixed(2)}px`);
   ds.forEach(d => mk('path', { d }, grp));
   return grp;
 }
@@ -236,21 +237,21 @@ function p12() {
 /* 13 — all four views with the sensor map, on one frame -------------------- */
 function p13() {
   shell('ASSEMBLED');
-  cadView('Isometric', 540, 820, 3);
+  cadView('Isometric', 540, 855, 3.3);
   const panels = [
-    { x: 72, view: 'Plan', k: 1.4, name: 'SENSORS', dots: true },
-    { x: 406, view: 'Section_A_A', k: 1.35, name: 'SECTION' },
-    { x: 740, view: 'Detail_C', k: 1.1, name: 'CELL' }
+    { x: 72,  view: 'Plan',        k: 3,   name: 'SENSORS', dots: true },
+    { x: 390, view: 'Section_A_A', k: 1.5, name: 'SECTION' },
+    { x: 708, view: 'Detail_C',    k: 2,   name: 'CELL' }
   ];
   panels.forEach(p => {
-    rect(p.x, 1130, 268, 268, 'hair', PAPER);
+    rect(p.x, 1170, 300, 330, 'hair', PAPER);
     if (p.dots) {
-      sCadGroup(STRUCTURE, p.x + 134, 1250, .95);
-      sensorDots(p.x + 134, 1250, .95, 2.2);
+      sCadGroup(STRUCTURE, p.x + 150, 1335, p.k);
+      sensorDots(p.x + 150, 1335, p.k, 2.6);
     } else {
-      cadView(p.view, p.x + 134, 1250, p.k);
+      cadView(p.view, p.x + 150, 1335, p.k);
     }
-    txt(p.x + 134, 1428, p.name, { size: 19, anchor: 'middle', fill: MUT, ls: .06 });
+    txt(p.x + 150, 1542, p.name, { size: 21, anchor: 'middle', fill: MUT, ls: .06 });
   });
 }
 
@@ -273,6 +274,7 @@ function p14() {
   EXPLODED.forEach(L => {
     const [cx, cy] = place[L.label];
     const grp = g({ transform: `translate(${cx} ${cy}) scale(${k})`, class: 'cadview' });
+    grp.setAttribute('style', `--lw:${Math.max(1.8, 0.45 * k).toFixed(2)}px`);
     L.paths.forEach(d => mk('path', { d }, grp));
     const s = side[L.label], lx = s === 'L' ? 96 : 984;
     const ex = cx + (s === 'L' ? -L.bbox.x1 * k : L.bbox.x1 * k);
@@ -359,7 +361,8 @@ function p15() {
 
     /* the real projected solid, bolder for the hero frame */
     const grp = g({ transform: `translate(${cx} ${cy}) scale(${st.k})`, class: 'cadview' });
-    L.paths.forEach(d => mk('path', { d, style: 'stroke-width:.85' }, grp));
+    grp.setAttribute('style', `--lw:${Math.max(1.8, 0.85 * st.k).toFixed(2)}px`);
+    L.paths.forEach(d => mk('path', { d }, grp));
 
     /* datum tick at the part's centre */
     line(cx - 8, cy, cx + 8, cy, 'hair', T);

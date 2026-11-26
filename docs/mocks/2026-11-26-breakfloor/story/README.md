@@ -1,6 +1,6 @@
 # Instagram Story set — 2026-11-26
 
-First generation 13:24, second 14:09, third 14:36, fourth 15:13. Source:
+First generation 13:24, second 14:09, third 14:36, fourth 15:13, fifth 16:11. Source:
 `_source/BF-STORY.html` + `story.js` + `story.css` + `cad_views.js` +
 `exploded_view.js`. Destination: 1080×1920, 9:16, exact Story upload size.
 
@@ -22,7 +22,7 @@ space was redistributed so the drawing sits centred inside the safe area.
 | `BF-STORY-10.png` | TOGETHER — isometric plus three named views | 13:24 |
 | `BF-STORY-11.png` | SENSORS — all 36 load-cell positions on the plan | 14:09 |
 | `BF-STORY-12.png` | PARTS — tile, load cell and joint with BOM IDs | 14:09 |
-| `BF-STORY-13.png` | ASSEMBLED — four views with the sensor map on one frame | 14:09 |
+| `BF-STORY-13.png` | ASSEMBLED — four views, sensor map, panels filling the safe area | 14:09 / 16:11 |
 | `BF-STORY-14.png` | EXPLODED — one representative solid per layer, leader callouts | 14:36 |
 | `BF-STORY-15.png` | ASSEMBLY — reticle hologram, build order 01→08, material and quantity callouts, seated ghost | 15:13 |
 | `BF-STORY-15@2x.png` | ASSEMBLY hero, 2160×3840 | 15:13 |
@@ -43,10 +43,20 @@ The International Klein Blue set is a full colour section, not a single frame.
 the screen value Wikipedia, ColorHexa and the Centre Pompidou give for Yves
 Klein's 1960 pigment. All fifteen frames live in `blue/` with a 5×3 contact
 proof; `klein-render.sh` writes both the standalone frame 13 pair and the blue
-set in one run. Geometry, type and spacing match the paper originals, whose
-hash is unchanged.
+set in one run. Geometry, type and spacing match the paper originals.
 
-`BF-STORY-contact.png` is a full 5×3 proof sheet regenerated at 15:13 from the
+The fifth pass at 16:11 fixes legibility and the empty bottom of frame 13.
+TechDraw paths were drawn at `0.45 × view scale`, so the small panels rendered
+at about 0.5 px. `story.css` now applies `vector-effect:non-scaling-stroke` and
+JS sets `--lw` to `max(1.8px, 0.45 × scale)`: large views keep their old weight,
+small panels get a hard 1.8 px floor. `.thin`, `.hair`, `.acc` and `.dash` moved
+to 2.4 / 1.8 / 2.6 / 2.2 px. Frame 13's isometric sits at k=3.3, y=855; its
+panels grew to 300×330 at y=1170 with labels at 1542, filling the safe area to
+y=1580. Frame 15's inline `stroke-width` override was removed so the same rule
+reaches the hologram. Every line is still a FreeCAD B-rep projection; no
+annotations were added.
+
+`BF-STORY-contact.png` is a full 5×3 proof sheet regenerated at 16:11 from the
 fifteen frames. `story-render.sh` reproduces all fifteen; `hero-render.sh` writes
 the 2× ASSEMBLY export; the contact sheet is composed from that output.
 `STORY-PHILOSOPHY.md` (13:24) records the visual brief.

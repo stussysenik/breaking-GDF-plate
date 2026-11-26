@@ -28,7 +28,7 @@ and `exploded_view.js`.
 - 15 frames plus one contact sheet, all 1080×1920 except the proof sheet
 - Dominant pixel of frame 13 is exactly `#002fa7`
 - DOM has zero `NaN` elements
-- Paper and blueprint frame 13 hashes unchanged by the theme addition
+- Theme fields unchanged: paper `#fbfaf7`, blueprint `#00419f`, IKB `#002fa7`
 
 Reproduce the rasters with `cd _source && sh klein-render.sh`; the contact sheet
 is composed from those fifteen frames as a 5×3 grid, same 1716×1800 size as the
