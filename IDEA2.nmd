@@ -1,0 +1,46 @@
+Friday, November 27th 2026
+
+```
+Your car analogy holds: THUMS is literally a human finite-element model run inside crash simulations. The limit is that it took Toyota 20+ years and 38 cadaver tests to make it credible, so we copy its validation ladder, not its mesh.
+Ask
+- Talk only — no code; the HTML prototype I jumped ahead with is deleted and the tree is clean on feat/freecad-brep
+- Readout of prior attempts, then the low-level stack for a virtual breaking-move physics studio
+Readout — the car path
+- THUMS: ~80k elements, cortical bone as shells, spongy bone as solids, tension-only ligaments, viscoelastic organs; validated against 38 PMHS tests — toyota.co.jp/thums/about, IRCOBI 2002
+- The transferable asset is the protocol: validate each body part against a test corridor, then reconstruct a whole event; the mesh is the output, not the method
+- OpenSim Moco: direct collocation over Simbody dynamics, CasADi + IPOPT, muscle activation and compliant contact; 3.5 min for prescribed walking, 130 min for muscle-driven tracking on one i7 — PLOS CB 2020
+- Differentiable biomechanics is real: MJX-JAX has autodiff on Apple Silicon/GPU/TPU; MJWarp is faster on NVIDIA but not differentiable, issue still open 2026-08 — MJX docs, issue #500, arXiv 2402.17192
+- Diff-MSM identifies Hill-type muscle and bone inertia parameters end-to-end from observable motion without measuring joint torque — arXiv 2508.13303
+Readout — breaking and fluid
+- 14 elite breakers: Vicon 200 Hz + two AMTI plates at 2 kHz; knee most injured, >10% limb symmetry index in squat and drop jump, literature called "paucity" — IJSPT 2023
+- 2026 airtrack study: 6 experts vs 6 amateurs, 3D kinematics + 9-channel EMG, phases cut at hand contact and lift-off — J Biomech Open
+- MediaPipe classified toprock/footwork from ~10k frames of 10 rounds using 7 landmarks; it broke on limbs-over-trunk and freezes — Sports Physics 2024
+- bensonalioth/BBOY-coach is pose autoencoder + hybrid score, no force floor and no physics — GitHub
+- BioCV gives us 9 cameras at 200 Hz, 15-camera mocap, force plates and photogrammetry for 15 subjects — the validation set to borrow until breaking data exists — Sci Data 2024
+- Athlete CFD needs 10–25M cells and ~6000 iterations per static pose; one cyclist optimization took 41 solves — Sports Eng 2024, 2026 surrogate
+Stack — low level
+- C++ solver core: MuJoCo for forward dynamics, Simbody/OpenSim for inverse and muscle dynamics; fixed timestep, headless, deterministic
+- Python orchestration: JAX/MJX for gradients and system ID, CasADi + IPOPT for Moco collocation, Zarr for trial storage
+- Browser studio: a small WASM contact solver plus Three.js/WebGPU for the floor and pose; full FEM stays offline
+- Trial contract first: force [T,9,4] at 1 kHz downsampled to 60 Hz, keypoints [T,25,3], camera K/R/t, cue index, subject params — every fidelity tier consumes the same record
+- Fidelity ladder: impulse model → MuJoCo contact → Moco muscle loads → FEM palm/wrist tissue stress; skip CFD until a measurement demands it, since hand GRF dwarfs air drag at breaking speeds
+Fork
+- Recommended: write the trial schema and a falsifiable Tier-0 validator from docs/blueprint/DESIGN.md first, then push one recorded trial through Moco to find what the rig cannot measure — say go and I write the spec, not code
+- Alternative: start with MJX system ID on synthetic motion and check it against the 0.69 BW chair-freeze target
+```
+
+```
+- The pieces now connect: the idea is the physics, the studio is the cheapest tier of it, and the car analogy is the proof shape
+- THUMS shows a human body can sit inside impact physics; the credibility came from the corridor protocol, and the house moves to that pattern
+- The studio's force-consistency invariant is the design tool: ΣF = m(a_COM + g), CoP inside the loaded-cell hull
+- Prior attempts failed for one reason: no breaking force data, so every later tool was generic or pose-only
+- The stack answer to your "if they can do it for cars" line is: yes, and the order is C++ solver, MJX gradients, Moco collocation, then a WASM studio
+What we should do next
+- Write the tier-0 validator and trial schema from the blueprint into the studio concept, using the three binding constraints
+- Push the chair freeze through the chain: force floor, joints, joint moments, muscle loads, the published 0.69 BW radial-palm figure
+- Treat BioCV 2024 as the validation reference while breaking-specific data still does not exist
+- Keep 5 BW per-cell headroom and the CoP-in-hull check as hard gates in the design
+Fork
+- Recommended: build and validate tier 0 in the virtual studio, then run the chair-freeze chain through Moco
+- Alternative: start the MJX system-ID path on synthetic motion, then check against the 0.69 BW figure
+```

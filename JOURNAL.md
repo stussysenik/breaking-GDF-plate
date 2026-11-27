@@ -160,3 +160,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Owner said the 16:11 lines were too thick and asked for a common ground with the pre-pass lines. The old panels drew at 0.5–0.9 px; the 16:11 floor made them 1.8 px. Chosen middle: `max(1.2px, 0.45 × k)` in `draw.js` and `story.js`, keeping the scale multiplier so large views are unchanged. Chrome widths are the arithmetic midpoints of the old and 16:11 sets: `.thin` 2.2, `.hair` 1.4, `.acc` 2.5, `.dash` 1.9 px. Frame 15's hero multiplier uses the same 1.2 px floor.
 - Geometry, type, spacing and palettes were untouched. Re-exported 15 paper frames, the blueprint pair, the standalone Klein pair, 15 IKB frames, the 2× hero and both 5×3 proof sheets; contact geometry reproduced exactly at 324×576 thumbnails on a 336×588 grid with a 24 px outer margin (1716×1800).
 - Dark-pixel count in frame 13's CAD band: 30,689 pre-pass, 60,844 at 16:11, 53,788 now — the same geometry makes the reduction a line-weight effect. Visually checked frame 13 against the two earlier exports; all linework stays legible and no panels lost detail. No push in this turn.
+
+## 2026-11-27 — physics stack readout, pushed
+
+- Owner asked for a readout of prior attempts and a low-level stack before any code; research covered THUMS, OpenSim Moco, MJX/MJWarp, Diff-MSM, breaking studies, BioCV and athlete CFD
+- No breaking-specific normative force data exists, so the car analogy transfers the corridor validation protocol, not the mesh
+- Stack decision: C++ MuJoCo/Simbody core, JAX/MJX gradients and system ID, Moco collocation, WASM studio; CFD out of scope until a measurement demands it
+- `IDEA2.nmd` holds the dated readout; `IDEA2.md` holds the synthesis and the fork between a tier-0 validator and MJX system ID
+- A prototype at `docs/mocks/2026-11-27-break-studio/mock.html` was written ahead of approval, deleted the same session, and left no screenshot or commit
+- Owner's explicit "push everything" authorized publishing; both artifacts and this entry were committed and pushed to `origin/feat/freecad-brep`
