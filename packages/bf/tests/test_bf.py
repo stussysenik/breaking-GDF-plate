@@ -1,0 +1,565 @@
+"""Contract and physics tests. Every assertion names the number it pins."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pytest
+
+from bf import gates, record, rig
+from bf.moves import MOVES, build_combo_keypoints, build_move_keypoints, get_move
+from bf.solve import SolveConfig, contact_sets, solve
+
+
+def _good_record() -> dict:
+    t = 4
+    return {
+        "force": np.zeros((t, record.N_TILES, record.CELLS_PER_TILE), dtype=np.float32),
+        "keypoints": np.zeros((t, record.N_JOINTS, 3), dtype=np.float32),
+        "K": np.eye(3),
+        "R": np.eye(3),
+        "t": np.zeros(3),
+        "cue": np.int32(0),
+        "fps": np.float32(60),
+        "subject_mass_kg": np.float32(70),
+        "subject_height_mm": np.float32(1750),
+        "gates": record.empty_gates(),
+        "meta": {"channel_order": list(record.CHANNEL_ORDER)},
+    }
+
+
+def test_record_round_trip(tmp_path):
+    rec = _good_record()
+    path = record.write_record(tmp_path / "r.npz", **rec)
+    got = record.read_record(path)
+    assert got["force"].shape == (4, 9, 4)
+    assert record.validate_record(got) == []
+
+
+def test_record_rejects_bad_shape_and_negative_force():
+    rec = _good_record()
+    rec["force"] = np.zeros((4, 9, 3))
+    assert any("force shape" in p for p in record.validate_record(rec))
+    rec = _good_record()
+    rec["force"][0, 0, 0] = -12.0
+    assert any("negative force" in p for p in record.validate_record(rec))
+
+
+def test_record_rejects_bad_fps_and_channel_order():
+    rec = _good_record()
+    rec["fps"] = np.float32(0)
+    assert any("fps" in p for p in record.validate_record(rec))
+    rec = _good_record()
+    rec["meta"] = {"channel_order": ["Q1", "Q0", "Q2", "Q3"]}
+    assert any("channel_order" in p for p in record.validate_record(rec))
+
+
+def test_cell_and_tile_geometry():
+    cells = record.cell_positions()
+    assert cells.shape == (36, 2)
+    assert np.allclose(cells[0], (-215, -215))
+    assert np.allclose(record.tile_centres()[0], (-300, -300))
+
+
+def test_two_bone_ik_keeps_bone_lengths():
+    root = np.zeros(3)
+    for target in (np.array([100.0, 0, -300.0]), np.array([50.0, 400.0, 200.0])):
+        mid, end, _ = rig.two_bone_ik(root, target, 300.0, 260.0, np.array([0.0, 1.0, 0.0]))
+        assert np.linalg.norm(mid - root) == pytest.approx(300.0, abs=1e-6)
+        assert np.linalg.norm(end - mid) == pytest.approx(260.0, abs=1e-6)
+
+
+def test_all_moves_have_reachable_floor_targets():
+    for move in MOVES:
+        kp, reach = build_combo_keypoints([move], 1750.0, 60.0)
+        assert reach.max() < 2.0, f"{move.name}: {reach.max():.1f} mm beyond reach"
+        assert kp.shape[0] == max(2, round(move.duration * 60))
+
+
+def test_all_moves_are_continuous():
+    for move in MOVES:
+        kp, _ = build_combo_keypoints([move], 1750.0, 60.0)
+        step = float(np.linalg.norm(np.diff(kp, axis=0), axis=2).max())
+        assert step < gates.MAX_JOINT_STEP_MM, f"{move.name}: {step:.0f} mm snap"
+
+
+def test_static_support_is_bodyweight():
+    pose = get_move("Toprock")
+    kp, _ = build_combo_keypoints([pose], 1750.0, 60.0)
+    com, _v, acc = rig.com_derivatives(kp, 60.0, 1.0)
+    fz = 70.0 * (acc[:, 2] + 9.81)
+    mid = fz[len(fz) // 3 : -len(fz) // 3]
+    assert float(np.median(mid)) == pytest.approx(70 * 9.81, rel=0.05)
+
+
+def test_free_flight_has_no_force():
+    t = np.arange(60) / 60.0
+    z = 900.0 + 900.0 * t - 4905.0 * t * t
+    com = np.zeros((60, record.N_JOINTS, 3))
+    com[:, :, 2] = z[:, None]
+    _c, _v, acc = rig.com_derivatives(com, 60.0, 1.0)
+    assert float(np.abs(acc[5:-5, 2] + 9.81).max()) < 0.05
+
+
+def test_single_cell_cop_is_exact():
+    cells = record.tile_centres()
+    total = 700.0
+    target = np.array([385.0, 385.0])
+    from bf.solve import distribute
+
+    force, cop = distribute(np.array([total]), target[None, :], target, cells)
+    assert float(np.linalg.norm(cop - target)) == pytest.approx(0.0, abs=1e-6)
+    nearest = int(np.argmin(np.linalg.norm(record.cell_positions() - target, axis=1)))
+    values = np.asarray(force).reshape(-1)
+    assert int(np.argmax(values)) == nearest
+    assert float(values[nearest]) > 0.5 * total
+
+
+def test_grounded_moves_pass_gate1():
+    for name in ("Toprock", "Six-step", "Chair freeze"):
+        rec, _rep = solve([get_move(name)])
+        g = rec["gates"]["gate1"]
+        assert g["status"] == "PASS", f"{name}: {g['reason']}"
+
+
+def test_unrun_gates_are_never_pass():
+    g = gates.verdicts(
+        residual_pct=0, cop_err_mm=0, peak_bw=0.1, peak_cell="T00/Q0",
+        min_force_n=0, reach_mm=0, joint_step_mm=1, max_friction_req=0.1,
+        friction=1.2, frames=10, unsupported_frames=0, cross_check="test",
+    )
+    assert g["gate2"]["status"] == "UNRUN"
+    assert g["gate3"]["status"] == "UNRUN"
+    assert "Moco" in g["gate2"]["reason"]
+    assert "cohort" in g["gate3"]["reason"]
+
+
+def test_solve_is_deterministic(tmp_path):
+    m = get_move("Six-step")
+    a, _ = solve([m], SolveConfig())
+    b, _ = solve([m], SolveConfig())
+    for key in ("force", "keypoints"):
+        assert np.array_equal(np.asarray(a[key]), np.asarray(b[key])), key
+    path = record.write_record(tmp_path / "s.npz", **a)
+    assert record.validate_record(record.read_record(path)) == []
+
+
+def test_web_export_is_compact_and_complete(tmp_path):
+    from bf.webexport import export_web
+
+    rec, _ = solve([get_move("Toprock")])
+    npz = record.write_record(tmp_path / "r.npz", **rec)
+    out = export_web(npz, tmp_path / "r.web.json")
+    data = json.loads(out.read_text())
+    assert data["schema"] == "web-2"
+    assert data["frames"] == rec["force"].shape[0]
+    assert len(data["cells"]) == 36
+    assert len(data["joints"]) == 25
+    assert data["gates"]["gate2"]["status"] == "UNRUN"
+
+
+# Stated tolerances for a closed loop seam, at the record's own 60 fps.
+# Pose: the last frame must sit within 1 mm of the first, per joint.
+# Velocity: the step into the seam and the step out of it may differ by at most
+# 500 mm/s, which is 30 m/s^2 of seam acceleration in one frame.
+SEAM_POSE_TOL_MM = 1.0
+SEAM_VEL_TOL_MM_S = 500.0
+
+
+def test_cyclic_moves_close_on_the_wrap():
+    """Pose *and* velocity must return to the start for a cyclic move.
+
+    Measured here at 60 fps, worst joint over the whole record:
+    Toprock 0.000 mm / 19.7 mm/s, Six-step 0.000 / 80.9, Chair freeze 0.000 /
+    176.5, Windmill 0.000 / 104.5, Flare 0.000 / 171.1, Airflare 0.000 /
+    372.3. Before the pole-twist and monotone-tangent fixes the pose gaps were
+    0.2 / 27.9 / 4.0 / 465.9 / 298.6 / 365.5 mm, so five of six moves were
+    differentiated with discontinuous ends.
+    """
+    assert rig.SEAM_POSE_TOL_MM == SEAM_POSE_TOL_MM
+    assert rig.SEAM_VEL_TOL_MM_S == SEAM_VEL_TOL_MM_S
+    for move in MOVES:
+        kp, _ = build_move_keypoints(move, 1750.0, 60.0)
+        pose_gap, vel_gap = rig.seam_gaps(kp, 60.0)
+        assert pose_gap <= SEAM_POSE_TOL_MM, f"{move.name}: pose gap {pose_gap:.2f} mm"
+        assert vel_gap <= SEAM_VEL_TOL_MM_S, f"{move.name}: velocity gap {vel_gap:.1f} mm/s"
+        assert rig.closes(kp, 60.0), f"{move.name}: measured closed but reported open"
+
+
+def test_wrap_is_not_the_worst_frame_in_a_cyclic_move():
+    """The seam must not be the most violent frame of the record.
+
+    This is the check that catches a kink the two tolerances above can miss:
+    before the seam was closed, Six-step, Flare and Airflare all peaked exactly
+    at the wrap.
+    """
+    for move in MOVES:
+        kp, _ = build_move_keypoints(move, 1750.0, 60.0)
+        cycle = kp[:-1]  # the last frame duplicates the first
+        n = len(cycle)
+        step = np.linalg.norm(
+            cycle[(np.arange(n) + 1) % n] - 2.0 * cycle + cycle[(np.arange(n) - 1) % n],
+            axis=1,
+        ).max(axis=1) * 60.0
+        assert step[0] < step[1:].max(), f"{move.name}: the seam is the worst frame"
+
+
+def test_open_move_stays_open():
+    """A move that starts and ends in different poses must report open."""
+    from bf.moves import Move, STAND, _p
+
+    open_move = Move(
+        "Open probe",
+        1.0,
+        [(0.0, _p((0, 0, 950), fl=STAND, fr=STAND)), (1.0, _p((0, 0, 700), fl=STAND, fr=STAND))],
+    )
+    kp, _ = build_move_keypoints(open_move, 1750.0, 60.0)
+    pose_gap, _ = rig.seam_gaps(kp, 60.0)
+    assert pose_gap > SEAM_POSE_TOL_MM
+    assert not rig.closes(kp, 60.0)
+
+
+def test_combo_ends_are_not_wrapped_into_a_fake_loop():
+    """A combo does not close, so its seam must not be treated as periodic.
+
+    Wrapping it glues Airflare's final pose to Toprock's first and manufactures
+    a ground reaction no dancer produced; it measured 51 BW before this check.
+    """
+    kp, _ = build_combo_keypoints(list(MOVES), 1750.0, 60.0)
+    assert not rig.closes(kp)
+    _c, _v, acc = rig.com_derivatives(kp, 60.0, 1.0, periodic=False)
+    peak_bw = float((70.0 * (acc[:, 2] + 9.81)).max() / (70.0 * 9.81))
+    assert peak_bw < 3.0, f"combo seam demands {peak_bw:.2f} BW"
+
+
+def test_single_move_is_periodic():
+    kp, _ = build_combo_keypoints([get_move("Toprock")], 1750.0, 60.0)
+    assert rig.closes(kp)
+
+
+def test_keyframe_velocity_flows_through_keys():
+    """Cubic Hermite keeps speed through a key; smoothstep stopped dead on each.
+
+    Windmill's yaw sweeps 0 -> 120 -> 240 -> 360 with a key at u = 0.35. That
+    key is not a turning point, so the body is still turning there; a speed of
+    zero is the stop-motion stutter.
+
+    A key that *is* a turning point, like Toprock's pelvis at u = 0.35, is
+    allowed a zero rate: the monotone limiter deliberately zeroes the tangent
+    there so the curve cannot overshoot past the authored position.
+    """
+    from bf.moves import sample_pose
+
+    move = get_move("Windmill")
+    n = 240
+    yaw = np.array([sample_pose(move, i / (n - 1)).yaw for i in range(n)])
+    speed = np.abs(np.diff(yaw)) * 60.0
+    i = int(round(0.35 * (n - 1)))
+    assert speed[i] > 0.30 * speed.max(), f"stalled at a non-turning key: {speed[i]:.1f}"
+
+    top = get_move("Toprock")
+    xs = np.array([sample_pose(top, i / (n - 1)).pelvis[0] for i in range(n)])
+    assert np.abs(xs).max() < 56.0, "spline overshot Toprock's authored 55 mm swing"
+
+
+def test_contact_sets_include_planted_feet():
+    kp, _ = build_combo_keypoints([get_move("Toprock")], 1750.0, 60.0)
+    contacts = contact_sets(kp)
+    assert all(len(c) >= 2 for c in contacts)
+
+
+def test_snap_limit_scales_with_the_body():
+    """A taller body makes a joint tip travel further for the same motion.
+
+    The snap guard is a linear speed, so it is judged against the subject's own
+    height. Without that, choosing 205 cm would fail a move at 117 mm for being
+    judged on a 1750 mm ruler, and the verdict would be about the ruler.
+    """
+    from bf import gates
+    from bf.moves import get_move
+    from bf.solve import SolveConfig, solve
+
+    move = get_move("Windmill")
+    steps = {}
+    for height in (1500.0, 1750.0, 2050.0):
+        rec, _rep = solve([move], SolveConfig(height_mm=height))
+        g = rec["gates"]["gate1"]
+        steps[height] = g["numbers"]["joint_step_mm"]
+        assert steps[height] <= gates.joint_step_limit(height) + 1e-6
+        assert "snap" not in g["reason"].lower(), (height, g["reason"])
+
+    # The limit is the 1750 mm one, stretched by the body.
+    assert gates.joint_step_limit(1750.0) == gates.MAX_JOINT_STEP_MM
+    ratio = steps[2050.0] / steps[1500.0]
+    assert abs(ratio - 2050.0 / 1500.0) < 0.08, ratio
+
+
+def test_planted_contacts_stay_in_the_deck_frame():
+    """A taller body grows above the deck; it does not slide across it.
+
+    A ground contact is the one target two subjects share: both put a hand on
+    the same 904 mm deck. Resolving those targets in the *body* frame scaled the
+    plant outward with the subject, so a 2050 mm windmill planted at x = -447 mm
+    — past the outermost load cell at -385 mm — and the solver reported 62 mm of
+    CoP error for what was a frame mistake. Resolving ground contacts in deck
+    coordinates gives 0.15 mm at 1750 and 2050 mm, and the same plant path.
+    """
+    move = get_move("Windmill")
+    hand = rig.IDX["l_hand"]
+    planted, pelvis_z = {}, {}
+    for height in (1750.0, 2050.0):
+        rec, rep = solve([move], SolveConfig(height_mm=height))
+        kp = np.asarray(rec["keypoints"], dtype=float)
+
+        # The directive's acceptance test: the CoP error must not grow with the
+        # body. It used to be 0.15 / 33.65 / 62.00 mm at 1750 / 1920 / 2050.
+        assert rep["cop_err_mm"] < 2.0, (height, rep["cop_err_mm"])
+
+        mask = kp[:, hand, 2] < 0.5
+        assert mask.sum() > 0, height
+        planted[height] = kp[mask, hand, :2]
+        pelvis_z[height] = float(kp[0, rig.IDX["pelvis"], 2])
+
+        # Whoever is touching the deck is on the deck.
+        touching = kp[:, list(rig.CONTACT_IDX), 2] < 12.0
+        pts = kp[:, list(rig.CONTACT_IDX), :2][touching]
+        assert np.abs(pts).max() <= record.DECK_MM / 2 + 1.0, (height, np.abs(pts).max())
+
+    # Same hand, same deck positions: the contact path is height-invariant.
+    a, b = planted[1750.0], planted[2050.0]
+    assert a.shape == b.shape, (a.shape, b.shape)
+    assert np.allclose(a, b, atol=0.5), np.abs(a - b).max()
+
+    # ... while the body itself is genuinely taller, not merely re-labelled.
+    assert pelvis_z[2050.0] > pelvis_z[1750.0] * 1.15, pelvis_z
+
+
+def test_record_camera_is_a_real_pinhole():
+    """K, R, t must describe a camera a viewer can stand in.
+
+    R = identity — the old block — is a camera looking along world -Y, which in
+    a Z-up world points at the floor beside the deck. Each rig camera is now
+    right-handed with y down, aims at the deck, and holds a 2050 mm dancer from
+    floor to head inside 1920x1080.
+    """
+    from bf.solve import CANVAS_H, CANVAS_W, CAMERA_TARGET_MM, camera_block, project
+
+    K, R, t = camera_block()
+    pts = np.array(
+        [[0, 0, 0], [0, 0, 2050], [452, 452, 0], [-452, -452, 0], [-452, 452, 0]]
+    )
+    for k, r, c in zip(K, R, t):
+        assert abs(np.linalg.det(r) - 1.0) < 1e-9
+        x, y, z = r
+        assert np.allclose(np.cross(x, y), z), "camera axes must be right-handed"
+
+        aim, depth = project(k, r, c, [CAMERA_TARGET_MM])
+        assert np.allclose(aim, [[CANVAS_W / 2, CANVAS_H / 2]], atol=1e-6)
+        assert depth[0] > 0
+
+        uv, dep = project(k, r, c, pts)
+        assert (dep > 0).all()
+        assert ((uv[:, 0] > 0) & (uv[:, 0] < CANVAS_W)).all(), uv
+        assert ((uv[:, 1] > 0) & (uv[:, 1] < CANVAS_H)).all(), uv
+        # And the image is not upside down: the head is above the aim point.
+        assert uv[1, 1] < CANVAS_H / 2 < uv[0, 1]
+
+
+def _tilted_capture() -> np.ndarray:
+    """A rotate-then-shift stand-in for an arbitrary capture world."""
+    a, c = np.deg2rad(7.0), np.deg2rad(25.0)
+    rx = np.array([[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]])
+    rz = np.array([[np.cos(c), -np.sin(c), 0], [np.sin(c), np.cos(c), 0], [0, 0, 1]])
+    return rz @ rx
+
+
+def test_vision_recovers_a_tilted_floor_exactly():
+    """A genuinely planar contact set is recovered to machine precision.
+
+    This is the arithmetic half of the camera pipeline: fit the plane the
+    contacts lie on, rotate its normal onto +Z, put the contact centroid over
+    the deck. Yaw stays a gauge freedom, so only the tilt is claimed.
+    """
+    from bf import vision
+
+    capture = _tilted_capture()
+    grid = np.array([[x, y, 0.0] for x in (-400.0, 0.0, 400.0) for y in (-400.0, 400.0)])
+    frames = np.stack([grid + [k * 30.0, 0.0, 0.0] for k in range(6)])
+    captured = frames @ capture.T + np.array([1500.0, -800.0, 420.0])
+
+    # The cloud itself, not contact_cloud: that one assumes gravity-aligned input.
+    alignment = vision.align_to_floor(captured.reshape(-1, 3))
+    assert alignment["tilt_deg"] == pytest.approx(7.0, abs=1e-6)
+    assert alignment["residual_mm"] < 1e-9
+
+    aligned = vision.apply_alignment(captured, alignment).reshape(-1, 3)
+    assert np.abs(aligned[:, 2]).max() < 1e-9
+
+    # The recovered rotation undoes the tilt and leaves a yaw gauge behind.
+    residual_rotation = alignment["R"] @ capture
+    assert np.allclose(residual_rotation[2], [0.0, 0.0, 1.0], atol=1e-9)
+
+
+def test_vision_aligns_real_contacts_to_the_deck():
+    """On authored motion, with its sparse and slightly raised plants.
+
+    The cloud is real, so this is not exact: a windmill's hand orbits a small
+    circle and its clouds carry a few millimetres of scatter. Measured here:
+    tilt within 0.6 deg of the truth and every contact back within 20 mm of the
+    deck plane. The record carries both numbers so a user can see the quality.
+    """
+    from bf import vision
+
+    rec, _rep = solve([get_move("Windmill")], SolveConfig(height_mm=1750.0))
+    kp = np.asarray(rec["keypoints"], dtype=float)
+    # A gravity-aligned capture: the deck sits 420 mm below the capture origin.
+    captured = kp + np.array([1500.0, -800.0, 420.0])
+
+    alignment = vision.align_to_floor(vision.contact_cloud(captured))
+    assert alignment["tilt_deg"] < 1.5, alignment["tilt_deg"]
+    assert alignment["residual_mm"] < 20.0, alignment["residual_mm"]
+
+    aligned = vision.apply_alignment(captured, alignment)
+    cloud = vision.contact_cloud(aligned)
+    assert np.abs(cloud[:, 2]).max() < 20.0, np.abs(cloud[:, 2]).max()
+    # ... and the deck ends up where it was authored, up to the yaw gauge.
+    assert abs(float(cloud[:, 2].min())) < 20.0
+
+
+def test_vision_refuses_a_line_of_contacts():
+    """Three collinear plants define no plane; saying so beats guessing a tilt."""
+    from bf import vision
+
+    line = np.array([[0.0, y, 0.0] for y in (-200.0, 0.0, 200.0, 400.0)])
+    with pytest.raises(ValueError, match="cannot fix a plane"):
+        vision.align_to_floor(line)
+
+
+def test_vision_refuses_a_video(tmp_path):
+    """No extractor, no pixels: the command says so instead of inventing motion."""
+    from bf import vision
+
+    clip = tmp_path / "clip.mp4"
+    clip.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+    with pytest.raises(ValueError, match="cannot pose it"):
+        vision.load_motion(clip)
+
+
+def test_vision_cli_solves_imported_motion(tmp_path):
+    """Imported motion goes through the same solver and lands in the contract."""
+    from bf import cli, vision
+
+    source, _rep = solve([get_move("Toprock")], SolveConfig(height_mm=1860.0, mass_kg=80.0))
+    kp = np.asarray(source["keypoints"], dtype=float)
+    # A gravity-aligned capture: same motion, its own origin and deck height.
+    captured = kp + np.array([700.0, -400.0, 260.0])
+
+    motion = tmp_path / "clip-joints.json"
+    motion.write_text(
+        json.dumps(
+            {
+                "fps": 60.0,
+                "subject_height_mm": 1860.0,
+                "frames": np.round(captured, 6).tolist(),
+            }
+        )
+    )
+    out = tmp_path / "vision.npz"
+    code = cli.main(
+        ["vision", str(motion), "--mass", "80", "--out", str(out), "--allow-fail"]
+    )
+    assert code == 0
+
+    got = record.read_record(out)
+    assert record.validate_record(got) == []
+    assert got["meta"]["source"] == "vision"
+    assert got["meta"]["aligned_tilt_deg"] < 1.5, got["meta"]["aligned_tilt_deg"]
+    assert got["fps"] == pytest.approx(60.0)
+
+    # Gravity only cares about z, so the capture's own x/y origin and a yaw gauge
+    # must not change the force history: same frames, same total ground reaction.
+    a_fz = np.asarray(source["force"], dtype=float).sum(axis=(1, 2))
+    b_fz = np.asarray(got["force"], dtype=float).sum(axis=(1, 2))
+    assert a_fz.shape == b_fz.shape
+    assert np.abs(a_fz - b_fz).max() < 2.0, np.abs(a_fz - b_fz).max()
+
+
+def _stand() -> np.ndarray:
+    return rig.build_keypoints(rig.Pose(pelvis=(0, 0, 1000)))[None, :, :].repeat(3, axis=0)
+
+
+def test_hinges_are_measured_against_anatomical_stops():
+    """A knee or elbow past its stop is a broken body, not a hard move.
+
+    Flexion is the supplement of the interior angle, so a straight limb reads 0.
+    The authored library has to sit inside both stops, and a pose that folds a
+    hinge past one has to be named — which joint, which frame, which angle.
+    """
+    for move in MOVES:
+        _rec, rep = solve([move], SolveConfig(cross_check=False))
+        assert rep["rom_violations"] == 0, (move.name, rep["gates"]["gate1"]["reason"])
+
+    kp = _stand()
+    # A forearm folded back against the upper arm: 174 degrees of flexion.
+    kp[:, rig.IDX["l_shoulder"]] = [0.0, 0.0, 0.0]
+    kp[:, rig.IDX["l_elbow"]] = [100.0, 0.0, 0.0]
+    kp[:, rig.IDX["l_wrist"]] = [10.0, 0.0, 0.0]
+    rom = rig.range_of_motion(kp)
+    assert rom["count"] >= 1
+    assert rom["violations"][0]["joint"] == "l_elbow"
+    assert rom["violations"][0]["angle"] > 150.0
+
+    g = gates.gate1(
+        residual_pct=0.0, cop_err_mm=0.0, peak_bw=0.0, peak_cell="-", min_force_n=0.0,
+        reach_mm=0.0, joint_step_mm=0.0, max_friction_req=0.0, friction=1.2, frames=3,
+        unsupported_frames=0, cross_check="self", rom_violations=rom["count"],
+        rom_detail="l_elbow at 174 deg on frame 0 (limit 150.0)",
+    )
+    assert g["status"] == "FAIL"
+    assert "hinge out of range" in g["reason"]
+
+
+def test_angular_momentum_is_the_rotation_not_a_decoration():
+    """H = sum m (r - com) x v, and it must equal I_zz * omega for a spin.
+
+    That identity is what makes the number checkable: build a body yawing at a
+    known rate, compute H from the keypoints, and compare with the inertia the
+    same point masses imply. Mass and speed must scale it linearly, and a still
+    body must have none.
+    """
+    base = rig.build_keypoints(rig.Pose(pelvis=(0, 0, 1000)))
+    still = base[None, :, :].repeat(30, axis=0)
+    assert np.abs(rig.angular_momentum(still, 70.0, 60.0, 1.0, periodic=True)).max() < 1e-9
+
+    omega = 2.0 * np.pi  # one turn per second
+    fps, frames, mass = 60.0, 60, 70.0
+    spin = np.stack(
+        [rig.rotation(360.0 * i / frames, 0.0) @ base.T for i in range(frames)]
+    ).transpose(0, 2, 1)
+    H = rig.angular_momentum(spin, mass, fps, 1.0, periodic=True)
+    com = (spin * rig.MASS_FRACTION[:, None]).sum(axis=1)
+    r = (spin - com[:, None]) / 1000.0
+    i_zz = float((rig.MASS_FRACTION * mass * (r[0, :, 0] ** 2 + r[0, :, 1] ** 2)).sum())
+    assert H[:, 2].min() > 0.9 * i_zz * omega
+    assert abs(float(H[:, 2].mean()) - i_zz * omega) / (i_zz * omega) < 0.02
+
+    doubled = rig.angular_momentum(spin, 2 * mass, fps, 1.0, periodic=True)
+    assert np.allclose(doubled, 2.0 * H, rtol=1e-6)
+
+
+def test_vertical_loads_cannot_spin_the_body():
+    """The record's honest boundary: cell forces are vertical.
+
+    A vertical force at (dx, dy) gives (dy*Fz, -dx*Fz, 0) about the COM, so it
+    can tip the body and can never spin it about z. The spin torque a powermove
+    needs is therefore reported as unexplained, not quietly dropped.
+    """
+    cells = record.cell_positions()
+    force = np.zeros((2, record.N_TILES, record.CELLS_PER_TILE))
+    force[0, 0, 0] = 500.0
+    force[1, 4, 2] = 800.0
+    com = np.array([[0.0, 0.0, 500.0], [100.0, -50.0, 500.0]])
+    moment = rig.moment_of_force(cells, force, com)
+    assert np.abs(moment[:, 2]).max() < 1e-9
+    assert np.abs(moment[:, :2]).max() > 1.0

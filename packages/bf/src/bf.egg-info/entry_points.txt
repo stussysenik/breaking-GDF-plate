@@ -1,0 +1,2 @@
+[console_scripts]
+bf = bf.cli:main

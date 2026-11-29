@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bf"
+version = "0.1.0"
+description = "Breaking workbench: authored moves to a solved force record"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26", "scipy>=1.11"]
+
+[project.optional-dependencies]
+studio = ["imgui-bundle>=1.6", "moderngl>=5.10", "glfw>=2.6"]
+physics = ["mujoco>=3.2"]
+
+[project.scripts]
+bf = "bf.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

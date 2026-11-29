@@ -1,0 +1,948 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BREAKFLOOR — move workbench</title>
+<style>
+:root{--paper:#fbfaf7;--surface:#fff;--ink:#17181a;--muted:#6f6f68;--line:#c9c5bd;
+ --hair:#e4e0d8;--acc:#a6402c;--run:#0a7f5a;--idle:#9a968e;
+ --font:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+[data-theme=dark]{--paper:#15171a;--surface:#1c1f23;--ink:#e8e6df;--muted:#96928a;
+ --line:#3a3d42;--hair:#292c31;--acc:#d9684c;--run:#4cc9a0;--idle:#67645e}
+*{box-sizing:border-box;margin:0;padding:0}html,body{height:100%}
+body{background:var(--paper);color:var(--ink);font:12px/1.45 var(--font);letter-spacing:.01em;overflow:hidden}
+button{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);
+ border-radius:3px;padding:3px 8px;min-height:24px;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+header{height:48px;display:flex;align-items:center;gap:8px;padding:0 12px;
+ border-bottom:1px solid var(--line);background:var(--surface);white-space:nowrap}
+.brand{font-size:14px;font-weight:600;letter-spacing:.04em}
+.tag{color:var(--muted);font-size:11px}.spacer{flex:1}
+main{height:calc(100% - 84px);display:grid;grid-template-columns:minmax(0,1fr) 372px}
+#stage{position:relative;overflow:hidden;background:var(--surface);border-right:1px solid var(--line)}
+#stage canvas{display:block;width:100%;height:100%;cursor:grab}
+#stage canvas:active{cursor:grabbing}
+#hint{position:absolute;left:12px;top:10px;font-size:11px;color:var(--muted);pointer-events:none}
+#drop{position:absolute;inset:0;display:none;place-items:center;background:var(--surface);
+ color:var(--acc);border:2px dashed var(--acc);font-size:14px;z-index:5}
+#drop.on{display:grid}
+aside{overflow-y:auto;background:var(--paper);display:flex;flex-direction:column}
+.block{border-bottom:1px solid var(--line);padding:10px 12px}
+.block h2{font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.1em;margin-bottom:8px;
+ text-transform:uppercase}
+.row{display:flex;align-items:center;gap:6px;min-height:24px;flex-wrap:wrap}
+.u{color:var(--muted);font-size:11px}.v{font-variant-numeric:tabular-nums}
+.moves{display:flex;flex-direction:column;gap:3px}
+.mv{display:grid;grid-template-columns:8px 1fr auto;gap:8px;align-items:center;
+ padding:3px 6px;border:1px solid transparent;border-radius:3px;cursor:pointer;background:none;
+ text-align:left;min-height:26px;font:inherit;color:inherit}
+.mv:hover{border-color:var(--line)}
+.mv[aria-pressed=true]{background:var(--surface);border-color:var(--ink)}
+.mv .st{width:7px;height:7px;border-radius:50%;background:var(--idle)}
+.mv .st.PASS{background:var(--run)}.mv .st.FAIL{background:var(--acc)}
+.mv .n{overflow:hidden;text-overflow:ellipsis}
+.mv .t{font-size:10px;color:var(--muted)}
+.gate{display:grid;grid-template-columns:9px 1fr auto;gap:8px;align-items:center;min-height:24px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--idle)}
+.dot.PASS{background:var(--run)}.dot.FAIL{background:var(--acc)}
+.reason{color:var(--muted);font-size:11px;margin:0 0 8px 17px;line-height:1.4}
+.nums{display:grid;grid-template-columns:minmax(70px,1fr) auto;gap:2px 10px;margin:0 0 10px 17px;font-size:11px}
+.nums span:nth-child(odd){color:var(--muted)}
+.nums span:nth-child(even){font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.tile{border:1px solid var(--hair);padding:3px 5px;background:var(--surface);cursor:pointer;
+ border-radius:2px;text-align:left;font:inherit;color:inherit;min-height:0}
+.tile.hi{border-color:var(--acc);color:var(--acc)}
+.tile .k{font-size:10px;color:var(--muted)}
+.tile .f{font-variant-numeric:tabular-nums;font-size:11px}
+.bar{height:3px;background:var(--hair);margin-top:3px;border-radius:2px;overflow:hidden}
+.bar i{display:block;height:3px;background:var(--ink)}
+.tile.hi .bar i{background:var(--acc)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:11px}
+.sl{display:flex;align-items:center;gap:6px;min-height:24px}
+.sl .u{width:50px;flex:none}.sl .v{width:58px;flex:none;text-align:right}
+.sl input[type=range]{flex:1;min-width:0}
+.sl input[type=range]:disabled{opacity:.35}
+select{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);
+ border-radius:3px;padding:3px 6px;min-height:24px;width:100%}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;min-height:22px}
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);
+ border-radius:3px;padding:2px 5px;font-size:11px;background:var(--surface)}
+.chip button{border:0;background:none;padding:0;min-height:0;color:var(--muted);cursor:pointer;font-size:12px;line-height:1}
+.chip button:hover{color:var(--acc)}
+.mvrow{display:flex;gap:4px;align-items:stretch}
+.mvrow .mv{flex:1;min-width:0}
+.mv .add{width:20px;height:20px;min-height:0;padding:0;line-height:1;font-size:13px;
+ border-radius:3px;color:var(--muted)}
+.mv .add:hover{color:var(--ink);border-color:var(--ink)}
+.kv span:nth-child(odd){color:var(--muted)}
+.kv span:nth-child(even){font-variant-numeric:tabular-nums}
+footer{height:36px;display:flex;align-items:center;gap:10px;padding:0 12px;
+ border-top:1px solid var(--line);background:var(--surface);font-size:11px;color:var(--muted)}
+#track{position:relative;flex:1;height:26px;display:flex;align-items:center}
+#scrub{width:100%;accent-color:var(--acc);position:relative;z-index:2}
+#marks{position:absolute;inset:0;pointer-events:none;z-index:1}
+#marks i{position:absolute;top:50%;width:1px;height:9px;margin-top:-4.5px;background:var(--hair)}
+#marks b{position:absolute;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;background:var(--acc);
+ transform:rotate(45deg);border-radius:1px}
+.foot b{color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{-webkit-appearance:none;appearance:none;height:4px;background:var(--hair);
+ border-radius:2px;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:16px;
+ background:var(--ink);border-radius:2px;cursor:pointer}
+input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink);
+ border:0;border-radius:2px;cursor:pointer}
+@media(max-width:1000px){main{grid-template-columns:1fr}aside{max-height:46vh}}
+</style>
+</head>
+<body>
+<header>
+ <span class="brand">BREAKFLOOR</span><span class="tag">move workbench</span>
+ <span class="spacer"></span>
+ <span id="now" class="tag">no record</span>
+ <button id="play">Play</button><button id="step">Step</button><button id="reset">Reset</button>
+ <button id="vTrack" aria-pressed="true">Track</button><button id="vFront" aria-pressed="false">Front</button>
+ <button id="vSide" aria-pressed="false">Side</button><button id="vPlan" aria-pressed="false">Plan</button>
+ <button id="vForce" aria-pressed="false">Force</button>
+ <button id="vCam" aria-pressed="false">Camera</button>
+ <button id="theme" aria-pressed="false">Dark</button>
+</header>
+<main>
+ <section id="stage">
+  <div id="hint">drag to orbit · wheel to zoom · shift-drag to pan</div>
+  <div id="drop">Drop a record JSON</div>
+ </section>
+ <aside>
+  <div class="block"><h2>Subject</h2>
+   <div class="row" style="margin-bottom:6px"><select id="preset" aria-label="Subject preset"></select></div>
+   <div class="sl"><span class="u">Height</span><input id="height" type="range" min="150" max="205" step="1" value="175"><span class="v" id="heightv">175 cm</span></div>
+   <div class="sl"><span class="u">Mass</span><input id="mass" type="range" min="40" max="120" step="1" value="70"><span class="v" id="massv">70 kg</span></div>
+   <div class="sl"><span class="u">Floor μ</span><input id="floor" type="range" min="0.30" max="1.80" step="0.05" value="1.2"><span class="v" id="floorv">1.20</span></div>
+   <div class="sl"><span class="u">Speed</span><input id="tempo" type="range" min="0.5" max="2" step="0.05" value="1"><span class="v" id="tempov">1.00×</span></div>
+   <div class="kv" id="derived" style="margin-top:6px"></div>
+   <div class="u" id="mode" style="margin-top:6px">…</div></div>
+  <div class="block"><h2>Move library</h2><div id="moves" class="moves"></div>
+   <div id="msg" class="u" style="margin-top:8px">loading records…</div></div>
+  <div class="block"><h2>Combo</h2><div id="chips" class="chips"></div>
+   <div class="row"><button id="comboSolve">Solve combo</button><button id="comboClear">Clear</button></div>
+   <div class="u" id="comboNote" style="margin-top:6px">+ on a move appends it to the combo</div></div>
+  <div class="block"><h2>Gates</h2><div id="gates"></div></div>
+  <div class="block"><h2>Angular momentum · H₂</h2><div id="spark"></div>
+   <div class="u">kg·m²/s about the vertical, derived from the same keypoints as the forces. Cell loads are vertical and cannot change it — that gap is shown, not hidden.</div></div>
+  <div class="block"><h2>Tile load · N / BW</h2><div id="tiles" class="tiles"></div>
+   <div class="u" style="margin-top:6px">shade = share of this trial's peak cell · ring = over 5 BW · bars scale to the frame peak</div></div>
+  <div class="block"><h2>Method</h2><div id="method" class="kv"></div></div>
+ </aside>
+</main>
+<footer>
+ <span id="state">idle</span><button id="loop" aria-pressed="true">Loop</button>
+ <span id="track"><div id="marks"></div><input id="scrub" type="range" min="0" max="1" value="0"></span>
+ <span class="foot"><b id="frame">0</b> / <b id="total">0</b></span>
+</footer>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+
+const $ = id => document.getElementById(id);
+const stage = $('stage');
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const color = n => new THREE.Color(css(n));
+
+/* ---------------------------------------------------------------- scene --- */
+const renderer = new THREE.WebGLRenderer({antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = color('--surface');
+const camera = new THREE.PerspectiveCamera(40, 1, 10, 30000);
+// The record is Z-up (deck plane at z = 0), so the camera must agree. Leaving
+// three's default +Y up laid the whole rig on its side.
+camera.up.set(0, 0, 1);
+
+const cam = {yaw: 34, pitch: 15, dist: 2750, target: new THREE.Vector3(0, 0, 640),
+             view: 'track', goal: null};
+
+const SEG = 1600, PTS = 260;
+const linePos = new Float32Array(SEG * 6), lineCol = new Float32Array(SEG * 6);
+const lineGeo = new THREE.BufferGeometry();
+lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos, 3).setUsage(THREE.DynamicDrawUsage));
+lineGeo.setAttribute('color', new THREE.BufferAttribute(lineCol, 3).setUsage(THREE.DynamicDrawUsage));
+const lines = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({vertexColors: true}));
+lines.frustumCulled = false;
+scene.add(lines);
+
+const ptPos = new Float32Array(PTS * 3), ptCol = new Float32Array(PTS * 3), ptSize = new Float32Array(PTS);
+const ptGeo = new THREE.BufferGeometry();
+ptGeo.setAttribute('position', new THREE.BufferAttribute(ptPos, 3).setUsage(THREE.DynamicDrawUsage));
+ptGeo.setAttribute('color', new THREE.BufferAttribute(ptCol, 3).setUsage(THREE.DynamicDrawUsage));
+const points = new THREE.Points(ptGeo, new THREE.PointsMaterial({
+  size: 14, sizeAttenuation: true, vertexColors: true}));
+points.frustumCulled = false;
+scene.add(points);
+
+// 36 cell pads, one mesh each: colour is per-frame load.
+const pads = [];
+const padGeo = new THREE.PlaneGeometry(110, 110);
+for (let i = 0; i < 36; i++) {
+  const m = new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: 0.9,
+    side: THREE.DoubleSide, depthWrite: false});
+  const mesh = new THREE.Mesh(padGeo, m);
+  // The world is Z-up, so a PlaneGeometry already lies flat on the deck.
+  // Rotating it -90 degrees about X (the Y-up habit) stands it on edge.
+  mesh.renderOrder = 1;
+  mesh.visible = false;
+  scene.add(mesh);
+  pads.push(mesh);
+}
+
+/* --------------------------------------------------------------- helpers --- */
+const ink = () => color('--ink'), hair = () => color('--hair'),
+      line = () => color('--line'), acc = () => color('--acc'),
+      run = () => color('--run'), idle = () => color('--idle');
+
+let li = 0, pi = 0;
+function seg(a, b, c) {
+  if (li >= SEG) return;
+  linePos[li*6] = a[0]; linePos[li*6+1] = a[1]; linePos[li*6+2] = a[2];
+  linePos[li*6+3] = b[0]; linePos[li*6+4] = b[1]; linePos[li*6+5] = b[2];
+  lineCol[li*6] = c.r; lineCol[li*6+1] = c.g; lineCol[li*6+2] = c.b;
+  lineCol[li*6+3] = c.r; lineCol[li*6+4] = c.g; lineCol[li*6+5] = c.b;
+  li++;
+}
+function pt(p, c) {
+  if (pi >= PTS) return;
+  ptPos[pi*3] = p[0]; ptPos[pi*3+1] = p[1]; ptPos[pi*3+2] = p[2];
+  ptCol[pi*3] = c.r; ptCol[pi*3+1] = c.g; ptCol[pi*3+2] = c.b;
+  pi++;
+}
+function rect(cx, cy, half, z, c) {
+  const p = [[cx-half,cy-half,z],[cx+half,cy-half,z],[cx+half,cy+half,z],[cx-half,cy+half,z]];
+  for (let i = 0; i < 4; i++) seg(p[i], p[(i+1)%4], c);
+}
+
+/* ----------------------------------------------------------------- state --- */
+const S = {
+  bundle: null, rec: null, frame: 0, playing: false, looping: true,
+  mass: 70, tempo: 1, tile: -1, trails: [], last: performance.now(),
+  subject: {height: 175, mass: 70, floor: 1.2, speed: 1},
+  combo: [],
+};
+
+const TILE = (i) => i >> 2;
+
+const PRESETS = [
+  ['Typical · 175 cm / 70 kg', 175, 70],
+  ['Compact · 162 cm / 58 kg', 162, 58],
+  ['Tall · 186 cm / 82 kg', 186, 82],
+  ['Very tall · 196 cm / 95 kg', 196, 95],
+  ['Heavy · 178 cm / 105 kg', 178, 105],
+];
+
+/* -------------------------------------------------------------- live solve --- */
+/* A static page cannot solve physics. `bf serve` adds one endpoint that does,
+   for whatever body the sliders describe. Without it the page stays honest: it
+   derives mass and speed from the baked 70 kg record and says which controls
+   need the server. */
+const SOLVE = {live: false, seq: 0, timer: 0, busy: false};
+
+function status(text) {
+  $('mode').textContent = text;
+}
+
+function modeLine() {
+  const s = S.subject;
+  if (!SOLVE.live) {
+    status('static record · baked at 175 cm / 70 kg · mass and speed derived; '
+      + 'run bf serve for height, floor and any body');
+    return;
+  }
+  status(`${SOLVE.busy ? 'solving…' : 'live solve'} · ${s.height} cm · ${s.mass} kg`
+    + ` · μ ${s.floor.toFixed(2)} · ${s.speed.toFixed(2)}×`);
+}
+
+function syncControls() {
+  const s = S.subject;
+  $('height').value = s.height; $('heightv').textContent = s.height + ' cm';
+  $('mass').value = s.mass; $('massv').textContent = s.mass + ' kg';
+  $('floor').value = s.floor; $('floorv').textContent = s.floor.toFixed(2);
+  $('tempo').value = s.speed; $('tempov').textContent = s.speed.toFixed(2) + '×';
+  $('height').disabled = !SOLVE.live;
+  $('floor').disabled = !SOLVE.live;
+  modeLine();
+}
+
+async function solveNow(names, combo) {
+  const p = new URLSearchParams({
+    mass: S.subject.mass, height: S.subject.height,
+    floor: S.subject.floor, speed: S.subject.speed,
+    moves: names.length ? names.join(',') : 'Toprock',
+  });
+  if (combo && combo.length > 1) p.set('combo', combo.join(','));
+  const seq = ++SOLVE.seq;
+  SOLVE.busy = true; modeLine();
+  try {
+    const res = await fetch('./solve?' + p.toString());
+    if (seq !== SOLVE.seq) return;                 // superseded by a newer drag
+    const data = await res.json();
+    if (!res.ok) { SOLVE.busy = false; status(`solve failed: ${data.error || res.status}`); return; }
+    const req = {...S.subject};
+    for (const r of data.records) {
+      r._req = {...req};
+      const i = S.bundle.records.findIndex(x => x.id === r.id);
+      if (i >= 0) S.bundle.records[i] = r; else S.bundle.records.push(r);
+    }
+    // Live combo records are rebuilt on demand; the baked "Combo — all six"
+    // stays in the list so the shipped example is never lost.
+    const keep = combo && combo.length > 1 ? comboLabel(combo) : null;
+    S.bundle.records = S.bundle.records.filter(r => !r.id.startsWith('Combo · ') || r.id === keep);
+    if (!names.length && keep) {
+      const focus = S.bundle.records.find(r => r.id === keep);
+      if (focus) S.rec = focus;
+    }
+    SOLVE.busy = false;
+    refresh();
+    modeLine();
+  } catch (err) {
+    SOLVE.busy = false;
+    status(`solve failed: ${err.message}`);
+  }
+}
+
+function scheduleSolve() {
+  if (!SOLVE.live) return;
+  clearTimeout(SOLVE.timer);
+  SOLVE.timer = setTimeout(() => {
+    if (S.rec && S.rec.id.startsWith('Combo')) {
+      // A combo selected from the library carries its own move list; adopt it so
+      // the new subject re-solves the thing that is on screen.
+      const list = (S.rec.meta && S.rec.meta.moves) || [];
+      if (list.length) {
+        S.combo = list.slice();
+        renderChips();
+        solveNow([], S.combo);
+        return;
+      }
+    }
+    const names = S.rec ? [S.rec.id] : [];
+    solveNow(names, S.combo);
+  }, 260);
+}
+
+function onSubject() {
+  S.mass = S.subject.mass;
+  S.tempo = S.subject.speed;
+  syncControls();
+  if (SOLVE.live) scheduleSolve();
+  else paint();
+}
+
+/* A record remembers the subject it was solved for. The static bundle carries
+   its own numbers; anything the live solver returns is stamped on arrival, so
+   the page never shows a 70 kg body while the controls say otherwise. */
+function stamp(r) {
+  const n = (r.gates.gate1.numbers) || {};
+  r._req = {
+    mass: r.mass_kg,
+    height: (r.height_mm || 1750) / 10,
+    floor: n.friction != null ? n.friction : 1.2,
+    speed: 1,
+  };
+  return r;
+}
+
+function matches(r, s = S.subject) {
+  return Math.abs(r._req.mass - s.mass) < 1e-6
+    && Math.abs(r._req.height - s.height) < 1e-6
+    && Math.abs(r._req.floor - s.floor) < 1e-6
+    && Math.abs(r._req.speed - s.speed) < 1e-6;
+}
+
+function load(bundle) {
+  S.bundle = bundle;
+  for (const r of bundle.records) if (!r._req) stamp(r);
+  pick(bundle.records[0].id);
+  $('msg').textContent = `${bundle.records.length} records · ${bundle.solver} · built ${bundle.built}`;
+}
+
+function buildMoves() {
+  const el = $('moves');
+  el.innerHTML = '';
+  for (const r of S.bundle.records) {
+    const g = r.gates.gate1.status;
+    const row = document.createElement('div');
+    row.className = 'mvrow';
+    const b = document.createElement('button');
+    b.className = 'mv';
+    b.setAttribute('aria-pressed', String(S.rec && S.rec.id === r.id));
+    b.innerHTML = `<span class="st ${g}"></span><span class="n">${r.id}</span>`
+      + `<span class="t">${(r.frames / r.fps).toFixed(1)}s</span>`;
+    b.onclick = () => pick(r.id);
+    row.appendChild(b);
+    if (!r.id.startsWith('Combo')) {
+      const add = document.createElement('button');
+      add.className = 'add';
+      add.textContent = '+';
+      add.title = 'append to combo';
+      add.setAttribute('aria-label', `append ${r.id} to combo`);
+      add.onclick = () => { S.combo.push(r.id); renderChips(); };
+      row.appendChild(add);
+    }
+    el.appendChild(row);
+  }
+}
+
+function comboLabel(list) { return 'Combo · ' + list.join(' → '); }
+
+function renderChips() {
+  const el = $('chips');
+  el.innerHTML = S.combo.map((n, i) =>
+    `<span class="chip">${i + 1}. ${n}<button data-i="${i}" aria-label="remove ${n}">×</button></span>`
+  ).join('');
+  for (const b of el.querySelectorAll('button')) {
+    b.onclick = () => { S.combo.splice(+b.dataset.i, 1); renderChips(); };
+  }
+  $('comboNote').textContent = S.combo.length
+    ? `${S.combo.length} move${S.combo.length > 1 ? 's' : ''} · ${S.combo.join(' → ')}`
+    : '+ on a move appends it to the combo';
+}
+
+function pick(id) {
+  const rec = S.bundle.records.find(r => r.id === id);
+  if (!rec) return;
+  S.rec = rec;
+  S.frame = Math.max(0, Math.min(rec.cue >= 0 ? rec.cue : 0, rec.frames - 1));
+  S.trails = [];
+  S.tile = -1;
+  S.mass = rec.mass_kg;
+  $('now').textContent = S.rec.id;
+  $('total').textContent = S.rec.frames;
+  $('scrub').max = S.rec.frames - 1;
+  buildMoves(); renderChips(); panel(); marks(); paint();
+  if (SOLVE.live && !matches(rec)) solveNow([id], S.combo);
+}
+
+/* Re-point at the same id after new records arrive, keeping the frame. */
+function refresh() {
+  const want = S.rec ? S.rec.id : null;
+  S.rec = S.bundle.records.find(r => r.id === want) || S.bundle.records[0];
+  S.frame = Math.max(0, Math.min(S.frame, S.rec.frames - 1));
+  S.mass = S.rec.mass_kg;
+  $('now').textContent = S.rec.id;
+  $('total').textContent = S.rec.frames;
+  $('scrub').max = S.rec.frames - 1;
+  buildMoves(); renderChips(); panel(); marks(); paint();
+}
+
+/* ------------------------------------------------------- force derivation --- */
+// The record is solved once at mass_kg. For a different subject mass the total
+// ground reaction is exact: F = m (a + g). a comes back out of the stored total,
+// so no re-solve is needed. Faster playback shrinks dt and raises a by k^2.
+function scaled(frame) {
+  const r = S.rec, m0 = r.mass_kg, m = S.mass, k = S.tempo;
+  const cells = r.force[frame];
+  const out = new Float32Array(36);
+  let total0 = 0;
+  for (let t = 0; t < 9; t++) for (let c = 0; c < 4; c++) total0 += cells[t][c];
+  if (total0 <= 1e-6) return out;
+  const az = total0 / m0 - 9.81;
+  const total = m * (az * k * k + 9.81);
+  const f = total > 0 ? total / total0 : 0;
+  for (let t = 0; t < 9; t++) for (let c = 0; c < 4; c++) {
+    out[t * 4 + c] = Math.max(0, cells[t][c] * f);
+  }
+  return out;
+}
+
+function forceAt(frame) {
+  if (!S.bundle) return new Float32Array(36);
+  const f = Math.max(0, Math.min(frame, S.rec.frames - 1));
+  // Live records were solved for this exact body and speed; rescaling them
+  // again would count the same physics twice.
+  if (SOLVE.live) return Float32Array.from(S.rec.force[f].flat());
+  return scaled(f);
+}
+
+/* ------------------------------------------------------------ draw frame --- */
+function paint() {
+  if (!S.rec) return;
+  const b = S.bundle, r = S.rec;
+  S.frame = Math.max(0, Math.min(S.frame, r.frames - 1));
+  const f = Math.floor(S.frame);
+  const kp = r.keypoints[f];
+  const force = forceAt(f);
+  const bwN = S.mass * 9.81;
+
+  li = 0; pi = 0;
+  const cInk = ink(), cHair = hair(), cLine = line(), cAcc = acc(), cRun = run();
+
+  /* deck: outer frame, nine tiles, deck axes */
+  const half = b.deck_mm / 2;
+  rect(0, 0, half, 0, cInk);
+  for (const [x, y] of b.tile_centres) rect(x, y, b.tile_pitch_mm / 2, 0.5, cLine);
+  seg([-half, 0, 0], [-half + 60, 0, 0], cHair);
+  seg([0, -half, 0], [0, -half + 60, 0], cHair);
+
+  /* cell pads + heat */
+  let peakAll = 1;
+  for (const row of r.force) for (const t of row) for (const v of t) peakAll = Math.max(peakAll, v);
+
+  const paper = color('--surface');
+  for (let i = 0; i < 36; i++) {
+    const [x, y] = b.cells[i];
+    const p = pads[i];
+    p.visible = true;
+    p.position.set(x, y, 1.2 + i * 0.001);
+    const t = Math.pow(Math.min(force[i] / peakAll, 1), 0.65);
+    p.material.color.copy(paper).lerp(cAcc, t);
+    p.material.opacity = 0.25 + 0.65 * t;
+    const over = force[i] > 5 * bwN;
+    if (S.tile === TILE(i)) rect(x, y, 70, 4, cRun);
+    else if (over) rect(x, y, 68, 4, cAcc);
+  }
+
+  /* force bars: one stalk per loaded cell, scaled to this frame's peak.
+     The absolute value is in the tile panel; the bars show its shape. */
+  let peakFrame = 1;
+  for (let i = 0; i < 36; i++) peakFrame = Math.max(peakFrame, force[i]);
+  for (let i = 0; i < 36; i++) {
+    const n = force[i];
+    if (n < 1) continue;
+    const [x, y] = b.cells[i];
+    const h = 12 + 268 * (n / peakFrame);
+    seg([x, y, 0], [x, y, h], n > 5 * bwN ? cAcc : cInk);
+    pt([x, y, h], n > 5 * bwN ? cAcc : cInk);
+  }
+
+  /* ghost trails: the last 26 samples traced as a path, not a fan */
+  S.trails.push(kp);
+  if (S.trails.length > 26) S.trails.shift();
+  const ghost = ['l_hand', 'r_hand', 'l_heel', 'r_heel', 'head'];
+  const idx = new Map(b.joints.map((n, i) => [n, i]));
+  for (let i = 0; i + 1 < S.trails.length; i++) {
+    const c = cHair.clone().lerp(cLine, (i + 1) / S.trails.length);
+    for (const name of ghost) {
+      seg(S.trails[i][idx.get(name)], S.trails[i + 1][idx.get(name)], c);
+    }
+  }
+
+  /* rig */
+  for (const [a, bb] of b.bones) seg(kp[a], kp[bb], cInk);
+  for (const name of ['pelvis','chest','head','l_elbow','r_elbow','l_knee','r_knee']) {
+    pt(kp[idx.get(name)], cInk);
+  }
+  for (const name of ['l_hand','r_hand','l_toe','r_toe','l_heel','r_heel']) {
+    const p = kp[idx.get(name)];
+    pt(p, p[2] < 14 ? cAcc : cHair);
+  }
+
+  /* COM and CoP */
+  const mf = b.mass_fraction || null;
+  let com = [0, 0, 0], wsum = 0;
+  for (let i = 0; i < b.joints.length; i++) {
+    const w = mf ? mf[i] : 1 / b.joints.length;
+    com = [com[0] + kp[i][0] * w, com[1] + kp[i][1] * w, com[2] + kp[i][2] * w];
+    wsum += w;
+  }
+  com = com.map(v => v / (wsum || 1));
+  pt(com, cRun);
+  seg([com[0] - 40, com[1], com[2]], [com[0] + 40, com[1], com[2]], cRun);
+
+  /* Angular momentum: an arrow at the COM, scaled against this trial's peak.
+     H comes from the same keypoints the solver differentiated, so the arrow and
+     the spin torque in the panel describe one quantity, not two. */
+  const spinNow = r.spin && r.spin[f];
+  if (spinNow) {
+    let hPeak = 1e-6;
+    for (const s of r.spin) hPeak = Math.max(hPeak, Math.hypot(s[0], s[1], s[2]));
+    const mag = Math.hypot(spinNow[0], spinNow[1], spinNow[2]);
+    if (mag > 1e-4) {
+      const len = 90 + 300 * (mag / hPeak);
+      const tip = [com[0] + spinNow[0] / mag * len, com[1] + spinNow[1] / mag * len,
+                   com[2] + spinNow[2] / mag * len];
+      seg(com, tip, cRun);
+      // barbs, so the arrow reads as a vector rather than a stray line
+      const u = [spinNow[0] / mag, spinNow[1] / mag, spinNow[2] / mag];
+      const side = Math.abs(u[2]) > 0.9 ? [1, 0, 0] : [0, 0, 1];
+      const bar = [u[1] * side[2] - u[2] * side[1], u[2] * side[0] - u[0] * side[2],
+                   u[0] * side[1] - u[1] * side[0]];
+      const bl = Math.hypot(bar[0], bar[1], bar[2]) || 1;
+      for (const sgn of [1, -1]) {
+        seg(tip, [tip[0] - u[0] * 70 + sgn * bar[0] / bl * 45,
+                  tip[1] - u[1] * 70 + sgn * bar[1] / bl * 45,
+                  tip[2] - u[2] * 70 + sgn * bar[2] / bl * 45], cRun);
+      }
+      pt(tip, cRun);
+    }
+  }
+
+  let ft = 0, cx = 0, cy = 0;
+  for (let i = 0; i < 36; i++) { ft += force[i]; cx += force[i] * b.cells[i][0]; cy += force[i] * b.cells[i][1]; }
+  if (ft > 1) {
+    const cop = [cx / ft, cy / ft, 6];
+    seg([cop[0] - 55, cop[1], cop[2]], [cop[0] + 55, cop[1], cop[2]], cRun);
+    seg([cop[0], cop[1] - 55, cop[2]], [cop[0], cop[1] + 55, cop[2]], cRun);
+    seg([cop[0], cop[1], 0], [cop[0], cop[1], 70], cRun);
+    pt(cop, cRun);
+  }
+
+  lineGeo.setDrawRange(0, li * 2);
+  lineGeo.attributes.position.needsUpdate = true;
+  lineGeo.attributes.color.needsUpdate = true;
+  lineGeo.computeBoundingSphere();
+  ptGeo.setDrawRange(0, pi);
+  ptGeo.attributes.position.needsUpdate = true;
+  ptGeo.attributes.color.needsUpdate = true;
+  ptGeo.computeBoundingSphere();
+
+  $('frame').textContent = f;
+  $('scrub').value = f;
+  readouts(f, force, bwN, r);
+}
+
+/* -------------------------------------------------------------- readouts --- */
+function readouts(f, force, bwN, r) {
+  const peak = Math.max(...force, 0);
+  $('tiles').innerHTML = Array.from({length: 9}, (_, t) => {
+    const tN = force[t*4] + force[t*4+1] + force[t*4+2] + force[t*4+3];
+    const hi = S.tile === t ? ' hi' : '';
+    return `<button class="tile${hi}" data-tile="${t}"><div class="k">T0${t}</div>`
+      + `<div class="f">${tN.toFixed(0)} · ${(tN/bwN).toFixed(2)}</div>`
+      + `<div class="bar"><i style="width:${Math.min(100, tN/Math.max(peak,1)*100)}%"></i></div></button>`;
+  }).join('');
+  for (const el of $('tiles').querySelectorAll('.tile')) {
+    el.onclick = () => { const t = +el.dataset.tile; S.tile = S.tile === t ? -1 : t; paint(); };
+  }
+  const total = force.reduce((a, v) => a + v, 0);
+  /* H_z through the whole trial: the spin the move builds and spends. The
+     playhead is the current frame, and the value is the number in the panel. */
+  if (r.spin && $('spark')) {
+    const n = r.spin.length;
+    const peak = Math.max(...r.spin.map(p => Math.abs(p[2])), 1e-6);
+    const pts = r.spin.map((p, i) =>
+      `${(i / (n - 1) * 100).toFixed(2)},${(17 - p[2] / peak * 15).toFixed(2)}`).join(' ');
+    const x = (f / (n - 1) * 100).toFixed(2);
+    $('spark').innerHTML = '<svg viewBox="0 0 100 34" preserveAspectRatio="none"'
+      + ' style="width:100%;height:34px;display:block">'
+      + '<line x1="0" y1="17" x2="100" y2="17" stroke="currentColor" stroke-width="0.5" opacity="0.3"/>'
+      + `<polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`
+      + `<line x1="${x}" y1="0" x2="${x}" y2="34" stroke="var(--acc)" stroke-width="1" vector-effect="non-scaling-stroke"/>`
+      + '</svg>';
+  }
+  const s = S.subject;
+  const bmi = s.mass / Math.pow(s.height / 100, 2);
+  $('derived').innerHTML = [
+    ['BMI', bmi.toFixed(1)],
+    ['Bodyweight', `${(s.mass * 9.81).toFixed(0)} N`],
+    ['Segment scale', `${(s.height / 175).toFixed(3)}×`],
+    ['Total now', `${(total / bwN).toFixed(2)} BW`],
+    ['Record solved', `${r.mass_kg.toFixed(0)} kg · ${((r.height_mm || 1750) / 10).toFixed(0)} cm`],
+  ].map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('');
+}
+
+function panel() {
+  if (!S.rec) return;
+  const r = S.rec, g = r.gates;
+  const cap = k => {
+    const w = (r.meta && r.meta.rom && r.meta.rom.worst) || {};
+    return (w['l_' + k] && w['l_' + k].limit[1] != null) ? w['l_' + k].limit[1] : '—';
+  };
+  let html = '';
+  for (const key of ['gate1', 'gate2', 'gate3']) {
+    const v = g[key];
+    html += `<div class="gate"><span class="dot ${v.status}"></span>`
+      + `<span>${key.toUpperCase().replace('GATE', 'Gate ')}</span><span class="v">${v.status}</span></div>`
+      + `<div class="reason">${v.reason || ''}</div>`;
+    const n = v.numbers || {};
+    if (Object.keys(n).length) {
+      html += '<div class="nums">';
+      const rows = [
+        ['Newton residual', n.residual_pct != null ? n.residual_pct.toFixed(3) + ' %' : '—'],
+        ['CoP error', n.cop_err_mm != null ? n.cop_err_mm.toFixed(1) + ' mm' : '—'],
+        ['Peak cell', n.peak_cell ? `${n.peak_cell} · ${n.peak_bw.toFixed(2)} BW` : '—'],
+        ['Grip needed', n.friction_req != null ? `μ ${n.friction_req.toFixed(2)} vs ${n.friction.toFixed(2)}` : '—'],
+        ['Joint step', n.joint_step_mm != null ? n.joint_step_mm.toFixed(0) + ' mm' : '—'],
+        ['Hinges', n.max_elbow_deg != null
+          ? `${n.max_elbow_deg}\u00b0/${cap('elbow')} \u00b7 ${n.max_knee_deg}\u00b0/${cap('knee')}` : '—'],
+        ['Angular mom.', n.h_peak != null
+          ? `${n.h_peak.toFixed(1)} \u00b7 H\u2082 ${n.hz_peak.toFixed(1)}` : '—'],
+        ['Spin needed', n.spin_torque_nm != null
+          ? `${n.spin_torque_nm.toFixed(0)} N\u00b7m \u00b7 supplies ${n.vertical_torque_nm.toFixed(2)}` : '—'],
+        ['Tipping moment', n.tipping_torque_nm != null ? `${n.tipping_torque_nm.toFixed(0)} N\u00b7m` : '—'],
+        ['Unsupported', n.unsupported_frames != null ? String(n.unsupported_frames) : '—'],
+        ['Cross-check', n.cross_check || '—'],
+      ];
+      for (const [a, b] of rows) html += `<span>${a}</span><span>${b}</span>`;
+      html += '</div>';
+    }
+  }
+  $('gates').innerHTML = html;
+
+  const m = r.meta;
+  $('method').innerHTML = [
+    ['Solver', m.solver || '—'],
+    ['Source', m.source || '—'],
+    ['Frames', `${r.frames} @ ${r.fps.toFixed(0)} fps`],
+    ['Loop seam', m.loop ? 'closed' : 'open'],
+    ['Seam gap', m.seam_pose_mm != null
+      ? `${m.seam_pose_mm.toFixed(2)} mm · ${m.seam_vel_mm_s.toFixed(0)} mm/s` : '—'],
+    ['Seam tol', m.seam_tol_pose_mm != null
+      ? `${m.seam_tol_pose_mm} mm · ${m.seam_tol_vel_mm_s} mm/s` : '—'],
+    ['Channel order', (m.channel_order || []).join(' · ')],
+    ['Contact z', m.contact_z_mm != null ? m.contact_z_mm + ' mm' : '—'],
+    ['Reach error', m.reach_mm != null ? m.reach_mm.toFixed(1) + ' mm' : '—'],
+    ['Subject', `${r.mass_kg.toFixed(0)} kg · ${((r.height_mm || 1750) / 10).toFixed(0)} cm`
+      + ` · μ ${(r.gates.gate1.numbers || {}).friction != null ? r.gates.gate1.numbers.friction.toFixed(2) : '—'}`],
+    ['Physics', SOLVE.live ? 'solved live for this body' : 'baked 1750 mm / 70 kg · mass and speed derived'],
+    ['Motion', 'cubic Hermite through authored keys'],
+    ['Hinges', 'elbow 0\u2013150\u00b0, knee 0\u2013160\u00b0 (passive stop), measured every frame'],
+    ['Angular momentum', 'H = \u03a3 m (r \u2212 com) \u00d7 v, carried per frame in the record'],
+    ['Spin law', 'dH/dt = the moment of the floor force; a vertical load gives none about z'],
+    ['Note', m.note || '—'],
+  ].map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('');
+}
+
+/* --------------------------------------------------------------- markers --- */
+function marks() {
+  const r = S.rec;
+  const el = $('marks');
+  if (!r) { el.innerHTML = ''; return; }
+  let html = '';
+  const beats = Math.round(r.frames / r.fps * 2); // 120 bpm
+  for (let i = 0; i <= beats; i++) {
+    html += `<i style="left:${(i / Math.max(beats, 1)) * 100}%"></i>`;
+  }
+  const n = r.meta.moves ? r.meta.moves.length : 1;
+  for (let i = 0; i < n; i++) {
+    html += `<b style="left:${((i + 0.5) / Math.max(n, 1)) * 100}%"></b>`;
+  }
+  el.innerHTML = html;
+}
+
+/* ---------------------------------------------------------------- camera --- */
+/* The record carries the rig's own camera (K, R, t). "Camera" puts the
+   viewport exactly there — the phone's vantage, its focal length, the force
+   vectors where they really were — so a clip and its physics can be compared
+   from the same angle. */
+function recordCamera() {
+  const b = S.bundle;
+  if (!b || !b.K || !b.R || !b.t) return null;
+  const K = b.K[0], R = b.R[0], t = b.t[0];
+  return {
+    K, pos: t,
+    fwd: [-R[2][0], -R[2][1], -R[2][2]],   // camera looks along its -z
+    up: [-R[1][0], -R[1][1], -R[1][2]],    // camera y points down
+  };
+}
+
+/* Keep the phone's horizontal field of view when the panel is not 16:9, so the
+   framing is the video's — cropped top and bottom, never stretched. */
+function fitFilm() {
+  const K = cam.film;
+  if (!K) { camera.fov = 40; camera.updateProjectionMatrix(); return; }
+  const hfov = 2 * Math.atan((1920 / 2) / K[0][0]);
+  const vfov = 2 * Math.atan(Math.tan(hfov / 2) / Math.max(camera.aspect, 0.01));
+  camera.fov = Math.min(170, vfov * 180 / Math.PI);
+  camera.updateProjectionMatrix();
+}
+
+function applyCamera() {
+  if (cam.view === 'cam') {
+    const c = recordCamera();
+    if (!c) return;
+    cam.film = c.K;
+    camera.up.set(c.up[0], c.up[1], c.up[2]);
+    camera.position.set(c.pos[0], c.pos[1], c.pos[2]);
+    camera.lookAt(c.pos[0] + c.fwd[0], c.pos[1] + c.fwd[1], c.pos[2] + c.fwd[2]);
+    fitFilm();
+    return;
+  }
+  cam.film = null;
+  const a = cam.yaw * Math.PI / 180, b = cam.pitch * Math.PI / 180;
+  camera.up.set(0, 0, 1);
+  camera.position.set(
+    cam.target.x + cam.dist * Math.sin(a) * Math.cos(b),
+    cam.target.y - cam.dist * Math.cos(a) * Math.cos(b),
+    cam.target.z + cam.dist * Math.sin(b));
+  camera.lookAt(cam.target);
+  fitFilm();
+}
+function preset(view) {
+  cam.view = view;
+  if (view === 'track') { cam.yaw = 34; cam.pitch = 15; cam.dist = 2750; cam.target.set(0, 0, 640); }
+  if (view === 'front') { cam.yaw = 0; cam.pitch = 4; cam.dist = 2600; cam.target.set(0, 0, 640); }
+  if (view === 'side') { cam.yaw = 90; cam.pitch = 4; cam.dist = 2600; cam.target.set(0, 0, 640); }
+  if (view === 'plan') { cam.yaw = 0; cam.pitch = 89; cam.dist = 2100; cam.target.set(0, 0, 0); }
+  if (view === 'force') { cam.yaw = 22; cam.pitch = 38; cam.dist = 2200; cam.target.set(0, 0, 140); }
+  for (const v of ['Track', 'Front', 'Side', 'Plan', 'Force', 'Cam']) {
+    $('v' + v).setAttribute('aria-pressed', String(v.toLowerCase() === view));
+  }
+  applyCamera();
+}
+
+/* --------------------------------------------------------------- controls --- */
+let drag = null;
+const cv = renderer.domElement;
+cv.addEventListener('pointerdown', e => {
+  drag = {x: e.clientX, y: e.clientY, shift: e.shiftKey || e.button === 2};
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointerup', e => { drag = null; cv.releasePointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (drag.shift) {
+    const s = cam.dist * 0.0016;
+    const a = cam.yaw * Math.PI / 180;
+    cam.target.x -= (Math.cos(a) * dx - Math.sin(a) * dy) * s;
+    cam.target.y -= (Math.sin(a) * dx + Math.cos(a) * dy) * s;
+  } else {
+    cam.yaw += dx * 0.35;
+    cam.pitch = Math.max(-88, Math.min(88, cam.pitch + dy * 0.25));
+  }
+  applyCamera();
+});
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  cam.dist = Math.max(600, Math.min(9000, cam.dist * (1 + Math.sign(e.deltaY) * 0.08)));
+  applyCamera();
+}, {passive: false});
+cv.addEventListener('contextmenu', e => e.preventDefault());
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / Math.max(h, 1);
+  // A film camera's frame is fixed by its lens, so re-fit instead of stretching.
+  if (cam.view === 'cam') applyCamera();
+  else camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+$('play').onclick = () => {
+  S.playing = !S.playing;
+  $('play').textContent = S.playing ? 'Pause' : 'Play';
+  $('state').textContent = S.playing ? 'playing' : 'paused';
+};
+$('step').onclick = () => { S.playing = false; $('play').textContent = 'Play';
+  S.frame = Math.min(S.frame + 1, S.rec.frames - 1); paint(); };
+$('reset').onclick = () => { S.frame = 0; S.trails = []; paint(); };
+$('loop').onclick = () => { S.looping = !S.looping;
+  $('loop').setAttribute('aria-pressed', String(S.looping)); };
+$('scrub').oninput = e => {
+  S.playing = false; $('play').textContent = 'Play';
+  S.frame = +e.target.value; S.trails = []; paint();
+};
+$('height').oninput = e => { S.subject.height = +e.target.value; $('preset').value = ''; onSubject(); };
+$('mass').oninput = e => { S.subject.mass = +e.target.value; $('preset').value = ''; onSubject(); };
+$('floor').oninput = e => { S.subject.floor = +e.target.value; onSubject(); };
+$('tempo').oninput = e => { S.subject.speed = +e.target.value; onSubject(); };
+$('preset').innerHTML = '<option value="">Preset…</option>'
+  + PRESETS.map(([l], i) => `<option value="${i}">${l}</option>`).join('');
+$('preset').onchange = e => {
+  if (e.target.value === '') return;
+  const [, h, m] = PRESETS[+e.target.value];
+  S.subject.height = h; S.subject.mass = m;
+  onSubject();
+};
+$('comboSolve').onclick = () => {
+  if (!S.combo.length) return;
+  if (!SOLVE.live) { status('a combo needs bf serve — a static page cannot solve new motion'); return; }
+  solveNow([], S.combo);
+};
+$('comboClear').onclick = () => { S.combo = []; renderChips(); };
+$('theme').onclick = () => {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  $('theme').setAttribute('aria-pressed', String(dark));
+  scene.background = color('--surface');
+  paint();
+};
+for (const v of ['Track', 'Front', 'Side', 'Plan', 'Force', 'Cam']) {
+  $('v' + v).onclick = () => preset(v.toLowerCase());
+}
+addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('on'); });
+addEventListener('dragleave', () => $('drop').classList.remove('on'));
+/* A single exported record is wrapped as a one-entry bundle so the same
+   player handles both shapes. */
+function coerce(data, label) {
+  if (data.records) return data;
+  return {
+    schema: data.schema, built: 'file', solver: (data.meta || {}).solver || 'unknown',
+    joints: data.joints, bones: data.bones, cells: data.cells,
+    mass_fraction: data.mass_fraction, tile_centres: data.tile_centres,
+    deck_mm: data.deck_mm || 904, tile_pitch_mm: data.tile_pitch_mm || 300,
+    records: [{...data, id: label || data.source || 'record'}],
+  };
+}
+
+addEventListener('drop', e => {
+  e.preventDefault(); $('drop').classList.remove('on');
+  const file = e.dataTransfer.files[0]; if (!file) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try { load(coerce(JSON.parse(rd.result), file.name)); }
+    catch (err) { $('msg').textContent = `cannot read file: ${err.message}`; }
+  };
+  rd.readAsText(file);
+});
+
+/* ------------------------------------------------------------------ loop --- */
+function tick(now) {
+  const dt = Math.min((now - S.last) / 1000, 0.2);
+  S.last = now;
+  if (S.playing && S.rec) {
+    S.frame += dt * S.rec.fps * S.tempo;
+    const end = S.rec.frames - 1;
+    if (S.frame >= end) {
+      if (S.looping) { S.frame = 0; S.trails = []; }
+      else { S.frame = end; S.playing = false; $('play').textContent = 'Play'; }
+    }
+    paint();
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+
+/* ------------------------------------------------------------------ boot --- */
+resize();
+applyCamera();
+requestAnimationFrame(tick);
+
+/* A read handle for the page's own state: the preview tools and the browser
+   console use it to ask "where is the camera, what is loaded". It writes
+   nothing and is not an API for the app. */
+globalThis.__bf = {S, cam, camera, scene, preset, applyCamera, paint};
+
+const wanted = new URLSearchParams(location.search).get('record');
+const from = wanted || './records.json';
+// Live data: bf serve rewrites this file, so a cached copy can describe a body
+// or a camera that no longer exists.
+fetch(from, {cache: 'no-store'})
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(data => {
+    load(coerce(data, wanted ? wanted.split('/').pop() : null));
+    // Is the live solver behind this page? If yes the sliders become real.
+    return fetch('./health', {cache: 'no-store'})
+      .then(r => (r.ok ? r.json() : null))
+      .then(h => { SOLVE.live = Boolean(h && h.ok); })
+      .catch(() => { SOLVE.live = false; });
+  })
+  .then(() => {
+    syncControls();
+    if (SOLVE.live) {
+      const stale = S.bundle.records.filter(r => !matches(r));
+      if (stale.length && !stale.includes(S.rec)) scheduleSolve();
+      if (S.rec && !matches(S.rec)) scheduleSolve();
+    }
+  })
+  .catch(err => {
+    $('msg').textContent = `cannot load ${from} (${err.message}). `
+      + 'Serve this folder: python3 -m bf serve';
+  });
+</script>
+</body>
+</html>

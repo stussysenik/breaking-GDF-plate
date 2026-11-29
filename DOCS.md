@@ -1,26 +1,68 @@
 # DOCS — developer's board
 
 ## Active
-- Line weights balanced at 16:26: TechDraw floor 1.2 px (between sub-pixel and the 16:11 1.8 px pass), chrome 2.2 / 1.4 / 2.5 / 1.9 px; frame 13 panels stay 300×330 at the safe-area edge, no annotations added
+- Rotation is now accounted for. `spin` = `H = Σ m (r − com) × v` about the COM, kg·m²/s, is derived per frame with the same wrap decision as the forces and stored in the record (optional v1 field, frame-aligned) and the bundle
+- Hinge limits are anatomical and measured every frame: elbow 0–150°, knee 0–160° (passive stop — a calf presses closer to a thigh than a knee lifts the shank). Hips ungated on purpose. The library sits inside both (worst elbow 120.1°, knee 151.7°, no hyperextension); a fold past a stop fails Gate 1 and names joint, frame, angle and limit
+- The spin account is explicit: peak `|H|` 0.58 / 4.28 / 7.81 / 11.04 / 11.97 / 12.42 and `H_z` 0.52 / 3.05 / 0.00 / 10.98 / 11.50 / 12.37 kg·m²/s for the six moves. Windmill needs 40.3 N·m about the vertical; the record's vertical loads supply **0.0000 N·m** and 155.3 N·m of tipping. The gap is reported, not smoothed over
+- See-through display: H vector at the COM scaled to the trial peak, `H_z` trace with playhead, and panel rows for hinges / angular momentum / spin needed vs supplied / tipping. Screenshot `docs/mocks/2026-11-29-break-workbench/web-spin.png`
+- Ground contacts are resolved in the **deck** frame, everything else in the body frame. A target whose authored z is its joint's ground height keeps its x and y unscaled; a 205 cm dancer plants on the same 904 mm deck. Measured, Windmill: CoP error 0.15 / 33.65 / 62.00 mm at 175 / 192 / 205 cm before, **0.15 mm at all three** after, with the planted hand's x range identical (−381.6 … 180.0 mm) at 175 and 205
+- The pelvis is authored in deck coordinates too: x and y fixed, only z scales. `_blend_target` / `_resolve_target` (dead duplicates) are gone, so one function resolves a target in one frame
+- The record camera is a real pinhole: three tripods ~3.9 m out aimed at 950 mm, right-handed with y down, holding the deck and a 205 cm head inside 1920 × 1080 (`bf.solve.project` proves it). `R = I` — the old block — points at the floor beside the deck
+- Workbench has a **Camera** view: it stands at `t`, looks along `−R[2]`, uses `−R[1]` as up and derives fov from `K[0][0]`, preserving the phone's horizontal framing (cropped, not stretched) and restoring 40° on any other view
+- `bf vision <motion.json>`: robust floor-plane fit → normal onto +Z → contact centroid over the deck → scale to stature about z = 0 → same solver, `meta.source = "vision"`. Refuses a video (no extractor here) and refuses a line of contacts. Measured alignment: exact (<1e-9) on a planar cloud, 0.15 mm CoP preserved end-to-end
+- A stale `records.json` from the HTTP cache rendered the old camera and a blank stage; the page now fetches it `no-store`
+- The sidebar's duplicated Subject block (two `id="mass"`) is gone; `__bf` is exposed as a read/debug handle for the preview tools
+- Loop seam closed by measurement: every authored move reports `loop: true` with a 0.0000 mm pose gap and 19.7 / 80.9 / 176.5 / 104.5 / 171.1 / 372.3 mm/s velocity gaps, against stated tolerances of 1.0 mm and 500 mm/s. The combo stays open at 1061.0 mm and 1612 mm/s — the real gap between Airflare's end and Toprock's start
+- Verdicts after the corrected motion, unchanged in status: Toprock 0.140 BW / μ 0.12 PASS, Six-step 0.242 / 0.11 PASS, Chair freeze 0.291 / 0.71 PASS, Windmill 0.477 / 0.26 FAIL, Flare 0.490 / 0.27 FAIL, Airflare 0.533 / 0.38 FAIL, combo 0.817 / 1.69 FAIL. MuJoCo residual 0.0000 % on all seven
+- Four seam defects fixed: carried IK pole holonomy (now measured and spread across the move), per-channel wrap for winding yaw, Catmull-Rom overshoot tripping the blend/height clamp at the wrap (now Fritsch-Carlson limited), and a degenerate foot frame that snapped the toe 152 mm in one frame (now 100 mm worst case)
+- Workbench runs end to end: `bf web` solves six moves plus the combo into `apps/web/records.json` (7 records, 1.2 MB); `bf serve` (loopback, port 8765) also answers `/solve`, so the page animates them with force bars, CoP cross, ghost trails and the gate/method panels *for any body*
+- Subject panel: height, mass, floor μ, speed, five presets, live BMI / bodyweight / segment scale. Changing any of them re-solves the visible move (~1.1 s cold, cached after) instead of rescaling it
+- Combo builder: `+` appends any move, chips remove it, `Solve combo` returns one record — so a sequence nobody authored still gets physics
+- Same Windmill, three bodies: 175/70 → 0.477 BW, μ 0.256, CoP 0.15 mm; 192/95 → 0.477 BW, μ 0.279, CoP 0.15 mm; 205/80 → 0.476 BW, μ 0.298, CoP 0.15 mm. Taller still demands more grip — that is the body, not the ruler — and every one fails on 69–71 unsupported frames
+- Snap guard is a speed: 120 mm/frame at 1750 mm, scaled by height (140 mm at 2050 mm), so one motion gets one verdict at 150/175/205 cm
+- Motion is C1: cubic Hermite (Catmull-Rom tangents) through the authored keys replaced per-segment smoothstep, so velocity crosses a key instead of stalling on it; a test pins the speed at Toprock's interior keys
+- Combo ends are no longer wrapped: `rig.closes()` decides periodicity and the MuJoCo cross-check takes the same flag. The seam fell from 51 BW of invented force to a plausible peak, pinned by a regression test
+- Verified in Chrome at 1440×900: `docs/mocks/2026-11-29-break-workbench/web-track.png` and `web-force.png`, zero console messages, no failed requests; three.js vendored in `apps/web/vendor/`, no CDN
+- Studio brought to life: four stacked defects fixed — ImGui framebuffer scale reset by the GLFW backend constructor, a 3-byte-per-pixel framebuffer read written as RGBA, bone names used as joint indices, and a transposed perspective divide that drew the stage at 1/13 scale. `studio-shot.png` now shows deck, 36 cells, rig, verdicts and per-tile loads
+- Gate 1 is a real computed verdict per move: Toprock, Six-step and Chair freeze PASS; Windmill, Flare and Airflare FAIL on their own numbers (unsupported flight frames, grip demand) and are shown as FAIL everywhere. Gate 2 and Gate 3 stay UNRUN
+- OpenSpec change `break-workbench-daw` archived as `2026-11-29-break-workbench-daw`; five capability specs now live in `openspec/specs/`
+- 32 tests green, seven `.npz` records validate against contract v1, `bf solve` deterministic, `openspec validate --all --strict` 6/6
+- Workbench mock at `docs/mocks/2026-11-29-break-workbench/`: five perspectives driven by one authored move and one 36-cell load model; the production surface now implements that layout
 - Six CAD models and eight A1 TechDraw pages, each clean and commented; model gate 35/35, page gate 36/36
-- TechDraw `addView` resets view X/Y to page centre; set position after `addView`, and use `LineSpace=80` for legible annotation lines
-- IKB section at 16:00: all fifteen Story frames in International Klein Blue #002fa7 with white linework, plus a standalone frame 13 pair; paper and blueprint hashes unchanged
-- Blueprint alternative at 15:50: frame 13 in sampled #00419f field with white linework, 1× and 2×; paper version byte-identical
-- Story set v4 at 15:13: ASSEMBLY hologram — reticle, build order 01→08, material/quantity callouts, seated ghost, 2× hero (15 frames)
-- Story set v3 at 14:36: EXPLODED frame from eight real B-rep layers with leader callouts (14 frames)
-- Story set v2 at 14:09: chrome removed from every frame, spacing redistributed, SENSORS / PARTS / ASSEMBLED added (13 frames)
-- R&D folder organized into `views/`, `sheets/`, `deck/`, `story/`, `_source/`, `parts/`, `archive/`; each with a source → output → destination README
-- Consolidated `BF-VIEWS` sheet: six named perspectives, one A1 page, no prose or section numbers
-- A1 sheet BF-A-01 Rev A composed from real FreeCAD TechDraw projections; baseline 23/23 GREEN
-- FreeCAD 1.1.4 installed at /Applications/FreeCAD.app; headless CLI at Contents/Resources/bin/freecadcmd
 - FEM, modal, ASTM E74 and reference-plate gates remain unrun and are stated as such on the sheet
 - Open forks: direct shear vs ML-inferred shear (Rev B); photo card images are manufacturer photos, not to scale
 
 ## Tasks
+- [x] 2026-11-29 — Put ground contacts in the deck frame: CoP 62.0 → 0.15 mm at 205 cm, plant path identical at 175 and 205
+- [x] 2026-11-29 — Make the record camera a real pinhole and add the Camera view to the workbench
+- [x] 2026-11-29 — `bf vision`: floor alignment, stature scaling and the shared solver, plus a contract record
+- [ ] 2026-11-29 — Wire GVHMR / SMPL-X extraction to `bf vision` (licence-gated models, not on this machine)
+- [ ] 2026-11-29 — Feed `bf vision` a real clip and check the fitted floor against the visible deck
+- [x] 2026-11-29 — Hinge range as an anatomical fact (elbow 0–150°, knee 0–160° passive), enforced in Gate 1 with a named joint and frame
+- [x] 2026-11-29 — Angular momentum in the record and on screen: H vector, H_z trace, spin needed vs supplied
+- [ ] 2026-11-29 — Add a horizontal (friction) reaction to the record so the spin torque it needs can be accounted for instead of reported as 0
+- [ ] 2026-11-29 — Drive the plant position from the required CoP instead of the shoulder (measured: the dynamic CoP leaves the support polygon on 75/75 contact frames, worst 292 mm)
+- [ ] 2026-11-29 — Run Gate 2: OpenSim Moco muscle solve on the passing moves
+- [ ] 2026-11-29 — Author a combo whose blend seams keep mu under the floor's 1.2 (currently 1.69)
+- [x] 2026-11-29 — Decide whether the browser player gains a real re-solve or keeps the derived mass/speed transform (`bf serve` `/solve`, and the panel says which mode it is in)
+- [ ] 2026-11-29 — Author moves whose plants sit further apart so the CoP stays inside the loaded cells at every height (it does; keep it that way when authoring new moves)
+- [ ] 2026-11-29 — Author a longer combo that keeps the blend seam under the grip limit
 - [ ] 2026-11-26 — Confirm deck envelope and cell count from the mock screenshot
 - [ ] 2026-11-26 — Confirm load-cell topology and whether shear is direct or inferred
 - [ ] 2026-11-26 — Confirm camera positions, heights and distances
 - [ ] 2026-11-26 — Approve drawing set scope
+- [x] 2026-11-29 — Build `packages/bf`: record contract, rig, moves, solver, gates, MuJoCo cross-check
+- [x] 2026-11-29 — Build the desktop studio and the static web workbench on one record contract
+- [x] 2026-11-29 — Replace smoothstep keyframes with a C1 Hermite fit; prove it with a test
+- [x] 2026-11-29 — Stop wrapping non-looping combos into a fake loop
+- [x] 2026-11-29 — Add `bf web` bundle export and vendor three.js
+- [x] 2026-11-29 — Fix the Retina studio capture
+- [x] 2026-11-29 — `bf serve`: loopback `/solve` endpoint, so height/mass/floor/speed are a real solve
+- [x] 2026-11-29 — Subject panel, presets and the combo builder in the workbench
+- [x] 2026-11-29 — Snap limit scales with the subject's height (with a scale-invariance test)
+- [x] 2026-11-29 — Close the loop seam in pose and velocity, with measured tolerances and a regression test
+- [x] 2026-11-29 — Regenerate every record and the web bundle on the corrected motion
+- [x] 2026-11-29 — Archive the OpenSpec change and update the root README
 - [x] 2026-11-26 — Install FreeCAD 1.1.4 and build the parametric B-rep; baseline GREEN
 - [x] 2026-11-26 — Export TechDraw A1 views and compose BF-A-01 with GD&T, BOM and real parts
 - [x] 2026-11-26 — Compose six named perspectives on one A1 sheet; verify 2400 px and 16:9 renders

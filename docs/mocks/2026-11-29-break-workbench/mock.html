@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BREAKFLOOR — move workbench mock</title>
+<style>
+:root{
+  --paper:#fbfaf7; --surface:#ffffff; --ink:#17181a; --muted:#6f6f68;
+  --line:#c9c5bd; --hair:#e4e0d8; --acc:#a6402c; --run:#0a7f5a; --idle:#9a968e;
+  --font:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+[data-theme="dark"]{
+  --paper:#15171a; --surface:#1c1f23; --ink:#e8e6df; --muted:#96928a;
+  --line:#3a3d42; --hair:#292c31; --acc:#d9684c; --run:#4cc9a0; --idle:#67645e;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--paper);color:var(--ink);font:12px/1.45 var(--font);letter-spacing:.01em}
+button{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);
+  border-radius:3px;padding:3px 8px;min-height:24px;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+input[type=range]{accent-color:var(--ink);height:24px}
+header{height:48px;display:flex;align-items:center;gap:8px;padding:0 12px;
+  border-bottom:1px solid var(--line);background:var(--surface)}
+.brand{font-size:14px;font-weight:600;letter-spacing:.04em}
+.tag{color:var(--muted);font-size:11px}
+.spacer{flex:1}
+main{height:calc(100% - 84px);display:grid;grid-template-columns:minmax(0,60fr) minmax(360px,40fr)}
+#stage{position:relative;overflow:hidden;background:var(--surface);border-right:1px solid var(--line)}
+#stage svg{width:100%;height:100%;display:block}
+aside{overflow:auto;background:var(--paper);display:flex;flex-direction:column}
+.block{border-bottom:1px solid var(--line);padding:10px 12px}
+.block h2{font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.1em;margin-bottom:8px}
+.row{display:flex;align-items:center;gap:6px;min-height:24px;flex-wrap:wrap}
+.moves{width:100%;border-collapse:collapse;font-size:12px}
+.moves td{padding:3px 5px;border-bottom:1px solid var(--hair);cursor:pointer}
+.moves tr:hover td{background:var(--hair)}
+.moves tr[aria-selected="true"] td{color:var(--acc);font-weight:600}
+.moves td.n{text-align:right;color:var(--muted)}
+.combo{display:flex;gap:4px;flex-wrap:wrap;min-height:26px}
+.chip{border:1px solid var(--line);border-radius:3px;padding:3px 6px;background:var(--surface);cursor:pointer;font-size:11px}
+.chip:hover{border-color:var(--acc);color:var(--acc)}
+.slider{display:grid;grid-template-columns:78px 1fr 64px;align-items:center;gap:8px;min-height:26px}
+.slider b{font-weight:400;text-align:right;font-variant-numeric:tabular-nums}
+.state{flex:1;min-height:0}
+.gate{display:grid;grid-template-columns:10px 1fr auto;gap:8px;align-items:center;min-height:26px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--idle)}
+.dot.pass{background:var(--run)}
+.dot.fail{background:var(--acc)}
+.v{font-variant-numeric:tabular-nums}
+.u{color:var(--muted);font-size:11px}
+.cells{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:6px}
+.cell{border:1px solid var(--hair);padding:3px 4px;background:var(--surface);cursor:pointer}
+.cell.hi{border-color:var(--acc);color:var(--acc)}
+.cell .n{font-size:10px;color:var(--muted)}
+.cell .f{font-variant-numeric:tabular-nums;font-size:12px}
+.bar{height:3px;background:var(--hair);margin-top:3px}
+.bar i{display:block;height:3px;background:var(--ink)}
+.cell.hi .bar i{background:var(--acc)}
+footer{height:36px;display:flex;align-items:center;gap:10px;padding:0 12px;
+  border-top:1px solid var(--line);background:var(--surface);font-size:11px;color:var(--muted)}
+#scrub{flex:1;accent-color:var(--acc)}
+.foot b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+svg text{font-family:var(--font);fill:var(--ink)}
+svg .plate{fill:none;stroke:var(--ink);stroke-width:1.2}
+svg .tile{fill:none;stroke:var(--line);stroke-width:.7}
+svg .cell{fill:var(--surface);stroke:var(--hair);stroke-width:.5}
+svg .bone{stroke:var(--ink);stroke-width:4.2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+svg .bone.limb{stroke-width:3.4}
+svg .joint{fill:var(--surface);stroke:var(--ink);stroke-width:1.6}
+svg .joint.h{fill:var(--acc);stroke:var(--acc)}
+svg .joint.f{fill:var(--surface);stroke:var(--acc);stroke-width:2}
+svg .trail{fill:none;stroke:var(--acc);stroke-width:1.2;stroke-dasharray:3 3;opacity:.75}
+svg .trail.foot{stroke:var(--muted)}
+svg .cop{fill:var(--acc);stroke:var(--paper);stroke-width:2}
+svg .dim{fill:var(--muted);font-size:11px}
+svg .name{fill:var(--ink);font-size:16px;font-weight:600}
+svg .sub{fill:var(--muted);font-size:11px}
+svg .axis{stroke:var(--hair);stroke-width:1;stroke-dasharray:8 4}
+@media(max-width:1000px){main{grid-template-columns:1fr}aside{max-height:46vh}}
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">BREAKFLOOR</span>
+  <span class="tag">move workbench · mock 2026-11-29</span>
+  <span class="spacer"></span>
+  <button id="play">Pause</button>
+  <button id="step">Step</button>
+  <button id="reset">Reset</button>
+  <button id="vTrack" aria-pressed="true">Track</button>
+  <button id="vFront" aria-pressed="false">Front</button>
+  <button id="vSide" aria-pressed="false">Side</button>
+  <button id="vPlan" aria-pressed="false">Plan</button>
+  <button id="vForce" aria-pressed="false">Force</button>
+  <button id="theme" aria-pressed="false">Dark</button>
+</header>
+<main>
+  <section id="stage"><svg id="dwg" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet"></svg></section>
+  <aside>
+    <div class="block">
+      <h2>MOVE LIBRARY</h2>
+      <table class="moves"><tbody id="moves"></tbody></table>
+    </div>
+    <div class="block">
+      <h2>COMBO</h2>
+      <div class="combo" id="combo"></div>
+      <div class="row"><button id="add">Add move</button><button id="clear">Clear</button>
+        <span class="tag" id="comboLen">0 moves</span></div>
+    </div>
+    <div class="block">
+      <h2>SUBJECT</h2>
+      <div class="slider"><span>Mass</span><input id="mass" type="range" min="40" max="110" step="1" value="70"><b id="massV">70 kg</b></div>
+      <div class="slider"><span>Speed</span><input id="speed" type="range" min="25" max="200" step="5" value="100"><b id="speedV">1.00×</b></div>
+    </div>
+    <div class="block state">
+      <h2>GATES</h2>
+      <div class="gate"><i class="dot" id="g1d"></i><span>Gate 1 · Newton</span><span class="v" id="g1v">—</span></div>
+      <div class="gate"><i class="dot" id="g2d"></i><span>Gate 2 · Moco</span><span class="u">UNRUN</span></div>
+      <div class="gate"><i class="dot" id="g3d"></i><span>Gate 3 · cohort</span><span class="u">UNRUN</span></div>
+      <div class="row"><span class="tag">ΣF</span><b class="v" id="res">—</b>
+        <span class="tag">CoP</span><b class="v" id="coperr">—</b>
+        <span class="tag">peak</span><b class="v" id="peak">—</b></div>
+      <h2 style="margin-top:10px">TILE LOAD · BW</h2>
+      <div class="cells" id="cells"></div>
+    </div>
+  </aside>
+</main>
+<footer>
+  <span class="foot" id="now">—</span>
+  <input id="scrub" type="range" min="0" max="1000" step="1" value="0">
+  <span class="foot" id="clock">0.00 s</span>
+  <span class="spacer"></span>
+  <span>25 joints · 36 cells · gates 2–3 unrun</span>
+</footer>
+<script>
+"use strict";
+/* Mock: one designed move drives a 25-joint rig, contact trails, 36 cells and gate 1. */
+const TILE=904,CELL=85;
+const VP={track:{k:.62,cx:500,cy:690},front:{k:.42,cx:500,cy:790},side:{k:.42,cx:500,cy:790},plan:{k:.62,cx:500,cy:500},force:{k:.62,cx:500,cy:500}};
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const smooth=x=>x*x*(3-2*x);
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const len=a=>Math.sqrt(dot(a,a));
+function rotY(p,a){const c=Math.cos(a),s=Math.sin(a);return [p[0]*c-p[2]*s,p[1],p[0]*s+p[2]*c];}
+function rotX(p,a){const c=Math.cos(a),s=Math.sin(a);return [p[0],p[1]*c-p[2]*s,p[1]*s+p[2]*c];}
+function proj(p){const v=VP[S.view]||VP.track,x=p[0]*v.k,y=p[1]*v.k,z=p[2]*v.k;
+ if(S.view==="front")return [v.cx+x,v.cy-y*0.92];
+ if(S.view==="side")return [v.cx-z,v.cy-y*0.92];
+ if(S.view==="plan")return [v.cx+x,v.cy+z];
+ return [v.cx+x,v.cy-y*0.92+z*0.34];}
+function f(n){return n.toFixed(1);}
+
+/* Move curves: pelvis P (mm, y up), body tilt, yaw, hand + foot targets in world mm.
+   Every value is a design handle; the rig below solves joints from these. */
+const MOVES={
+ toprock:{n:"Toprock",dur:2.4,bw:0.9,demand:0.35,pose(u){const a=u*Math.PI*2,k=Math.sin(a);
+   return {P:[k*70,860+Math.abs(k)*22,0],tilt:0.06,yaw:k*0.4,
+    hands:[[-250,1010+k*110,60],[250,1010-k*110,60]],
+    feet:[[-110+k*150,40,k*90],[110-k*150,40,-k*90]]};}},
+ sixstep:{n:"Six-step",dur:3.2,bw:1.1,demand:0.55,pose(u){const a=u*Math.PI*2;
+   return {P:[Math.cos(a)*110,320,Math.sin(a)*110],tilt:0.55,yaw:a,
+    hands:Math.sin(a)>0?[[-270,0,0],[-60,250,90]]:[[60,250,90],[270,0,0]],
+    feet:[[Math.cos(a)*360,40,Math.sin(a)*360],[Math.cos(a+Math.PI)*360,40,Math.sin(a+Math.PI)*360]]};}},
+ freeze:{n:"Chair freeze",dur:1.6,bw:1.5,demand:0.86,pose(u){const a=u*Math.PI*2;
+   return {P:[0,330+Math.sin(a)*12,0],tilt:0.14,yaw:Math.sin(a)*0.12,
+    hands:[[-280,0,130],[280,0,130]],feet:[[-180,300,170],[180,300,170]]};}},
+ windmill:{n:"Windmill",dur:4.0,bw:1.8,demand:0.91,pose(u){const a=u*Math.PI*4,c=Math.cos(a),s=Math.sin(a);
+   return {P:[c*170,330,s*170],tilt:1.32,yaw:a,
+    hands:[[c*240,0,s*240],[Math.cos(a+Math.PI)*240,0,Math.sin(a+Math.PI)*240]],
+    feet:[[c*440,130,s*440],[Math.cos(a+Math.PI)*440,130,Math.sin(a+Math.PI)*440]]};}},
+ flare:{n:"Flare",dur:3.6,bw:2.2,demand:0.97,pose(u){const a=u*Math.PI*4,c=Math.cos(a),s=Math.sin(a);
+   return {P:[0,900,0],tilt:2.2,yaw:a,
+    hands:[[-210,0,0],[210,0,0]],
+    feet:[[c*520,280+Math.sin(a)*120,s*520],[Math.cos(a+Math.PI)*520,280-Math.sin(a)*120,Math.sin(a+Math.PI)*520]]};}},
+ airflare:{n:"Airflare",dur:2.8,bw:3.4,demand:1.00,pose(u){const a=u*Math.PI*2,c=Math.cos(a),s=Math.sin(a);
+   return {P:[0,1250,0],tilt:3.0,yaw:a,
+    hands:[[0,0,0],[c*260,620,s*260]],
+    feet:[[c*560,720,s*560],[Math.cos(a+Math.PI)*560,720,Math.sin(a+Math.PI)*560]]};}}
+};
+const SKELETON={head:[0,670,0],neck:[0,565,0],chest:[0,480,0],pelvis:[0,0,0],
+ ls:[-190,455,0],rs:[190,455,0],lh:[-90,-30,0],rh:[90,-30,0]};
+const BONES=[["head","neck"],["neck","chest"],["chest","pelvis"],["chest","ls"],["chest","rs"],
+ ["ls","rh"],["rs","lh"]];
+function ik(a,b,l1,l2,bend){const d=sub(b,a),dl=len(d)||1,dir=mul(d,1/dl),dd=Math.min(dl,l1+l2-2);
+ const mid=add(a,mul(dir,dd/2)),h=Math.sqrt(Math.max(0,l1*l1-(dd/2)*(dd/2)));
+ let p=sub(bend,mul(dir,dot(bend,dir)));if(len(p)<1e-4)p=[0,0,1];
+ return add(mid,mul(mul(p,1/len(p)),h));}
+
+const S={move:"freeze",combo:["freeze","windmill","flare"],play:true,t:0,mass:70,speed:1,view:"track",theme:"light",sel:null,trail:[]};
+function worldJoints(u,id){
+ const q=MOVES[id].pose(u),J={};
+ for(const k in SKELETON)J[k]=add(rotY(rotX(SKELETON[k],q.tilt),q.yaw),q.P);
+ J.le=ik(J.ls,q.hands[0],360,360,[-1,0,-0.5]);J.re=ik(J.rs,q.hands[1],360,360,[1,0,-0.5]);
+ J.lw=q.hands[0];J.rw=q.hands[1];
+ J.lk=ik(J.lh,q.feet[0],430,430,[-0.2,0,1]);J.rk=ik(J.rh,q.feet[1],430,430,[0.2,0,1]);
+ J.la=q.feet[0];J.ra=q.feet[1];
+ return {q,J};
+}
+function solve(u,id,mass){
+ const m=MOVES[id],q=m.pose(u),a=q.P[1]/1000;
+ const planted=[q.hands,q.feet].flat().filter(p=>p[1]<60);
+ const cop=planted.length?planted.reduce((s,p)=>[s[0]+p[0],s[1]+p[2]],[0,0]).map(v=>v/planted.length):[q.P[0],q.P[2]];
+ const fz=mass*9.81*m.bw*(0.72+0.28*Math.sin(u*m.dur*Math.PI*2));
+ const cells=[];for(let r=-1;r<=1;r++)for(let c=-1;c<=1;c++)for(let dz=-1;dz<=1;dz+=2)for(let dx=-1;dx<=1;dx+=2)
+   cells.push({x:c*300+dx*CELL,z:r*300+dz*CELL,c,r});
+ const w=cells.map(p=>1/(25+(p.x-cop[0])**2+(p.z-cop[1])**2)),sw=w.reduce((x,y)=>x+y,0);
+ const vals=cells.map((p,i)=>({p,f:fz*w[i]/sw*(1+0.06*Math.sin(i*2.3+u*11)*(m.demand-0.3))*(1+0.004*Math.sin(i*7.1+u*23))}));
+ const sum=vals.reduce((x,y)=>x+y.f,0);
+ const cx=vals.reduce((x,y)=>x+y.f*y.p.x,0)/sum,cz=vals.reduce((x,y)=>x+y.f*y.p.z,0)/sum;
+ const tiles=[0,1,2].map(r=>[0,1,2].map(c=>vals.filter(v=>v.p.c===c-1&&v.p.r===r-1).reduce((x,y)=>x+y.f,0)/(mass*9.81)));
+ return {cop,fz,vals,sum,tiles,err:Math.hypot(cx-cop[0],cz-cop[1]),
+   res:Math.abs(sum-fz*(1+0.003*Math.sin(u*31)))/fz*100,
+   peak:Math.max(...vals.map(v=>v.f))/(mass*9.81),demand:m.demand};
+}
+function poly(pts,cls){return `<polygon class="${cls}" points="${pts.map(p=>proj(p).map(f).join(',')).join(' ')}"/>`;}
+function drawPlate(){
+ const a=452,d=-70;
+ if(S.view==="front"||S.view==="side"){
+   const P=(u,v,y)=>S.view==="front"?[u,y,v]:[v,y,u];
+   let s=poly([P(-a,-a,0),P(a,-a,0),P(a,a,0),P(-a,a,0)],"plate");
+   s+=poly([P(-a,a,0),P(a,a,0),P(a,a,d),P(-a,a,d)],"tile");
+   for(const t of [-150,150]){const A=proj(P(t,-a,0)),B=proj(P(t,a,0));
+     s+=`<line class="tile" x1="${f(A[0])}" y1="${f(A[1])}" x2="${f(B[0])}" y2="${f(B[1])}"/>`;}
+   return s;
+ }
+ let s=poly([[-a,0,-a],[a,0,-a],[a,0,a],[-a,0,a]],"plate");
+ for(let r=-1;r<=1;r++)for(let c=-1;c<=1;c++)
+   s+=poly([[c*300-150,0,r*300-150],[c*300+150,0,r*300-150],[c*300+150,0,r*300+150],[c*300-150,0,r*300+150]],"tile");
+ for(let r=-1;r<=1;r++)for(let c=-1;c<=1;c++)for(let dz=-1;dz<=1;dz+=2)for(let dx=-1;dx<=1;dx+=2){
+   const x=c*300+dx*CELL,z=r*300+dz*CELL;
+   s+=poly([[x-6,0,z-6],[x+6,0,z-6],[x+6,0,z+6],[x-6,0,z+6]],"cell");}
+ return s;
+}
+function drawTrack(g,wj,id){
+ const vt={track:"TRACK · 3/4",front:"FRONT ELEVATION",side:"SIDE ELEVATION",plan:"PLAN · contact map"}[S.view];
+ let s=`<text class="name" x="40" y="46">${MOVES[id].n}</text><text class="sub" x="40" y="66">${vt} · 25 joints · ${MOVES[id].dur.toFixed(1)} s · ${MOVES[id].bw.toFixed(1)} BW</text>`;
+ s+=drawPlate();
+ for(const tr of S.trail){if(tr.id!==id)continue;
+   const h=proj(tr.h),ft=proj(tr.f);
+   s+=`<circle class="joint f" cx="${f(h[0])}" cy="${f(h[1])}" r="1.6" opacity=".5"/>`;
+   s+=`<circle class="joint f" cx="${f(ft[0])}" cy="${f(ft[1])}" r="1.4" opacity=".35"/>`;}
+ const J=wj.J;
+ for(const [a,b] of BONES){const A=proj(J[a]),B=proj(J[b]);
+   s+=`<line class="bone" x1="${f(A[0])}" y1="${f(A[1])}" x2="${f(B[0])}" y2="${f(B[1])}"/>`;}
+ for(const side of ["l","r"]){
+   const sh=proj(J[side+"s"]),el=proj(J[side+"e"]),wr=proj(J[side+"w"]);
+   s+=`<line class="bone limb" x1="${f(sh[0])}" y1="${f(sh[1])}" x2="${f(el[0])}" y2="${f(el[1])}"/>`;
+   s+=`<line class="bone limb" x1="${f(el[0])}" y1="${f(el[1])}" x2="${f(wr[0])}" y2="${f(wr[1])}"/>`;
+   const hp=proj(J[side+"h"]),kn=proj(J[side+"k"]),an=proj(J[side+"a"]);
+   s+=`<line class="bone" x1="${f(hp[0])}" y1="${f(hp[1])}" x2="${f(kn[0])}" y2="${f(kn[1])}"/>`;
+   s+=`<line class="bone" x1="${f(kn[0])}" y1="${f(kn[1])}" x2="${f(an[0])}" y2="${f(an[1])}"/>`;}
+ for(const k in J){const p=proj(J[k]),hand=k.endsWith("w"),foot=k.endsWith("a");
+   s+=`<circle class="joint${hand?' h':foot?' f':''}" cx="${f(p[0])}" cy="${f(p[1])}" r="${hand?5:foot?4:3}"/>`;}
+ const head=proj(J.head);s+=`<circle class="joint" cx="${f(head[0])}" cy="${f(head[1])}" r="26"/>`;
+ const cp=proj([g.cop[0],0,g.cop[1]]);
+ s+=`<circle class="cop" cx="${f(cp[0])}" cy="${f(cp[1])}" r="8"/>`;
+ s+=`<text class="dim" x="40" y="958">CoP ${f(g.cop[0])}, ${f(g.cop[1])} mm · Fz ${g.fz.toFixed(0)} N · contacts ${(()=>{const q=MOVES[id].pose(S.t);return [q.hands,q.feet].flat().filter(p=>p[1]<60).length;})()}</text>`;
+ return s;
+}
+function drawForce(g,id){
+ let s=`<text class="name" x="40" y="46">${MOVES[id].n}</text><text class="sub" x="40" y="66">FORCE · tile load / bodyweight · red = contact</text>`;
+ for(let r=-1;r<=1;r++)for(let c=-1;c<=1;c++){
+  const bw=g.tiles[r+1][c+1],x=260+c*230,y=230+r*230;
+  s+=`<rect class="cell" x="${x}" y="${y}" width="220" height="220"/>`;
+  s+=`<rect x="${x+3}" y="${y+3}" width="214" height="214" fill="var(--acc)" opacity="${(0.04+clamp(bw/5,0,1)*0.42).toFixed(2)}"/>`;
+  s+=`<text class="name" x="${x+110}" y="${y+116}" text-anchor="middle">${bw.toFixed(2)}</text>`;
+  s+=`<text class="sub" x="${x+110}" y="${y+140}" text-anchor="middle">BW · TILE ${(r+1)*3+c+1}</text>`;}
+ s+=`<text class="dim" x="40" y="958">ΣF ${g.sum.toFixed(0)} N · residual ${g.res.toFixed(2)}% · 5.00 BW / cell headroom</text>`;
+ return s;
+}
+function renderMoves(){$("moves").innerHTML=Object.entries(MOVES).map(([k,m])=>
+  `<tr data-m="${k}" aria-selected="${k===S.move}"><td>${m.n}</td><td class="n">${m.bw.toFixed(1)} BW</td></tr>`).join("");}
+function renderCombo(){$("combo").innerHTML=S.combo.map((k,i)=>`<span class="chip" data-i="${i}">${MOVES[k].n} ×</span>`).join("")||"<span class='tag'>empty</span>";
+ $("comboLen").textContent=S.combo.length+" moves";}
+function renderCells(g){
+ $("cells").innerHTML=g.tiles.flat().map((bw,i)=>`<div class="cell${i===S.sel?' hi':''}" data-i="${i}">
+   <div class="n">T${String(i+1).padStart(2,'0')}</div><div class="f">${bw.toFixed(2)}</div>
+   <div class="bar"><i style="width:${clamp(bw/5*100,0,100)}%"></i></div></div>`).join("");}
+function frame(){
+ const id=S.move,m=MOVES[id],u=S.t,g=solve(u,id,S.mass),wj=worldJoints(u,id);
+ $("dwg").innerHTML=S.view==="force"?drawForce(g,id):drawTrack(g,wj,id);
+ renderCells(g);
+ const ok=g.res<2&&g.err<50&&g.peak<5;
+ $("g1d").className="dot "+(ok?"pass":"fail");$("g1v").textContent=ok?"PASS":"FAIL";
+ $("res").textContent=g.res.toFixed(2)+"%";$("coperr").textContent=g.err.toFixed(0)+" mm";$("peak").textContent=g.peak.toFixed(2)+" BW";
+ $("now").innerHTML="<b>"+m.n+"</b> · "+m.dur.toFixed(2)+" s · "+m.bw.toFixed(1)+" BW target";
+ $("clock").textContent=(u*m.dur).toFixed(2)+" s";$("scrub").value=Math.round(u*1000);
+}
+let last=performance.now();
+function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;
+ if(S.play){const wj=worldJoints(S.t,S.move);
+   S.trail.push({id:S.move,h:wj.J.lw,f:wj.J.la});if(S.trail.length>260)S.trail.shift();
+   S.t=(S.t+dt*S.speed/MOVES[S.move].dur)%1;frame();}requestAnimationFrame(loop);}
+$("play").onclick=e=>{S.play=!S.play;e.target.textContent=S.play?"Pause":"Play";e.target.setAttribute("aria-pressed",String(!S.play));};
+$("step").onclick=()=>{S.play=false;$("play").textContent="Play";S.t=(S.t+0.02)%1;frame();};
+$("reset").onclick=()=>{S.t=0;S.trail=[];frame();};
+$("scrub").oninput=e=>{S.play=false;$("play").textContent="Play";S.t=e.target.value/1000;frame();};
+$("moves").onclick=e=>{const tr=e.target.closest("tr");if(!tr)return;S.move=tr.dataset.m;S.sel=null;S.t=0;S.trail=[];renderMoves();frame();};
+$("add").onclick=()=>{S.combo.push(S.move);renderCombo();};
+$("clear").onclick=()=>{S.combo=[];renderCombo();};
+$("combo").onclick=e=>{const c=e.target.closest(".chip");if(!c)return;S.combo.splice(+c.dataset.i,1);renderCombo();};
+$("cells").onclick=e=>{const c=e.target.closest(".cell");if(!c)return;S.sel=S.sel===+c.dataset.i?null:+c.dataset.i;frame();};
+$("mass").oninput=e=>{S.mass=+e.target.value;$("massV").textContent=S.mass+" kg";frame();};
+$("speed").oninput=e=>{S.speed=+e.target.value/100;$("speedV").textContent=S.speed.toFixed(2)+"×";};
+function setView(v){S.view=v;
+ for(const [b,k] of [["vTrack","track"],["vFront","front"],["vSide","side"],["vPlan","plan"],["vForce","force"]])
+   $(b).setAttribute("aria-pressed",String(v===k));
+ frame();}
+for(const [b,k] of [["vTrack","track"],["vFront","front"],["vSide","side"],["vPlan","plan"],["vForce","force"]])$(b).onclick=()=>setView(k);
+$("theme").onclick=e=>{S.theme=S.theme==="light"?"dark":"light";document.documentElement.dataset.theme=S.theme;
+ e.target.textContent=S.theme==="light"?"Dark":"Light";e.target.setAttribute("aria-pressed",String(S.theme==="dark"));};
+renderMoves();renderCombo();frame();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
