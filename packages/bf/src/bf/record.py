@@ -147,4 +147,15 @@ def validate_record(rec: dict) -> list[str]:
         elif key.ndim == 3 and spin.shape[0] != key.shape[0]:
             bad.append(f"spin frames: {spin.shape[0]} vs keypoints {key.shape[0]}")
 
+    # Also optional: the friction the motion demands per frame. A coefficient
+    # below zero is not a demand, it is a sign error somewhere upstream.
+    if "mu_req" in rec:
+        mu = np.asarray(rec["mu_req"], dtype=np.float64)
+        if mu.ndim != 1:
+            bad.append(f"mu_req shape: expected (T,), got {mu.shape}")
+        elif key.ndim == 3 and mu.shape[0] != key.shape[0]:
+            bad.append(f"mu_req frames: {mu.shape[0]} vs keypoints {key.shape[0]}")
+        elif mu.size and (not np.isfinite(mu).all() or float(mu.min()) < -1e-6):
+            bad.append(f"mu_req values: min {float(mu.min()):.3f}, must be finite and >= 0")
+
     return bad

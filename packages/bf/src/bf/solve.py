@@ -99,13 +99,30 @@ def project(k: np.ndarray, r: np.ndarray, centre, points) -> tuple[np.ndarray, n
 
 
 def contact_sets(keypoints: np.ndarray) -> list[np.ndarray]:
-    """Per frame, the indices of joints within CONTACT_Z_MM of the deck."""
-    z = keypoints[:, CONTACT_IDX, 2]
+    """Per frame, the joints whose contact *surface* is on the deck.
+
+    A shoulder or a back touches when its surface does, which is the joint
+    height minus the capsule radius — not when the joint centre reaches zero.
+    """
+    z = rig.contact_heights(keypoints)
     out = []
     for t in range(z.shape[0]):
         local = np.where(z[t] < CONTACT_Z_MM)[0]
         out.append(np.array([CONTACT_IDX[i] for i in local], dtype=int))
     return out
+
+
+def contact_weights(contact_xy: np.ndarray, com_xy: np.ndarray) -> np.ndarray:
+    """Each contact's share of the load the deck carries.
+
+    Closer contacts carry more, softened at 100 mm so one planted point does not
+    take everything and a fourth contact does not read as zero. The same shares
+    weight the tangential solve, so the friction a contact needs is judged
+    against the load it actually carries.
+    """
+    d2 = ((contact_xy - com_xy) ** 2).sum(axis=1)
+    w = 1.0 / (d2 + SOFT_MM2)
+    return w / w.sum()
 
 
 def distribute(
@@ -114,6 +131,7 @@ def distribute(
     com_xy: np.ndarray,
     tiles: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
+    """Split a vertical force over 36 cells and return (cell forces, required CoP)."""
     """Split a vertical force over 36 cells and return (cell forces, required CoP).
 
     A tile is a rigid plate on four cells, so load inside a tile follows the
@@ -121,9 +139,7 @@ def distribute(
     nearest tiles because the deck is continuous and the tiles are bolted to
     one frame.
     """
-    d2 = ((contact_xy - com_xy) ** 2).sum(axis=1)
-    w = 1.0 / (d2 + SOFT_MM2)
-    w = w / w.sum()
+    w = contact_weights(contact_xy, com_xy)
     cop_req = (w[:, None] * contact_xy).sum(axis=0)
 
     cell_force = np.zeros(record.N_CELLS)
@@ -222,6 +238,9 @@ def solve_keypoints(
     # Rotation, and the hinges that have to allow it.
     spin = rig.angular_momentum(kp, cfg.mass_kg, cfg.fps, cfg.speed, periodic=loop)
     rom = rig.range_of_motion(kp)
+    bones = rig.bone_lengths(kp)
+    trunk = rig.trunk_clearance(kp)
+    surface = rig.floor_penetration(kp)
     dt = 1.0 / (cfg.fps * cfg.speed)
     hz = spin[:, 2:3]
     if loop:
@@ -238,7 +257,13 @@ def solve_keypoints(
     force = np.zeros((frames, record.N_TILES, record.CELLS_PER_TILE))
     cop_err = np.zeros(frames)
     unsupported = 0
+    # Per frame: the smallest friction coefficient the contacts can meet the
+    # motion with, the vertical-axis couple grip supplies, and whatever no
+    # arrangement of forces at those points could supply.
     friction_req = np.zeros(frames)
+    friction_spin = np.zeros(frames)
+    unmet_spin = np.zeros(frames)
+    force_xy = cfg.mass_kg * acc[:, :2]
     cue = -1
 
     contacts = contact_sets(kp)
@@ -261,8 +286,17 @@ def solve_keypoints(
         if fz > 1.0:
             loaded = cells[cell_force > 1e-3 * fz]
             cop_err[t] = hull_distance(cop_req, loaded)
-        if fz > 0.05 * cfg.mass_kg * 9.81:
-            friction_req[t] = total_fh[t] / fz
+        # Grip answers two demands at once: the horizontal force that
+        # accelerates the COM, and the couple that changes the vertical spin. A
+        # vertical load has no moment about z, so the second one can only come
+        # from tangential force at the contacts.
+        shares = contact_weights(contact_xy, com[t, :2])
+        _tangent, mu, supplied, unmet = rig.tangential_friction(
+            contact_xy, com[t, :2], shares * fz, force_xy[t], float(hz_rate[t, 0])
+        )
+        friction_req[t] = mu
+        friction_spin[t] = supplied
+        unmet_spin[t] = unmet
 
     residual_pct = 0.0
     cross_check = "self"
@@ -282,6 +316,9 @@ def solve_keypoints(
     peak_bw, peak_label = gates.peak_cell_label(force, cfg.mass_kg)
     min_force = float(force.min()) if force.size else 0.0
     worst_friction = float(friction_req.max()) if frames else 0.0
+    mu_frame = int(np.argmax(friction_req)) if frames else -1
+    grip_spin_nm = float(np.abs(friction_spin).max()) if frames else 0.0
+    unmet_spin_nm = float(np.abs(unmet_spin).max()) if frames else 0.0
 
     moment = rig.moment_of_force(cells, force, com)
     tipping_torque = float(np.abs(moment[:, :2]).max()) if frames else 0.0
@@ -298,6 +335,9 @@ def solve_keypoints(
         joint_step_mm=joint_step,
         max_friction_req=worst_friction,
         friction=cfg.friction,
+        mu_req_frame=mu_frame,
+        friction_torque_nm=grip_spin_nm,
+        unmet_spin_torque_nm=unmet_spin_nm,
         frames=frames,
         unsupported_frames=unsupported,
         cross_check=cross_check,
@@ -312,6 +352,19 @@ def solve_keypoints(
         max_knee_deg=rom["max_knee_deg"],
         min_elbow_deg=rom["min_elbow_deg"],
         min_knee_deg=rom["min_knee_deg"],
+        max_hip_deg=rom["max_hip_deg"],
+        min_hip_deg=rom["min_hip_deg"],
+        max_ankle_deg=rom["max_ankle_deg"],
+        min_ankle_deg=rom["min_ankle_deg"],
+        bone_dev_mm=bones["max_mm"],
+        bone_name=bones["bone"],
+        bone_frame=bones["frame"],
+        trunk_min_mm=trunk["min_mm"],
+        trunk_joint=trunk["joint"],
+        trunk_frame=trunk["frame"],
+        surface_min_mm=surface["min_mm"],
+        surface_joint=surface["joint"],
+        surface_frame=surface["frame"],
         h_peak=float(np.linalg.norm(spin, axis=1).max()) if frames else 0.0,
         hz_peak=float(np.abs(spin[:, 2]).max()) if frames else 0.0,
         spin_torque_nm=spin_torque,
@@ -327,6 +380,10 @@ def solve_keypoints(
         # reader that does not need it must ignore it, and one that does must
         # find it, because the workbench's spin display is not a re-derivation.
         "spin": spin.astype(np.float32),
+        # Friction the recorded motion demands, per frame. Optional in v1 like
+        # `spin`: the workbench's grip control reads it rather than re-deriving
+        # an acceleration in the browser.
+        "mu_req": friction_req.astype(np.float32),
         "K": K,
         "R": R,
         "t": tvec,
@@ -356,13 +413,39 @@ def solve_keypoints(
             "contact_z_mm": CONTACT_Z_MM,
             "note": "forces are derived from the motion, not asserted; Gate 1 checks the model",
             "rom": rom,
+            "body": {
+                "bones": bones,
+                "trunk": trunk,
+                "surface": surface,
+                "law": (
+                    "bone lengths are fixed by the two-bone solver; a hinge stays "
+                    "inside its passive range; no limb joint may pass inside the "
+                    "trunk; and no contact surface may sink into the deck"
+                ),
+            },
             "angular": {
                 "h_peak_kg_m2_s": round(float(np.linalg.norm(spin, axis=1).max()), 3) if frames else 0.0,
                 "hz_peak_kg_m2_s": round(float(np.abs(spin[:, 2]).max()), 3) if frames else 0.0,
                 "spin_torque_nm": round(spin_torque, 2),
                 "tipping_torque_nm": round(tipping_torque, 2),
                 "vertical_torque_nm": round(vertical_torque, 4),
-                "law": "H = sum m (r - com) x v; dH/dt = moment of the floor force; vertical loads cannot spin the body",
+                "grip_torque_nm": round(grip_spin_nm, 2),
+                "unmet_torque_nm": round(unmet_spin_nm, 2),
+                "law": (
+                    "H = sum m (r - com) x v; dH/dt is the moment of the floor force. "
+                    "A vertical load has no moment about z, so the spin couple comes "
+                    "from grip: tangential force at the loaded contacts"
+                ),
+            },
+            "grip": {
+                "mu_req": round(worst_friction, 3),
+                "mu_req_frame": int(mu_frame),
+                "floor_mu": cfg.friction,
+                "law": (
+                    "F = m a_xy and tau_z = dH_z/dt are exact; the smallest tangential "
+                    "field meeting both, weighted by each contact's load, is a lower "
+                    "bound on the friction the move needs"
+                ),
             },
             **(extra_meta or {}),
         },
@@ -377,6 +460,9 @@ def solve_keypoints(
         "cross_check": cross_check,
         "cop_err_mm": round(float(cop_err.max()), 2),
         "friction_req": round(worst_friction, 3),
+        "friction_req_frame": int(mu_frame),
+        "grip_spin_nm": round(grip_spin_nm, 2),
+        "unmet_spin_nm": round(unmet_spin_nm, 2),
         "unsupported_frames": int(unsupported),
         "loop": loop,
         "seam_pose_mm": round(seam_pose_mm, 4),
@@ -390,6 +476,12 @@ def solve_keypoints(
         "spin_torque_nm": round(spin_torque, 2),
         "tipping_torque_nm": round(tipping_torque, 2),
         "vertical_torque_nm": round(vertical_torque, 4),
+        "max_hip_deg": rom["max_hip_deg"],
+        "min_hip_deg": rom["min_hip_deg"],
+        "max_ankle_deg": rom["max_ankle_deg"],
+        "min_ankle_deg": rom["min_ankle_deg"],
+        "bone_dev_mm": bones["max_mm"],
+        "trunk_min_mm": trunk["min_mm"],
         "gates": gate_block,
     }
     return rec, report

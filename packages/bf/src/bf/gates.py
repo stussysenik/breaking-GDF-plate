@@ -9,6 +9,15 @@ MAX_COP_ERR_MM = 10.0
 MAX_CELL_BW = 5.0
 MAX_REACH_MM = 2.0
 MAX_JOINT_STEP_MM = 120.0
+# A bone is a bone. Authored motion hits this exactly, so any real number here
+# means imported motion was retargeted onto a body it does not fit.
+MAX_BONE_DEV_MM = 2.0
+# The trunk is roughly 300 mm wide and 200 deep; a limb joint closer than this
+# to its centre line is inside the ribcage, which is geometry no pose can be.
+MIN_TRUNK_CLEARANCE_MM = 45.0
+# The deck is rigid. A surface a few millimetres in is contact; anything deeper
+# is a body occupying the same space as the floor.
+MIN_SURFACE_Z_MM = -5.0
 # The snap limit is a linear speed of a joint tip, so it scales with the body:
 # the same joint rotation moves a longer limb further in the same frame. Judging
 # a taller subject against a 1750 mm ruler would fail them for their height.
@@ -31,6 +40,9 @@ def gate1(
     joint_step_mm: float,
     max_friction_req: float,
     friction: float,
+    mu_req_frame: int = -1,
+    friction_torque_nm: float = 0.0,
+    unmet_spin_torque_nm: float = 0.0,
     frames: int,
     unsupported_frames: int,
     cross_check: str,
@@ -45,6 +57,19 @@ def gate1(
     spin_torque_nm: float = 0.0,
     tipping_torque_nm: float = 0.0,
     vertical_torque_nm: float = 0.0,
+    max_hip_deg: float = 0.0,
+    min_hip_deg: float = 0.0,
+    max_ankle_deg: float = 0.0,
+    min_ankle_deg: float = 0.0,
+    bone_dev_mm: float = 0.0,
+    bone_name: str = "",
+    bone_frame: int = -1,
+    trunk_min_mm: float = 1e9,
+    trunk_joint: str = "",
+    trunk_frame: int = -1,
+    surface_min_mm: float = 0.0,
+    surface_joint: str = "",
+    surface_frame: int = -1,
 ) -> dict:
     failures: list[str] = []
     if residual_pct > MAX_RESIDUAL_PCT:
@@ -68,14 +93,30 @@ def gate1(
     if min_force_n < -1.0:
         failures.append(f"tension {min_force_n:.1f} N: the floor cannot pull")
     if max_friction_req > friction:
+        where = f" at frame {mu_req_frame}" if mu_req_frame >= 0 else ""
         failures.append(
-            f"slip: needs mu {max_friction_req:.2f} > floor {friction:.2f}"
+            f"slip: needs mu {max_friction_req:.2f}{where} > floor {friction:.2f}"
         )
     # A hinge that folds past its stop is not a hard move, it is a broken body.
     # The limits are on the joint, not on the athlete, so this fails rather than
     # warns: nothing downstream can be trusted from a pose a knee cannot reach.
     if rom_violations > 0:
         failures.append(f"hinge out of range: {rom_detail}")
+    if bone_dev_mm > MAX_BONE_DEV_MM:
+        failures.append(
+            f"bone length: {bone_name} is {bone_dev_mm:.1f} mm off its own length "
+            f"on frame {bone_frame} (limit {MAX_BONE_DEV_MM:.0f})"
+        )
+    if trunk_min_mm < MIN_TRUNK_CLEARANCE_MM:
+        failures.append(
+            f"inside the trunk: {trunk_joint} passes {trunk_min_mm:.0f} mm from "
+            f"the spine on frame {trunk_frame} (limit {MIN_TRUNK_CLEARANCE_MM:.0f})"
+        )
+    if surface_min_mm < MIN_SURFACE_Z_MM:
+        failures.append(
+            f"through the floor: {surface_joint} is {-surface_min_mm:.0f} mm below "
+            f"the deck on frame {surface_frame} (limit {-MIN_SURFACE_Z_MM:.0f})"
+        )
     return {
         "status": "FAIL" if failures else "PASS",
         "numbers": {
@@ -88,6 +129,9 @@ def gate1(
             "joint_step_mm": round(float(joint_step_mm), 1),
             "friction_req": round(float(max_friction_req), 3),
             "friction": round(float(friction), 3),
+            "mu_req_frame": int(mu_req_frame),
+            "friction_torque_nm": round(float(friction_torque_nm), 2),
+            "unmet_spin_torque_nm": round(float(unmet_spin_torque_nm), 2),
             "frames": int(frames),
             "unsupported_frames": int(unsupported_frames),
             "cross_check": cross_check,
@@ -101,6 +145,16 @@ def gate1(
             "spin_torque_nm": round(float(spin_torque_nm), 2),
             "tipping_torque_nm": round(float(tipping_torque_nm), 2),
             "vertical_torque_nm": round(float(vertical_torque_nm), 4),
+            "max_hip_deg": round(float(max_hip_deg), 1),
+            "min_hip_deg": round(float(min_hip_deg), 1),
+            "max_ankle_deg": round(float(max_ankle_deg), 1),
+            "min_ankle_deg": round(float(min_ankle_deg), 1),
+            "bone_dev_mm": round(float(bone_dev_mm), 2),
+            "bone": bone_name,
+            "trunk_min_mm": round(float(trunk_min_mm), 1),
+            "trunk_joint": trunk_joint,
+            "surface_min_mm": round(float(surface_min_mm), 1),
+            "surface_joint": surface_joint,
         },
         "reason": "; ".join(failures)
         if failures

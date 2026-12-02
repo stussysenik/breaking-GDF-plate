@@ -91,8 +91,31 @@ BONES = (
     ("r_ankle", "r_toe"),
 )
 
-# Contact candidates, in the order the UI draws them.
-CONTACTS = ("l_hand", "r_hand", "l_heel", "l_toe", "r_heel", "r_toe")
+# Contact surfaces, in the order the UI draws them. A body does not touch the
+# deck at points: a shoulder rolling across it touches when the shoulder joint is
+# 55 mm up, and a back touches when the chest joint is ~95 mm up. Contacts used
+# to be hands and feet only, so a windmill lying across the deck registered as
+# hovering for 69 frames.
+# Hands and feet are targets: the authored pose puts those joints *on* the
+# deck, so they are already surface points and take no radius. A shoulder, an
+# elbow or the chest is a joint centre, so its surface is that much above the
+# joint — which is why a body lying on its shoulder can be supported while its
+# joint is 55 mm up.
+SURFACE_RADIUS_MM = {
+    "l_hand": 0.0,
+    "r_hand": 0.0,
+    "l_elbow": 34.0,
+    "r_elbow": 34.0,
+    "l_shoulder": 55.0,
+    "r_shoulder": 55.0,
+    "chest": 95.0,
+    "l_heel": 0.0,
+    "r_heel": 0.0,
+    "l_toe": 0.0,
+    "r_toe": 0.0,
+}
+CONTACTS = tuple(SURFACE_RADIUS_MM)
+CONTACT_RADIUS = np.array([SURFACE_RADIUS_MM[c] for c in CONTACTS])
 CONTACT_IDX = tuple(IDX[c] for c in CONTACTS)
 
 BASE_HEIGHT_MM = 1750.0
@@ -135,21 +158,57 @@ class Pose:
     pelvis: tuple[float, float, float]
     tilt: float = 0.0
     yaw: float = 0.0
+    # Roll about the body's own spine. A windmill turns the torso about its long
+    # axis while it lies across the deck, which a yaw/tilt pair cannot express:
+    # without it the body stays face-down and its back can never reach the floor.
+    roll: float = 0.0
     hand_l: tuple[float, float, float, float] = (0, 0, 0, 0.0)
     hand_r: tuple[float, float, float, float] = (0, 0, 0, 0.0)
     foot_l: tuple[float, float, float, float] = (0, 0, 0, 0.0)
     foot_r: tuple[float, float, float, float] = (0, 0, 0, 0.0)
 
 
-def rotation(yaw_deg: float, tilt_deg: float) -> np.ndarray:
-    """Yaw about +Z, then pitch forward about +X. Positive tilt leans forward."""
+def rotation(yaw_deg: float, tilt_deg: float, roll_deg: float = 0.0) -> np.ndarray:
+    """Yaw about +Z, then pitch forward about +X, over a roll about the spine.
+
+    Roll is applied first, in the body frame, about the body's long axis. With
+    the body upright that axis is vertical, so roll there is a spin in place —
+    the same thing it means lying down, which is the point: one parameter, one
+    meaning, whichever way the trunk is oriented.
+    """
     yaw = np.deg2rad(yaw_deg)
     tilt = np.deg2rad(-tilt_deg)
+    roll = np.deg2rad(roll_deg)
     cz, sz = np.cos(yaw), np.sin(yaw)
     cx, sx = np.cos(tilt), np.sin(tilt)
+    cr, sr = np.cos(roll), np.sin(roll)
     rz = np.array([[cz, -sz, 0.0], [sz, cz, 0.0], [0.0, 0.0, 1.0]])
     rx = np.array([[1.0, 0.0, 0.0], [0.0, cx, -sx], [0.0, sx, cx]])
-    return rz @ rx
+    rr = np.array([[cr, -sr, 0.0], [sr, cr, 0.0], [0.0, 0.0, 1.0]])
+    return rz @ rx @ rr
+
+
+def contact_heights(keypoints: np.ndarray) -> np.ndarray:
+    """Height of each contact *surface* above the deck, mm, [T, n_contacts].
+
+    Negative would mean the surface is inside the deck.
+    """
+    kp = np.asarray(keypoints, dtype=float)
+    return kp[:, CONTACT_IDX, 2] - CONTACT_RADIUS[None, :]
+
+
+def floor_penetration(keypoints: np.ndarray) -> dict:
+    """Deepest contact surface below the deck, and which one.
+
+    A point-mass rig has no collision, so a hand-authored pose can put an elbow
+    through the floor without anything complaining. This is the check that
+    notices: the deck is rigid, and nothing may be inside it.
+    """
+    h = contact_heights(keypoints)
+    if h.size == 0:
+        return {"min_mm": 0.0, "joint": "", "frame": 0}
+    t, j = np.unravel_index(int(h.argmin()), h.shape)
+    return {"min_mm": round(float(h[t, j]), 1), "joint": CONTACTS[j], "frame": int(t)}
 
 
 def _unit(v: np.ndarray) -> np.ndarray:
@@ -348,7 +407,7 @@ def target_point(
     origin.
     """
     s = height_mm / BASE_HEIGHT_MM
-    r = rotation(pose.yaw, pose.tilt)
+    r = rotation(pose.yaw, pose.tilt, pose.roll)
     side = 1.0 if joint.startswith("l_") else -1.0
     anchor = anchor_for(pose, joint, height_mm)
     if "hand" in joint:
@@ -384,7 +443,7 @@ def build_keypoints(
     frame back to the first joint configuration.
     """
     s = height_mm / BASE_HEIGHT_MM
-    r = rotation(pose.yaw, pose.tilt)
+    r = rotation(pose.yaw, pose.tilt, pose.roll)
     kp = np.zeros((N, 3))
     # The deck is the fixed frame: where the body stands over it is authored in
     # deck millimetres, and only its height above the floor grows with the body.
@@ -445,7 +504,7 @@ def build_keypoints(
         shin = _unit(ankle - knee)
         shin_toes = foot_frame(shin, side_axis)
         shin_sole = _unit(np.cross(shin_toes, side_axis))
-        flat_toes = rotation(pose.yaw, 0.0) @ np.array([0.0, 1.0, 0.0])
+        flat_toes = rotation(pose.yaw, 0.0, pose.roll) @ np.array([0.0, 1.0, 0.0])
         w = float(np.clip((ankle[2] - 110.0 * s) / (190.0 * s), 0.0, 1.0))
         w = w * w * (3.0 - 2.0 * w)
         toes = slerp(flat_toes, shin_toes, w)
@@ -460,7 +519,7 @@ def build_keypoints(
 def anchor_for(pose: Pose, joint: str, height_mm: float = BASE_HEIGHT_MM) -> np.ndarray:
     """World position of the shoulder or hip that a planted target hangs from."""
     s = height_mm / BASE_HEIGHT_MM
-    r = rotation(pose.yaw, pose.tilt)
+    r = rotation(pose.yaw, pose.tilt, pose.roll)
     pelvis = np.array(
         [pose.pelvis[0], pose.pelvis[1], pose.pelvis[2] * s], dtype=float
     )
@@ -485,44 +544,63 @@ def centre_of_mass(keypoints: np.ndarray, mass_kg: float) -> np.ndarray:
 # Hips are deliberately absent. They are ball joints, and breaking genuinely
 # uses extension past straight (flares, splits); a number there would be an
 # opinion about an athlete rather than a law about a hinge.
-JOINT_LIMITS: dict[str, tuple[float, float]] = {
-    "elbow": (0.0, 150.0),
+JOINT_LIMITS: dict[str, tuple[float, float, float]] = {
+    "elbow": (0.0, 150.0, 180.0),
     # 160 is the passive stop, not the active one: a calf can be pressed to a
     # thigh further than a knee can lift the shank. The chair freeze tucks to
     # 151.7 deg and is a real tuck, so the active-range 150 would have failed a
     # move for the shape of its kneecap.
-    "knee": (0.0, 160.0),
+    "knee": (0.0, 160.0, 180.0),
+    # Hips are ball joints. Measured against the torso axis, so the range covers
+    # flexion, extension and abduction together — anything from splits to a
+    # pike. 150 is the passive flexion stop, and a straight leg is 0.
+    "hip": (0.0, 150.0, 180.0),
+    # Ankle is measured from neutral (shin perpendicular to the sole): about
+    # 20 deg of dorsiflexion and 50 of plantarflexion, passive.
+    "ankle": (-20.0, 50.0, 90.0),
 }
 
+# The ankle is measured and reported but not gated: near the deck this rig makes
+# the sole world-flat, so the shin-to-foot angle there describes that assumption
+# rather than the dancer. Failing a real crouch for the model's foot would be a
+# wrong verdict, not a strict one.
+GATED_HINGES = ("elbow", "knee", "hip")
+
 HINGES = {
-    "elbow": ("shoulder", "elbow", "wrist"),
-    "knee": ("hip", "knee", "ankle"),
+    "elbow": ("{s}_shoulder", "{s}_elbow", "{s}_wrist"),
+    "knee": ("{s}_hip", "{s}_knee", "{s}_ankle"),
+    "hip": ("spine", "{s}_hip", "{s}_knee"),
+    "ankle": ("{s}_knee", "{s}_ankle", "{s}_toe"),
 }
 
 
 def joint_flexion(keypoints: np.ndarray) -> dict[str, np.ndarray]:
-    """Per-frame flexion in degrees for every hinged joint, both sides.
+    """Per-frame joint angle in degrees for every hinge, both sides.
 
-    Measured as the supplement of the interior angle, so a knee 18 degrees off
-    straight reads 18 rather than 162. A negative value is hyperextension: the
-    hinge folded the wrong way, which no human elbow or knee does.
+    Measured from the joint's own neutral: 0 is a straight elbow or knee, or a
+    thigh in line with the torso; the ankle's neutral is the shin square to the
+    sole, so positive is plantarflexion. Values are unsigned about the joint's
+    line — a bend either way reads the same, because a point-mass rig has no
+    segment twist to say which way the joint faces. The limits are therefore
+    ranges, and the lower bound is a real stop only where the neutral is not a
+    singularity (the ankle).
     """
     kp = np.asarray(keypoints, dtype=float)
     out: dict[str, np.ndarray] = {}
     for side in ("l", "r"):
         for hinge, (a, b, c) in HINGES.items():
-            u = kp[:, IDX[f"{side}_{a}"]] - kp[:, IDX[f"{side}_{b}"]]
-            v = kp[:, IDX[f"{side}_{c}"]] - kp[:, IDX[f"{side}_{b}"]]
+            u = kp[:, IDX[a.format(s=side)]] - kp[:, IDX[b.format(s=side)]]
+            v = kp[:, IDX[c.format(s=side)]] - kp[:, IDX[b.format(s=side)]]
             denom = np.maximum(
                 np.linalg.norm(u, axis=-1) * np.linalg.norm(v, axis=-1), 1e-9
             )
             interior = np.degrees(np.arccos(np.clip((u * v).sum(-1) / denom, -1.0, 1.0)))
-            out[f"{side}_{hinge}"] = 180.0 - interior
+            out[f"{side}_{hinge}"] = JOINT_LIMITS[hinge][2] - interior
     return out
 
 
 def range_of_motion(keypoints: np.ndarray) -> dict:
-    """Worst flexion per hinge, and every frame outside the anatomical stop.
+    """Worst angle per hinge, and every frame outside the anatomical range.
 
     A violation carries the joint, the frame, the measured angle and the limit
     it broke. "ROM violated" on its own is not a diagnosis.
@@ -531,12 +609,16 @@ def range_of_motion(keypoints: np.ndarray) -> dict:
     worst = {}
     violations = []
     for name, series in angles.items():
-        low, high = JOINT_LIMITS[name.split("_", 1)[1]]
+        hinge = name.split("_", 1)[1]
+        low, high, _neutral = JOINT_LIMITS[hinge]
         worst[name] = {
             "min": round(float(series.min()), 1),
             "max": round(float(series.max()), 1),
             "limit": [low, high],
+            "gated": hinge in GATED_HINGES,
         }
+        if hinge not in GATED_HINGES:
+            continue
         for limit, hits in ((high, np.where(series > high)[0]), (low, np.where(series < low)[0])):
             if hits.size:
                 t = int(hits[0])
@@ -552,18 +634,68 @@ def range_of_motion(keypoints: np.ndarray) -> dict:
         "worst": worst,
         "violations": violations,
         "count": len(violations),
-        "max_elbow_deg": round(
-            max(worst[n]["max"] for n in worst if n.endswith("elbow")), 1
-        ),
-        "min_elbow_deg": round(
-            min(worst[n]["min"] for n in worst if n.endswith("elbow")), 1
-        ),
-        "max_knee_deg": round(
-            max(worst[n]["max"] for n in worst if n.endswith("knee")), 1
-        ),
-        "min_knee_deg": round(
-            min(worst[n]["min"] for n in worst if n.endswith("knee")), 1
-        ),
+        **{
+            f"max_{hinge}_deg": round(
+                max(worst[n]["max"] for n in worst if n.endswith(hinge)), 1
+            )
+            for hinge in ("elbow", "knee", "hip", "ankle")
+        },
+        "min_ankle_deg": round(min(worst[n]["min"] for n in worst if n.endswith("ankle")), 1),
+        "min_elbow_deg": round(min(worst[n]["min"] for n in worst if n.endswith("elbow")), 1),
+        "min_knee_deg": round(min(worst[n]["min"] for n in worst if n.endswith("knee")), 1),
+        "min_hip_deg": round(min(worst[n]["min"] for n in worst if n.endswith("hip")), 1),
+    }
+
+
+def bone_lengths(keypoints: np.ndarray) -> dict:
+    """How far any bone is from its own length, worst frame.
+
+    A human cannot stretch a femur between frames. Authored motion satisfies
+    this by construction (the two-bone solver keeps both lengths exact), so a
+    violation means motion arrived from somewhere else and was retargeted onto
+    this rig badly. That is the difference between a stiff pose and a body made
+    of rubber.
+    """
+    kp = np.asarray(keypoints, dtype=float)
+    canon = build_keypoints(Pose(pelvis=(0.0, 0.0, BASE_PELVIS_Z)))
+    worst_mm, worst_bone, worst_frame = 0.0, "", 0
+    for a, b in BONES:
+        nominal = float(np.linalg.norm(canon[IDX[a]] - canon[IDX[b]]))
+        dev = np.abs(np.linalg.norm(kp[:, IDX[a]] - kp[:, IDX[b]], axis=1) - nominal)
+        t = int(np.argmax(dev))
+        if float(dev[t]) > worst_mm:
+            worst_mm, worst_bone, worst_frame = float(dev[t]), f"{a}-{b}", t
+    return {"max_mm": round(worst_mm, 2), "bone": worst_bone, "frame": worst_frame}
+
+
+def trunk_clearance(keypoints: np.ndarray, radius_mm: float = 150.0) -> dict:
+    """Closest any limb joint comes to the trunk's centre line.
+
+    The trunk is the pelvis-to-neck axis; a joint inside `radius_mm` of it is
+    inside the body. This is the one self-intersection test a point-mass rig can
+    make honestly: limb-to-limb contact is real in breaking (a knee does pass a
+    forearm), but a wrist through the ribcage is not a tight pose, it is a body
+    that cannot exist.
+    """
+    kp = np.asarray(keypoints, dtype=float)
+    # The trunk's own joints sit on its centre line by construction, so only
+    # limbs can intrude on it.
+    base = ("pelvis", "spine", "chest", "neck", "head", "l_clavicle", "r_clavicle")
+    trunk = [n for n in JOINTS if n not in base]
+    a = kp[:, IDX["pelvis"]]
+    b = kp[:, IDX["neck"]]
+    ab = b - a
+    denom = np.maximum((ab * ab).sum(1), 1e-9)
+    t = np.clip(((kp[:, [IDX[n] for n in trunk]] - a[:, None, :]) * ab[:, None, :]).sum(-1)
+                / denom[:, None], 0.0, 1.0)
+    foot = a[:, None, :] + ab[:, None, :] * t[..., None]
+    dist = np.linalg.norm(kp[:, [IDX[n] for n in trunk]] - foot, axis=-1)
+    t_i, j_i = np.unravel_index(int(np.argmin(dist)), dist.shape)
+    return {
+        "min_mm": round(float(dist[t_i, j_i]), 1),
+        "joint": trunk[j_i],
+        "frame": int(t_i),
+        "radius_mm": radius_mm,
     }
 
 
@@ -614,6 +746,78 @@ def moment_of_force(cells: np.ndarray, force: np.ndarray, com: np.ndarray) -> np
     mx = (r[:, :, 1] * flat).sum(axis=1)
     my = (-r[:, :, 0] * flat).sum(axis=1)
     return np.stack([mx, my, mz], axis=1) / 1000.0
+
+
+def tangential_friction(
+    contact_xy: np.ndarray,
+    com_xy: np.ndarray,
+    normal_n: np.ndarray,
+    force_xy: np.ndarray,
+    tau_z_nm: float,
+) -> tuple[np.ndarray, float, float, float]:
+    """Smallest tangential contact force field that grip must supply.
+
+    Grip does two jobs at once. It supplies the horizontal force that
+    accelerates the centre of mass, and it supplies the couple that changes the
+    vertical spin, because a vertical load has no moment about the vertical
+    axis. Both are known exactly from the motion: F = m a_xy and tau = dH_z/dt.
+
+    What is not known is how the tangential force is shared between contacts. A
+    dancer can pull unevenly on a hand and a foot in ways the keypoints do not
+    record, so any single answer is a choice. The choice made here is the one
+    that concedes least: the smallest total tangential force satisfying both
+    equations, with each contact's share weighted by the normal load it carries
+    (so mu is as even as the geometry allows). That is a *lower bound* on the
+    friction the move needs, which is the right direction for a slip verdict —
+    if the minimum already exceeds the floor, the real one certainly does.
+
+    Returns (tangent [k,2] N, mu required, tau supplied N m, tau unmet N m).
+    Tau is unmet when no arrangement of forces at these points can produce it,
+    e.g. a single contact: one point cannot make a couple about its own line.
+    """
+    p = np.asarray(contact_xy, dtype=float).reshape(-1, 2)
+    loads = np.maximum(np.asarray(normal_n, dtype=float).reshape(-1), 0.0)
+    k = p.shape[0]
+    if k == 0:
+        return np.zeros((0, 2)), 0.0, 0.0, float(tau_z_nm)
+    if float(loads.sum()) <= 1e-9:
+        return np.zeros((k, 2)), 0.0, 0.0, float(tau_z_nm)
+
+    r = (p - np.asarray(com_xy, dtype=float)[None, :]) / 1000.0
+
+    # Substituting t = sqrt(N) u makes minimum |u| the same as minimum
+    # sum |t|^2 / N: friction per unit of load, not per contact.
+    scale = np.sqrt(np.repeat(loads, 2))
+    balance = np.zeros((2, 2 * k))
+    balance[0, 0::2] = 1.0
+    balance[1, 1::2] = 1.0
+    balance = balance * scale[None, :]
+    lever = np.zeros(2 * k)
+    lever[0::2] = -r[:, 1]
+    lever[1::2] = r[:, 0]
+    lever = lever * scale
+
+    # Newton first: the net horizontal force is not negotiable, so it is solved
+    # exactly and the couple is made by whatever freedom is left over. Doing it
+    # the other way round — one least-squares fit of all three equations — lets
+    # an unreachable couple cannibalise the force balance, which is how a single
+    # contact appeared to supply 0.77 N m of a 20 N m demand.
+    u0 = np.linalg.pinv(balance) @ np.asarray(force_xy, dtype=float)
+    _uu, singular, vt = np.linalg.svd(balance)
+    freedom = vt[int((singular > 1e-9).sum()) :].T
+    u = u0
+    if freedom.shape[1]:
+        c = freedom.T @ lever
+        room = float(c @ c)
+        if room > 1e-18:
+            u = u0 + freedom @ (c * ((float(tau_z_nm) - float(lever @ u0)) / room))
+
+    tangent = (u * scale).reshape(k, 2)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ratio = np.linalg.norm(tangent, axis=1) / loads
+    mu = float(np.nanmax(np.where(loads > 1e-9, ratio, 0.0)))
+    supplied = float(lever @ u)
+    return tangent, mu, supplied, float(tau_z_nm) - supplied
 
 
 def mass_inertia(mass_kg: float) -> np.ndarray:

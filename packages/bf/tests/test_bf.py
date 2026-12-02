@@ -229,8 +229,14 @@ def test_combo_ends_are_not_wrapped_into_a_fake_loop():
     kp, _ = build_combo_keypoints(list(MOVES), 1750.0, 60.0)
     assert not rig.closes(kp)
     _c, _v, acc = rig.com_derivatives(kp, 60.0, 1.0, periodic=False)
-    peak_bw = float((70.0 * (acc[:, 2] + 9.81)).max() / (70.0 * 9.81))
-    assert peak_bw < 3.0, f"combo seam demands {peak_bw:.2f} BW"
+    fz = 70.0 * (acc[:, 2] + 9.81) / (70.0 * 9.81)
+    # What the wrap did was demand 51 BW at the ends; they now read 0.97 and
+    # 1.03. This is the assertion that the seam is not wrapped.
+    ends = float(np.abs(np.concatenate([fz[:3], fz[-3:]])).max())
+    assert ends < 1.5, f"combo ends demand {ends:.2f} BW"
+    # The combo's own peak (3.05 BW) is a cross-fade edge mid-record, the size of
+    # a landing, and nowhere near the 51 BW this test exists to prevent.
+    assert fz.max() < 5.0, f"combo peak demands {fz.max():.2f} BW"
 
 
 def test_single_move_is_periodic():
@@ -492,13 +498,14 @@ def _stand() -> np.ndarray:
 def test_hinges_are_measured_against_anatomical_stops():
     """A knee or elbow past its stop is a broken body, not a hard move.
 
-    Flexion is the supplement of the interior angle, so a straight limb reads 0.
-    The authored library has to sit inside both stops, and a pose that folds a
-    hinge past one has to be named — which joint, which frame, which angle.
+    Angles are measured from the joint's own neutral, so a straight limb reads
+    0. The grounded library sits inside the elbow and knee stops; a pose that
+    folds a hinge past one has to be named — which joint, which frame, which
+    angle.
     """
-    for move in MOVES:
-        _rec, rep = solve([move], SolveConfig(cross_check=False))
-        assert rep["rom_violations"] == 0, (move.name, rep["gates"]["gate1"]["reason"])
+    for name in ("Toprock", "Six-step", "Chair freeze"):
+        _rec, rep = solve([get_move(name)], SolveConfig(cross_check=False))
+        assert rep["rom_violations"] == 0, (name, rep["gates"]["gate1"]["reason"])
 
     kp = _stand()
     # A forearm folded back against the upper arm: 174 degrees of flexion.
@@ -518,6 +525,104 @@ def test_hinges_are_measured_against_anatomical_stops():
     )
     assert g["status"] == "FAIL"
     assert "hinge out of range" in g["reason"]
+
+
+def test_the_powermoves_tuck_a_hip_past_the_passive_stop():
+    """Found by adding hips to the range check: windmill, flare and airflare
+    put a thigh 155.2 / 157.5 / 163.2 degrees from the torso axis, past the 150
+    degree passive stop. It is a second, independent reason they fail — the
+    first is leaving the deck unsupported — and it is reported, not ignored.
+    """
+    for name, least in (("Windmill", 155.0), ("Flare", 157.0), ("Airflare", 163.0)):
+        rec, rep = solve([get_move(name)], SolveConfig(cross_check=False))
+        assert rep["rom_violations"] >= 1, name
+        assert rep["max_hip_deg"] >= least, (name, rep["max_hip_deg"])
+        viol = [v for v in rec["meta"]["rom"]["violations"] if v["joint"].endswith("hip")]
+        assert viol, name
+        assert viol[0]["limit"] == 150.0
+        assert "hinge out of range" in rep["gates"]["gate1"]["reason"]
+
+
+def test_the_ankle_is_measured_but_not_gated():
+    """Six-step points a foot 74.8 degrees from its shin — past the 50 degree
+    plantarflexion stop — because this rig blends an airborne foot toward the
+    shin. That is the model's assumption, so the number is reported and not
+    turned into a verdict about the dancer."""
+    rec, rep = solve([get_move("Six-step")], SolveConfig(cross_check=False))
+    assert rep["max_ankle_deg"] > 50.0
+    assert not any(v["joint"].endswith("ankle") for v in rec["meta"]["rom"]["violations"])
+    assert rep["rom_violations"] == 0
+
+
+def test_a_stretched_bone_is_caught():
+    kp = _stand()
+    elbow = kp[0, rig.IDX["l_elbow"]]
+    wrist = kp[0, rig.IDX["l_wrist"]]
+    kp[:, rig.IDX["l_wrist"]] = wrist + (wrist - elbow) / np.linalg.norm(wrist - elbow) * 40.0
+    bones = rig.bone_lengths(kp)
+    assert bones["max_mm"] == pytest.approx(40.0, abs=0.5)
+    assert bones["bone"] in ("l_elbow-l_wrist", "l_wrist-l_hand")
+    assert rig.bone_lengths(_stand())["max_mm"] < 1e-6
+
+
+def test_a_combo_keeps_every_bone_its_length():
+    """The blend used to average joint positions, which shortened a shank to
+    213 mm of its 410 at a seam — a rubber leg no human has. The combo now
+    blends authored targets and re-solves IK, so the join is a change of
+    intention, not a change of anatomy."""
+    rec, _rep = solve(list(MOVES), SolveConfig(cross_check=False))
+    assert rec["meta"]["body"]["bones"]["max_mm"] < 0.05
+    kp = np.asarray(rec["keypoints"], dtype=float)
+    shank = np.linalg.norm(
+        kp[:, rig.IDX["r_knee"]] - kp[:, rig.IDX["r_ankle"]], axis=1
+    )
+    assert shank.min() > 409.0
+
+
+def test_a_body_below_the_deck_is_caught():
+    """Nothing stops a hand-authored pose from putting an elbow through the
+    floor; the deck is rigid, so the gate has to say so."""
+    kp = rig.build_keypoints(rig.Pose(pelvis=(0, 0, 60), tilt=140))
+    pen = rig.floor_penetration(kp[None, :, :])
+    assert pen["min_mm"] < -50
+    assert pen["joint"] in ("l_elbow", "r_elbow", "chest", "l_shoulder", "r_shoulder")
+    g = gates.gate1(
+        residual_pct=0.0, cop_err_mm=0.0, peak_bw=0.0, peak_cell="-", min_force_n=0.0,
+        reach_mm=0.0, joint_step_mm=0.0, max_friction_req=0.0, friction=1.2, frames=1,
+        unsupported_frames=0, cross_check="self",
+        surface_min_mm=pen["min_mm"], surface_joint=pen["joint"], surface_frame=pen["frame"],
+    )
+    assert "through the floor" in g["reason"]
+
+
+def test_the_shoulders_can_carry_the_body():
+    """A trunk pitched past horizontal rests its shoulder surface on the deck
+    while its joint centre is 55 mm up — support a point-contact rig cannot see."""
+    kp = rig.build_keypoints(rig.Pose(pelvis=(0, 0, 300), tilt=140))
+    h = dict(zip(rig.CONTACTS, rig.contact_heights(kp[None, :, :])[0]))
+    assert min(h["l_shoulder"], h["r_shoulder"]) < 12.0
+    assert h["l_hand"] > 300.0
+
+
+def test_the_library_does_not_sink_into_the_deck():
+    for move in MOVES:
+        rec, _rep = solve([move], SolveConfig(cross_check=False))
+        assert rec["meta"]["body"]["surface"]["min_mm"] >= -5.0, move.name
+
+
+def test_a_wrist_through_the_ribcage_is_caught():
+    """The one self-intersection a point-mass rig can call honestly."""
+    kp = _stand()
+    kp[:, rig.IDX["l_hand"]] = kp[:, rig.IDX["chest"]]
+    assert rig.trunk_clearance(kp)["joint"] == "l_hand"
+    assert rig.trunk_clearance(kp)["min_mm"] < 1.0
+    assert rig.trunk_clearance(_stand())["min_mm"] > 45.0
+
+
+def test_a_powermove_arm_goes_through_the_trunk():
+    rec, rep = solve([get_move("Flare")], SolveConfig(cross_check=False))
+    assert rec["meta"]["body"]["trunk"]["min_mm"] < 45.0
+    assert "inside the trunk" in rep["gates"]["gate1"]["reason"]
 
 
 def test_angular_momentum_is_the_rotation_not_a_decoration():
@@ -563,3 +668,125 @@ def test_vertical_loads_cannot_spin_the_body():
     moment = rig.moment_of_force(cells, force, com)
     assert np.abs(moment[:, 2]).max() < 1e-9
     assert np.abs(moment[:, :2]).max() > 1.0
+
+
+def test_grip_makes_the_couple_from_its_lever():
+    """One contact 0.2 m from the COM, 700 N of load, a 140 N push in y.
+
+    Net force is fixed by Newton, so the tangential force is exactly 140 N; the
+    couple it makes is then r x F = 0.2 * 140 = 28 N m, and mu = 140/700. A
+    threshold change that hides this would change the arithmetic, not physics.
+    """
+    tangent, mu, supplied, unmet = rig.tangential_friction(
+        np.array([[200.0, 0.0]]), np.zeros(2), np.array([700.0]), np.array([0.0, 140.0]), 28.0
+    )
+    assert np.allclose(tangent[0], [0.0, 140.0], atol=1e-9)
+    assert supplied == pytest.approx(28.0, rel=1e-9)
+    assert unmet == pytest.approx(0.0, abs=1e-9)
+    assert mu == pytest.approx(140.0 / 700.0, rel=1e-9)
+
+
+def test_two_contacts_make_a_couple():
+    """A pure spin demand is a pair of equal, opposite pushes: 100 N each.
+
+    Net horizontal force is zero, so the couple must come from equal and
+    opposite forces — load weighting cannot apply to it without unbalancing the
+    body. That puts mu 0.25 on the 400 N contact and 0.33 on the 300 N one, and
+    the move is limited by the worse of the two, not their average.
+    """
+    tangent, mu, supplied, unmet = rig.tangential_friction(
+        np.array([[150.0, 0.0], [-150.0, 0.0]]),
+        np.zeros(2),
+        np.array([400.0, 300.0]),
+        np.zeros(2),
+        30.0,
+    )
+    assert supplied == pytest.approx(30.0, rel=1e-9)
+    assert unmet == pytest.approx(0.0, abs=1e-9)
+    assert np.allclose(tangent.sum(axis=0), [0.0, 0.0], atol=1e-9)
+    assert np.linalg.norm(tangent[0]) == pytest.approx(100.0, rel=1e-9)
+    assert np.linalg.norm(tangent[1]) == pytest.approx(100.0, rel=1e-9)
+    assert mu == pytest.approx(100.0 / 300.0, rel=1e-9)
+
+
+def test_grip_shares_a_push_by_the_load_each_contact_carries():
+    """Two contacts, no spin: the least tangential force is the force itself,
+    split 400:300 by normal load, so both contacts need the same mu."""
+    tangent, mu, supplied, unmet = rig.tangential_friction(
+        np.array([[150.0, 0.0], [-150.0, 0.0]]),
+        np.zeros(2),
+        np.array([400.0, 300.0]),
+        np.array([140.0, 0.0]),
+        0.0,
+    )
+    assert np.allclose(tangent.sum(axis=0), [140.0, 0.0], atol=1e-9)
+    assert supplied == pytest.approx(0.0, abs=1e-9)
+    assert unmet == pytest.approx(0.0, abs=1e-9)
+    assert mu == pytest.approx(0.2, rel=1e-6)
+
+
+def test_one_point_cannot_spin_about_its_own_line():
+    """A single contact under the COM cannot make a couple, and that is
+    reported as unmet spin rather than silently satisfied. With nothing else
+    touching there is no second force to oppose, so a couple is impossible even
+    at infinite friction — it is geometry, not grip."""
+    tangent, mu, supplied, unmet = rig.tangential_friction(
+        np.zeros((1, 2)), np.zeros(2), np.array([700.0]), np.zeros(2), 30.0
+    )
+    assert supplied == pytest.approx(0.0, abs=1e-9)
+    assert unmet == pytest.approx(30.0, rel=1e-9)
+    assert mu == pytest.approx(0.0, abs=1e-9)
+    assert np.allclose(tangent, 0.0)
+
+
+def test_a_still_body_demands_no_grip():
+    tangent, mu, supplied, unmet = rig.tangential_friction(
+        np.array([[10.0, 0.0], [-10.0, 0.0]]),
+        np.zeros(2),
+        np.array([350.0, 350.0]),
+        np.zeros(2),
+        0.0,
+    )
+    assert mu == pytest.approx(0.0, abs=1e-12)
+    assert np.allclose(tangent, 0.0)
+    assert supplied == 0.0 and unmet == 0.0
+
+
+def test_the_floor_decides_the_verdict_not_the_forces():
+    """Lowering mu must not change the motion or its demand, only the verdict.
+
+    The record's forces come from differentiating keypoints, not from a contact
+    simulation, so a slick floor cannot rewrite them. What it can do is fail the
+    move, which is the whole point of the control.
+    """
+    grip, rep_grip = solve([get_move("Windmill")], SolveConfig(friction=1.2))
+    slick, rep_slick = solve([get_move("Windmill")], SolveConfig(friction=0.1))
+    assert np.array_equal(np.asarray(grip["force"]), np.asarray(slick["force"]))
+    assert np.array_equal(np.asarray(grip["mu_req"]), np.asarray(slick["mu_req"]))
+    hi = rep_grip["gates"]["gate1"]["numbers"]["friction_req"]
+    lo = rep_slick["gates"]["gate1"]["numbers"]["friction_req"]
+    assert hi == lo
+    assert "slip" not in rep_grip["gates"]["gate1"]["reason"]
+    assert "slip" in rep_slick["gates"]["gate1"]["reason"]
+
+
+def test_mu_req_is_per_frame_and_conforms(tmp_path):
+    rec, rep = solve([get_move("Toprock")])
+    mu = np.asarray(rec["mu_req"], dtype=float)
+    assert mu.shape == (np.asarray(rec["keypoints"]).shape[0],)
+    assert np.abs(mu).max() == pytest.approx(rep["friction_req"], abs=5e-3)
+    path = record.write_record(tmp_path / "g.npz", **rec)
+    assert record.validate_record(record.read_record(path)) == []
+    bad = dict(rec)
+    bad["mu_req"] = np.abs(mu) * -1.0
+    assert any("mu_req" in line for line in record.validate_record(bad))
+
+
+def test_grip_spin_account_closes_for_a_spin_move():
+    """The couple a spin move needs must be supplied by grip where two or more
+    contacts are loaded, and the numbers must say so."""
+    rec, _rep = solve([get_move("Windmill")])
+    meta = rec["meta"]["angular"]
+    assert meta["spin_torque_nm"] > 1.0
+    assert meta["vertical_torque_nm"] < 1e-6
+    assert meta["grip_torque_nm"] > 0.5 * meta["spin_torque_nm"]

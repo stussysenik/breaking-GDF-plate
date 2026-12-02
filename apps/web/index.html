@@ -119,7 +119,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
    <div class="row" style="margin-bottom:6px"><select id="preset" aria-label="Subject preset"></select></div>
    <div class="sl"><span class="u">Height</span><input id="height" type="range" min="150" max="205" step="1" value="175"><span class="v" id="heightv">175 cm</span></div>
    <div class="sl"><span class="u">Mass</span><input id="mass" type="range" min="40" max="120" step="1" value="70"><span class="v" id="massv">70 kg</span></div>
-   <div class="sl"><span class="u">Floor μ</span><input id="floor" type="range" min="0.30" max="1.80" step="0.05" value="1.2"><span class="v" id="floorv">1.20</span></div>
+   <div class="sl"><span class="u">Floor μ</span><input id="floor" type="range" min="0.05" max="1.80" step="0.01" value="1.2"><span class="v" id="floorv">1.20</span></div>
    <div class="sl"><span class="u">Speed</span><input id="tempo" type="range" min="0.5" max="2" step="0.05" value="1"><span class="v" id="tempov">1.00×</span></div>
    <div class="kv" id="derived" style="margin-top:6px"></div>
    <div class="u" id="mode" style="margin-top:6px">…</div></div>
@@ -130,7 +130,9 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
    <div class="u" id="comboNote" style="margin-top:6px">+ on a move appends it to the combo</div></div>
   <div class="block"><h2>Gates</h2><div id="gates"></div></div>
   <div class="block"><h2>Angular momentum · H₂</h2><div id="spark"></div>
-   <div class="u">kg·m²/s about the vertical, derived from the same keypoints as the forces. Cell loads are vertical and cannot change it — that gap is shown, not hidden.</div></div>
+   <div class="u">kg·m²/s about the vertical, derived from the same keypoints as the forces. The cell loads are vertical and cannot change it: the couple comes from grip.</div></div>
+  <div class="block"><h2>Grip · μ demanded</h2><div id="sparkmu"></div>
+   <div class="u" id="gripnote">…</div></div>
   <div class="block"><h2>Tile load · N / BW</h2><div id="tiles" class="tiles"></div>
    <div class="u" style="margin-top:6px">shade = share of this trial's peak cell · ring = over 5 BW · bars scale to the frame peak</div></div>
   <div class="block"><h2>Method</h2><div id="method" class="kv"></div></div>
@@ -270,7 +272,6 @@ function syncControls() {
   $('floor').value = s.floor; $('floorv').textContent = s.floor.toFixed(2);
   $('tempo').value = s.speed; $('tempov').textContent = s.speed.toFixed(2) + '×';
   $('height').disabled = !SOLVE.live;
-  $('floor').disabled = !SOLVE.live;
   modeLine();
 }
 
@@ -343,21 +344,29 @@ function onSubject() {
    its own numbers; anything the live solver returns is stamped on arrival, so
    the page never shows a 70 kg body while the controls say otherwise. */
 function stamp(r) {
-  const n = (r.gates.gate1.numbers) || {};
   r._req = {
     mass: r.mass_kg,
     height: (r.height_mm || 1750) / 10,
-    floor: n.friction != null ? n.friction : 1.2,
     speed: 1,
   };
   return r;
 }
 
+/* The floor does not re-solve anything: the demand is a property of the motion,
+   and μ only decides whether the deck can meet it. So it is not part of what a
+   record must be re-solved for — it is read live against the trace. */
 function matches(r, s = S.subject) {
   return Math.abs(r._req.mass - s.mass) < 1e-6
     && Math.abs(r._req.height - s.height) < 1e-6
-    && Math.abs(r._req.floor - s.floor) < 1e-6
     && Math.abs(r._req.speed - s.speed) < 1e-6;
+}
+
+function gripOf(r = S.rec) {
+  const n = (r.gates.gate1.numbers) || {};
+  const need = n.friction_req;
+  if (need == null) return null;
+  const frame = n.mu_req_frame != null ? n.mu_req_frame : -1;
+  return {need, frame, floor: S.subject.floor, holds: need <= S.subject.floor + 1e-9};
 }
 
 function load(bundle) {
@@ -603,7 +612,37 @@ function paint() {
 }
 
 /* -------------------------------------------------------------- readouts --- */
+/* μ through the trial against the floor: the demand curve is the motion's, the
+   line is the deck's. Cross the line and the move slips. */
+function sparkMu(r, f) {
+  const el = $('sparkmu');
+  if (!el || !r.mu_req) return;
+  const tr = r.mu_req;
+  const g = gripOf(r);
+  const peak = Math.max(...tr, g ? g.floor : 0, 0.05) * 1.08;
+  const y = v => (17 - Math.min(v / peak, 1) * 15).toFixed(2);
+  const n = tr.length;
+  const pts = tr.map((v, i) => `${(i / Math.max(n - 1, 1) * 100).toFixed(2)},${y(v)}`).join(' ');
+  const x = (f / Math.max(n - 1, 1) * 100).toFixed(2);
+  const yf = y(g ? g.floor : 0);
+  const col = g && g.holds ? 'currentColor' : 'var(--acc)';
+  el.innerHTML = '<svg viewBox="0 0 100 34" preserveAspectRatio="none"'
+    + ' style="width:100%;height:34px;display:block">'
+    + `<line x1="0" y1="${yf}" x2="100" y2="${yf}" stroke="var(--acc)" stroke-width="0.8"`
+    + ' stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>'
+    + `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.2"`
+    + ' vector-effect="non-scaling-stroke"/>'
+    + `<line x1="${x}" y1="0" x2="${x}" y2="34" stroke="var(--acc)" stroke-width="1"`
+    + ' vector-effect="non-scaling-stroke"/></svg>';
+  if (g) {
+    const where = g.frame >= 0 ? ` at f ${g.frame}` : '';
+    $('gripnote').textContent = `needs μ ${g.need.toFixed(2)}${where} · floor ${g.floor.toFixed(2)}`
+      + (g.holds ? ' → holds' : ' → slips');
+  }
+}
+
 function readouts(f, force, bwN, r) {
+  sparkMu(r, f);
   const peak = Math.max(...force, 0);
   $('tiles').innerHTML = Array.from({length: 9}, (_, t) => {
     const tN = force[t*4] + force[t*4+1] + force[t*4+2] + force[t*4+3];
@@ -662,14 +701,29 @@ function panel() {
         ['Newton residual', n.residual_pct != null ? n.residual_pct.toFixed(3) + ' %' : '—'],
         ['CoP error', n.cop_err_mm != null ? n.cop_err_mm.toFixed(1) + ' mm' : '—'],
         ['Peak cell', n.peak_cell ? `${n.peak_cell} · ${n.peak_bw.toFixed(2)} BW` : '—'],
-        ['Grip needed', n.friction_req != null ? `μ ${n.friction_req.toFixed(2)} vs ${n.friction.toFixed(2)}` : '—'],
+        ['Grip needed', n.friction_req != null
+          ? `μ ${n.friction_req.toFixed(2)}${n.mu_req_frame >= 0 ? ` @ f ${n.mu_req_frame}` : ''}`
+            + ` · floor ${S.subject.floor.toFixed(2)}`
+            + (n.friction_req <= S.subject.floor + 1e-9 ? ' · holds' : ' · slips') : '—'],
         ['Joint step', n.joint_step_mm != null ? n.joint_step_mm.toFixed(0) + ' mm' : '—'],
         ['Hinges', n.max_elbow_deg != null
           ? `${n.max_elbow_deg}\u00b0/${cap('elbow')} \u00b7 ${n.max_knee_deg}\u00b0/${cap('knee')}` : '—'],
+        ['Hip range', n.max_hip_deg != null
+          ? `${n.max_hip_deg}\u00b0/${cap('hip')} \u00b7 min ${n.min_hip_deg}\u00b0` : '—'],
+        ['Ankle \u00b7 reported', n.max_ankle_deg != null
+          ? `${n.min_ankle_deg}\u00b0\u2026${n.max_ankle_deg}\u00b0` : '—'],
+        ['Bones', n.bone_dev_mm != null
+          ? (n.bone_dev_mm <= 0.01 ? 'intact \u00b7 0.00 mm' : `${n.bone_dev_mm.toFixed(1)} mm \u00b7 ${n.bone}`)
+          : '—'],
+        ['Trunk clearance', n.trunk_min_mm != null
+          ? `${n.trunk_min_mm.toFixed(0)} mm \u00b7 ${n.trunk_joint}` : '—'],
+        ['Floor clearance', n.surface_min_mm != null
+          ? (n.surface_min_mm >= 0 ? `+${n.surface_min_mm.toFixed(0)} mm \u00b7 ${n.surface_joint}`
+            : `${n.surface_min_mm.toFixed(0)} mm \u00b7 ${n.surface_joint}`) : '—'],
         ['Angular mom.', n.h_peak != null
           ? `${n.h_peak.toFixed(1)} \u00b7 H\u2082 ${n.hz_peak.toFixed(1)}` : '—'],
         ['Spin needed', n.spin_torque_nm != null
-          ? `${n.spin_torque_nm.toFixed(0)} N\u00b7m \u00b7 supplies ${n.vertical_torque_nm.toFixed(2)}` : '—'],
+          ? `${n.spin_torque_nm.toFixed(0)} N\u00b7m \u00b7 grip ${(n.friction_torque_nm || 0).toFixed(0)}` : '—'],
         ['Tipping moment', n.tipping_torque_nm != null ? `${n.tipping_torque_nm.toFixed(0)} N\u00b7m` : '—'],
         ['Unsupported', n.unsupported_frames != null ? String(n.unsupported_frames) : '—'],
         ['Cross-check', n.cross_check || '—'],
@@ -697,9 +751,14 @@ function panel() {
       + ` · μ ${(r.gates.gate1.numbers || {}).friction != null ? r.gates.gate1.numbers.friction.toFixed(2) : '—'}`],
     ['Physics', SOLVE.live ? 'solved live for this body' : 'baked 1750 mm / 70 kg · mass and speed derived'],
     ['Motion', 'cubic Hermite through authored keys'],
-    ['Hinges', 'elbow 0\u2013150\u00b0, knee 0\u2013160\u00b0 (passive stop), measured every frame'],
+    ['Hinges', 'elbow 0\u2013150\u00b0, knee 0\u2013160\u00b0, hip 0\u2013150\u00b0 vs the torso axis, every frame'],
+    ['Body', 'bones fixed by the solver; no limb joint inside the trunk (45 mm); ankle reported, not gated'],
+    ['Contact surfaces', 'hands and feet are target points; shoulder 55 mm, elbow 34, chest 95 \u2014 a body can rest on its back without its joint centre reaching the deck'],
+    ['Floor', 'rigid: no contact surface may sit more than 5 mm inside it'],
     ['Angular momentum', 'H = \u03a3 m (r \u2212 com) \u00d7 v, carried per frame in the record'],
-    ['Spin law', 'dH/dt = the moment of the floor force; a vertical load gives none about z'],
+    ['Spin law', 'dH/dt = moment of the floor force; vertical loads give none about z'],
+    ['Grip law', 'F = m a\u2093\u1d67 and \u03c4z = dH/dt are exact; the least tangential force meeting both is a lower bound on μ'],
+    ['Grip trace', 'measured per frame; the slider changes the floor, not the demand'],
     ['Note', m.note || '—'],
   ].map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('');
 }
@@ -838,7 +897,11 @@ $('scrub').oninput = e => {
 };
 $('height').oninput = e => { S.subject.height = +e.target.value; $('preset').value = ''; onSubject(); };
 $('mass').oninput = e => { S.subject.mass = +e.target.value; $('preset').value = ''; onSubject(); };
-$('floor').oninput = e => { S.subject.floor = +e.target.value; onSubject(); };
+$('floor').oninput = e => {
+  S.subject.floor = +e.target.value;
+  $('floorv').textContent = S.subject.floor.toFixed(2);
+  modeLine(); panel(); paint();
+};
 $('tempo').oninput = e => { S.subject.speed = +e.target.value; onSubject(); };
 $('preset').innerHTML = '<option value="">Preset…</option>'
   + PRESETS.map(([l], i) => `<option value="${i}">${l}</option>`).join('');

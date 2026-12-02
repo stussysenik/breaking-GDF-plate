@@ -54,6 +54,9 @@ def _frames(rec: dict, stride: int) -> dict:
     if "spin" in rec:
         spin = np.asarray(rec["spin"], dtype=np.float64)[::stride]
         out["spin"] = np.round(spin, 3).tolist()
+    if "mu_req" in rec:
+        mu = np.asarray(rec["mu_req"], dtype=np.float64)[::stride]
+        out["mu_req"] = np.round(mu, 3).tolist()
     return out
 
 

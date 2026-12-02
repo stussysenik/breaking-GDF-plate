@@ -34,6 +34,7 @@ def _p(
     pelvis,
     tilt=0.0,
     yaw=0.0,
+    roll=0.0,
     hl=(0, 0, 0, 0.0),
     hr=(0, 0, 0, 0.0),
     fl=(0, 0, 0, 0.0),
@@ -43,6 +44,7 @@ def _p(
         pelvis=tuple(pelvis),
         tilt=tilt,
         yaw=yaw,
+        roll=roll,
         hand_l=tuple(hl),
         hand_r=tuple(hr),
         foot_l=tuple(fl),
@@ -95,6 +97,16 @@ MOVES: tuple[Move, ...] = (
         ],
         tags=("freeze", "hand-plant"),
     ),
+    # TODO(task-3.1): a real windmill rolls over one shoulder, across the upper
+    # back and out the far shoulder, with the torso pitching past horizontal.
+    # Attempting that here on the 2-DOF (yaw, tilt) trunk drove the left elbow
+    # 113 mm through the deck at 0.84 s: the pose is authored as absolute joint
+    # targets, so nothing stops it. That re-authoring is blocked on the bounded
+    # IK in physics_solve.solve_ik_sequence (openspec change
+    # real-powermove-physics-and-body, Task 2.1), which enforces floor
+    # non-penetration while solving. Kept as the slower, hovering original until
+    # then — a fake windmill that is honest about its 69 unsupported frames is
+    # better than one that is 5 frames supported and 113 mm underground.
     Move(
         "Windmill",
         2.4,
@@ -157,10 +169,10 @@ _TARGET_FIELDS = {
     "foot_r": "r_ankle",
 }
 
-# One scalar per authored degree of freedom: pelvis xyz, tilt, yaw, and four
-# (x, y, z, blend) targets. Interpolating the whole track at once is what keeps
-# a plant from sliding while the pelvis moves.
-_TRACK_WIDTH = 3 + 2 + 4 * 4
+# One scalar per authored degree of freedom: pelvis xyz, tilt, yaw, roll, and
+# four (x, y, z, blend) targets. Interpolating the whole track at once is what
+# keeps a plant from sliding while the pelvis moves.
+_TRACK_WIDTH = 3 + 3 + 4 * 4
 
 
 def _fill_target(target, anchor) -> np.ndarray:
@@ -178,7 +190,7 @@ def _key_tracks(move: Move) -> tuple[np.ndarray, np.ndarray]:
             np.concatenate(
                 [
                     np.asarray(pose.pelvis, dtype=float),
-                    [pose.tilt, pose.yaw],
+                    [pose.tilt, pose.yaw, pose.roll],
                     _fill_target(pose.hand_l, anchor_for(pose, "l_hand")),
                     _fill_target(pose.hand_r, anchor_for(pose, "r_hand")),
                     _fill_target(pose.foot_l, anchor_for(pose, "l_ankle")),
@@ -194,7 +206,7 @@ def _key_tracks(move: Move) -> tuple[np.ndarray, np.ndarray]:
 # while the pose they produce is identical. Everything else wraps only when the
 # channel's own endpoints are equal.
 _TRACK_PERIODS = np.array(
-    [0.0, 0.0, 0.0, 0.0, 360.0] + [0.0] * 16,
+    [0.0, 0.0, 0.0, 0.0, 360.0, 0.0] + [0.0] * 16,
     dtype=float,
 )
 
@@ -290,15 +302,16 @@ def _pose_from_row(row: np.ndarray) -> Pose:
         pelvis=(float(row[0]), float(row[1]), float(row[2])),
         tilt=float(row[3]),
         yaw=float(row[4]),
-        hand_l=target(5),
-        hand_r=target(9),
-        foot_l=target(13),
-        foot_r=target(17),
+        roll=float(row[5]),
+        hand_l=target(6),
+        hand_r=target(10),
+        foot_l=target(14),
+        foot_r=target(18),
     )
 
 
-def sample_pose(move: Move, u: float) -> Pose:
-    """Evaluate the move's key track at normalized time u in [0, 1].
+def _row_at(move: Move, u: float) -> np.ndarray:
+    """Evaluate the move's key track at normalized time u, as a raw row.
 
     Keys are joined with a cubic Hermite fit (Catmull-Rom tangents) on every
     channel, so position and velocity are continuous across a key. Smoothstep
@@ -309,7 +322,7 @@ def sample_pose(move: Move, u: float) -> Pose:
     u = float(np.clip(u, 0.0, 1.0))
     times, values = _key_tracks(move)
     if len(times) == 1:
-        return _pose_from_row(values[0])
+        return values[0].copy()
 
     i = int(np.clip(np.searchsorted(times, u, side="right") - 1, 0, len(times) - 2))
     t0, t1 = float(times[i]), float(times[i + 1])
@@ -317,13 +330,17 @@ def sample_pose(move: Move, u: float) -> Pose:
     s = 0.0 if h <= 0.0 else (u - t0) / h
     s2, s3 = s * s, s * s * s
     m = _tangents(times, values)
-    row = (
+    return (
         (2.0 * s3 - 3.0 * s2 + 1.0) * values[i]
         + (s3 - 2.0 * s2 + s) * h * m[i]
         + (-2.0 * s3 + 3.0 * s2) * values[i + 1]
         + (s3 - s2) * h * m[i + 1]
     )
-    return _pose_from_row(row)
+
+
+def sample_pose(move: Move, u: float) -> Pose:
+    """Evaluate the move's key track at normalized time u in [0, 1]."""
+    return _pose_from_row(_row_at(move, u))
 
 
 def _seam_twist(
@@ -411,15 +428,47 @@ def build_move_keypoints(
 def build_combo_keypoints(
     moves: list[Move], height_mm: float, fps: float = FPS, blend_frames: int = 24
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Concatenate moves, cross-fading keypoints at each seam."""
-    built = [build_move_keypoints(m, height_mm, fps) for m in moves]
-    out, reach = built[0]
-    for block, block_reach in built[1:]:
-        n = min(blend_frames, len(out), len(block))
+    """Concatenate moves, cross-fading their *intentions* at each seam.
+
+    Averaging joint positions between two moves is not a body: the midpoint of
+    two configurations is shorter than either, and a combo built that way bent a
+    shank to 213 mm of its 410. The seam therefore blends the authored track —
+    pelvis, tilt, yaw, and where each hand and foot is reaching — and every frame
+    is solved through the same IK as the rest of the library, so bones keep their
+    length all the way through the join.
+
+    Yaw is blended the short way round, otherwise a move ending at 350 deg would
+    spin a long way back to reach a next move starting at 5.
+    """
+    if len(moves) == 1:
+        # A single move is a cycle, not a join: it keeps its seam-closing twist.
+        return build_move_keypoints(moves[0], height_mm, fps)
+
+    blocks = []
+    for move in moves:
+        n = max(2, int(round(move.duration * fps)))
+        blocks.append(np.stack([_row_at(move, i / (n - 1)) for i in range(n)]))
+
+    rows = blocks[0]
+    for block in blocks[1:]:
+        n = min(blend_frames, len(rows), len(block))
+        # Shift the whole block onto the same turn of the yaw dial, not just the
+        # blended part of it: shifting only the window leaves a full-turn jump
+        # where the window ends, and the solver reads that as a whip the dancer
+        # never made.
+        block = block.copy()
+        block[:, 4] += 360.0 * round((rows[len(rows) - n, 4] - block[0, 4]) / 360.0)
         for i in range(n):
-            w = _smooth((i + 1) / (n + 1))
-            out[len(out) - n + i] = _lerp(out[len(out) - n + i], block[i], w)
-            reach[len(out) - n + i] = max(reach[len(out) - n + i], block_reach[i])
-        out = np.concatenate([out, block[n:]], axis=0)
-        reach = np.concatenate([reach, block_reach[n:]], axis=0)
-    return out, reach
+            j = len(rows) - n + i
+            rows[j] = _lerp(rows[j], block[i], _smooth((i + 1) / (n + 1)))
+        rows = np.concatenate([rows, block[n:]], axis=0)
+
+    frames = []
+    reach = np.zeros(len(rows))
+    poles: dict[str, np.ndarray] = {}
+    for i, row in enumerate(rows):
+        report: dict[str, tuple[float, float]] = {}
+        frames.append(build_keypoints(_pose_from_row(row), height_mm, report, poles))
+        floor = [err for err, z in report.values() if z < 60.0]
+        reach[i] = max(floor) if floor else 0.0
+    return np.stack(frames), reach
