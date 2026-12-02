@@ -32,7 +32,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import rig
+from . import dance_doc, rig
+from .moves import Move, _pose_from_dict
 from .solve import CAMERA_CENTRES_MM, camera_block
 
 # A contact is any joint within this distance of the frame's lowest joint. A
@@ -278,3 +279,38 @@ __all__ = [
     "scale_to_height",
     "CAMERA_CENTRES_MM",
 ]
+
+def keypoints_to_dance_doc(keypoints: np.ndarray, fps: float, subject_height_mm: float, mass_kg: float = 70.0, name: str = 'Vision import') -> dict:
+    kp = np.asarray(keypoints, dtype=float)
+    n = kp.shape[0]
+    picks = np.unique(np.linspace(0, n-1, min(8, n)).astype(int))
+    keys = []
+    for i in picks:
+        u = float(i) / max(1, n-1)
+        com = kp[i].mean(axis=0)
+        pose = {
+            'pelvis': [float(com[0]), float(com[1]), float(com[2])],
+            'tilt': 0.0, 'yaw': 0.0, 'roll': 0.0, 'spine_pitch': 0.0, 'spine_twist': 0.0,
+            'hand_l': [float(kp[i, rig.IDX["l_hand"],0]), float(kp[i, rig.IDX["l_hand"],1]), float(kp[i, rig.IDX["l_hand"],2]), 1.0],
+            'hand_r': [float(kp[i, rig.IDX["r_hand"],0]), float(kp[i, rig.IDX["r_hand"],1]), float(kp[i, rig.IDX["r_hand"],2]), 1.0],
+            'foot_l': [float(kp[i, rig.IDX["l_ankle"],0]), float(kp[i, rig.IDX["l_ankle"],1]), float(kp[i, rig.IDX["l_ankle"],2]), 1.0],
+            'foot_r': [float(kp[i, rig.IDX["r_ankle"],0]), float(kp[i, rig.IDX["r_ankle"],1]), float(kp[i, rig.IDX["r_ankle"],2]), 1.0],
+            'head_look': [0.0, 0.0, 1700.0, 0.0],
+        }
+        keys.append({'u': u, 'pose': pose})
+    doc = {
+        'schema': dance_doc.DANCE_DOC_SCHEMA,
+        'id': name.lower().replace(' ','-'),
+        'name': name,
+        'bpm': 120.0,
+        'fps': float(fps),
+        'duration_s': float(max(0.1, (n-1)/max(fps,1))),
+        'subject': {'height_mm': float(subject_height_mm), 'mass_kg': float(mass_kg)},
+        'tracks': {'body': keys, 'camera': []},
+        'pins': [],
+        'compiled': None,
+        'meta': {'created_at': dance_doc._now_iso(), 'updated_at': dance_doc._now_iso(), 'source': 'vision'},
+    }
+    errs = dance_doc.validate_dance_doc(doc)
+    if errs: raise ValueError('; '.join(errs))
+    return doc

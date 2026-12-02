@@ -1,0 +1,114 @@
+{
+  "schema": "dance-doc-v1",
+  "id": "blank",
+  "name": "Blank",
+  "bpm": 120.0,
+  "fps": 60.0,
+  "duration_s": 2.0,
+  "subject": {
+    "height_mm": 1750.0,
+    "mass_kg": 70.0
+  },
+  "tracks": {
+    "body": [
+      {
+        "u": 0.0,
+        "pose": {
+          "pelvis": [
+            0.0,
+            0.0,
+            950.0
+          ],
+          "tilt": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0,
+          "spine_pitch": 0.0,
+          "spine_twist": 0.0,
+          "hand_l": [
+            NaN,
+            NaN,
+            0.0,
+            0.0
+          ],
+          "hand_r": [
+            NaN,
+            NaN,
+            0.0,
+            0.0
+          ],
+          "foot_l": [
+            NaN,
+            NaN,
+            90.0,
+            1.0
+          ],
+          "foot_r": [
+            NaN,
+            NaN,
+            90.0,
+            1.0
+          ],
+          "head_look": [
+            0.0,
+            0.0,
+            1700.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "u": 1.0,
+        "pose": {
+          "pelvis": [
+            0.0,
+            0.0,
+            950.0
+          ],
+          "tilt": 0.0,
+          "yaw": 0.0,
+          "roll": 0.0,
+          "spine_pitch": 0.0,
+          "spine_twist": 0.0,
+          "hand_l": [
+            NaN,
+            NaN,
+            0.0,
+            0.0
+          ],
+          "hand_r": [
+            NaN,
+            NaN,
+            0.0,
+            0.0
+          ],
+          "foot_l": [
+            NaN,
+            NaN,
+            90.0,
+            1.0
+          ],
+          "foot_r": [
+            NaN,
+            NaN,
+            90.0,
+            1.0
+          ],
+          "head_look": [
+            0.0,
+            0.0,
+            1700.0,
+            0.0
+          ]
+        }
+      }
+    ],
+    "camera": []
+  },
+  "pins": [],
+  "compiled": null,
+  "meta": {
+    "created_at": "2026-12-02T23:46:27.930308Z",
+    "updated_at": "2026-12-02T23:46:27.930318Z",
+    "source": "authored"
+  }
+}

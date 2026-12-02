@@ -1,7 +1,7 @@
 # workbench-editor Specification
 
 ## Purpose
-TBD - created by archiving change break-workbench-daw. Update Purpose after archive.
+Native desktop GLFW/ImGui/ModernGL workbench for editing breaking moves, inspecting deck loads, and viewing gate verdicts.
 ## Requirements
 ### Requirement: Editor opens on a playable state
 `bf studio` SHALL open a window showing a solved move already playing, a visible 3D figure, and a glowing deck, with no dialog, wizard, or empty state on first paint.

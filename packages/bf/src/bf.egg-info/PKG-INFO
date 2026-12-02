@@ -5,6 +5,8 @@ Summary: Breaking workbench: authored moves to a solved force record
 Requires-Python: >=3.11
 Requires-Dist: numpy>=1.26
 Requires-Dist: scipy>=1.11
+Provides-Extra: dev
+Requires-Dist: pytest>=8.0; extra == "dev"
 Provides-Extra: studio
 Requires-Dist: imgui-bundle>=1.6; extra == "studio"
 Requires-Dist: moderngl>=5.10; extra == "studio"

@@ -9,9 +9,9 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, gates, record
+from . import __version__, dance_doc, gates, record
 from .moves import MOVES, get_move
-from .solve import SolveConfig, solve, solve_keypoints
+from .solve import SolveConfig, solve, solve_dance_doc, solve_keypoints
 
 ROOT = Path(__file__).resolve().parents[4]
 DATA = ROOT / "data" / "records"
@@ -51,7 +51,6 @@ def cmd_moves_play(args) -> int:
 
 
 def cmd_solve(args) -> int:
-    moves = _parse_moves(args.move)
     cfg = SolveConfig(
         mass_kg=args.mass,
         height_mm=args.height,
@@ -59,8 +58,16 @@ def cmd_solve(args) -> int:
         friction=args.friction,
         cross_check=not args.no_cross_check,
     )
-    rec, rep = solve(moves, cfg)
-    out = Path(args.out) if args.out else DATA / f"{_slug(moves)}-{args.mass:.0f}kg.npz"
+    target = Path(args.move)
+    if target.exists() and target.suffix == ".json":
+        doc = dance_doc.read_dance_doc(target)
+        rec, rep = solve_dance_doc(doc, cfg)
+        out = Path(args.out) if args.out else DATA / f"{doc['id']}-{args.mass:.0f}kg.npz"
+        moves = []
+    else:
+        moves = _parse_moves(args.move)
+        rec, rep = solve(moves, cfg)
+        out = Path(args.out) if args.out else DATA / f"{_slug(moves)}-{args.mass:.0f}kg.npz"
     record.write_record(out, **rec)
     problems = record.validate_record(record.read_record(out))
     if problems:
@@ -117,20 +124,59 @@ def cmd_export_web(args) -> int:
     return 0
 
 
+def _dance_doc_path(move) -> str:
+    return move.name.lower().replace(" ", "-") + ".breakfloor.json"
+
+
+def cmd_export_doc(args) -> int:
+    moves = _parse_moves(args.move)
+    out_dir = Path(args.out_dir) if args.out_dir else ROOT / "apps" / "web" / "library"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for move in moves:
+        doc = dance_doc.move_to_dance_doc(
+            move, subject={"height_mm": args.height, "mass_kg": args.mass}
+        )
+        out = out_dir / _dance_doc_path(move)
+        dance_doc.write_dance_doc(out, doc)
+        print(f"wrote {out}")
+    return 0
+
+
+def cmd_validate_doc(args) -> int:
+    try:
+        doc = dance_doc.read_dance_doc(args.file)
+    except Exception as exc:  # noqa: BLE001
+        print(f"INVALID {args.file}: {exc}", file=sys.stderr)
+        return 1
+    errs = dance_doc.validate_dance_doc(doc)
+    if errs:
+        for e in errs:
+            print(f"INVALID {e}", file=sys.stderr)
+        return 1
+    print(f"OK {args.file}: {doc['name']} dance-doc-v1")
+    return 0
+
+
 def cmd_web(args) -> int:
     """Solve every move plus the combo and write one bundle the viewer plays."""
     from .webexport import export_bundle
 
-    cfg_kwargs = dict(mass_kg=args.mass, speed=args.speed, friction=args.friction)
+    cfg = SolveConfig(mass_kg=args.mass, speed=args.speed, friction=args.friction, mode=getattr(args,'mode','projected'), assist_pct=getattr(args,'assist',0.0), stiffness=getattr(args,'stiffness',1.0))
     entries: list[tuple[str, list[str], dict]] = []
     for move in MOVES:
-        rec, _rep = solve([move], SolveConfig(**cfg_kwargs))
+        rec, _rep = solve([move], cfg)
         entries.append((move.name, list(move.tags), rec))
-    combo, _rep = solve(list(MOVES), SolveConfig(**cfg_kwargs))
+    combo, _rep = solve(list(MOVES), cfg)
     entries.append(("Combo — all six", ["combo", f"{len(MOVES)} moves"], combo))
 
     out = Path(args.out) if args.out else ROOT / "apps" / "web" / "records.json"
     export_bundle(entries, out, stride=args.stride)
+    lib_dir = out.parent / "library"
+    lib_dir.mkdir(parents=True, exist_ok=True)
+    for move in MOVES:
+        doc = dance_doc.move_to_dance_doc(move, subject={"height_mm": 1750.0, "mass_kg": args.mass})
+        dance_doc.write_dance_doc(lib_dir / _dance_doc_path(move), doc)
+    dance_doc.write_dance_doc(lib_dir / "blank.breakfloor.json", dance_doc.create_blank_doc())
     size = out.stat().st_size / 1024.0
     print(f"wrote {out} ({len(entries)} records, {size:.0f} KB)")
     for rid, _tags, rec in entries:
@@ -142,7 +188,7 @@ def cmd_web(args) -> int:
 
 def cmd_vision(args) -> int:
     """Align imported camera motion to the deck and solve it like any other trial."""
-    from .vision import retarget
+    from .vision import keypoints_to_dance_doc, retarget
 
     try:
         kp, meta = retarget(args.motion, args.height)
@@ -158,9 +204,17 @@ def cmd_vision(args) -> int:
         friction=args.friction,
         fps=fps,
         cross_check=not args.no_cross_check,
+        mode=getattr(args,'mode','projected'),
+        assist_pct=getattr(args,'assist',0.0),
+        stiffness=getattr(args,'stiffness',1.0),
     )
     rec, rep = solve_keypoints(kp, cfg, source="vision", extra_meta=meta)
     rec["K"], rec["R"], rec["t"] = K, R, tvec
+    if getattr(args, 'export_doc', None):
+        doc = keypoints_to_dance_doc(kp, fps, cfg.height_mm, cfg.mass_kg, name=Path(args.motion).stem)
+        doc["compiled"] = {"dirty": False, "summary": {"gates": rec.get("gates", {})}}
+        dance_doc.write_dance_doc(args.export_doc, doc)
+        print(f"wrote {args.export_doc}")
 
     stem = Path(args.motion).stem
     out = Path(args.out) if args.out else DATA / f"vision-{stem}-{args.mass:.0f}kg.npz"
@@ -222,12 +276,15 @@ def build_parser() -> argparse.ArgumentParser:
     mp.add_argument("--speed", type=float, default=1.0)
     mp.set_defaults(func=cmd_moves_play)
 
-    s = sub.add_parser("solve", help="solve a move or combo into a record")
-    s.add_argument("move", help="name, comma-separated names, or 'all'")
+    s = sub.add_parser("solve", help="solve a move/combo/.breakfloor.json into a record")
+    s.add_argument("move", help="name, comma-separated names, 'all', or .breakfloor.json path")
     s.add_argument("--mass", type=float, default=70.0)
     s.add_argument("--height", type=float, default=1750.0)
     s.add_argument("--speed", type=float, default=1.0)
     s.add_argument("--friction", type=float, default=1.2)
+    s.add_argument("--mode", default="projected", choices=["projected","mujoco_sim"])
+    s.add_argument("--assist", type=float, default=0.0)
+    s.add_argument("--stiffness", type=float, default=1.0)
     s.add_argument("--out")
     s.add_argument("--json", action="store_true")
     s.add_argument("--allow-fail", action="store_true", help="exit 0 even when Gate 1 fails")
@@ -248,11 +305,25 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--stride", type=int, default=1)
     e.set_defaults(func=cmd_export_web)
 
+    ed = sub.add_parser("export-doc", help="write .breakfloor.json dance-doc-v1 files")
+    ed.add_argument("move", help="name, comma-separated names, or 'all'")
+    ed.add_argument("--out-dir")
+    ed.add_argument("--mass", type=float, default=70.0)
+    ed.add_argument("--height", type=float, default=1750.0)
+    ed.set_defaults(func=cmd_export_doc)
+
+    vd = sub.add_parser("validate-doc", help="validate a .breakfloor.json dance-doc-v1 file")
+    vd.add_argument("file")
+    vd.set_defaults(func=cmd_validate_doc)
+
     w = sub.add_parser("web", help="solve every move and write the browser bundle")
     w.add_argument("--out")
     w.add_argument("--mass", type=float, default=70.0)
     w.add_argument("--speed", type=float, default=1.0)
     w.add_argument("--friction", type=float, default=1.2)
+    w.add_argument("--mode", default="projected", choices=["projected","mujoco_sim"])
+    w.add_argument("--assist", type=float, default=0.0)
+    w.add_argument("--stiffness", type=float, default=1.0)
     w.add_argument("--stride", type=int, default=1)
     w.set_defaults(func=cmd_web)
 
@@ -264,6 +335,10 @@ def build_parser() -> argparse.ArgumentParser:
     vv.add_argument("--mass", type=float, default=70.0)
     vv.add_argument("--speed", type=float, default=1.0)
     vv.add_argument("--friction", type=float, default=1.2)
+    vv.add_argument("--mode", default="projected", choices=["projected","mujoco_sim"])
+    vv.add_argument("--assist", type=float, default=0.0)
+    vv.add_argument("--stiffness", type=float, default=1.0)
+    vv.add_argument("--export-doc")
     vv.add_argument("--out")
     vv.add_argument("--json", action="store_true")
     vv.add_argument("--allow-fail", action="store_true")

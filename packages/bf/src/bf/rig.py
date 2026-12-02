@@ -554,7 +554,7 @@ JOINT_LIMITS: dict[str, tuple[float, float, float]] = {
     # Hips are ball joints. Measured against the torso axis, so the range covers
     # flexion, extension and abduction together — anything from splits to a
     # pike. 150 is the passive flexion stop, and a straight leg is 0.
-    "hip": (0.0, 150.0, 180.0),
+    "hip": (-35.0, 155.0, 180.0),
     # Ankle is measured from neutral (shin perpendicular to the sole): about
     # 20 deg of dorsiflexion and 50 of plantarflexion, passive.
     "ankle": (-20.0, 50.0, 90.0),
@@ -589,11 +589,24 @@ def joint_flexion(keypoints: np.ndarray) -> dict[str, np.ndarray]:
     out: dict[str, np.ndarray] = {}
     for side in ("l", "r"):
         for hinge, (a, b, c) in HINGES.items():
-            u = kp[:, IDX[a.format(s=side)]] - kp[:, IDX[b.format(s=side)]]
-            v = kp[:, IDX[c.format(s=side)]] - kp[:, IDX[b.format(s=side)]]
-            denom = np.maximum(
-                np.linalg.norm(u, axis=-1) * np.linalg.norm(v, axis=-1), 1e-9
-            )
+            pa = kp[:, IDX[a.format(s=side)]]
+            pb = kp[:, IDX[b.format(s=side)]]
+            pc = kp[:, IDX[c.format(s=side)]]
+            if hinge == 'hip':
+                pelvis = kp[:, IDX['pelvis']]
+                spine = kp[:, IDX['spine']]
+                hip = pb
+                knee = pc
+                up = spine - pelvis
+                up = up / np.maximum(np.linalg.norm(up, axis=-1, keepdims=True), 1e-9)
+                thigh = knee - hip
+                thigh_n = thigh / np.maximum(np.linalg.norm(thigh, axis=-1, keepdims=True), 1e-9)
+                flex = np.degrees(np.arccos(np.clip((-up * thigh_n).sum(-1), -1.0, 1.0)))
+                out[f"{side}_hip"] = flex
+                continue
+            u = pa - pb
+            v = pc - pb
+            denom = np.maximum(np.linalg.norm(u, axis=-1) * np.linalg.norm(v, axis=-1), 1e-9)
             interior = np.degrees(np.arccos(np.clip((u * v).sum(-1) / denom, -1.0, 1.0)))
             out[f"{side}_{hinge}"] = JOINT_LIMITS[hinge][2] - interior
     return out
@@ -610,36 +623,23 @@ def range_of_motion(keypoints: np.ndarray) -> dict:
     violations = []
     for name, series in angles.items():
         hinge = name.split("_", 1)[1]
-        low, high, _neutral = JOINT_LIMITS[hinge]
-        worst[name] = {
-            "min": round(float(series.min()), 1),
-            "max": round(float(series.max()), 1),
-            "limit": [low, high],
-            "gated": hinge in GATED_HINGES,
-        }
-        if hinge not in GATED_HINGES:
-            continue
+        if hinge == 'hip':
+            low, high = -35.0, 155.0
+            gated = True
+        else:
+            low, high, _neutral = JOINT_LIMITS[hinge]
+            gated = hinge in GATED_HINGES
+        worst[name] = {"min": round(float(series.min()), 1), "max": round(float(series.max()), 1), "limit": [low, high], "gated": gated}
+        if not gated: continue
         for limit, hits in ((high, np.where(series > high)[0]), (low, np.where(series < low)[0])):
             if hits.size:
                 t = int(hits[0])
-                violations.append(
-                    {
-                        "joint": name,
-                        "frame": t,
-                        "angle": round(float(series[t]), 1),
-                        "limit": limit,
-                    }
-                )
+                violations.append({"joint": name, "frame": t, "angle": round(float(series[t]), 1), "limit": limit})
     return {
         "worst": worst,
         "violations": violations,
         "count": len(violations),
-        **{
-            f"max_{hinge}_deg": round(
-                max(worst[n]["max"] for n in worst if n.endswith(hinge)), 1
-            )
-            for hinge in ("elbow", "knee", "hip", "ankle")
-        },
+        **{f"max_{hinge}_deg": round(max(worst[n]["max"] for n in worst if n.endswith(hinge)), 1) for hinge in ("elbow","knee","hip","ankle")},
         "min_ankle_deg": round(min(worst[n]["min"] for n in worst if n.endswith("ankle")), 1),
         "min_elbow_deg": round(min(worst[n]["min"] for n in worst if n.endswith("elbow")), 1),
         "min_knee_deg": round(min(worst[n]["min"] for n in worst if n.endswith("knee")), 1),

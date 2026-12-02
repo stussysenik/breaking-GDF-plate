@@ -1,7 +1,7 @@
 # gate-verdicts Specification
 
 ## Purpose
-TBD - created by archiving change break-workbench-daw. Update Purpose after archive.
+Honest three-state physical validation (`PASS`, `FAIL`, `UNRUN`) travelling inside every trial record across CLI, desktop, and web surfaces.
 ## Requirements
 ### Requirement: Exactly three verdict states
 A gate SHALL report `PASS`, `FAIL`, or `UNRUN`. No gate may report a pass without a computed result.

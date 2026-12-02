@@ -70,6 +70,8 @@ def gate1(
     surface_min_mm: float = 0.0,
     surface_joint: str = "",
     surface_frame: int = -1,
+    assist_pct: float = 0.0,
+    mode: str = "projected",
 ) -> dict:
     failures: list[str] = []
     if residual_pct > MAX_RESIDUAL_PCT:
@@ -117,6 +119,8 @@ def gate1(
             f"through the floor: {surface_joint} is {-surface_min_mm:.0f} mm below "
             f"the deck on frame {surface_frame} (limit {-MIN_SURFACE_Z_MM:.0f})"
         )
+    if assist_pct > 0.0:
+        failures.append(f"assist {assist_pct:.0f}% > 0")
     return {
         "status": "FAIL" if failures else "PASS",
         "numbers": {
@@ -155,6 +159,8 @@ def gate1(
             "trunk_joint": trunk_joint,
             "surface_min_mm": round(float(surface_min_mm), 1),
             "surface_joint": surface_joint,
+            "assist_pct": round(float(assist_pct), 2),
+            "mode": mode,
         },
         "reason": "; ".join(failures)
         if failures

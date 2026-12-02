@@ -1,0 +1,8 @@
+{
+  "name": "breakfloor-web",
+  "private": true,
+  "version": "0.0.0",
+  "scripts": {
+    "build": "echo static"
+  }
+}

@@ -1,6 +1,9 @@
 numpy>=1.26
 scipy>=1.11
 
+[dev]
+pytest>=8.0
+
 [physics]
 mujoco>=3.2
 

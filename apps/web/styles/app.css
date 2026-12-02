@@ -1,0 +1,31 @@
+.app { height:100%; display:grid; grid-template-rows: 48px minmax(0,1fr) 132px; }
+.topbar { display:flex; align-items:center; gap:8px; padding:8px 12px; border-bottom:1px solid var(--line); background:var(--surface); }
+.topbar .spacer { flex:1; }
+.main { min-height:0; display:grid; grid-template-columns: minmax(0,1fr) 360px; }
+.stage { position:relative; min-height:0; border-right:1px solid var(--line); background:linear-gradient(180deg,var(--bg2),var(--bg)); }
+.stage canvas { display:block; width:100%; height:100%; }
+.hud { position:absolute; left:10px; bottom:10px; padding:4px 8px; background:color-mix(in srgb, var(--surface) 88%, transparent); border:1px solid var(--line); border-radius:var(--radius); font:11px/1 var(--mono); color:var(--muted); }
+.inspector { min-height:0; overflow:auto; background:var(--surface); }
+.tabs { display:flex; gap:6px; padding:10px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--surface); z-index:1; }
+.tab.active { background:var(--ink); color:var(--bg); border-color:var(--ink); }
+.panel { padding:12px; display:grid; gap:10px; }
+.row { display:grid; gap:4px; }
+.row label { font-size:11px; color:var(--muted); }
+.row input[type="range"], .row input[type="number"], .row input[type="text"], .row select, .row textarea { width:100%; }
+.card { border:1px solid var(--line); border-radius:var(--radius); padding:8px; background:var(--bg); }
+.timeline { border-top:1px solid var(--line); background:var(--surface); padding:10px 12px; display:grid; grid-template-rows:auto minmax(0,1fr); gap:8px; }
+.transport { display:flex; gap:8px; align-items:center; }
+.lanes { display:grid; gap:6px; }
+.lane { display:grid; grid-template-columns:64px 1fr; gap:8px; align-items:center; }
+.lane-name { font-size:11px; color:var(--muted); }
+.track { position:relative; height:26px; border:1px solid var(--line); border-radius:var(--radius); background:var(--bg); overflow:hidden; }
+.key { position:absolute; top:4px; width:8px; height:16px; margin-left:-4px; background:var(--ink); border-radius:2px; }
+.key.camera { background:var(--amber); }
+.key.pin { background:var(--oxide); top:18px; height:4px; border-radius:1px; }
+.playhead { position:absolute; top:0; bottom:0; width:1px; background:var(--oxide); }
+dialog { border:1px solid var(--line); border-radius:6px; background:var(--surface); color:var(--ink); width:min(720px,90vw); }
+dialog::backdrop { background:rgba(0,0,0,.25); }
+.small { font-size:11px; color:var(--muted); }
+
+select,input,button{font:inherit;color:inherit;background:var(--surface);}
+.panel pre{margin:0}

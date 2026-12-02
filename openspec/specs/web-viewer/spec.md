@@ -1,7 +1,7 @@
 # web-viewer Specification
 
 ## Purpose
-TBD - created by archiving change break-workbench-daw. Update Purpose after archive.
+Browser-based BREAKFLOOR workbench for interactive 3D move playback, camera perspective inspection, live solving, and visual verification.
 ## Requirements
 ### Requirement: Static player reads a record
 The web app SHALL load a `.npz` record and render the deck, the rig, the force heatmap, and the gates without a server-side component.

@@ -16,9 +16,10 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from .dance_doc import coerce_to_dance_doc
 from .moves import MOVES, get_move, move_from_dict
 from .rig import BASE_HEIGHT_MM
-from .solve import SolveConfig, solve
+from .solve import SolveConfig, solve, solve_dance_doc
 from .webexport import bundle_payload
 
 CACHE_LIMIT = 64
@@ -67,14 +68,26 @@ def solve_request(query: dict, custom: dict | None = None) -> dict:
     height_cm = _number(query, "height", BASE_HEIGHT_MM / 10.0, 130.0, 220.0)
     friction = _number(query, "floor", 1.2, 0.2, 2.0)
     speed = _number(query, "speed", 1.0, 0.25, 3.0)
+    mode = str(query.get("mode", ["projected"])[0])
+    assist = _number(query, "assist", 0.0, 0.0, 100.0)
+    stiffness = _number(query, "stiffness", 1.0, 0.1, 20.0)
     cfg = SolveConfig(
         mass_kg=mass,
         height_mm=height_cm * 10.0,
         speed=speed,
         friction=friction,
+        mode=mode,
+        assist_pct=assist,
+        stiffness=stiffness,
     )
 
     entries: list[tuple[str, list[str], dict]] = []
+    if custom and custom.get("schema") == "dance-doc-v1":
+        doc = coerce_to_dance_doc(custom)
+        rec, _rep = solve_dance_doc(doc, cfg)
+        rec["meta"]["source"] = "dance-doc-v1"
+        entries.append((doc.get("name", doc.get("id", "doc")), list(doc.get("meta", {}).get("tags", [])), rec))
+        return bundle_payload(entries)
     if custom and custom.get("move"):
         move = move_from_dict(custom["move"])
         rec, _rep = solve([move], cfg)
@@ -143,6 +156,9 @@ def make_handler(directory: Path, cache: Cache):
                 _number(query, "height", 175.0, 130.0, 220.0),
                 _number(query, "floor", 1.2, 0.2, 2.0),
                 _number(query, "speed", 1.0, 0.25, 3.0),
+                query.get("mode", ["projected"])[0],
+                _number(query, "assist", 0.0, 0.0, 100.0),
+                _number(query, "stiffness", 1.0, 0.1, 20.0),
             )
             body = cache.get(key)
             if body is None:

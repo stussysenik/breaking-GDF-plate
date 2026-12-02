@@ -1,0 +1,388 @@
+{
+  "schema": "dance-doc-v1",
+  "id": "chair-freeze",
+  "name": "Chair freeze",
+  "bpm": 120.0,
+  "fps": 60.0,
+  "duration_s": 4.0,
+  "subject": {
+    "height_mm": 1750.0,
+    "mass_kg": 70.0
+  },
+  "tracks": {
+    "body": [
+      {
+        "u": 0.0,
+        "pose": {
+          "pelvis": [
+            0.0,
+            0.0,
+            620.0
+          ],
+          "tilt": 30.0,
+          "yaw": 0.0,
+          "roll": 0.0,
+          "spine_pitch": 0.0,
+          "spine_twist": 0.0,
+          "hand_l": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hand_r": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "foot_l": [
+            NaN,
+            NaN,
+            90.0,
+            1.0
+          ],
+          "foot_r": [
+            NaN,
+            NaN,
+            90.0,
+            1.0
+          ],
+          "head_look": [
+            0.0,
+            0.0,
+            1700.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "u": 0.12,
+        "pose": {
+          "pelvis": [
+            0.0,
+            -10.0,
+            480.0
+          ],
+          "tilt": 62.0,
+          "yaw": 0.0,
+          "roll": 0.0,
+          "spine_pitch": 0.0,
+          "spine_twist": 0.0,
+          "hand_l": [
+            NaN,
+            NaN,
+            0.0,
+            0.85
+          ],
+          "hand_r": [
+            NaN,
+            NaN,
+            0.0,
+            0.85
+          ],
+          "foot_l": [
+            NaN,
+            NaN,
+            90.0,
+            1.0
+          ],
+          "foot_r": [
+            NaN,
+            NaN,
+            90.0,
+            1.0
+          ],
+          "head_look": [
+            0.0,
+            0.0,
+            1700.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "u": 0.24,
+        "pose": {
+          "pelvis": [
+            0.0,
+            -20.0,
+            405.0
+          ],
+          "tilt": 72.0,
+          "yaw": 0.0,
+          "roll": 0.0,
+          "spine_pitch": 0.0,
+          "spine_twist": 0.0,
+          "hand_l": [
+            NaN,
+            NaN,
+            0.0,
+            1.0
+          ],
+          "hand_r": [
+            NaN,
+            NaN,
+            0.0,
+            1.0
+          ],
+          "foot_l": [
+            NaN,
+            NaN,
+            90.0,
+            1.0
+          ],
+          "foot_r": [
+            NaN,
+            NaN,
+            90.0,
+            1.0
+          ],
+          "head_look": [
+            0.0,
+            0.0,
+            1700.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "u": 0.38,
+        "pose": {
+          "pelvis": [
+            0.0,
+            -20.0,
+            400.0
+          ],
+          "tilt": 72.0,
+          "yaw": 0.0,
+          "roll": 0.0,
+          "spine_pitch": 0.0,
+          "spine_twist": 0.0,
+          "hand_l": [
+            NaN,
+            NaN,
+            0.0,
+            1.0
+          ],
+          "hand_r": [
+            NaN,
+            NaN,
+            0.0,
+            1.0
+          ],
+          "foot_l": [
+            170.0,
+            -380.0,
+            460.0,
+            1.0
+          ],
+          "foot_r": [
+            -170.0,
+            -380.0,
+            460.0,
+            1.0
+          ],
+          "head_look": [
+            0.0,
+            0.0,
+            1700.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "u": 0.64,
+        "pose": {
+          "pelvis": [
+            0.0,
+            -20.0,
+            396.0
+          ],
+          "tilt": 74.0,
+          "yaw": 0.0,
+          "roll": 0.0,
+          "spine_pitch": 0.0,
+          "spine_twist": 0.0,
+          "hand_l": [
+            NaN,
+            NaN,
+            0.0,
+            1.0
+          ],
+          "hand_r": [
+            NaN,
+            NaN,
+            0.0,
+            1.0
+          ],
+          "foot_l": [
+            170.0,
+            -380.0,
+            460.0,
+            1.0
+          ],
+          "foot_r": [
+            -170.0,
+            -380.0,
+            460.0,
+            1.0
+          ],
+          "head_look": [
+            0.0,
+            0.0,
+            1700.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "u": 0.78,
+        "pose": {
+          "pelvis": [
+            0.0,
+            -20.0,
+            405.0
+          ],
+          "tilt": 72.0,
+          "yaw": 0.0,
+          "roll": 0.0,
+          "spine_pitch": 0.0,
+          "spine_twist": 0.0,
+          "hand_l": [
+            NaN,
+            NaN,
+            0.0,
+            1.0
+          ],
+          "hand_r": [
+            NaN,
+            NaN,
+            0.0,
+            1.0
+          ],
+          "foot_l": [
+            NaN,
+            NaN,
+            90.0,
+            1.0
+          ],
+          "foot_r": [
+            NaN,
+            NaN,
+            90.0,
+            1.0
+          ],
+          "head_look": [
+            0.0,
+            0.0,
+            1700.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "u": 0.9,
+        "pose": {
+          "pelvis": [
+            0.0,
+            -10.0,
+            480.0
+          ],
+          "tilt": 62.0,
+          "yaw": 0.0,
+          "roll": 0.0,
+          "spine_pitch": 0.0,
+          "spine_twist": 0.0,
+          "hand_l": [
+            NaN,
+            NaN,
+            0.0,
+            0.15
+          ],
+          "hand_r": [
+            NaN,
+            NaN,
+            0.0,
+            0.15
+          ],
+          "foot_l": [
+            NaN,
+            NaN,
+            90.0,
+            1.0
+          ],
+          "foot_r": [
+            NaN,
+            NaN,
+            90.0,
+            1.0
+          ],
+          "head_look": [
+            0.0,
+            0.0,
+            1700.0,
+            0.0
+          ]
+        }
+      },
+      {
+        "u": 1.0,
+        "pose": {
+          "pelvis": [
+            0.0,
+            0.0,
+            620.0
+          ],
+          "tilt": 30.0,
+          "yaw": 0.0,
+          "roll": 0.0,
+          "spine_pitch": 0.0,
+          "spine_twist": 0.0,
+          "hand_l": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "hand_r": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "foot_l": [
+            NaN,
+            NaN,
+            90.0,
+            1.0
+          ],
+          "foot_r": [
+            NaN,
+            NaN,
+            90.0,
+            1.0
+          ],
+          "head_look": [
+            0.0,
+            0.0,
+            1700.0,
+            0.0
+          ]
+        }
+      }
+    ],
+    "camera": []
+  },
+  "pins": [],
+  "compiled": null,
+  "meta": {
+    "created_at": "2026-12-02T23:46:27.927134Z",
+    "updated_at": "2026-12-02T23:46:27.927142Z",
+    "source": "authored",
+    "tags": [
+      "freeze",
+      "hand-plant"
+    ]
+  }
+}

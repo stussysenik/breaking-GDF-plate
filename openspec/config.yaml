@@ -1,32 +1,25 @@
 schema: spec-driven
 
-# Project context (optional)
-# Add only constraints that should guide OpenSpec artifacts and workflows.
-# Include constraints an agent cannot infer by reading the code.
-# Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+context: |
+  Staged execution order:
+    1. stage1-dance-file-and-authoring-shell (dance-doc-v1 / .breakfloor.json, nested ES-module web shell, pure hand animation + floor pins + camera track, .webm / PNG zip export, uv idempotent setup)
+    2. stage2-force-plate-physics-and-gates (3x3 force-sensing plate Fz + shear, CoP, Gate 1 honesty, Plate tab telemetry)
+    3. stage3-articulated-mujoco-and-vision (22-capsule MJCF, bounded mj_jac QP IK, 500 Hz PD sandbox, real-tempo powermoves, bf vision mocap retargeting)
+  Rules:
+    - Keep Stage 1 pure kinematics/camera/export only; never fabricate Gate 1 PASS or plate physics in the browser.
+    - Keep dance-doc-v1 (.breakfloor.json) as the editable source of truth and .npz as the compiled physics/ML record.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+rules:
+  proposal:
+    - Always state what is deferred to later stages
+  tasks:
+    - Include an explicit verification step for every task
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+operations:
+  apply:
+    guidance:
+      - Execute stages strictly in order 1 -> 2 -> 3
+      - Keep test and validation summaries binary and exact
+  archive:
+    guidance:
+      - Run openspec validate --all --strict before and after archiving

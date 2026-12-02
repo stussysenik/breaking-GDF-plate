@@ -147,8 +147,17 @@ def validate_record(rec: dict) -> list[str]:
         elif key.ndim == 3 and spin.shape[0] != key.shape[0]:
             bad.append(f"spin frames: {spin.shape[0]} vs keypoints {key.shape[0]}")
 
-    # Also optional: the friction the motion demands per frame. A coefficient
-    # below zero is not a demand, it is a sign error somewhere upstream.
+    # Optional v1.1: tangential shear force per cell (Fx,Fy) and per-frame mu demand.
+    if "shear" in rec:
+        shear = np.asarray(rec["shear"], dtype=np.float64)
+        expected = (force.shape[0], N_TILES, CELLS_PER_TILE, 2) if force.ndim == 3 else None
+        if shear.ndim != 4 or shear.shape[1:] != (N_TILES, CELLS_PER_TILE, 2):
+            bad.append(f"shear shape: expected (T,{N_TILES},{CELLS_PER_TILE},2), got {shear.shape}")
+        elif expected is not None and shear.shape[0] != expected[0]:
+            bad.append(f"shear frames: {shear.shape[0]} vs force {expected[0]}")
+        elif shear.size and not np.isfinite(shear).all():
+            bad.append("shear values: expected finite numbers")
+
     if "mu_req" in rec:
         mu = np.asarray(rec["mu_req"], dtype=np.float64)
         if mu.ndim != 1:

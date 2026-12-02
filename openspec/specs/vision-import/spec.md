@@ -1,7 +1,7 @@
 # vision-import Specification
 
 ## Purpose
-TBD - created by archiving change deck-frame-camera-and-vision. Update Purpose after archive.
+Deterministic alignment, floor-plane fitting, and stature scaling of external posed-joint and mocap motion into the BREAKFLOOR rig and trial record contract.
 ## Requirements
 ### Requirement: Imported camera motion reaches the record contract deterministically
 `bf vision <motion.json>` SHALL turn posed joints into a trial record through three stated steps: fit the floor the contacts lie on and align it to the deck plane, scale the body from the capture's stature to the subject's, and solve forces with the same solver authored motion uses. It MUST write a `.npz` that `bf validate` accepts.

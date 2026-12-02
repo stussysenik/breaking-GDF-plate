@@ -13,7 +13,8 @@ from datetime import date
 import numpy as np
 
 from . import gates, record, rig
-from .moves import FPS, Move, build_combo_keypoints
+from .dance_doc import coerce_to_dance_doc, dance_doc_to_move
+from .moves import FPS, Move, _pose_to_dict, build_combo_keypoints
 from .rig import CONTACT_IDX, CONTACTS
 
 SOLVER = "bf 0.1.0"
@@ -29,7 +30,88 @@ class SolveConfig:
     friction: float = 1.2
     fps: float = FPS
     cross_check: bool = True
+    mode: str = "projected"
+    assist_pct: float = 0.0
+    stiffness: float = 1.0
     extra: dict = field(default_factory=dict)
+
+
+def solve_contact_wrenches(
+    contacts_xy: np.ndarray, com_xy: np.ndarray, F_net: np.ndarray, M_net_z: float
+) -> tuple[np.ndarray, float, float]:
+    """Distribute (Fx,Fy,Fz,Mz) over active contacts by weighted least squares.
+
+    Returns (wrench[N,3]=Fx,Fy,Fz, mu_req, unmet_spin_torque_nm).
+    """
+    n = len(contacts_xy)
+    if n == 0:
+        return np.zeros((0, 3)), 0.0, abs(float(M_net_z))
+    w = contact_weights(np.asarray(contacts_xy, dtype=float), np.asarray(com_xy, dtype=float))
+    F_net = np.asarray(F_net, dtype=float).reshape(3)
+    Fx, Fy, Fz = float(F_net[0]), float(F_net[1]), max(float(F_net[2]), 0.0)
+    # Unknowns: [fx0,fy0,fz0,...]
+    A = np.zeros((4, 3 * n))
+    b = np.array([Fx, Fy, Fz, float(M_net_z)], dtype=float)
+    W = np.zeros(3 * n)
+    for i, (x, y) in enumerate(np.asarray(contacts_xy, dtype=float)):
+        j = 3 * i
+        A[0, j] = 1.0
+        A[1, j + 1] = 1.0
+        A[2, j + 2] = 1.0
+        A[3, j] = -y
+        A[3, j + 1] = x
+        wi = max(float(w[i]), 1e-6)
+        W[j:j+3] = [1.0 / wi, 1.0 / wi, 1.0 / wi]
+    # Prefer weighted minimum-norm solution; keep fz >= 0 via simple projection.
+    try:
+        from scipy.optimize import lsq_linear
+        sw = np.sqrt(W)
+        Aw = A / sw[None, :]
+        lo = np.full(3 * n, -np.inf)
+        hi = np.full(3 * n, np.inf)
+        for i in range(n):
+            lo[3*i+2] = 0.0
+        res = lsq_linear(Aw, b, bounds=(lo * sw, hi * sw), lsmr_tol='auto')
+        x = res.x / sw
+    except Exception:
+        x = np.linalg.lstsq(A, b, rcond=None)[0]
+        for i in range(n):
+            x[3*i+2] = max(0.0, x[3*i+2])
+    wrench = x.reshape(n, 3)
+    fz_sum = float(wrench[:, 2].sum())
+    if fz_sum > 1e-6 and Fz > 0:
+        wrench[:, 2] *= Fz / fz_sum
+    pred_mz = float((-np.asarray(contacts_xy)[:,1] * wrench[:,0] + np.asarray(contacts_xy)[:,0] * wrench[:,1]).sum())
+    unmet = abs(float(M_net_z) - pred_mz)
+    mu = 0.0
+    for i in range(n):
+        fzi = max(float(wrench[i,2]), 1e-6)
+        mu = max(mu, float(np.hypot(wrench[i,0], wrench[i,1]) / fzi))
+    return wrench, float(mu), float(unmet)
+
+
+def solve_dance_doc(doc: dict, cfg: SolveConfig = SolveConfig()) -> tuple[dict, dict]:
+    doc = coerce_to_dance_doc(doc)
+    move = dance_doc_to_move(doc)
+    subject = doc.get("subject", {})
+    doc_cfg = SolveConfig(
+        mass_kg=float(subject.get("mass_kg", cfg.mass_kg)),
+        height_mm=float(subject.get("height_mm", cfg.height_mm)),
+        speed=cfg.speed, friction=cfg.friction, fps=float(doc.get("fps", cfg.fps)),
+        cross_check=cfg.cross_check, mode=cfg.mode, assist_pct=cfg.assist_pct, stiffness=cfg.stiffness,
+        extra={**cfg.extra, "dance_doc": doc.get("id")},
+    )
+    rec, report = solve([move], doc_cfg, extra_meta={"dance_doc_pins": doc.get("pins", []), "dance_doc": doc.get("id")})
+    rec["meta"]["source"] = "dance-doc-v1"
+    rec["meta"]["dance_doc_id"] = doc.get("id")
+    rec["meta"]["dance_doc"] = doc
+    rec["meta"]["move"] = {
+        "name": move.name, "duration": move.duration, "bpm": move.bpm,
+        "tags": list(move.tags), "keys": [[u, _pose_to_dict(p)] for u, p in move.keys],
+    }
+    report["compiled"] = {"schema": "dance-doc-v1", "id": doc.get("id"), "dirty": False, "summary": {"gates": rec.get("gates", {}), "peak_bw": report.get("peak_bw"), "mu_req": report.get("friction_req")}}
+    return rec, report
+
 
 
 # The record's camera block is what lets a viewer stand where the phone stood.
@@ -204,13 +286,13 @@ def hull_distance(point: np.ndarray, pts: np.ndarray) -> float:
 
 
 def solve(
-    moves: list[Move], cfg: SolveConfig = SolveConfig()
+    moves: list[Move], cfg: SolveConfig = SolveConfig(), extra_meta: dict | None = None
 ) -> tuple[dict, dict]:
     """Solve authored intentions into a record."""
     if not moves:
         raise ValueError("at least one move is required")
     kp, reach = build_combo_keypoints(moves, cfg.height_mm, cfg.fps)
-    return solve_keypoints(kp, cfg, reach=float(reach.max()), moves=moves)
+    return solve_keypoints(kp, cfg, reach=float(reach.max()), moves=moves, extra_meta=extra_meta)
 
 
 def solve_keypoints(
@@ -222,17 +304,34 @@ def solve_keypoints(
     source: str = "authored",
     extra_meta: dict | None = None,
 ) -> tuple[dict, dict]:
-    """Forces and gates for a trajectory already in the rig's 25-joint shape.
-
-    `solve` derives that trajectory from authored intentions; imported camera
-    motion arrives as keypoints. Both end here, so a record means the same
-    thing whichever way the motion was obtained.
-    """
-    kp = np.asarray(kp, dtype=np.float64)
-    joint_step = float(np.linalg.norm(np.diff(kp, axis=0), axis=2).max()) if len(kp) > 1 else 0.0
+    """Solve keypoints into a record."""
+    kp = np.asarray(kp, dtype=float)
+    if kp.ndim != 3 or kp.shape[1:] != (rig.N, 3):
+        raise ValueError(f"keypoints must be (T, {rig.N}, 3), got {kp.shape}")
     frames = kp.shape[0]
+    if frames < 2:
+        raise ValueError("need at least 2 frames")
+
+    loop = rig.closes(kp, cfg.fps) if not moves else len(moves) == 1 and rig.closes(kp, cfg.fps)
+    sim_meta = {"mode": str(cfg.mode), "assist_pct": float(cfg.assist_pct), "stiffness": float(cfg.stiffness)}
+    if str(cfg.mode) == 'mujoco_sim':
+        try:
+            from .dance_doc import move_to_dance_doc
+            from .physics_solve import simulate_mujoco_pd, solve_ik_sequence, project_ballistic_flight
+            if moves and len(moves)==1:
+                doc = move_to_dance_doc(moves[0], {"height_mm":cfg.height_mm,"mass_kg":cfg.mass_kg})
+            else:
+                doc = {"id":"sim","name":"sim","fps":cfg.fps,"duration_s":frames/cfg.fps,"subject":{"height_mm":cfg.height_mm,"mass_kg":cfg.mass_kg},
+                       "tracks":{"body":[{"u":0.0,"pose":{}}],"camera":[]},"pins":[],"compiled":None,"meta":{}}
+            sim = simulate_mujoco_pd(doc, fps=cfg.fps, speed=cfg.speed, friction=cfg.friction, kp_scale=cfg.stiffness, assist_pct=cfg.assist_pct)
+            sim_kp = np.asarray(sim.get('keypoints', kp), dtype=float)
+            if sim_kp.shape == kp.shape:
+                kp = sim_kp
+            sim_meta.update({k:v for k,v in sim.items() if k!='keypoints'})
+        except Exception as exc:
+            sim_meta['engine_error'] = f"{type(exc).__name__}: {exc}"
+    joint_step = float(np.linalg.norm(np.diff(kp, axis=0), axis=2).max()) if len(kp) > 1 else 0.0
     seam_pose_mm, seam_vel_mm_s = rig.seam_gaps(kp, cfg.fps)
-    loop = rig.closes(kp, cfg.fps)
     com, _vel, acc = rig.com_derivatives(kp, cfg.fps, cfg.speed, periodic=loop)
 
     # Rotation, and the hinges that have to allow it.
@@ -255,22 +354,33 @@ def solve_keypoints(
     cells = record.cell_positions()
     tiles = record.tile_centres()
     force = np.zeros((frames, record.N_TILES, record.CELLS_PER_TILE))
+    shear = np.zeros((frames, record.N_TILES, record.CELLS_PER_TILE, 2))
     cop_err = np.zeros(frames)
     unsupported = 0
-    # Per frame: the smallest friction coefficient the contacts can meet the
-    # motion with, the vertical-axis couple grip supplies, and whatever no
-    # arrangement of forces at those points could supply.
     friction_req = np.zeros(frames)
     friction_spin = np.zeros(frames)
     unmet_spin = np.zeros(frames)
     force_xy = cfg.mass_kg * acc[:, :2]
     cue = -1
 
+    pin_spans = []
+    if moves and len(moves)==1 and extra_meta and isinstance(extra_meta.get('dance_doc_pins'), list):
+        pin_spans = extra_meta.get('dance_doc_pins')
     contacts = contact_sets(kp)
     for t, idx in enumerate(contacts):
+        if pin_spans:
+            u = t / max(1, frames - 1)
+            extra = []
+            for pin in pin_spans:
+                if not isinstance(pin, dict): continue
+                j = pin.get('joint')
+                if j not in rig.IDX: continue
+                u0, u1 = float(pin.get('u0',0)), float(pin.get('u1',1))
+                if u0 - 1e-6 <= u <= u1 + 1e-6:
+                    extra.append(rig.IDX[j])
+            if extra:
+                idx = np.unique(np.concatenate([idx, np.array(extra, dtype=int)]))
         demand = float(total_fz[t])
-        # Two impossible states: the body needs upward support with nothing on
-        # the deck, or the deck would have to pull the body down.
         if idx.size == 0:
             if demand > 0.05 * cfg.mass_kg * 9.81:
                 unsupported += 1
@@ -286,17 +396,27 @@ def solve_keypoints(
         if fz > 1.0:
             loaded = cells[cell_force > 1e-3 * fz]
             cop_err[t] = hull_distance(cop_req, loaded)
-        # Grip answers two demands at once: the horizontal force that
-        # accelerates the COM, and the couple that changes the vertical spin. A
-        # vertical load has no moment about z, so the second one can only come
-        # from tangential force at the contacts.
-        shares = contact_weights(contact_xy, com[t, :2])
-        _tangent, mu, supplied, unmet = rig.tangential_friction(
-            contact_xy, com[t, :2], shares * fz, force_xy[t], float(hz_rate[t, 0])
+        wrench, mu, unmet = solve_contact_wrenches(
+            contact_xy, com[t, :2], np.array([force_xy[t, 0], force_xy[t, 1], fz]), float(hz_rate[t, 0])
         )
         friction_req[t] = mu
-        friction_spin[t] = supplied
+        friction_spin[t] = float(hz_rate[t, 0]) - unmet * np.sign(hz_rate[t, 0] or 1.0)
         unmet_spin[t] = unmet
+        shares = contact_weights(contact_xy, com[t, :2])
+        shear_flat = shear[t].reshape(record.N_CELLS, 2)
+        for k, contact in enumerate(contact_xy):
+            td2 = ((tiles - contact) ** 2).sum(axis=1)
+            tw = 1.0 / (td2 + SOFT_MM2)
+            nearest = np.argsort(tw)[-4:]
+            tw = tw[nearest]; tw = tw / tw.sum()
+            for tile, share in zip(nearest, tw):
+                u = float(np.clip((contact[0] - tiles[tile, 0]) / record.CELL_OFFSET_MM, -1, 1))
+                v = float(np.clip((contact[1] - tiles[tile, 1]) / record.CELL_OFFSET_MM, -1, 1))
+                lever = np.array([(1+u)*(1+v),(1-u)*(1+v),(1-u)*(1-v),(1+u)*(1-v)]) / 4.0
+                base = tile * record.CELLS_PER_TILE
+                for ci in range(record.CELLS_PER_TILE):
+                    shear_flat[base + ci] += shares[k] * share * lever[ci] * wrench[k, :2]
+        shear[t] = shear_flat.reshape(record.N_TILES, record.CELLS_PER_TILE, 2)
 
     residual_pct = 0.0
     cross_check = "self"
@@ -370,19 +490,16 @@ def solve_keypoints(
         spin_torque_nm=spin_torque,
         tipping_torque_nm=tipping_torque,
         vertical_torque_nm=vertical_torque,
+        assist_pct=float(cfg.assist_pct),
+        mode=str(cfg.mode),
     )
 
     K, R, tvec = camera_block()
     rec = {
         "force": force.astype(np.float32),
+        "shear": shear.astype(np.float32),
         "keypoints": kp.astype(np.float32),
-        # Angular momentum about the COM, kg m^2/s. Optional in contract v1: a
-        # reader that does not need it must ignore it, and one that does must
-        # find it, because the workbench's spin display is not a re-derivation.
         "spin": spin.astype(np.float32),
-        # Friction the recorded motion demands, per frame. Optional in v1 like
-        # `spin`: the workbench's grip control reads it rather than re-deriving
-        # an acceleration in the browser.
         "mu_req": friction_req.astype(np.float32),
         "K": K,
         "R": R,
@@ -429,6 +546,8 @@ def solve_keypoints(
                 "spin_torque_nm": round(spin_torque, 2),
                 "tipping_torque_nm": round(tipping_torque, 2),
                 "vertical_torque_nm": round(vertical_torque, 4),
+                "shear_torque_nm": round(grip_spin_nm, 2),
+                "unmet_spin_torque_nm": round(unmet_spin_nm, 2),
                 "grip_torque_nm": round(grip_spin_nm, 2),
                 "unmet_torque_nm": round(unmet_spin_nm, 2),
                 "law": (
@@ -447,6 +566,11 @@ def solve_keypoints(
                     "bound on the friction the move needs"
                 ),
             },
+            "shear": {"shape": list(shear.shape), "units": "N", "components": ["Fx", "Fy"]},
+            "mode": str(cfg.mode),
+            "assist_pct": float(cfg.assist_pct),
+            "stiffness": float(cfg.stiffness),
+            "sim": sim_meta,
             **(extra_meta or {}),
         },
     }
