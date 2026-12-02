@@ -16,7 +16,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .moves import MOVES, get_move
+from .moves import MOVES, get_move, move_from_dict
 from .rig import BASE_HEIGHT_MM
 from .solve import SolveConfig, solve
 from .webexport import bundle_payload
@@ -61,7 +61,7 @@ def _move_list(spec: str) -> list:
     return [get_move(part) for part in spec.split(",") if part.strip()]
 
 
-def solve_request(query: dict) -> dict:
+def solve_request(query: dict, custom: dict | None = None) -> dict:
     """Turn query parameters into a bundle. Raises KeyError on an unknown move."""
     mass = _number(query, "mass", 70.0, 30.0, 160.0)
     height_cm = _number(query, "height", BASE_HEIGHT_MM / 10.0, 130.0, 220.0)
@@ -75,6 +75,14 @@ def solve_request(query: dict) -> dict:
     )
 
     entries: list[tuple[str, list[str], dict]] = []
+    if custom and custom.get("move"):
+        move = move_from_dict(custom["move"])
+        rec, _rep = solve([move], cfg)
+        rec["meta"]["move"] = custom["move"]
+        rec["meta"]["source"] = "authored-custom"
+        entries.append((move.name, list(move.tags), rec))
+        return bundle_payload(entries)
+
     for move in _move_list(query.get("moves", ["all"])[0]):
         rec, _rep = solve([move], cfg)
         entries.append((move.name, list(move.tags), rec))
@@ -105,6 +113,19 @@ def make_handler(directory: Path, cache: Cache):
             self.end_headers()
             self.wfile.write(body)
 
+        def _read_json(self) -> dict:
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = 0
+            raw = self.rfile.read(max(0, length))
+            if not raw:
+                return {}
+            try:
+                return json.loads(raw.decode("utf-8"))
+            except json.JSONDecodeError:
+                return {}
+
         def do_GET(self):  # noqa: N802 - http.server API
             parsed = urlparse(self.path)
             if parsed.path == "/health":
@@ -134,6 +155,28 @@ def make_handler(directory: Path, cache: Cache):
                     self._json({"error": f"{type(exc).__name__}: {exc}"}, 500)
                     return
                 cache.put(key, body)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):  # noqa: N802 - http.server API
+            parsed = urlparse(self.path)
+            if parsed.path != "/solve":
+                self._json({"error": "not found"}, 404)
+                return
+            query = parse_qs(parsed.query)
+            payload = self._read_json()
+            try:
+                body = json.dumps(solve_request(query, payload), separators=(",", ":")).encode()
+            except (KeyError, ValueError, TypeError) as exc:
+                self._json({"error": str(exc).strip("'\"")}, 400)
+                return
+            except Exception as exc:  # noqa: BLE001 - report, never traceback
+                self._json({"error": f"{type(exc).__name__}: {exc}"}, 500)
+                return
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))

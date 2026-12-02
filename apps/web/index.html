@@ -79,6 +79,9 @@ select{font:inherit;color:inherit;background:var(--surface);border:1px solid var
 .mv .add:hover{color:var(--ink);border-color:var(--ink)}
 .kv span:nth-child(odd){color:var(--muted)}
 .kv span:nth-child(even){font-variant-numeric:tabular-nums}
+#author{width:100%;min-height:180px;resize:vertical;background:var(--surface);color:var(--ink);
+ border:1px solid var(--line);border-radius:3px;padding:8px;font:11px/1.4 var(--font)}
+#author:focus{outline:1px solid var(--ink);border-color:var(--ink)}
 footer{height:36px;display:flex;align-items:center;gap:10px;padding:0 12px;
  border-top:1px solid var(--line);background:var(--surface);font-size:11px;color:var(--muted)}
 #track{position:relative;flex:1;height:26px;display:flex;align-items:center}
@@ -128,6 +131,12 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
   <div class="block"><h2>Combo</h2><div id="chips" class="chips"></div>
    <div class="row"><button id="comboSolve">Solve combo</button><button id="comboClear">Clear</button></div>
    <div class="u" id="comboNote" style="margin-top:6px">+ on a move appends it to the combo</div></div>
+  <div class="block"><h2>Author</h2>
+   <div class="u" style="margin-bottom:6px">Edit keyframes as JSON, then solve and export.</div>
+   <textarea id="author" spellcheck="false" aria-label="Move keyframes JSON"></textarea>
+   <div class="row" style="margin-top:6px"><button id="loadMove">Load current</button><button id="applyMove">Apply &amp; solve</button></div>
+   <div class="row" style="margin-top:6px"><button id="exportMove">Export move</button><button id="exportRecord">Export record</button></div>
+   <div class="u" id="authorNote" style="margin-top:6px">manual keyframes · live solve via bf serve</div></div>
   <div class="block"><h2>Gates</h2><div id="gates"></div></div>
   <div class="block"><h2>Angular momentum · H₂</h2><div id="spark"></div>
    <div class="u">kg·m²/s about the vertical, derived from the same keypoints as the forces. The cell loads are vertical and cannot change it: the couple comes from grip.</div></div>
@@ -231,6 +240,7 @@ const S = {
   mass: 70, tempo: 1, tile: -1, trails: [], last: performance.now(),
   subject: {height: 175, mass: 70, floor: 1.2, speed: 1},
   combo: [],
+  author: null,
 };
 
 const TILE = (i) => i >> 2;
@@ -275,7 +285,7 @@ function syncControls() {
   modeLine();
 }
 
-async function solveNow(names, combo) {
+async function solveNow(names, combo, customMove) {
   const p = new URLSearchParams({
     mass: S.subject.mass, height: S.subject.height,
     floor: S.subject.floor, speed: S.subject.speed,
@@ -285,7 +295,12 @@ async function solveNow(names, combo) {
   const seq = ++SOLVE.seq;
   SOLVE.busy = true; modeLine();
   try {
-    const res = await fetch('./solve?' + p.toString());
+    const opts = customMove ? {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({move: customMove}),
+    } : {};
+    const res = await fetch('./solve?' + p.toString(), opts);
     if (seq !== SOLVE.seq) return;                 // superseded by a newer drag
     const data = await res.json();
     if (!res.ok) { SOLVE.busy = false; status(`solve failed: ${data.error || res.status}`); return; }
@@ -303,6 +318,7 @@ async function solveNow(names, combo) {
       const focus = S.bundle.records.find(r => r.id === keep);
       if (focus) S.rec = focus;
     }
+    if (customMove && data.records[0]) S.rec = data.records[0];
     SOLVE.busy = false;
     refresh();
     modeLine();
@@ -316,6 +332,10 @@ function scheduleSolve() {
   if (!SOLVE.live) return;
   clearTimeout(SOLVE.timer);
   SOLVE.timer = setTimeout(() => {
+    if (S.rec && S.rec.meta && S.rec.meta.source === 'authored-custom') {
+      solveNow([], [], S.author || (S.rec.meta && S.rec.meta.move));
+      return;
+    }
     if (S.rec && S.rec.id.startsWith('Combo')) {
       // A combo selected from the library carries its own move list; adopt it so
       // the new subject re-solves the thing that is on screen.
@@ -430,7 +450,11 @@ function pick(id) {
   $('total').textContent = S.rec.frames;
   $('scrub').max = S.rec.frames - 1;
   buildMoves(); renderChips(); panel(); marks(); paint();
-  if (SOLVE.live && !matches(rec)) solveNow([id], S.combo);
+  if (S.rec.meta && S.rec.meta.move) loadAuthor(S.rec.meta.move);
+  if (SOLVE.live && !matches(rec)) {
+    if (S.rec.meta && S.rec.meta.source === 'authored-custom') solveNow([], [], S.author || S.rec.meta.move);
+    else solveNow([id], S.combo);
+  }
 }
 
 /* Re-point at the same id after new records arrive, keeping the frame. */
@@ -443,6 +467,7 @@ function refresh() {
   $('total').textContent = S.rec.frames;
   $('scrub').max = S.rec.frames - 1;
   buildMoves(); renderChips(); panel(); marks(); paint();
+  if (S.rec.meta && S.rec.meta.move) loadAuthor(S.rec.meta.move);
 }
 
 /* ------------------------------------------------------- force derivation --- */
@@ -681,6 +706,44 @@ function readouts(f, force, bwN, r) {
   ].map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('');
 }
 
+function downloadText(name, text, type = 'application/json') {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type}));
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function sampleMoveTemplate() {
+  const r = S.rec;
+  if (r && r.meta && r.meta.move) return JSON.parse(JSON.stringify(r.meta.move));
+  return {
+    name: 'Custom move',
+    duration: 2.0,
+    bpm: 120,
+    tags: ['custom'],
+    keys: [
+      [0.0, {pelvis:[0,0,950], tilt:0, yaw:0, roll:0, hand_l:[0,0,0,0], hand_r:[0,0,0,0], foot_l:["nan","nan",90,1], foot_r:["nan","nan",90,1]}],
+      [0.5, {pelvis:[60,0,920], tilt:6, yaw:20, roll:0, hand_l:[0,0,0,0], hand_r:[0,0,0,0], foot_l:["nan","nan",90,1], foot_r:["nan","nan",90,1]}],
+      [1.0, {pelvis:[0,0,950], tilt:0, yaw:0, roll:0, hand_l:[0,0,0,0], hand_r:[0,0,0,0], foot_l:["nan","nan",90,1], foot_r:["nan","nan",90,1]}],
+    ],
+  };
+}
+
+function loadAuthor(move) {
+  const m = move || sampleMoveTemplate();
+  S.author = m;
+  $('author').value = JSON.stringify(m, null, 2);
+  $('authorNote').textContent = `editing ${m.name || 'custom'} · ${m.keys ? m.keys.length : 0} keyframes`;
+}
+
+function currentAuthorMove() {
+  const m = JSON.parse($('author').value);
+  if (!m.name) m.name = 'Custom move';
+  S.author = m;
+  return m;
+}
+
 function panel() {
   if (!S.rec) return;
   const r = S.rec, g = r.gates;
@@ -917,6 +980,36 @@ $('comboSolve').onclick = () => {
   solveNow([], S.combo);
 };
 $('comboClear').onclick = () => { S.combo = []; renderChips(); };
+$('loadMove').onclick = () => { loadAuthor(S.rec && S.rec.meta && S.rec.meta.move ? S.rec.meta.move : sampleMoveTemplate()); };
+$('applyMove').onclick = async () => {
+  try {
+    const move = currentAuthorMove();
+    if (!SOLVE.live) { $('authorNote').textContent = 'needs bf serve for live solve/export'; return; }
+    $('authorNote').textContent = `solving ${move.name}…`;
+    await solveNow([], [], move);
+    $('authorNote').textContent = `applied ${move.name} · ${S.rec.frames} frames`;
+  } catch (err) {
+    $('authorNote').textContent = `invalid move: ${err.message}`;
+  }
+};
+$('exportMove').onclick = () => {
+  try {
+    const move = currentAuthorMove();
+    downloadText(`${(move.name || 'move').toLowerCase().replace(/[^a-z0-9]+/g,'-')}.move.json`, JSON.stringify(move, null, 2));
+  } catch (err) { $('authorNote').textContent = `invalid move: ${err.message}`; }
+};
+$('exportRecord').onclick = () => {
+  if (!S.rec) return;
+  const payload = {
+    schema: S.bundle.schema, built: S.bundle.built, solver: S.bundle.solver,
+    joints: S.bundle.joints, bones: S.bundle.bones, cells: S.bundle.cells,
+    mass_fraction: S.bundle.mass_fraction, tile_centres: S.bundle.tile_centres,
+    channel_order: S.bundle.channel_order, deck_mm: S.bundle.deck_mm,
+    tile_pitch_mm: S.bundle.tile_pitch_mm, cell_offset_mm: S.bundle.cell_offset_mm,
+    K: S.bundle.K, R: S.bundle.R, t: S.bundle.t, ...S.rec,
+  };
+  downloadText(`${(S.rec.id || 'record').toLowerCase().replace(/[^a-z0-9]+/g,'-')}.record.json`, JSON.stringify(payload));
+};
 $('theme').onclick = () => {
   const dark = document.documentElement.dataset.theme !== 'dark';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';

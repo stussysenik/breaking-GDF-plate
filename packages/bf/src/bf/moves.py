@@ -425,6 +425,89 @@ def build_move_keypoints(
     return _build_move(move, height_mm, fps, schedule)[:2]
 
 
+def move_from_dict(data: dict) -> Move:
+    """Build a Move from a plain dict (JSON-friendly, manual authoring)."""
+    name = str(data.get("name", "Custom"))
+    duration = float(data.get("duration", 2.0))
+    if duration <= 0:
+        raise ValueError("duration must be > 0")
+    bpm = float(data.get("bpm", 120.0))
+    tags = tuple(str(t) for t in data.get("tags", ("custom",)))
+    keys = []
+    for item in data.get("keys", []):
+        u = float(item[0] if isinstance(item, (list, tuple)) else item["t"])
+        raw = item[1] if isinstance(item, (list, tuple)) else item["pose"]
+        keys.append((u, _pose_from_dict(raw)))
+    if len(keys) < 2:
+        raise ValueError("a move needs at least two keyframes")
+    keys.sort(key=lambda k: k[0])
+    return Move(name=name, duration=duration, keys=keys, bpm=bpm, tags=tags)
+
+
+def _pose_from_dict(raw: dict | Pose) -> Pose:
+    if isinstance(raw, Pose):
+        return raw
+
+    def vec3(v, default=(0.0, 0.0, 0.0)):
+        if v is None:
+            return tuple(float(x) for x in default)
+        return (float(v[0]), float(v[1]), float(v[2]))
+
+    def target(v, default=(0.0, 0.0, 0.0, 0.0)):
+        if v is None:
+            return tuple(float(x) for x in default)
+        vals = list(v)
+        while len(vals) < 4:
+            vals.append(default[len(vals)])
+        out = []
+        for i, x in enumerate(vals[:4]):
+            if x is None or (isinstance(x, str) and x.lower() == "nan"):
+                out.append(float("nan") if i < 2 else float(default[i]))
+            else:
+                out.append(float(x))
+        return tuple(out)
+
+    return Pose(
+        pelvis=vec3(raw.get("pelvis"), (0.0, 0.0, 900.0)),
+        tilt=float(raw.get("tilt", 0.0)),
+        yaw=float(raw.get("yaw", 0.0)),
+        roll=float(raw.get("roll", 0.0)),
+        hand_l=target(raw.get("hand_l"), (0.0, 0.0, 0.0, 0.0)),
+        hand_r=target(raw.get("hand_r"), (0.0, 0.0, 0.0, 0.0)),
+        foot_l=target(raw.get("foot_l"), (0.0, 0.0, 0.0, 0.0)),
+        foot_r=target(raw.get("foot_r"), (0.0, 0.0, 0.0, 0.0)),
+    )
+
+
+def _jsonable(v):
+    if isinstance(v, float) and np.isnan(v):
+        return "nan"
+    return v
+
+
+def _pose_to_dict(pose: Pose) -> dict:
+    return {
+        "pelvis": [_jsonable(x) for x in pose.pelvis],
+        "tilt": _jsonable(pose.tilt),
+        "yaw": _jsonable(pose.yaw),
+        "roll": _jsonable(pose.roll),
+        "hand_l": [_jsonable(x) for x in pose.hand_l],
+        "hand_r": [_jsonable(x) for x in pose.hand_r],
+        "foot_l": [_jsonable(x) for x in pose.foot_l],
+        "foot_r": [_jsonable(x) for x in pose.foot_r],
+    }
+
+
+def move_to_dict(move: Move) -> dict:
+    return {
+        "name": move.name,
+        "duration": move.duration,
+        "bpm": move.bpm,
+        "tags": list(move.tags),
+        "keys": [[u, _pose_to_dict(pose)] for u, pose in move.keys],
+    }
+
+
 def build_combo_keypoints(
     moves: list[Move], height_mm: float, fps: float = FPS, blend_frames: int = 24
 ) -> tuple[np.ndarray, np.ndarray]:

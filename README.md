@@ -9,10 +9,73 @@ keyframes become forces, and the forces become a verdict.
 
 ## Run it
 
-Python 3.12 with the `bf` package installed from `packages/bf`:
+### Prereqs
+- Python 3.12 (`python3`)
+- `numpy`, `scipy` available to that Python
+- Optional: `pytest` for tests, `imgui-bundle`/`moderngl`/`glfw` for studio, `mujoco` for cross-check
 
+In this workspace, deps are often available in `/home/senik/.local/aider-venv/lib/python3.12/site-packages`; the dev scripts/Makefile include that path by default.
+
+### Quick start (live workbench)
 ```sh
-pip install -e packages/bf[studio,physics]
+make dev
+# or: ./scripts/dev.sh
+# open http://127.0.0.1:8765/
+```
+
+`make dev` runs `bf serve`: static `apps/web` + live `/solve`. Use this for real subject/height/floor/speed solves and the Author panel.
+
+### Other commands
+```sh
+make solve   # bake apps/web/records.json
+make web     # static server only, no /solve
+make test    # pytest packages/bf/tests -q
+```
+
+Equivalent raw commands:
+```sh
+PYTHONPATH=/home/senik/.local/aider-venv/lib/python3.12/site-packages:packages/bf/src \
+  python3 -m bf serve --host 127.0.0.1 --port 8765 --dir apps/web
+
+PYTHONPATH=/home/senik/.local/aider-venv/lib/python3.12/site-packages:packages/bf/src \
+  python3 -m bf web --out apps/web/records.json
+```
+
+## Services / ports
+
+| Port | Service | Started by | Purpose |
+|---:|---|---|---|
+| `8765` | `bf serve` (ThreadingHTTPServer) | `make dev`, `./scripts/dev.sh`, `bf serve` | Serves `apps/web/` and live solve API |
+
+### `bf serve` endpoints
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/health` | Liveness/solver info: `{"ok":true,"solver":"bf","moves":[...]}` |
+| `GET` | `/solve?mass=&height=&floor=&speed=&moves=&combo=` | Solve selected moves/combo with subject params; returns `web-2` bundle JSON |
+| `POST` | `/solve` (same query) + body `{"move": {...}}` | Solve custom authored move; returns `web-2` bundle JSON |
+| `GET` | `/*` | Static files from `apps/web/` (`index.html`, `records.json`, vendor JS, exports loaded by URL) |
+
+No other HTTP services are defined by default. `bf studio` is a desktop window, not a network service.
+
+## Frontend
+
+Current web workbench is **vanilla JS + HTML/CSS + vendored Three.js** (`apps/web/index.html`, `apps/web/vendor/three.module.js`). No build step, no Vue/React runtime.
+
+Vue.js would be a good fit if/when the Author panel grows into a real keyframe editor (timeline, draggable handles, form validation, stateful panels). For the current minimal manual JSON editor, keeping it dependency-free is simpler.
+
+## System diagram
+
+```mermaid
+flowchart LR
+  A[Author JSON / Move library / Imported motion] --> B[bf core\npackages/bf/src/bf\nrig · moves · solve · gates]
+  B -->|bf solve/web/export-web| C[(Artifacts\ndata/records/*.npz\napps/web/records.json\n*.web.json / *.record.json)]
+  B --> D[bf serve :8765]
+  C --> E[Browser workbench\napps/web/index.html\nThree.js + vanilla JS]
+  D -->|GET / static| E
+  D -->|GET /health| E
+  D -->|GET /solve| E
+  D -->|POST /solve custom move| E
+  E -->|Author: Load/Apply/Export move\nExport record| D
 ```
 
 | Command | Does | Output |
@@ -28,26 +91,11 @@ pip install -e packages/bf[studio,physics]
 | `bf export-web <file>` | one record as browser JSON | `*.web.json` |
 | `bf studio` | the desktop workbench | window |
 
-Run the workbench with a real subject:
+`bf serve` is the whole difference between a video and an instrument. The page is static; `/solve` turns subject/floor/speed changes into physics. Bind is loopback by default.
 
-```sh
-bf web       # bake the seven records once
-bf serve     # serve them and answer /solve for any body
-open http://127.0.0.1:8765/
-```
+Without `bf serve`, the page works from any static server (`python3 -m http.server -d apps/web`): mass/speed derive from baked records; height/floor friction need the solver.
 
-`bf serve` is the whole difference between a video and an instrument. The page
-itself is a static site; the endpoint is what turns the height, mass, floor and
-speed sliders into a physics solve instead of a redraw. Bind is loopback by
-default — this is a local workbench, not a service.
-
-Without it, the same page still works from any static server (`python3 -m
-http.server -d apps/web`): mass and speed are then derived exactly from the
-baked 70 kg record, and the panel says so. Height and floor friction need the
-solver, because height changes the trajectory and friction changes the verdict.
-
-`?record=path/to/record.web.json` loads a different file; dropping one on the
-stage does the same.
+`?record=path/to/record.web.json` loads a different file; dropping one on the stage does the same.
 
 ## Choose your body
 
@@ -174,16 +222,21 @@ end really is not its start.
 
 ## Layout
 
+Opinionated: product code in `apps/` + `packages/`, generated/solved artifacts in `data/` and `apps/web/records.json`, specs/docs in `openspec/` + `docs/`, scripts at root.
+
 | Path | Role |
 |---|---|
-| `packages/bf/` | the whole core: record, rig, moves, solver, gates, studio |
-| `apps/web/` | static Three.js workbench, vendored three.js, solved bundle |
-| `data/records/` | solved `.npz` records — the contract everything shares |
-| `openspec/` | capability specs and the change record |
-| `docs/` | onboarding, blueprint, mock and screenshot history |
-| `cad/` | FreeCAD models, TechDraw pages, generation scripts |
-| `JOURNAL.md` | why, append-only |
-| `DOCS.md` | developer's board |
+| `apps/web/` | Static Three.js workbench (`index.html`), vendored `vendor/three.module.js`, baked `records.json` |
+| `packages/bf/src/bf/` | Python core: `rig.py` body, `moves.py` authored keyframes, `solve.py` solver, `gates.py` verdicts, `serve.py` live HTTP, `webexport.py` bundle |
+| `packages/bf/tests/` | bf contract/physics regression tests |
+| `scripts/` | Dev entrypoints: `dev.sh`, `web.sh`, `solve.sh`, `test.sh` |
+| `data/records/` | Solved `.npz` records — source-of-truth contract artifacts |
+| `openspec/specs/` | Capability specs; `openspec/changes/` for active/archived change records |
+| `docs/` | Blueprints, mocks, screenshots, research notes |
+| `cad/` | FreeCAD deck/CAD models and drawing generation |
+| `Makefile` | Canonical local commands (`dev/web/solve/test`) |
+| `JOURNAL.md` | Why, append-only |
+| `DOCS.md` | Developer board |
 
 ## Tests
 
