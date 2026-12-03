@@ -647,20 +647,14 @@ def range_of_motion(keypoints: np.ndarray) -> dict:
     }
 
 
-def bone_lengths(keypoints: np.ndarray) -> dict:
-    """How far any bone is from its own length, worst frame.
-
-    A human cannot stretch a femur between frames. Authored motion satisfies
-    this by construction (the two-bone solver keeps both lengths exact), so a
-    violation means motion arrived from somewhere else and was retargeted onto
-    this rig badly. That is the difference between a stiff pose and a body made
-    of rubber.
-    """
+def bone_lengths(keypoints: np.ndarray, height_mm: float = BASE_HEIGHT_MM) -> dict:
+    """How far any bone is from its own length, worst frame."""
     kp = np.asarray(keypoints, dtype=float)
     canon = build_keypoints(Pose(pelvis=(0.0, 0.0, BASE_PELVIS_Z)))
+    scale = float(height_mm) / BASE_HEIGHT_MM
     worst_mm, worst_bone, worst_frame = 0.0, "", 0
     for a, b in BONES:
-        nominal = float(np.linalg.norm(canon[IDX[a]] - canon[IDX[b]]))
+        nominal = float(np.linalg.norm(canon[IDX[a]] - canon[IDX[b]])) * scale
         dev = np.abs(np.linalg.norm(kp[:, IDX[a]] - kp[:, IDX[b]], axis=1) - nominal)
         t = int(np.argmax(dev))
         if float(dev[t]) > worst_mm:

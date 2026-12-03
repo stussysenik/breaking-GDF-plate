@@ -337,7 +337,7 @@ def solve_keypoints(
     # Rotation, and the hinges that have to allow it.
     spin = rig.angular_momentum(kp, cfg.mass_kg, cfg.fps, cfg.speed, periodic=loop)
     rom = rig.range_of_motion(kp)
-    bones = rig.bone_lengths(kp)
+    bones = rig.bone_lengths(kp, cfg.height_mm)
     trunk = rig.trunk_clearance(kp)
     surface = rig.floor_penetration(kp)
     dt = 1.0 / (cfg.fps * cfg.speed)
