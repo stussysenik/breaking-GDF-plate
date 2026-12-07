@@ -14,7 +14,7 @@ keyframes become forces, and the forces become a verdict.
 - `numpy`, `scipy` available to that Python
 - Optional: `pytest` for tests, `imgui-bundle`/`moderngl`/`glfw` for studio, `mujoco` for cross-check
 
-In this workspace, deps are often available in `/home/senik/.local/aider-venv/lib/python3.12/site-packages`; the dev scripts/Makefile include that path by default.
+The scripts use whichever `python3` is active (pyenv, venv or system). If the deps live in a separate environment, point `PYTHONPATH_EXTRA` at its `site-packages`.
 
 ### Quick start (live workbench)
 ```sh
@@ -34,10 +34,10 @@ make test    # pytest packages/bf/tests -q
 
 Equivalent raw commands:
 ```sh
-PYTHONPATH=/home/senik/.local/aider-venv/lib/python3.12/site-packages:packages/bf/src \
+PYTHONPATH=packages/bf/src \
   python3 -m bf serve --host 127.0.0.1 --port 8765 --dir apps/web
 
-PYTHONPATH=/home/senik/.local/aider-venv/lib/python3.12/site-packages:packages/bf/src \
+PYTHONPATH=packages/bf/src \
   python3 -m bf web --out apps/web/records.json
 ```
 

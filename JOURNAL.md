@@ -947,3 +947,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - 80 tests passed (four new: 110° straddle passes as abduction with 0 flexion, 130° straddle fails naming abd/120, 150° pike passes and 160° fails naming 155, pelvic hips are not intrusion). `openspec validate --all --strict` 8/8; task 1.2 ticked
 - Bench A/B against 47335fb (same CLI, `--spike 5`): J 18.908310 → 21.908310, rom 4/6/6 → 6/10/9, bone/step/unsupported/µ unchanged. Every added entry is a hip: BRACE stands at −45.4/−45.1° extension (frame 0), footwork spreads 131.4/126.5° abduction and reaches 174.9° flexion (frame 902), powermove spreads 148.8/139.4°. A stricter honest gate costs J; BRACE's 2D lift is the low rung of the data ladder by design
 - `records.json` rebaked (8 records, 1457 KB, md5 4785058b9e202d0c383eeedf2ac4e070); the deploy is now stale
+
+## 2026-12-07 — The tooling uses the python3 you have
+
+- `Makefile`, `scripts/{test,dev,solve}.sh` and `README.md` carried `/home/senik/.local/aider-venv/...`: another machine's environment, prepended on every run. In this shell `python3` (pyenv 3.12.1) already holds numpy 2.2.6, scipy 1.13.0 and mujoco 4.0.1
+- `PYTHONPATH_EXTRA` now defaults to the repo's own `packages/bf/src`; it stays overridable for a machine whose deps live in a separate environment, and the scripts honour `$PYTHON`
+- `scripts/test.sh` lost its venv-python branch: one interpreter, the active one
+- Verified with `PYTHONPATH` unset: `make test` 80 passed in 34.4 s; `make solve` reproduced `records.json` byte-identically (md5 4785058b9e202d0c383eeedf2ac4e070, empty git diff); `make dev` served `/` and `/records.json` 200 on 8765 and the port was released after the kill. Task 1.3 ticked

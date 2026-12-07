@@ -2,7 +2,7 @@
 
 - [x] 1.1 Enforce `dcop_err_mm <= 10.0` on sustained loaded frames (`fz > 0.2 * BW`) in `packages/bf/src/bf/gates.py` so tipping trajectories (`Six-step 340.1 mm`, `Chair freeze 209.7 mm`) report `FAIL` naming `dcop`.
 - [x] 1.2 Fix `trunk_clearance()` in `packages/bf/src/bf/rig.py` to exclude `l_hip` and `r_hip` from limb-to-spine distance checks, and replace the broken `("spine", "{s}_hip", "{s}_knee")` chord gate with pelvis-frame hip cone reporting.
-- [ ] 1.3 Fix stale `/home/senik/` Linux paths in `Makefile`, `scripts/*.sh`, and `README.md` so `make test`, `make dev`, and `make solve` run cleanly via `python3` on macOS Apple Silicon.
+- [x] 1.3 Fix stale `/home/senik/` Linux paths in `Makefile`, `scripts/*.sh`, and `README.md` so `make test`, `make dev`, and `make solve` run cleanly via `python3` on macOS Apple Silicon.
 - [ ] 1.4 Update `packages/bf/tests/test_bf.py` to verify `dcop_err` Gate 1 failures, `l_hip`/`r_hip` clearance exclusion, pelvis-frame hip reporting, and retire/archive superseded `openspec/changes/real-powermove-physics-and-body`.
 
 ## 2. Articulated 22-Capsule MuJoCo Core & 3D Wrench Solver

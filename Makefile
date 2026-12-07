@@ -1,6 +1,8 @@
 .PHONY: dev web solve test help
 
-PYTHONPATH_EXTRA ?= /home/senik/.local/aider-venv/lib/python3.12/site-packages:$(PWD)/packages/bf/src
+# Deps come from whichever python3 is active (pyenv, venv, system). Point this
+# at another environment's site-packages only when that is where they live.
+PYTHONPATH_EXTRA ?= $(PWD)/packages/bf/src
 PYTHON ?= python3
 PORT ?= 8765
 HOST ?= 127.0.0.1
