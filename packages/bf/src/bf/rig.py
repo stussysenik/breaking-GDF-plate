@@ -142,24 +142,32 @@ SEAM_POSE_TOL_MM = 1.0
 # averages, so one bad joint fails the record.
 SEAM_VEL_TOL_MM_S = 500.0
 
-SEG = {
-    "spine_z": 140.0,
-    "chest_z": 300.0,
-    "neck_z": 430.0,
-    "head_z": 520.0,
-    "shoulder_x": 180.0,
-    "shoulder_z": 340.0,
-    "upper_arm": 300.0,
-    "forearm": 260.0,
-    "hand": 95.0,
-    "hip_x": 95.0,
-    "hip_z": -30.0,
-    "thigh": 430.0,
-    "shank": 410.0,
-    "foot_back": 50.0,
-    "foot_front": 130.0,
-    "foot_height": 90.0,
+# Segment lengths are measurements, not tuning knobs (docs/RESEARCH-2D3D.md
+# §2.2): a hand-tuned table gave a 370 mm pelvis-to-shoulder trunk and a 190 mm
+# bitrochanteric width, and no depth solve can look human on that skeleton.
+# `height_mm` is stature, top of the head, so each fraction is of the whole
+# body. Drillis & Contini / Winter: hip 0.530 H, shoulder 0.818 H, head centre
+# 0.935 H, thigh 0.245 H, shank 0.246 H, biacromial 0.259 H, bitrochanteric
+# 0.191 H, foot 0.152 H, malleolus 0.039 H.
+SEG_FRACTION = {
+    "spine_z": 0.144,  # lumbar joint, midway from hip to shoulder
+    "chest_z": 0.190,  # thorax joint, 0.72 H above the deck
+    "neck_z": 0.340,  # neck base, 0.87 H
+    "head_z": 0.405,  # head centre, 0.935 H
+    "shoulder_x": 0.1295,  # half the biacromial breadth
+    "shoulder_z": 0.288,  # 0.818 H minus the 0.530 H hip
+    "upper_arm": 0.186,
+    "forearm": 0.146,
+    "hand": 0.054,
+    "hip_x": 0.0955,  # half the bitrochanteric breadth
+    "hip_z": -0.01714,
+    "thigh": 0.245,
+    "shank": 0.246,
+    "foot_back": 0.038,  # heel behind the ankle; the two sum to 0.152 H
+    "foot_front": 0.114,
+    "foot_height": 0.039,  # malleolus above the sole
 }
+SEG = {k: v * BASE_HEIGHT_MM for k, v in SEG_FRACTION.items()}
 
 
 @dataclass

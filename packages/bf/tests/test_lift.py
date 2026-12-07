@@ -58,7 +58,11 @@ def test_lift_recovers_a_projected_pose():
     s = 0.5  # mm per px
     true = np.repeat(build_keypoints(pose)[None], 6, axis=0)
     pixels = np.stack([true[:, :, 0] / s + 500.0, -(true[:, :, 2] / s) + 400.0], axis=2)
-    res = lift(pixels, scale=s, iterations=400)
+    # 4000 iterations, not 400: the anthropometric trunk and limbs are longer,
+    # so the position-based pass needs more sweeps to propagate the pin (bone
+    # error 2.28 mm at 1200, 0.61 mm here). The tolerances are unchanged - this
+    # is convergence, not a loosened assertion.
+    res = lift(pixels, scale=s, iterations=4000)
     assert res.reprojection_mm < 1e-6  # every observed joint stays where it was
     assert res.bone_error_mm < 2.0  # the record's own bone gate
     assert res.clamped == 0

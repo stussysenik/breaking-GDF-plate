@@ -386,14 +386,32 @@ those are a measurement, fixed once from anthropometry (§2.2), not a knob.
 
 ## 6. Phased plan and acceptance
 
-**P0 — Make the body human.** Parameterize `SEG` from stature using Drillis &
-Contini fractions; make `height_mm` mean top-of-head; keep thigh/shank as-is;
-widen shoulders/hips, lengthen the trunk and foot. Optionally fit per-subject
-lengths (they are identifiable up to scale from a clip with known stature).
-Acceptance: every ratio in §2.2 within 5 % of anthropometry at 150/175/205 cm;
-all 96 tests plus the new bench still pass; Bench Tier 0 MPJPE drops by ≥ 8
-points on the same pixels (predicted, not yet observed); the workbench neutral
-pose reads as a person at a glance.
+**P0 — Make the body human. DONE 2026-12-07, one acceptance failed.**
+`rig.SEG` is now `SEG_FRACTION` × `BASE_HEIGHT_MM`: Drillis & Contini /
+Winter fractions, `height_mm` = stature top-of-head. Measured at 1750 mm:
+pelvis→shoulder 504 (was 370), pelvis→head 708.8 (was 520), biacromial 453.2
+(was 360), bitrochanteric 334.2 (was 190), foot 266 (was 180), shank 430.5
+(was 410), upper arm 325.5 (was 300). Every ratio in §2.2 is exact by
+construction and scales linearly at 150/205 cm. The authored fixtures moved
+with it: `_WINDMILL_SPIN` re-baked, Drop's last-but-one pelvis lowered 30 mm to
+keep its hand plant reachable, all deck-foot targets read `SEG["foot_height"]`
+instead of a copied 90.
+
+Measured acceptance:
+
+| Claim | Verdict |
+|---|---|
+| ratios within 5 % at 150/175/205 cm | PASS — exact at 1750, linear in height |
+| all tests pass | PASS — 101 passed |
+| Tier 0 MPJPE drops ≥ 8 points | **FAIL — 23.49 → 29.19 %** (+5.7) |
+| neutral pose reads as a person | UNVERIFIED — owner's eye, not self-graded |
+
+The prediction was wrong, and the reason is structural: a longer trunk and
+limbs give the per-bone `±dy` rule more depth to lose, so the same broken sign
+choice costs more millimetres. Depth-sign agreement now spans 0.46–0.77
+(0.50–0.65 before), `clamped` is 5,706 of 76,224 bone-frames (7.5 %), bone
+error reaches 13.1 mm and reprojection 96 mm on perfect pixels. P1 is now the
+only path to a better number; the skeleton fix cannot buy one.
 
 **P1 — Replace the lift.** Pinhole rays, per-frame camera and zoom, second-
 difference prior, robust reprojection, joint solve; branch resolved by the
@@ -432,9 +450,9 @@ evidence of 3D accuracy; adding a renderer before the skeleton is right.
    run without them; without Tier 1 the loop can only optimize synthetic geometry.
 4. **Is a breaker panel available for Tier 3?** If not, realism stays a stated
    unknown.
-5. **What does `height_mm` mean?** Define it as top of head and fix the 7 %
-   discrepancy in §2.2, or keep the current implicit 1650 mm body and rename the
-   parameter.
+5. **What does `height_mm` mean?** RESOLVED 2026-12-07: top of head, and the rig
+   is built from stature fractions, so `height_mm = 1750` puts the head centre at
+   708.75 mm above the pelvis (1636 mm above the deck when standing).
 
 ---
 

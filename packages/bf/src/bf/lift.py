@@ -272,7 +272,11 @@ def lift(
     points: np.ndarray,
     height_mm: float = BASE_HEIGHT_MM,
     scale: float | None = None,
-    iterations: int = 400,
+    # The position-based pass propagates a pin one bone per sweep, so the
+    # anthropometric skeleton (a 504 mm trunk, 429 mm thigh) needs more sweeps
+    # than the old 370 mm one: 400 leaves 186 mm of unpinned observation on
+    # Six-step, 1200 leaves 9.5 mm.
+    iterations: int = 1200,
     quantile: float = 0.9,
     spike_window: int = 0,
 ) -> LiftResult:

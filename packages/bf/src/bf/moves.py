@@ -70,7 +70,10 @@ NAN = float("nan")
 # directly under its shoulder, STAND a foot under its hip. Authored moves then
 # cannot ask for a reach the body does not have.
 PLANT = (NAN, NAN, 0.0, 1.0)
-STAND = (NAN, NAN, 90.0, 1.0)
+# The sole's ground height is the rig's measurement, not a second literal:
+# `is_ground_target` only accepts an authored z within 0.5 mm of it.
+GROUND = SEG["foot_height"]
+STAND = (NAN, NAN, GROUND, 1.0)
 
 _WINDMILL_SECONDS = 0.84
 _WINDMILL_TILT = 78.0
@@ -82,24 +85,24 @@ _WINDMILL_TUCK = (0.0, -300.0, 220.0)
 _WINDMILL_EXT = (-300.0, -80.0, 340.0)
 # Pelvis offset per key (u = i / 12): half the orbit that would put the centre
 # of mass exactly over the hand. Full cancellation is a rigid spin with nothing
-# left for grip to supply (14 of the 36 N m spin couple), and a spin needs an
-# off-centre push; half keeps mu at 0.69 while grip carries the couple. The
-# orbit is measured from the built motion (test_windmill_spin_matches_the_
-# measured_orbit re-derives it), not fitted by hand.
+# left for grip to supply, and a spin needs an off-centre push; half keeps mu at
+# 0.91 while grip carries the couple. The orbit is measured from the built
+# motion (test_windmill_spin_matches_the_measured_orbit re-derives it), not
+# fitted by hand.
 _WINDMILL_SPIN = (
-    (9.02, -97.98),
-    (50.29, -85.11),
-    (82.09, -53.75),
-    (95.78, -8.69),
-    (84.41, 39.79),
-    (47.65, 76.67),
-    (-4.46, 87.95),
-    (-54.06, 68.86),
-    (-84.60, 27.21),
-    (-88.74, -21.92),
-    (-69.04, -64.18),
-    (-33.52, -90.76),
-    (9.02, -97.98),
+    (9.64, -122.39),
+    (62.56, -107.26),
+    (103.95, -68.17),
+    (122.50, -11.06),
+    (109.05, 50.94),
+    (63.06, 98.55),
+    (-2.80, 113.87),
+    (-65.94, 90.78),
+    (-105.50, 38.89),
+    (-112.03, -23.06),
+    (-88.36, -77.09),
+    (-44.16, -111.87),
+    (9.64, -122.39),
 )
 
 
@@ -158,9 +161,9 @@ MOVES: tuple[Move, ...] = (
             (0.30, _p((0, -30, 740), 18, 0, fl=STAND, fr=STAND)),
             (0.45, _p((0, -45, 620), 32, 0, fl=STAND, fr=STAND)),
             (0.60, _p((0, -55, 510), 45, 0, fl=STAND, fr=STAND)),
-            (0.75, _p((0, -50, 410), 55, 0, hl=PLANT, fl=STAND, fr=STAND)),
-            (0.88, _p((0, -30, 345), 60, 0, hl=PLANT, fl=(250, -140, 90, 1), fr=(-230, 170, 90, 1))),
-            (1.00, _p((0, -20, 330), 60, 0, hl=PLANT, fl=(250, -140, 90, 1), fr=(-230, 170, 90, 1))),
+            (0.75, _p((0, -50, 380), 55, 0, hl=PLANT, fl=STAND, fr=STAND)),
+            (0.88, _p((0, -30, 345), 60, 0, hl=PLANT, fl=(250, -140, GROUND, 1), fr=(-230, 170, GROUND, 1))),
+            (1.00, _p((0, -20, 330), 60, 0, hl=PLANT, fl=(250, -140, GROUND, 1), fr=(-230, 170, GROUND, 1))),
         ],
         tags=("transition", "hand-plant"),
         loop=False,
@@ -169,19 +172,19 @@ MOVES: tuple[Move, ...] = (
         "Six-step",
         2.4,
         [
-            (0.00, _p((0, -20, 330), 60, 0, hl=PLANT, fl=(250, -140, 90, 1), fr=(-230, 170, 90, 1))),
-            (0.10, _p((0, -20, 328.7), 60.5, 5.7, hl=(NAN, NAN, 0, 0.741), hr=(NAN, NAN, 0, 0.259), fl=(275, -130, 170, 1), fr=(-230, 170, 90, 1))),
-            (0.18, _p((0, -20, 326.2), 61.3, 14.3, hl=(NAN, NAN, 0, 0.352), hr=(NAN, NAN, 0, 0.648), fl=(300, -120, 90, 1), fr=(-230, 170, 90, 1))),
-            (0.22, _p((0, -20, 325.6), 61.6, 18.0, hl=(NAN, NAN, 0, 0.198), hr=(NAN, NAN, 0, 0.803), fl=(300, -120, 90, 1), fr=(-215, 185, 150, 1))),
-            (0.30, _p((0, -20, 325), 62, 22, hr=PLANT, fl=(300, -120, 90, 1), fr=(-200, 200, 90, 1))),
-            (0.40, _p((0, -20, 325), 62, 10.6, hl=(NAN, NAN, 0, 0.259), hr=(NAN, NAN, 0, 0.741), fl=(250, -160, 150, 1), fr=(-200, 200, 90, 1))),
-            (0.48, _p((0, -20, 325), 62, -6.5, hl=(NAN, NAN, 0, 0.648), hr=(NAN, NAN, 0, 0.352), fl=(200, -200, 90, 1), fr=(-200, 200, 90, 1))),
-            (0.52, _p((0, -20, 325), 62, -13.3, hl=(NAN, NAN, 0, 0.803), hr=(NAN, NAN, 0, 0.198), fl=(200, -200, 90, 1), fr=(-250, 160, 150, 1))),
-            (0.60, _p((0, -20, 325), 62, -22, hl=PLANT, fl=(200, -200, 90, 1), fr=(-300, 120, 90, 1))),
-            (0.72, _p((0, -20, 326.1), 61.6, -17.2, hl=PLANT, fl=(225, -170, 170, 1), fr=(-300, 120, 90, 1))),
-            (0.80, _p((0, -20, 327.5), 61, -11, hl=PLANT, fl=(250, -140, 90, 1), fr=(-300, 120, 90, 1))),
-            (0.88, _p((0, -20, 328.9), 60.4, -4.8, hl=PLANT, fl=(250, -140, 90, 1), fr=(-265, 145, 150, 1))),
-            (1.00, _p((0, -20, 330), 60, 0, hl=PLANT, fl=(250, -140, 90, 1), fr=(-230, 170, 90, 1))),
+            (0.00, _p((0, -20, 330), 60, 0, hl=PLANT, fl=(250, -140, GROUND, 1), fr=(-230, 170, GROUND, 1))),
+            (0.10, _p((0, -20, 328.7), 60.5, 5.7, hl=(NAN, NAN, 0, 0.741), hr=(NAN, NAN, 0, 0.259), fl=(275, -130, 170, 1), fr=(-230, 170, GROUND, 1))),
+            (0.18, _p((0, -20, 326.2), 61.3, 14.3, hl=(NAN, NAN, 0, 0.352), hr=(NAN, NAN, 0, 0.648), fl=(300, -120, GROUND, 1), fr=(-230, 170, GROUND, 1))),
+            (0.22, _p((0, -20, 325.6), 61.6, 18.0, hl=(NAN, NAN, 0, 0.198), hr=(NAN, NAN, 0, 0.803), fl=(300, -120, GROUND, 1), fr=(-215, 185, 150, 1))),
+            (0.30, _p((0, -20, 325), 62, 22, hr=PLANT, fl=(300, -120, GROUND, 1), fr=(-200, 200, GROUND, 1))),
+            (0.40, _p((0, -20, 325), 62, 10.6, hl=(NAN, NAN, 0, 0.259), hr=(NAN, NAN, 0, 0.741), fl=(250, -160, 150, 1), fr=(-200, 200, GROUND, 1))),
+            (0.48, _p((0, -20, 325), 62, -6.5, hl=(NAN, NAN, 0, 0.648), hr=(NAN, NAN, 0, 0.352), fl=(200, -200, GROUND, 1), fr=(-200, 200, GROUND, 1))),
+            (0.52, _p((0, -20, 325), 62, -13.3, hl=(NAN, NAN, 0, 0.803), hr=(NAN, NAN, 0, 0.198), fl=(200, -200, GROUND, 1), fr=(-250, 160, 150, 1))),
+            (0.60, _p((0, -20, 325), 62, -22, hl=PLANT, fl=(200, -200, GROUND, 1), fr=(-300, 120, GROUND, 1))),
+            (0.72, _p((0, -20, 326.1), 61.6, -17.2, hl=PLANT, fl=(225, -170, 170, 1), fr=(-300, 120, GROUND, 1))),
+            (0.80, _p((0, -20, 327.5), 61, -11, hl=PLANT, fl=(250, -140, GROUND, 1), fr=(-300, 120, GROUND, 1))),
+            (0.88, _p((0, -20, 328.9), 60.4, -4.8, hl=PLANT, fl=(250, -140, GROUND, 1), fr=(-265, 145, 150, 1))),
+            (1.00, _p((0, -20, 330), 60, 0, hl=PLANT, fl=(250, -140, GROUND, 1), fr=(-230, 170, GROUND, 1))),
         ],
         tags=("floor", "hand-plant"),
     ),
