@@ -527,3 +527,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - a rebuilt combo starts with a clean edit map so stale autosaved edits under the same derived id never land on fresh frames
 - verified in the running page: Toprock → Six-step gave 264 frames (120 + 144), both segments byte-identical to their sources, keys merged and rebased ([20]), a temporary S-Lab licence on one member propagated to the combo and the non-commercial chip, and the export was motion-1 with 264 frames
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — duplicate a move as a variation
+
+- branching from a finished move meant re-importing an export by hand
+- "Duplicate" copies the current keypoints (edits already baked), keys and per-joint curves into a new authored record named `<move> copy N`, keeps the source licence because a copy of BRACE-derived motion is still derived, and gives it a MOTION gate
+- verified in the running page: Toprock (with a temporary S-Lab licence and a key at 40) duplicated to `Toprock copy 1` with identical 120 frames, copied keys, independent keypoints (moving a joint in the copy left the source untouched), the non-commercial chip, and persistence in `bf.authored`; deleting the copy emptied the shelf
+- `node --check` on the extracted module script: CHECK_OK

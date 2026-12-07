@@ -181,7 +181,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
    <div class="row"><input id="poseName" placeholder="pose name" aria-label="Pose name" style="flex:1;min-width:0"><button id="poseSave" title="save the pose at this frame">Save</button></div>
    <div id="poses" class="poses"></div></div>
   <div class="block"><h2>Move library</h2>
-   <div class="row" style="margin-bottom:6px"><button id="newMove" title="start a blank stage">New move</button><span class="u">authored moves stay on this machine</span></div>
+   <div class="row" style="margin-bottom:6px"><button id="newMove" title="start a blank stage">New move</button><button id="dupMove" title="copy this move with its edits">Duplicate</button><span class="u">authored moves stay on this machine</span></div>
    <div id="moves" class="moves"></div>
    <div id="msg" class="u" style="margin-top:8px">loading records…</div></div>
   <div class="block"><h2>Combo</h2><div id="chips" class="chips"></div>
@@ -1060,6 +1060,34 @@ function newMove() {
   saveAuthored();
   pick(id);
   $('editnote').textContent = 'new move · key a pose, move it, tween';
+}
+/* A variation branches from what you have: the copy holds the current
+   keypoints with the edits baked in, plus the keys and curves, and keeps the
+   source licence because a copy of BRACE-derived motion is still derived. */
+function duplicateMove() {
+  const r = S.rec;
+  if (!r) return;
+  let n = 1;
+  const base = (r.name || r.id).replace(/ copy \d+$/, '');
+  while (S.bundle.records.some(x => x.id === `${base} copy ${n}`)) n++;
+  const id = `${base} copy ${n}`;
+  const rec = cleanRecord(r);
+  rec.id = id; rec.name = id; rec.cue = 0;
+  rec.tags = [...(r.tags || []), 'authored'];
+  rec.meta = {source: 'web', authored: true, created: new Date().toISOString(), moves: [id]};
+  if (r.meta && r.meta.license) rec.meta.license = r.meta.license;
+  rec.keypoints = r.keypoints.map(row => row.map(p => p.slice()));
+  if (r.force) rec.force = r.force.map(f => f.map(x => x.slice()));
+  if (r.mu_req) rec.mu_req = r.mu_req.slice();
+  rec.gates = {gate1: {status: 'MOTION', reason: 'duplicate · no physics for this move', numbers: {}}};
+  rec._keys = r._keys
+    ? new Map([...r._keys].map(([f, pose]) => [f, pose.map(p => p.slice())])) : undefined;
+  rec._curves = r._curves ? new Map(r._curves) : undefined;
+  stamp(rec);
+  S.bundle.records.push(rec);
+  saveAuthored();
+  pick(id);
+  $('editnote').textContent = `duplicated as ${id}`;
 }
 function deleteMove(r) {
   S.bundle.records = S.bundle.records.filter(x => x !== r);
@@ -2109,6 +2137,7 @@ $('keyPose').onclick = toggleKey;
 $('poseSave').onclick = savePose;
 $('curve').onchange = () => setCurve($('curve').value);
 $('newMove').onclick = newMove;
+$('dupMove').onclick = duplicateMove;
 $('resizeFrames').onclick = resizeFrames;
 loadPoses();
 $('tweenPose').onclick = tweenKeys;
