@@ -550,3 +550,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - the ghost reads r._orig, which exists for live edits and is rebuilt from autosaved edits on reload; a record without edits draws nothing
 - verified in the running page by counting drawn line segments with trails cleared: edited frame 238 → 263 with the ghost on (+24 bones, +1 moved-joint tie) and back to 238 off; a clean record stayed at 219 either way
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — insert and cut frames at the playhead
+
+- the stage could only change length at its end, but retiming a move needs a hold inserted or a beat removed mid-motion
+- "Insert frame" duplicates the current frame and pushes later frames, keys, edits, undo/redo history and the loop region one frame right; "Cut frame" removes it and pulls them left, dropping history that names the cut frame because its indices stop meaning anything
+- both operate on keypoints, force, mu_req and the pre-edit copy together, so the orig ghost stays aligned, and persist authored moves
+- verified in the running page on a fresh authored move: insert at 20 gave 121 frames with the edit moved 30 → 31, frames 20 and 21 identical, scrub max 120, undo and redo still exact on the shifted frame; cut restored 120 frames with the edit back at 30 and the pose intact; cutting the keyed frame 10 dropped that key and saved 119 frames
+- `node --check` on the extracted module script: CHECK_OK

@@ -177,7 +177,8 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
    <div class="row" style="margin-top:4px"><button id="copyPose" title="copy the pose at this frame (⌘C)">Copy pose</button><button id="pastePose" title="paste the pose here (⌘V)">Paste</button><button id="mirrorPose" title="mirror left and right (m)">Mirror</button></div>
    <div class="row" style="margin-top:4px"><button id="keyPose" title="set or remove a pose key at this frame (k)">Key</button><button id="tweenPose" title="ease between adjacent keys">Tween</button><select id="curve" aria-label="Joint easing" title="easing for the selected joint(s)"><option value="smooth">ease smooth</option><option value="linear">ease linear</option><option value="in">ease in</option><option value="out">ease out</option></select></div>
    <div class="row" style="margin-top:4px"><span class="u" id="jlabel">joint</span><input id="jx" type="number" step="1" style="width:58px" aria-label="Joint X in millimetres" disabled><input id="jy" type="number" step="1" style="width:58px" aria-label="Joint Y in millimetres" disabled><input id="jz" type="number" step="1" style="width:58px" aria-label="Joint Z in millimetres" disabled><button id="japply" title="set the selected joint exactly (enter)">Set</button></div>
-    <div class="row" style="margin-top:4px"><span class="u">Frames</span><input id="frameCount" type="number" min="2" max="600" step="1" style="width:64px" aria-label="Stage length in frames"><button id="resizeFrames" title="extend or trim the stage">Set</button></div></div>
+    <div class="row" style="margin-top:4px"><span class="u">Frames</span><input id="frameCount" type="number" min="2" max="600" step="1" style="width:64px" aria-label="Stage length in frames"><button id="resizeFrames" title="extend or trim the stage">Set</button></div>
+   <div class="row" style="margin-top:4px"><button id="insertFrame" title="hold this frame one beat longer">Insert frame</button><button id="cutFrame" title="delete this frame">Cut frame</button></div></div>
   <div class="block"><h2>Pose library</h2>
    <div class="row"><input id="poseName" placeholder="pose name" aria-label="Pose name" style="flex:1;min-width:0"><button id="poseSave" title="save the pose at this frame">Save</button></div>
    <div id="poses" class="poses"></div></div>
@@ -1162,6 +1163,75 @@ function resizeFrames() {
   if (r.meta && r.meta.authored) saveAuthored();
   marks(); regionUI(); paint();
   $('editnote').textContent = `${n} frames`;
+}
+
+/* Timing surgery at the playhead: insert holds the current frame one beat
+   longer, cut removes it. Keys, edits and undo history ride the timeline so a
+   pose stays on its own frame; a cut drops history that names the cut frame
+   because its indices no longer mean anything. */
+function shiftTimeline(r, f, d) {
+  const map = ff => d > 0 ? (ff >= f ? ff + 1 : ff) : (ff > f ? ff - 1 : ff);
+  const shiftMap = m => {
+    if (!m) return m;
+    const out = new Map();
+    for (const [k, v] of m) {
+      if (typeof k === 'string') {
+        const [ff, j] = k.split(':').map(Number);
+        if (d < 0 && ff === f) continue;
+        out.set(`${map(ff)}:${j}`, v);
+      } else {
+        if (d < 0 && k === f) continue;
+        out.set(map(k), v);
+      }
+    }
+    return out;
+  };
+  const shiftHist = h => h && h.map(e => {
+    const triples = Array.isArray(e[0]) ? e : [e];
+    if (d < 0 && triples.some(t => t[0] === f)) return null;
+    const next = triples.map(([ff, j, delta]) => [map(ff), j, delta]);
+    return Array.isArray(e[0]) ? next : next[0];
+  }).filter(Boolean);
+  r._keys = shiftMap(r._keys);
+  r._edits = shiftMap(r._edits);
+  r._hist = shiftHist(r._hist);
+  r._redo = shiftHist(r._redo);
+  if (S.region) {
+    for (const k of ['a', 'b']) {
+      if (S.region[k] < 0) continue;
+      if (d > 0 ? S.region[k] >= f : S.region[k] > f) S.region[k] += d;
+    }
+  }
+}
+function afterTiming(r) {
+  r.frames = r.keypoints.length;
+  if (S.frame > r.frames - 1) S.frame = r.frames - 1;
+  $('scrub').max = r.frames - 1; $('scrub').value = S.frame;
+  $('total').textContent = r.frames; $('frameCount').value = r.frames;
+  if (r.meta && r.meta.authored) saveAuthored();
+  saveEdits();
+  marks(); regionUI(); paint(); posRow();
+}
+function insertFrame() {
+  const r = S.rec;
+  if (!r || r.frames >= 600) return;
+  const f = Math.floor(S.frame);
+  const ins = arr => { if (arr) arr.splice(f, 0, arr[f].map(v => Array.isArray(v) ? v.slice() : v)); };
+  ins(r.keypoints); ins(r.force); ins(r._orig);
+  if (r.mu_req) r.mu_req.splice(f, 0, r.mu_req[f]);
+  shiftTimeline(r, f, +1);
+  afterTiming(r);
+  $('editnote').textContent = `inserted at ${f} · ${r.frames} frames`;
+}
+function cutFrame() {
+  const r = S.rec;
+  if (!r || r.frames <= 2) return;
+  const f = Math.floor(S.frame);
+  if (!confirm(`Cut frame ${f}?`)) return;
+  for (const arr of [r.keypoints, r.force, r.mu_req, r._orig]) if (arr) arr.splice(f, 1);
+  shiftTimeline(r, f, -1);
+  afterTiming(r);
+  $('editnote').textContent = `cut ${f} · ${r.frames} frames`;
 }
 
 function comboLabel(list) { return 'Combo · ' + list.join(' → '); }
@@ -2183,6 +2253,8 @@ $('curve').onchange = () => setCurve($('curve').value);
 $('newMove').onclick = newMove;
 $('dupMove').onclick = duplicateMove;
 $('resizeFrames').onclick = resizeFrames;
+$('insertFrame').onclick = insertFrame;
+$('cutFrame').onclick = cutFrame;
 loadPoses();
 $('tweenPose').onclick = tweenKeys;
 $('peels').oninput = e => { S.peels = +e.target.value; $('peelsv').textContent = S.peels; paint(); };
