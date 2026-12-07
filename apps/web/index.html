@@ -177,7 +177,9 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
   <div class="block"><h2>Pose library</h2>
    <div class="row"><input id="poseName" placeholder="pose name" aria-label="Pose name" style="flex:1;min-width:0"><button id="poseSave" title="save the pose at this frame">Save</button></div>
    <div id="poses" class="poses"></div></div>
-  <div class="block"><h2>Move library</h2><div id="moves" class="moves"></div>
+  <div class="block"><h2>Move library</h2>
+   <div class="row" style="margin-bottom:6px"><button id="newMove" title="start a blank stage">New move</button><span class="u">authored moves stay on this machine</span></div>
+   <div id="moves" class="moves"></div>
    <div id="msg" class="u" style="margin-top:8px">loading records…</div></div>
   <div class="block"><h2>Combo</h2><div id="chips" class="chips"></div>
    <div class="row"><button id="comboSolve">Solve combo</button><button id="comboClear">Clear</button></div>
@@ -968,8 +970,106 @@ function buildMoves() {
       add.onclick = () => { S.combo.push(r.id); renderChips(); };
       row.appendChild(add);
     }
+    if (r.meta && r.meta.authored) {
+      const del = document.createElement('button');
+      del.className = 'add';
+      del.textContent = '×';
+      del.title = 'delete this authored move';
+      del.setAttribute('aria-label', `delete ${r.id}`);
+      del.onclick = () => { if (confirm(`Delete ${r.id}?`)) deleteMove(r); };
+      row.appendChild(del);
+    }
     el.appendChild(row);
   }
+}
+
+/* ------------------------------------------------------- authored moves --- */
+/* A blank stage: a neutral standing pose sized to the loaded skeleton, keyed
+   and tweened like any baked record. Authored moves live in localStorage so a
+   reload keeps them; the motion export is still the durable copy. */
+const REST_DIR = {
+  spine: [0, 0, 1], chest: [0, 0, 1], neck: [0, 0, 1], head: [0, 0, 1],
+  l_clavicle: [1, 0, 0.15], l_shoulder: [1, 0, 0], l_elbow: [0, 0, -1],
+  l_wrist: [0, 0, -1], l_hand: [0, 0, -1],
+  r_clavicle: [-1, 0, 0.15], r_shoulder: [-1, 0, 0], r_elbow: [0, 0, -1],
+  r_wrist: [0, 0, -1], r_hand: [0, 0, -1],
+  l_hip: [0.45, 0, -0.25], l_knee: [0, 0, -1], l_ankle: [0, 0, -1],
+  l_heel: [0, -0.35, -1], l_toe: [0, 1, -0.15],
+  r_hip: [-0.45, 0, -0.25], r_knee: [0, 0, -1], r_ankle: [0, 0, -1],
+  r_heel: [0, -0.35, -1], r_toe: [0, 1, -0.15],
+};
+function cleanRecord(r) {
+  const o = {};
+  for (const [k, v] of Object.entries(r)) if (!k.startsWith('_')) o[k] = v;
+  return o;
+}
+function saveAuthored() {
+  const st = editStore();
+  if (!st || !S.bundle) return;
+  try {
+    st.setItem('bf.authored',
+      JSON.stringify(S.bundle.records.filter(r => r.meta && r.meta.authored).map(cleanRecord)));
+  } catch {}
+}
+function loadAuthored(bundle) {
+  const st = editStore();
+  if (!st) return;
+  try {
+    for (const r of JSON.parse(st.getItem('bf.authored') || '[]'))
+      if (!bundle.records.some(x => x.id === r.id)) bundle.records.push(r);
+  } catch {}
+}
+function buildNeutral() {
+  const src = (S.rec || S.bundle.records[0]).keypoints[0];
+  const len = {};
+  for (const [a, c] of S.bundle.bones)
+    len[c] = Math.hypot(src[c][0] - src[a][0], src[c][1] - src[a][1], src[c][2] - src[a][2]);
+  const pose = S.bundle.joints.map(() => [0, 0, 0]);
+  pose[0] = [0, 0, 900];
+  for (const [a, c] of S.bundle.bones) {
+    const d = REST_DIR[S.bundle.joints[c]] || [0, 0, 1];
+    const n = Math.hypot(d[0], d[1], d[2]) || 1;
+    pose[c] = pose[a].map((v, i) => v + d[i] / n * len[c]);
+  }
+  const low = Math.min(...pose.map(p => p[2]));
+  for (const p of pose) p[2] -= low;
+  return pose;
+}
+function newMove() {
+  if (!S.bundle) return;
+  const base = S.rec || S.bundle.records[0];
+  let n = 1;
+  while (S.bundle.records.some(r => r.id === `Authored ${n}`)) n++;
+  const id = `Authored ${n}`, frames = 120, pose = buildNeutral();
+  const zeroForce = base.force && base.force[0] ? base.force[0].map(f => f.map(() => 0)) : [];
+  const rec = {
+    id, name: id, tags: ['authored'],
+    fps: base.fps, frames, cue: 0,
+    height_mm: base.height_mm, mass_kg: base.mass_kg,
+    keypoints: Array.from({length: frames}, () => pose.map(p => p.slice())),
+    force: Array.from({length: frames}, () => zeroForce.map(f => f.slice())),
+    mu_req: Array.from({length: frames}, () => 0), spin: 0,
+    gates: {gate1: {status: 'MOTION', reason: 'authored · no physics for this move', numbers: {}}},
+    meta: {source: 'web', authored: true, created: new Date().toISOString(), moves: [id]},
+  };
+  stamp(rec);
+  S.bundle.records.push(rec);
+  saveAuthored();
+  pick(id);
+  $('editnote').textContent = 'new move · key a pose, move it, tween';
+}
+function deleteMove(r) {
+  S.bundle.records = S.bundle.records.filter(x => x !== r);
+  const st = editStore();
+  if (st) {
+    try {
+      st.removeItem(`bf.edits:${r.id}`);
+      st.removeItem(`bf.keys:${r.id}`);
+      st.removeItem(`bf.curves:${r.id}`);
+    } catch {}
+  }
+  saveAuthored();
+  if (S.rec === r && S.bundle.records.length) pick(S.bundle.records[0].id);
 }
 
 function comboLabel(list) { return 'Combo · ' + list.join(' → '); }
@@ -1885,6 +1985,7 @@ $('mirrorPose').onclick = mirrorPose;
 $('keyPose').onclick = toggleKey;
 $('poseSave').onclick = savePose;
 $('curve').onchange = () => setCurve($('curve').value);
+$('newMove').onclick = newMove;
 loadPoses();
 $('tweenPose').onclick = tweenKeys;
 $('peels').oninput = e => { S.peels = +e.target.value; $('peelsv').textContent = S.peels; paint(); };
@@ -2147,7 +2248,10 @@ const from = wanted || './records.json';
 fetch(from, {cache: 'no-store'})
   .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
   .then(data => {
-    load(coerce(data, wanted ? wanted.split('/').pop() : null));
+    const bundle = coerce(data, wanted ? wanted.split('/').pop() : null);
+    /* authored moves are local work, not part of the baked library */
+    if (!wanted) loadAuthored(bundle);
+    load(bundle);
     // Is the live solver behind this page? If yes the sliders become real.
     return fetch('./health', {cache: 'no-store'})
       .then(r => (r.ok ? r.json() : null))

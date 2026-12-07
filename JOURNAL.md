@@ -503,3 +503,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - curves autosave with the edits (`bf.curves:${id}`), ride in `meta.curves` keyed by joint name on export, and are restored on motion import
 - verified in the running page after a cache-bypassed reload: keys at frames 10 and 20, ankle set to linear, tween at frame 13 matched linear for the ankle (error 0 mm) and smoothstep for the head (error 0 mm), both keyed frames exact, one grouped history entry; the exported file carried `{"l_ankle":"linear"}` and dropping it back restored the curve and both keys
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — author a new move on a blank stage
+
+- the bench could only edit the 7 baked records: there was no way to start a move from nothing
+- "New move" builds a neutral standing pose from the loaded skeleton's own bone lengths (a rest-direction table, feet dropped to the deck) and opens it as a 120-frame, 60 fps record with no licence, a MOTION gate and a fresh meta
+- authored moves persist to localStorage (`bf.authored`, runtime fields stripped) and merge back at load; the × on their row deletes the record and its autosaved edits/keys/curves
+- verified in the running page after a cache-bypassed reload: created Authored 1 (120 static frames, lowest point 0 mm, head highest, bone lengths identical to the source record), keyed at frame 10, dragged the knee at 30, keyed, tweened with midpoint error 0 mm; after a reload the record reopened with keys [10, 30] and 80 restored edits, exported as motion-1 with no licence and authored: true; deleting it emptied the shelf and removed its autosaved edits
+- `node --check` on the extracted module script: CHECK_OK
