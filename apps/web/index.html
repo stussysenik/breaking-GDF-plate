@@ -164,8 +164,9 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
      <button data-n="0,0,-1" title="nudge −z (q)">z−</button><button data-n="0,0,1" title="nudge +z (e)">z+</button>
     </div>
     <div class="row" style="margin-top:4px"><span class="u">Brush</span><input id="brush" type="number" min="0" max="30" step="1" value="0" style="width:52px" aria-label="Brush falloff in frames"></div>
-    <div class="row" style="margin-top:4px"><button id="undoEdit">Undo</button><button id="revertEdit">Revert</button><span class="u" id="editnote"></span></div>
-   </div></div>
+    <div class="row" style="margin-top:4px"><button id="undoEdit">Undo</button><button id="redoEdit">Redo</button><button id="revertEdit">Revert</button><span class="u" id="editnote"></span></div>
+   </div>
+   <div class="row" style="margin-top:4px"><button id="copyPose" title="copy the pose at this frame (⌘C)">Copy pose</button><button id="pastePose" title="paste the pose here (⌘V)">Paste</button><button id="mirrorPose" title="mirror left and right (m)">Mirror</button></div></div>
   <div class="block"><h2>Move library</h2><div id="moves" class="moves"></div>
    <div id="msg" class="u" style="margin-top:8px">loading records…</div></div>
   <div class="block"><h2>Combo</h2><div id="chips" class="chips"></div>
@@ -392,11 +393,12 @@ function applyEdit(f, j, delta, record = true) {
   r._edits ||= new Map();
   r._hist ||= [];
   const key = `${f}:${j}`, before = r._edits.get(key) || [0, 0, 0];
-  if (record) r._hist.push([f, j, delta]);
+  if (record) { r._hist.push([f, j, delta]); r._redo = []; }
   r._edits.set(key, before.map((v, i) => v + delta[i]));
   const p = r.keypoints[f][j];
   for (let i = 0; i < 3; i++) p[i] += delta[i];
   marks();
+  saveEdits();
 }
 function nudge(d) {
   if (!S.rec || S.sel < 0) return;
@@ -418,16 +420,129 @@ function undoEdit() {
     const next = cur.map((v, i) => v - delta[i]);
     if (next.every(v => Math.abs(v) < 1e-9)) r._edits.delete(key); else r._edits.set(key, next);
   }
+  (r._redo ||= []).push(e);
   marks();
+  saveEdits();
+  paint();
+}
+function redoEdit() {
+  const r = S.rec;
+  if (!r || !r._redo || !r._redo.length) return;
+  const e = r._redo.pop();
+  (r._hist ||= []).push(e);
+  for (const [f, j, delta] of (Array.isArray(e[0]) ? e : [e])) {
+    const key = `${f}:${j}`, before = r._edits.get(key) || [0, 0, 0];
+    r._edits.set(key, before.map((v, i) => v + delta[i]));
+    const p = r.keypoints[f][j];
+    for (let i = 0; i < 3; i++) p[i] += delta[i];
+  }
+  marks();
+  saveEdits();
   paint();
 }
 function revertEdits() {
   const r = S.rec;
   if (!r || !r._orig) return;
   r.keypoints = r._orig;
-  r._orig = null; r._edits = new Map(); r._hist = [];
+  r._orig = null; r._edits = new Map(); r._hist = []; r._redo = [];
   marks();
+  saveEdits();
   paint();
+}
+
+/* ---------------------------------------------------------- pose gestures --- */
+/* A pose is every joint at one frame, so copy, paste and mirror move the whole
+   figure. Each lands as one grouped history entry: undo puts the pose back. */
+let poseClip = null;
+function applyGroup(f, deltas) {
+  const r = S.rec;
+  if (!r || !deltas.length) return;
+  if (!r._orig) r._orig = r.keypoints.map(row => row.map(p => p.slice()));
+  r._edits ||= new Map();
+  (r._hist ||= []).push(deltas.map(([j, d]) => [f, j, d]));
+  r._redo = [];
+  for (const [j, d] of deltas) {
+    const key = `${f}:${j}`, before = r._edits.get(key) || [0, 0, 0];
+    r._edits.set(key, before.map((v, i) => v + d[i]));
+    const p = r.keypoints[f][j];
+    for (let i = 0; i < 3; i++) p[i] += d[i];
+  }
+  marks();
+  saveEdits();
+}
+function copyPose() {
+  if (!S.rec) return;
+  poseClip = S.rec.keypoints[Math.floor(S.frame)].map(p => p.slice());
+  $('editnote').textContent = `pose copied · ${poseClip.length} joints`;
+}
+function pastePose() {
+  if (!S.rec || !poseClip) return;
+  const f = Math.floor(S.frame), kp = S.rec.keypoints[f], deltas = [];
+  poseClip.forEach((p, j) => {
+    const d = p.map((v, i) => v - kp[j][i]);
+    if (d.some(v => Math.abs(v) > 1e-9)) deltas.push([j, d]);
+  });
+  applyGroup(f, deltas);
+  paint();
+}
+function mirrorPose() {
+  const r = S.rec;
+  if (!r) return;
+  const f = Math.floor(S.frame), kp = r.keypoints[f], names = S.bundle.joints;
+  const c = kp[names.indexOf('pelvis')][0], deltas = [], done = new Set();
+  names.forEach((n, j) => {
+    if (done.has(j)) return;
+    done.add(j);
+    const other = n.startsWith('l_') ? 'r_' + n.slice(2) : n.startsWith('r_') ? 'l_' + n.slice(2) : null;
+    if (other) {
+      const k = names.indexOf(other);
+      done.add(k);
+      const a = kp[j], b = kp[k];
+      const want = [[2 * c - b[0], b[1], b[2]], [2 * c - a[0], a[1], a[2]]];
+      const d1 = want[0].map((v, i) => v - a[i]), d2 = want[1].map((v, i) => v - b[i]);
+      if (d1.some(v => Math.abs(v) > 1e-9)) deltas.push([j, d1]);
+      if (d2.some(v => Math.abs(v) > 1e-9)) deltas.push([k, d2]);
+    } else {
+      /* the midline joints only flip across the pelvis line */
+      const d = [2 * c - 2 * kp[j][0], 0, 0];
+      if (Math.abs(d[0]) > 1e-9) deltas.push([j, d]);
+    }
+  });
+  applyGroup(f, deltas);
+  paint();
+}
+
+/* ------------------------------------------------------------ edit store --- */
+/* Edits survive a reload, keyed by record id. The export is still the durable
+   copy; this is the crash net for an accidental refresh. */
+function editStore() {
+  try { return globalThis.localStorage; } catch { return null; }
+}
+function saveEdits() {
+  const r = S.rec, st = editStore();
+  if (!r || !st) return;
+  try {
+    if (r._edits && r._edits.size) st.setItem(`bf.edits:${r.id}`, JSON.stringify([...r._edits]));
+    else st.removeItem(`bf.edits:${r.id}`);
+  } catch {}
+}
+function restoreEdits(r) {
+  const st = editStore();
+  if (!st || r._edits) return 0;
+  try {
+    const saved = JSON.parse(st.getItem(`bf.edits:${r.id}`) || '[]');
+    if (!saved.length) return 0;
+    r._orig = r.keypoints.map(row => row.map(p => p.slice()));
+    r._edits = new Map();
+    for (const [key, d] of saved) {
+      const [f, j] = key.split(':').map(Number);
+      if (!r.keypoints[f] || r.keypoints[f][j] === undefined) continue;
+      r._edits.set(key, d);
+      for (let i = 0; i < 3; i++) r.keypoints[f][j][i] += d[i];
+    }
+    r._hist = []; r._redo = [];
+    return r._edits.size;
+  } catch { return 0; }
 }
 function editNote() {
   const r = S.rec, n = r && r._edits ? r._edits.size : 0;
@@ -727,11 +842,13 @@ function pick(id) {
   S.tile = -1;
   S.region = null;
   S.mass = rec.mass_kg;
+  const restored = restoreEdits(rec);
   $('now').textContent = S.rec.id;
   licenseChip();
   $('total').textContent = S.rec.frames;
   $('scrub').max = S.rec.frames - 1;
   buildMoves(); renderChips(); panel(); bodyPanel(); marks(); regionUI(); paint();
+  if (restored) $('editnote').textContent = `restored ${restored} saved edits`;
   if (S.rec.meta && S.rec.meta.move) loadAuthor(S.rec.meta.move);
   if (SOLVE.live && !matches(rec)) {
     if (S.rec.meta && S.rec.meta.source === 'authored-custom') solveNow([], [], S.author || S.rec.meta.move);
@@ -1369,7 +1486,7 @@ cv.addEventListener('pointerup', e => {
       }
       group.push([fr.f, jdrag.j, d]);
     }
-    if (group.length) (r._hist ||= []).push(group);
+    if (group.length) { (r._hist ||= []).push(group); r._redo = []; saveEdits(); }
     jdrag = null;
     marks();
     paint();
@@ -1478,7 +1595,11 @@ $('region').onclick = clearRegion;
 for (const b of document.querySelectorAll('#nudge [data-n]'))
   b.onclick = () => nudge(b.dataset.n.split(',').map(Number));
 $('undoEdit').onclick = undoEdit;
+$('redoEdit').onclick = redoEdit;
 $('revertEdit').onclick = revertEdits;
+$('copyPose').onclick = copyPose;
+$('pastePose').onclick = pastePose;
+$('mirrorPose').onclick = mirrorPose;
 $('peels').oninput = e => { S.peels = +e.target.value; $('peelsv').textContent = S.peels; paint(); };
 $('scrub').oninput = e => {
   S.playing = false; $('play').textContent = 'Play';
@@ -1675,7 +1796,13 @@ addEventListener('keydown', e => {
   };
   const step = e.shiftKey ? 10 : 1;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
-    e.preventDefault(); undoEdit(); return;
+    e.preventDefault(); if (e.shiftKey) redoEdit(); else undoEdit(); return;
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
+    e.preventDefault(); copyPose(); return;
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v') {
+    e.preventDefault(); pastePose(); return;
   }
   switch (e.key) {
     case ' ': e.preventDefault(); $('play').click(); break;
@@ -1686,6 +1813,7 @@ addEventListener('keydown', e => {
     case '[': markRegion('a'); break;
     case ']': markRegion('b'); break;
     case 'Escape': if (S.region) clearRegion(); break;
+    case 'm': if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); mirrorPose(); } break;
     /* the nudge keys are world axes, so they read the same from any orbit */
     case 'a': case 'd': case 'w': case 's': case 'q': case 'e': {
       if (S.sel < 0 || e.metaKey || e.ctrlKey || e.altKey) break;

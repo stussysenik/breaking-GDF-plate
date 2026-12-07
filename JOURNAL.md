@@ -440,3 +440,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - one gesture lands as one grouped history entry, undo reverts every frame at once, and edited frames get ticks on the timeline
 - verified in the running page after a cache-bypassed reload: brush 3 gave |delta| 17.6/56.4/95.2/112.9/95.2/56.4/17.6 mm (smoothstep 0.156/0.5/0.844/1), 7 edits and 7 ticks, one undo restored all and cleared the record; depth drag delta [-118.8, 176.2, -56.9] with dot 220 against |delta| 220, i.e. exactly along the camera forward [-0.54, 0.801, -0.259]
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — pose gestures, redo and edit autosave
+
+- posing was one joint at a time with no way back forward, so a dance move still meant repeating every nudge
+- copy/paste moves the whole pose between frames as one grouped history entry; mirror swaps l_/r_ pairs about the pelvis line; redo replays undone gestures and is cleared by a new edit
+- edits autosave per record id in localStorage and restore on pick, so a reload no longer loses the work; revert clears the saved copy
+- verified in the running page after a cache-bypassed reload: paste error 0 mm over 25 joints (1 history entry), undo error 0 with redo available, redo error 0, mirror error 0 on the l_hip/r_hip swap and 0 mm after mirroring twice, 25 edits restored after a real reload with the pose matching frame 10
+- `node --check` on the extracted module script: CHECK_OK
