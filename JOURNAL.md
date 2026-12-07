@@ -738,3 +738,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - a 9 px strip under the scrub shows four rows (l hand, r hand, l foot, r foot): a limb is a contact when its lowest target point is within 12 mm of the deck, the band the balance base and the deck guard already use, and the row fades with the lift so a hair above the floor reads lighter than a plant
 - it redraws from `paint()` behind a value-sum signature, so a drag, a typed edit or an undo repaints it exactly when contacts move, and playback costs only the signature scan
 - verified in the running page on a 452×9 canvas: every frame × limb cell (240 contacts) matches an independent min-tip-z computation, 0 mismatches; typing the left hand to z 0 at frame 5 lit its row (was dark), and undo restored z 729.01 and cleared it
+
+## 2026-12-07 · skate marking on contacts
+
+- the contact strip said a limb touched, not whether it stayed put: the baked record slides its feet 1.74 mm/frame on average (worst 3.72 at frame 62), invisible before
+- a contact cell turns accent when the mean contact point travels more than 2 mm in one frame on the ground plane, ink when planted; the strip signature now sums x and y as well as z, since a sideways slide changes no height
+- the joint panel note adds `touching, N mm/f sideways` for any selected joint within 12 mm of the deck, the same band the strip uses
+- verified in the running page: 240 contact cells split 67 skate / 173 planted, every cell matching an independent computation (0 mismatches, pixel colour read back); l_heel at frame 62 reads `touching, 5.4 mm/f sideways` against an independent 5.4, and the pelvis off the floor gets no touching clause

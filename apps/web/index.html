@@ -886,6 +886,8 @@ function selReadout(r, f) {
   const dt = (hi - lo) / r.fps;
   const a = kp[lo][i], c = kp[hi][i];
   const v = dt > 0 ? Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]) / dt : 0;
+  /* sideways travel per frame, the number that decides planted or skating */
+  const slide = hi > lo ? Math.hypot(c[0] - a[0], c[1] - a[1]) / (hi - lo) : 0;
   let vmax = 0;
   for (let k = 0; k + 1 < n; k++) {
     const q0 = kp[k][i], q1 = kp[k + 1][i];
@@ -903,6 +905,7 @@ function selReadout(r, f) {
   let deep = [-1, 0];
   kp[f].forEach((p, i) => { if (p[2] < deep[1]) deep = [i, p[2]]; });
   note.textContent = `frame ${f} · Z up · speed from the keypoints` +
+    (p[2] <= 12 ? ` · touching, ${slide.toFixed(1)} mm/f sideways` : '') +
     (sup ? ` · base ${sup.margin >= 0 ? 'inside' : 'outside'} ${Math.abs(sup.margin).toFixed(0)} mm` : ' · airborne') +
     (deep[0] >= 0 ? ` · ${(-deep[1]).toFixed(0)} mm below deck at ${S.bundle.joints[deep[0]]}` : '');
   editNote();
@@ -2491,10 +2494,11 @@ function drawContacts() {
   const rows = CONTACT_LIMBS.map(l => l.tips.map(t => idx.get(t)).filter(i => i >= 0));
   const n = r.frames;
   /* The value sum is the signature: a drag or a typed edit changes it before
-     any edit counter does, so the strip repaints exactly when contacts move. */
+     any edit counter does, so the strip repaints exactly when contacts move.
+     It sums all three axes because a sideways slide changes no height. */
   let sum = 0;
   for (const row of rows) for (let f = 0; f < n; f++)
-    sum += Math.min(...row.map(i => r.keypoints[f][i][2]));
+    for (const i of row) sum += r.keypoints[f][i][0] + r.keypoints[f][i][1] + r.keypoints[f][i][2];
   const sig = [r.id, n, w, h, sum.toFixed(2),
     document.documentElement.dataset.theme || 'light'].join('|');
   if (sig === S._contactsSig) return;
@@ -2505,11 +2509,23 @@ function drawContacts() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
   const col = w / n, rowH = h / rows.length;
-  g.fillStyle = color('--ink').getStyle();
+  const inkC = color('--ink').getStyle(), accC = color('--acc').getStyle();
+  /* A contact that slides is the tell of a fake plant: ink while the limb is
+     planted, accent once the contact point travels more than SKATE mm in a
+     frame on the ground plane. */
+  const SKATE = 2;
+  const mid = (row, f) => row.reduce((s, i) =>
+    [s[0] + r.keypoints[f][i][0] / row.length, s[1] + r.keypoints[f][i][1] / row.length], [0, 0]);
   for (let f = 0; f < n; f++) {
     for (let k = 0; k < rows.length; k++) {
       const z = Math.min(...rows[k].map(i => r.keypoints[f][i][2]));
       if (z > 12) continue;
+      let slide = 0;
+      if (f + 1 < n && Math.min(...rows[k].map(i => r.keypoints[f + 1][i][2])) <= 12) {
+        const p = mid(rows[k], f), q = mid(rows[k], f + 1);
+        slide = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      }
+      g.fillStyle = slide > SKATE ? accC : inkC;
       g.globalAlpha = 1 - Math.max(z, 0) / 24;
       g.fillRect(f * col, k * rowH + 0.5, Math.max(col, 1), Math.max(rowH - 1, 1));
     }
