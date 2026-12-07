@@ -5,3 +5,13 @@ __pycache__/
 *.egg-info/
 .venv/
 /tmp/
+
+# local mandate copies (hardlinked to /Users/s3nik/Desktop/ULTIMATE.md/ULTIMATE.md)
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+ULTIMATE.md
+
+# nix / direnv
+.direnv/
+result
