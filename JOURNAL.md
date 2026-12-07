@@ -633,3 +633,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `marks()` now refreshes the strip, since keys and edits can change without a repaint (the Key button did exactly that and left the plot stale)
 - verified in the running page: the strip opened via the key and closed again, drew 3 polylines of exactly the record's 120 frame points with exact x spacing and matching y ordering, the cursor sat at 50.4202% for the matching frame, a real pointer drag changed both the signature and the markup, clicking 75% across seeked to frame 89 = round(0.75 × 119), and after switching to the 144-frame record all three polylines held 144 points; key toggles tracked the dashed markers exactly (2→1→2, keys 2→1→2)
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — edit on the curve
+
+- the curve strip could show a joint's travel but not change it: fixing a value still meant seeking, selecting and typing
+- grabbing a curve line and dragging vertically now edits that joint's axis at that frame; the scale is frozen at grab time so the value follows the pointer even while the plot rescales, and a press far from every line stays a plain seek
+- one gesture is one `_hist` entry: moves apply through `applyEdit(..., record = false)` and the pointerup pushes the total delta once, so undo and redo land exactly; the drag listeners live on the window because every repaint replaces the SVG they would otherwise be bound to
+- verified in the running page: grabbing the x line of l_knee at frame 50 and dragging 30 px up moved x by 441.081 mm against 440.98 mm predicted from the plot's own scale (0.02% off, the coordinate rounding), with y and z unchanged to 9 decimals, exactly one new history entry, the edit autosaved, undo restoring 0 error and redo re-applying 0 error; a click with no movement seeked to frame 30 = round(0.25 × 119)
+- `node --check` on the extracted module script: CHECK_OK

@@ -105,7 +105,7 @@ select{font:inherit;color:inherit;background:var(--surface);border:1px solid var
 #curveWrap .curvehead{display:flex;justify-content:space-between;align-items:center;height:16px}
 #curveWrap .lg{font-size:11px;color:var(--muted)}
 #curvePlot{position:relative;height:84px;cursor:crosshair}
-#curvePlot svg{display:block;width:100%;height:100%}
+#curvePlot svg{display:block;width:100%;height:100%;touch-action:none}
 #curveCursor{position:absolute;top:0;bottom:0;width:1px;background:var(--acc);pointer-events:none}
 footer{height:36px;display:flex;align-items:center;gap:10px;padding:0 12px;
  border-top:1px solid var(--line);background:var(--surface);font-size:11px;color:var(--muted)}
@@ -215,7 +215,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
 </main>
 <div id="curveWrap" hidden>
  <div class="curvehead"><span class="u" id="curveNote">curves</span>
-  <span class="lg"><b style="color:var(--acc)">x</b> <b style="color:var(--run)">y</b> <b style="opacity:.55">z</b> · mm · click to seek</span></div>
+  <span class="lg"><b style="color:var(--acc)">x</b> <b style="color:var(--run)">y</b> <b style="opacity:.55">z</b> · mm · drag a line · click to seek</span></div>
  <div id="curvePlot"></div>
 </div>
 <footer>
@@ -1866,12 +1866,24 @@ function curvePanel() {
       }
     }
     el.innerHTML = svg + '</svg><div id="curveCursor"></div>';
-    el.querySelector('svg').onclick = e => {
+    /* Grab a curve: near a line starts an edit drag, anywhere else is a seek.
+       The y scale is frozen at grab time, so the value follows the pointer
+       even while the plot rescales under it. */
+    el.querySelector('svg').onpointerdown = e => {
+      e.preventDefault();
       const box = e.currentTarget.getBoundingClientRect();
-      S.playing = false; $('play').textContent = 'Play';
-      S.frame = Math.max(0, Math.min(r.frames - 1,
+      const f = Math.max(0, Math.min(r.frames - 1,
         Math.round((e.clientX - box.left) / box.width * (r.frames - 1))));
-      S.trails = [];
+      const yv = (e.clientY - box.top) / box.height * 100;
+      const yOf = a => 98 - (r.keypoints[f][j][a] - lo) / (hi - lo) * 96;
+      let axis = -1, best = 11;
+      for (let a = 0; a < 3; a++) {
+        const d = Math.abs(yOf(a) - yv);
+        if (d < best) { best = d; axis = a; }
+      }
+      cdrag = {f, j, axis, y0: e.clientY, h: box.height, lo, hi, total: 0, moved: false};
+      S.playing = false; $('play').textContent = 'Play';
+      S.frame = f; S.trails = [];
       paint(); posRow();
     };
   }
@@ -1880,6 +1892,41 @@ function curvePanel() {
   const p = r.keypoints[Math.min(Math.floor(S.frame), n - 1)][j];
   note.textContent = `${name} · x ${p[0].toFixed(1)} y ${p[1].toFixed(1)} z ${p[2].toFixed(1)} mm`;
 }
+
+/* The curve drag lives on the window, not the SVG: every move repaints, and a
+   repaint replaces the SVG, so a listener bound to it would die mid-gesture. */
+let cdrag = null;
+addEventListener('pointermove', e => {
+  if (!cdrag || cdrag.axis < 0) return;
+  const c = cdrag;
+  const dv = -(e.clientY - c.y0) / c.h * 100 * (c.hi - c.lo) / 96;
+  const step = dv - c.total;
+  if (Math.abs(step) < 1e-9) return;
+  c.total = dv;
+  c.moved = true;
+  const delta = [0, 0, 0];
+  delta[c.axis] = step;
+  applyEdit(c.f, c.j, delta, false);
+  paint();
+  posRow();
+});
+addEventListener('pointerup', () => {
+  if (!cdrag) return;
+  const c = cdrag;
+  cdrag = null;
+  const r = S.rec;
+  if (!c.moved) { paint(); posRow(); return; }
+  const delta = [0, 0, 0];
+  delta[c.axis] = c.total;
+  (r._hist ||= []).push([c.f, c.j, delta]);
+  r._redo = [];
+  saveEdits();
+  marks();
+  paint();
+  posRow();
+  $('editnote').textContent =
+    `${S.bundle.joints[c.j]} ${['x', 'y', 'z'][c.axis]} ${c.total >= 0 ? '+' : ''}${c.total.toFixed(1)} mm · f ${c.f}`;
+});
 
 function readouts(f, force, bwN, r) {
   sparkMu(r, S.frame);
