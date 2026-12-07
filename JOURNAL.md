@@ -338,3 +338,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - A loaded motion file keeps its camera: `motionBundle` wraps `camera.K/R/t` into the bundle's per-record arrays, so the Cam view and a re-export both see it
 - Honest state for animation-only files: the list dot is neutral `MOTION`, the gates panel shows Gate 1 as `animation only · no physics for this file` and skips absent gates instead of crashing, and subject sliders do not try to re-solve a motion that has no move behind it
 - Verified: 61 tests green; the page's module script passes `node --check`; the extracted `motionBundle` returns 1 record, 36 cells, 9 tiles, 120 frames at 60 fps, a 120x9x4 zero force channel, 25 joints, 24 bones, 25 mass fractions, gate `MOTION`, camera true
+
+## 2026-12-07 — peels: the player shows the frames around the playhead
+
+- Onion-skin depth is a footer slider (0–8): each peel draws the wire skeleton of the frame ±k as a distance-faded line, past and future, so a pose can be read against the ones that led to it and the ones that follow
+- Ghosts are wire on purpose: the solid body stays the only filled figure, so the current frame is never ambiguous
+- Verified: the page's module script passes `node --check`

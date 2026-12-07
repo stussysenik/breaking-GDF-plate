@@ -92,6 +92,9 @@ footer{height:36px;display:flex;align-items:center;gap:10px;padding:0 12px;
 #marks b{position:absolute;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;background:var(--acc);
  transform:rotate(45deg);border-radius:1px}
 .foot b{color:var(--ink);font-variant-numeric:tabular-nums}
+.peel{display:flex;align-items:center;gap:5px}
+.peel input{width:64px}
+.peel .v{width:2ch;text-align:right;font-variant-numeric:tabular-nums}
 input[type=range]{-webkit-appearance:none;appearance:none;height:4px;background:var(--hair);
  border-radius:2px;outline:none}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:16px;
@@ -150,6 +153,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
 </main>
 <footer>
  <span id="state">idle</span><button id="loop" aria-pressed="true">Loop</button>
+ <span class="peel"><span class="u">Peels</span><input id="peels" type="range" min="0" max="8" step="1" value="0" aria-label="onion skin depth"><span class="v" id="peelsv">0</span></span>
  <span id="track"><div id="marks"></div><input id="scrub" type="range" min="0" max="1" value="0"></span>
  <span class="foot"><b id="frame">0</b> / <b id="total">0</b></span>
 </footer>
@@ -238,7 +242,7 @@ function rect(cx, cy, half, z, c) {
 /* ----------------------------------------------------------------- state --- */
 const S = {
   bundle: null, rec: null, frame: 0, playing: false, looping: true,
-  mass: 70, tempo: 1, tile: -1, trails: [], last: performance.now(),
+  mass: 70, tempo: 1, tile: -1, trails: [], peels: 0, last: performance.now(),
   subject: {height: 175, mass: 70, floor: 1.2, speed: 1},
   combo: [],
   author: null,
@@ -563,6 +567,22 @@ function paint() {
     const c = cHair.clone().lerp(cLine, (i + 1) / S.trails.length);
     for (const name of ghost) {
       seg(S.trails[i][idx.get(name)], S.trails[i + 1][idx.get(name)], c);
+    }
+  }
+
+  /* onion skins: the frames around the playhead, faded by distance. Drawn as
+     wire so the solid body stays legible against its own past. */
+  const peelN = S.peels | 0;
+  if (peelN > 0) {
+    const now = Math.round(S.frame);
+    for (let k = peelN; k >= 1; k--) {
+      const c = cHair.clone().lerp(cLine, 1 - k / (peelN + 1));
+      for (const d of [-k, k]) {
+        const gf = now + d;
+        if (gf < 0 || gf >= r.frames) continue;
+        const gkp = r.keypoints[gf];
+        for (const [a, bb] of b.bones) seg(gkp[a], gkp[bb], c);
+      }
     }
   }
 
@@ -959,6 +979,7 @@ $('step').onclick = () => { S.playing = false; $('play').textContent = 'Play';
 $('reset').onclick = () => { S.frame = 0; S.trails = []; paint(); };
 $('loop').onclick = () => { S.looping = !S.looping;
   $('loop').setAttribute('aria-pressed', String(S.looping)); };
+$('peels').oninput = e => { S.peels = +e.target.value; $('peelsv').textContent = S.peels; paint(); };
 $('scrub').oninput = e => {
   S.playing = false; $('play').textContent = 'Play';
   S.frame = +e.target.value; S.trails = []; paint();
