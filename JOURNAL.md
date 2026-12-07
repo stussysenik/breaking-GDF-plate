@@ -344,3 +344,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Onion-skin depth is a footer slider (0–8): each peel draws the wire skeleton of the frame ±k as a distance-faded line, past and future, so a pose can be read against the ones that led to it and the ones that follow
 - Ghosts are wire on purpose: the solid body stays the only filled figure, so the current frame is never ambiguous
 - Verified: the page's module script passes `node --check`
+
+## 2026-12-07 — the mannequin: a body at every keypoint
+
+- The wire skeleton stays the measurement layer; a solid mannequin is posed from the same keypoints so the figure reads as a dancer instead of a stick
+- One closed limb mesh per bone and an ellipsoid at every joint, all radiused as fractions of stature, so the body stays human at every subject height
+- Joint ellipsoids are scaled per joint (chest wide, hand flat, heel long) and a hemisphere over two directional lights plus a contact shadow ground the figure on the deck
+- Verified: the page's module script passes `node --check`; in the running page the mannequin group has 49 meshes, world bounds z 348–1567 mm, and it renders at frame 0 with no console errors

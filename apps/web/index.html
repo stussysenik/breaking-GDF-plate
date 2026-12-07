@@ -214,6 +214,69 @@ for (let i = 0; i < 36; i++) {
   pads.push(mesh);
 }
 
+/* ------------------------------------------------------------- mannequin --- */
+/* A body, not a stick figure: one closed limb per bone and an ellipsoid at
+   every joint, posed from the same keypoints the skeleton uses. Radii are
+   fractions of stature, so the figure stays human at every subject height. */
+const LIMB_R = {spine: .060, chest: .072, neck: .034, head: .026, clavicle: .026,
+  shoulder: .030, elbow: .024, wrist: .019, hand: .015,
+  hip: .040, knee: .032, ankle: .022, heel: .018, toe: .018};
+const JOINT_R = {head: .052, chest: .056, pelvis: .048, spine: .044, neck: .026,
+  clavicle: .020, shoulder: .030, elbow: .021, wrist: .018, hand: .019,
+  hip: .032, knee: .026, ankle: .019, heel: .017, toe: .016};
+const JOINT_S = {chest: [1.28, 1, .78], pelvis: [1.18, 1, .82], head: [.92, 1.05, 1],
+  hand: [1.15, 1, .55], heel: [1, 1, .6], toe: [1, 1, .55]};
+
+const mannequin = new THREE.Group();
+scene.add(mannequin);
+const skinMat = new THREE.MeshStandardMaterial({
+  color: color('--ink'), roughness: .82, metalness: 0});
+const limbGeo = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true);
+const jointGeo = new THREE.SphereGeometry(1, 14, 10);
+const limbs = [], joints = [];
+for (let i = 0; i < 24; i++) { const m = new THREE.Mesh(limbGeo, skinMat); mannequin.add(m); limbs.push(m); }
+for (let i = 0; i < 25; i++) { const m = new THREE.Mesh(jointGeo, skinMat); mannequin.add(m); joints.push(m); }
+
+/* Z-up world: the camera has always been the odd one out, never the geometry. */
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a857c, 1.35));
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
+keyLight.position.set(-1600, -2200, 3000);
+scene.add(keyLight);
+const fillLight = new THREE.DirectionalLight(0xffffff, .45);
+fillLight.position.set(2400, 1400, 1600);
+scene.add(fillLight);
+
+const shadow = new THREE.Mesh(
+  new THREE.CircleGeometry(1, 32),
+  new THREE.MeshBasicMaterial({color: 0x000000, transparent: true, opacity: .07, depthWrite: false}));
+shadow.position.z = .6;
+scene.add(shadow);
+
+const UP = new THREE.Vector3(0, 1, 0);
+const _dir = new THREE.Vector3(), _mid = new THREE.Vector3(), _q = new THREE.Quaternion();
+const baseName = n => n.replace(/^[lr]_/, '');
+function poseBody(kp, h) {
+  const k = h / 1750, b = S.bundle;
+  for (let i = 0; i < b.bones.length; i++) {
+    const [a, c] = b.bones[i];
+    const pa = kp[a], pc = kp[c];
+    _dir.set(pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]);
+    const len = _dir.length() || 1;
+    _mid.set((pa[0] + pc[0]) / 2, (pa[1] + pc[1]) / 2, (pa[2] + pc[2]) / 2);
+    const m = limbs[i];
+    m.position.copy(_mid);
+    m.quaternion.copy(_q.setFromUnitVectors(UP, _dir.normalize()));
+    const r = (LIMB_R[baseName(b.joints[c])] || .025) * 1750 * k;
+    m.scale.set(r, len, r);
+  }
+  for (let i = 0; i < b.joints.length; i++) {
+    const n = baseName(b.joints[i]), p = kp[i], m = joints[i];
+    m.position.set(p[0], p[1], p[2]);
+    const r = (JOINT_R[n] || .018) * 1750 * k, s = JOINT_S[n] || [1, 1, 1];
+    m.scale.set(r * s[0], r * s[1], r * s[2]);
+  }
+}
+
 /* --------------------------------------------------------------- helpers --- */
 const ink = () => color('--ink'), hair = () => color('--hair'),
       line = () => color('--line'), acc = () => color('--acc'),
@@ -586,8 +649,9 @@ function paint() {
     }
   }
 
-  /* rig */
+  /* rig + body: the wire is the measurement, the mannequin is the read */
   for (const [a, bb] of b.bones) seg(kp[a], kp[bb], cInk);
+  poseBody(kp, S.subject.height * 10);
   for (const name of ['pelvis','chest','head','l_elbow','r_elbow','l_knee','r_knee']) {
     pt(kp[idx.get(name)], cInk);
   }
@@ -605,6 +669,11 @@ function paint() {
     wsum += w;
   }
   com = com.map(v => v / (wsum || 1));
+  /* contact shadow: tight and dark near the deck, wide and faint in the air */
+  const lift = Math.max(0, com[2]);
+  shadow.position.set(com[0], com[1], .6);
+  shadow.scale.set(420 + lift * .22, 420 + lift * .22, 1);
+  shadow.material.opacity = .11 * Math.max(.15, 1 - lift / 2200);
   pt(com, cRun);
   seg([com[0] - 40, com[1], com[2]], [com[0] + 40, com[1], com[2]], cRun);
 
@@ -1060,6 +1129,7 @@ $('theme').onclick = () => {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   $('theme').setAttribute('aria-pressed', String(dark));
   scene.background = color('--surface');
+  skinMat.color.copy(color('--ink'));
   paint();
 };
 for (const v of ['Track', 'Front', 'Side', 'Plan', 'Force', 'Cam']) {
