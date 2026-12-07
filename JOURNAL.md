@@ -766,3 +766,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - the payload builder is now one function, `motionOf()`, used by both the export and a note beside the button, so the summary cannot drift from the file; the note is cached on counts only, so playback pays a handful of reads per frame
 - note shape: `motion-1 · 120 frames · 60 fps · 25 joints · no keys · no curves · no edits · no licence`, singular words when the count is one
 - verified in the running page by capturing the real export blob and comparing the note to a summary derived from the payload: exact match on the clean record, and exact match with region 10..49, keys at 5/10/30/49, a curve and an edit (40 frames · 3 keys · 1 curve · 1 edit, the frame-5 key excluded); cleanup restored the clean note
+
+## 2026-12-07 · bvh export
+
+- motion-1 is the native interchange, but a move could only leave the workbench as JSON: nothing in Blender, Unity or Maya could open it
+- Export BVH writes the same payload as a joint hierarchy: spanning tree of the rig's bones, rest offsets in metres from the region's first frame, per-joint ZXY Euler channels solved from child directions (an exact rotation for a rigid skeleton), the root carrying position channels
+- verified against a real reference importer: Blender 4.2.3 headless imported all 25 bones and 120 frames; over all 300 joint pairs per frame the worst pairwise-distance error is 0.0265 mm, with source keypoints quantized at 0.01 mm
+- an independent double-precision parser written from the spec agrees: 0.0266 mm with the declared ZXY order, 65.7 mm when composed as YXZ, so the Euler convention is proven by contrast, not assumed
+- the format has no metadata field, so a non-commercial licence rides the file name (-noncommercial) and a leading comment is not an option (Blender refuses it, tested); fixed offsets cannot carry stretched frames, so the note under the button reports the fit (pelvis moved 120 mm alone → "up to 120 mm of stretch", clean record → "rigid skeleton, pose kept")
