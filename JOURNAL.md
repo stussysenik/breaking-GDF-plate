@@ -542,3 +542,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - the fields follow joint selection, frame changes (scrub, arrows, keys) and undo/redo/revert, and stay disabled with no joint selected
 - verified in the running page: fields disabled before selection; selecting l_knee at frame 13 showed its position; typing a +[12, −7, 5] offset moved the joint exactly that much with exactly one grouped history entry (3 triples); undo restored the original to 1e-9; scrubbing to frame 40 refreshed the fields to that frame's position
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — original-pose ghost while editing
+
+- after a drag there was no way to see what the pose was before the edit, so judging how far a joint moved meant undoing
+- "Orig" (key o) draws the pre-edit pose of the current frame as an accent-tinted wire beside the body, plus a tie from every joint that moved more than 2 mm to where it is now
+- the ghost reads r._orig, which exists for live edits and is rebuilt from autosaved edits on reload; a record without edits draws nothing
+- verified in the running page by counting drawn line segments with trails cleared: edited frame 238 → 263 with the ghost on (+24 bones, +1 moved-joint tie) and back to 238 off; a clean record stayed at 219 either way
+- `node --check` on the extracted module script: CHECK_OK

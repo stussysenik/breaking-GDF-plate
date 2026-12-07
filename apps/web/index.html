@@ -207,6 +207,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
 <footer>
  <span id="state">idle</span><button id="loop" aria-pressed="true">Loop</button><button id="region" hidden></button>
  <span class="peel"><span class="u">Peels</span><input id="peels" type="range" min="0" max="8" step="1" value="0" aria-label="onion skin depth"><span class="v" id="peelsv">0</span></span>
+ <button id="origGhost" aria-pressed="false" title="show the pose before your edits">Orig</button>
  <span id="track"><div id="marks"></div><input id="scrub" type="range" min="0" max="1" value="0"></span>
  <span class="foot"><b id="frame">0</b> / <b id="total">0</b></span>
 </footer>
@@ -810,7 +811,7 @@ function rect(cx, cy, half, z, c) {
 /* ----------------------------------------------------------------- state --- */
 const S = {
   bundle: null, rec: null, frame: 0, playing: false, looping: true,
-  mass: 70, tempo: 1, tile: -1, trails: [], peels: 0, sel: -1, selSet: new Set(), region: null,
+  mass: 70, tempo: 1, tile: -1, trails: [], peels: 0, sel: -1, selSet: new Set(), region: null, showOrig: false,
   last: performance.now(),
   subject: {height: 175, mass: 70, floor: 1.2, speed: 1},
   combo: [],
@@ -1409,6 +1410,19 @@ function paint() {
         const gkp = r.keypoints[gf];
         for (const [a, bb] of b.bones) seg(gkp[a], gkp[bb], c);
       }
+    }
+  }
+
+  /* The pre-edit pose of this frame: what the record was before your edits,
+     so the delta you introduced is visible as a silhouette beside the body. */
+  if (S.showOrig && r._orig) {
+    const of = Math.min(Math.round(S.frame), r._orig.length - 1);
+    const okp = r._orig[of];
+    const cOrig = cAcc.clone().lerp(cHair, 0.45);
+    for (const [a, bb] of b.bones) seg(okp[a], okp[bb], cOrig);
+    for (let j = 0; j < kp.length; j++) {
+      const d = Math.hypot(kp[j][0] - okp[j][0], kp[j][1] - okp[j][1], kp[j][2] - okp[j][2]);
+      if (d > 2) seg(okp[j], kp[j], cOrig);   // where a joint moved, a tie shows the pull
     }
   }
 
@@ -2172,6 +2186,11 @@ $('resizeFrames').onclick = resizeFrames;
 loadPoses();
 $('tweenPose').onclick = tweenKeys;
 $('peels').oninput = e => { S.peels = +e.target.value; $('peelsv').textContent = S.peels; paint(); };
+$('origGhost').onclick = () => {
+  S.showOrig = !S.showOrig;
+  $('origGhost').setAttribute('aria-pressed', String(S.showOrig));
+  paint();
+};
 $('scrub').oninput = e => {
   S.playing = false; $('play').textContent = 'Play';
   S.frame = +e.target.value; S.trails = []; paint(); posRow();
@@ -2406,6 +2425,7 @@ addEventListener('keydown', e => {
     case 'Escape': if (S.region) clearRegion(); break;
     case 'm': if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); mirrorPose(); } break;
     case 'k': if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); toggleKey(); } break;
+    case 'o': if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); $('origGhost').click(); } break;
     case ',': e.preventDefault(); stepKey(-1); break;
     case '.': e.preventDefault(); stepKey(1); break;
     /* the nudge keys are world axes, so they read the same from any orbit */
