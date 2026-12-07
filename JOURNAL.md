@@ -731,3 +731,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - motion import accepts `auto` alongside the named eases, so the choice rides `meta.curves` in the interchange file
 - verified on Toprock with keys at 0/24/48 and the pelvis on `auto`: speed across key 24 is 1.18 then 1.08 mm/frame (one shared tangent, from both sides), against 0.22 then 0.06 with `smooth` on the same keys and segment averages 1.78 / 0.53; undo restores the record exactly (1.76 / 1.71); each tween is one grouped history entry of 1150 triples; frame 60 outside the key range is bit-identical
 - round trip: `Export motion` wrote `meta.curves.pelvis = "auto"`, and dropping the file back restored `auto` on the pelvis (`schema: motion-1`, 120 frames)
+
+## 2026-12-07 · contacts in time
+
+- keys and beats showed when a pose was authored, not when a limb was actually on the floor, so plants were invisible in the timeline
+- a 9 px strip under the scrub shows four rows (l hand, r hand, l foot, r foot): a limb is a contact when its lowest target point is within 12 mm of the deck, the band the balance base and the deck guard already use, and the row fades with the lift so a hair above the floor reads lighter than a plant
+- it redraws from `paint()` behind a value-sum signature, so a drag, a typed edit or an undo repaints it exactly when contacts move, and playback costs only the signature scan
+- verified in the running page on a 452×9 canvas: every frame × limb cell (240 contacts) matches an independent min-tip-z computation, 0 mismatches; typing the left hand to z 0 at frame 5 lit its row (was dark), and undo restored z 729.01 and cleared it
