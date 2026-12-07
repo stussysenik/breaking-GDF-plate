@@ -357,3 +357,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Every joint is a button carrying its Dempster share of the subject mass, so the body panel's kg column adds to the subject and the COM is visibly their weighted mean
 - Selecting a joint — in the list or by clicking the mannequin (a limb hit selects the joint it ends at) — draws that joint's whole path as a rail plus a crosshair on the current point, and reads x·y·z, instantaneous speed and the trial peak
 - Verified in the running page: 25 parts, chest selects at 21.0 kg / 30.0 %, the trajectory adds 278 line segments around the body, no console errors; module script passes `node --check`
+
+## 2026-12-07 — rehearsal region: one phrase, on repeat
+
+- `[` and `]` mark in/out on the current frame, the band shows on the scrub track, and the button clears it; playback, the arrows and Home/End all clamp to the region so one phrase loops without re-seeking
+- Space, ←/→ (shift ×10), Home/End, `[`/`]` and Escape are the whole transport, wired once at boot and inert while a slider or input has focus
+- Export motion honours the region: it writes only `b - a + 1` frames and records `meta.region: [a, b]`, so a trimmed file is still `motion-1` and still validates
+- Verified in the running page: band at 18.98 % / 11.58 % for [100,160], playback wrapped 159.5 → 104.5 inside the region, arrows clamped at both edges, export produced 11 frames whose keypoints are exactly the source slice, `node --check` green

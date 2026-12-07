@@ -98,6 +98,11 @@ footer{height:36px;display:flex;align-items:center;gap:10px;padding:0 12px;
 #scrub{width:100%;accent-color:var(--acc);position:relative;z-index:2}
 #marks{position:absolute;inset:0;pointer-events:none;z-index:1}
 #marks i{position:absolute;top:50%;width:1px;height:9px;margin-top:-4.5px;background:var(--hair)}
+#marks em{position:absolute;top:50%;height:13px;margin-top:-6.5px;
+ background:color-mix(in oklab, var(--acc) 16%, transparent);
+ border-left:1px solid var(--acc);border-right:1px solid var(--acc)}
+#region{border:1px solid var(--acc);color:var(--acc);background:none;border-radius:2px;
+ padding:0 6px;font:inherit;font-size:11px;cursor:pointer}
 #marks b{position:absolute;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;background:var(--acc);
  transform:rotate(45deg);border-radius:1px}
 .foot b{color:var(--ink);font-variant-numeric:tabular-nums}
@@ -127,7 +132,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
 </header>
 <main>
  <section id="stage">
-  <div id="hint">drag to orbit · wheel to zoom · shift-drag to pan</div>
+  <div id="hint">drag to orbit · wheel to zoom · shift-drag to pan · space play · ←/→ step · [ ] region</div>
   <div id="drop">Drop a record JSON</div>
  </section>
  <aside>
@@ -165,7 +170,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
  </aside>
 </main>
 <footer>
- <span id="state">idle</span><button id="loop" aria-pressed="true">Loop</button>
+ <span id="state">idle</span><button id="loop" aria-pressed="true">Loop</button><button id="region" hidden></button>
  <span class="peel"><span class="u">Peels</span><input id="peels" type="range" min="0" max="8" step="1" value="0" aria-label="onion skin depth"><span class="v" id="peelsv">0</span></span>
  <span id="track"><div id="marks"></div><input id="scrub" type="range" min="0" max="1" value="0"></span>
  <span class="foot"><b id="frame">0</b> / <b id="total">0</b></span>
@@ -371,7 +376,8 @@ function rect(cx, cy, half, z, c) {
 /* ----------------------------------------------------------------- state --- */
 const S = {
   bundle: null, rec: null, frame: 0, playing: false, looping: true,
-  mass: 70, tempo: 1, tile: -1, trails: [], peels: 0, sel: -1, last: performance.now(),
+  mass: 70, tempo: 1, tile: -1, trails: [], peels: 0, sel: -1, region: null,
+  last: performance.now(),
   subject: {height: 175, mass: 70, floor: 1.2, speed: 1},
   combo: [],
   author: null,
@@ -583,11 +589,12 @@ function pick(id) {
   S.frame = Math.max(0, Math.min(rec.cue >= 0 ? rec.cue : 0, rec.frames - 1));
   S.trails = [];
   S.tile = -1;
+  S.region = null;
   S.mass = rec.mass_kg;
   $('now').textContent = S.rec.id;
   $('total').textContent = S.rec.frames;
   $('scrub').max = S.rec.frames - 1;
-  buildMoves(); renderChips(); panel(); bodyPanel(); marks(); paint();
+  buildMoves(); renderChips(); panel(); bodyPanel(); marks(); regionUI(); paint();
   if (S.rec.meta && S.rec.meta.move) loadAuthor(S.rec.meta.move);
   if (SOLVE.live && !matches(rec)) {
     if (S.rec.meta && S.rec.meta.source === 'authored-custom') solveNow([], [], S.author || S.rec.meta.move);
@@ -1003,11 +1010,48 @@ function panel() {
 }
 
 /* --------------------------------------------------------------- markers --- */
+/* A region is a [in, out] frame pair. It confines playback, the arrows and a
+   trimmed export, which is the whole point of rehearsing one phrase. */
+function regionOf(r = S.rec) {
+  const g = S.region;
+  if (!g || !r || g.a < 0 || g.b < g.a) return null;
+  return {a: Math.min(g.a, r.frames - 1), b: Math.min(g.b, r.frames - 1)};
+}
+function bounds(r = S.rec) {
+  const g = regionOf(r);
+  return g ? {lo: g.a, hi: g.b} : {lo: 0, hi: Math.max(r.frames - 1, 0)};
+}
+function regionUI() {
+  const el = $('region'), g = S.region;
+  if (!el) return;
+  el.hidden = !g || (g.a < 0 && g.b < 0);
+  if (!el.hidden) {
+    el.textContent = g.a >= 0 && g.b >= g.a ? `region ${g.a}–${g.b} ×`
+      : g.a >= 0 ? `in ${g.a} · ] out` : `] out ${g.b} · [ in`;
+    el.title = 'click to clear · [ in · ] out';
+  }
+}
+function markRegion(which) {
+  if (!S.rec) return;
+  const f = Math.floor(S.frame);
+  if (!S.region) S.region = {a: -1, b: -1};
+  S.region[which] = f;
+  if (S.region.a >= 0 && S.region.b >= 0 && S.region.b < S.region.a) {
+    [S.region.a, S.region.b] = [S.region.b, S.region.a];
+  }
+  regionUI(); marks(); paint();
+}
+function clearRegion() { S.region = null; regionUI(); marks(); paint(); }
 function marks() {
   const r = S.rec;
   const el = $('marks');
   if (!r) { el.innerHTML = ''; return; }
   let html = '';
+  const g = regionOf(r);
+  if (g) {
+    const w = (g.b - g.a + 1) / r.frames;
+    html += `<em style="left:${g.a / r.frames * 100}%;width:${w * 100}%"></em>`;
+  }
   const beats = Math.round(r.frames / r.fps * 2); // 120 bpm
   for (let i = 0; i <= beats; i++) {
     html += `<i style="left:${(i / Math.max(beats, 1)) * 100}%"></i>`;
@@ -1152,6 +1196,7 @@ $('step').onclick = () => { S.playing = false; $('play').textContent = 'Play';
 $('reset').onclick = () => { S.frame = 0; S.trails = []; paint(); };
 $('loop').onclick = () => { S.looping = !S.looping;
   $('loop').setAttribute('aria-pressed', String(S.looping)); };
+$('region').onclick = clearRegion;
 $('peels').oninput = e => { S.peels = +e.target.value; $('peelsv').textContent = S.peels; paint(); };
 $('scrub').oninput = e => {
   S.playing = false; $('play').textContent = 'Play';
@@ -1213,20 +1258,23 @@ $('exportRecord').onclick = () => {
    move authored or solved here plays anywhere and carries no fake verdicts. */
 $('exportMotion').onclick = () => {
   if (!S.rec) return;
-  const r = S.rec;
+  const r = S.rec, g = regionOf(r);
+  const a = g ? g.a : 0, b = g ? g.b : r.frames - 1;
+  const kp = r.keypoints.slice(a, b + 1);
   const motion = {
     schema: 'motion-1', id: r.id, name: r.name || r.id,
     source: (r.meta && r.meta.source) || 'web', license: (r.meta && r.meta.license) || '',
-    frame: 'deck', fps: r.fps, frames: r.frames,
-    duration_s: +(r.frames / r.fps).toFixed(6),
+    frame: 'deck', fps: r.fps, frames: kp.length,
+    duration_s: +(kp.length / r.fps).toFixed(6),
     subject_height_mm: r.height_mm,
     joints: S.bundle.joints, bones: S.bundle.bones, mass_fraction: S.bundle.mass_fraction,
-    keypoints: r.keypoints, meta: r.meta || {},
+    keypoints: kp, meta: {...(r.meta || {}), ...(g ? {region: [a, b]} : {})},
   };
   const cam = r.K ? {K: r.K, R: r.R, t: r.t}
     : (S.bundle.K ? {K: S.bundle.K, R: S.bundle.R, t: S.bundle.t} : null);
   if (cam) motion.camera = cam;
-  downloadText(`${(r.id || 'motion').toLowerCase().replace(/[^a-z0-9]+/g,'-')}.motion.json`, JSON.stringify(motion));
+  const suffix = g ? `-${a}-${b}` : '';
+  downloadText(`${(r.id || 'motion').toLowerCase().replace(/[^a-z0-9]+/g,'-')}${suffix}.motion.json`, JSON.stringify(motion));
 };
 $('theme').onclick = () => {
   const dark = document.documentElement.dataset.theme !== 'dark';
@@ -1306,11 +1354,12 @@ function tick(now) {
   const dt = Math.min((now - S.last) / 1000, 0.2);
   S.last = now;
   if (S.playing && S.rec) {
+    const {lo, hi} = bounds();
     S.frame += dt * S.rec.fps * S.tempo;
-    const end = S.rec.frames - 1;
-    if (S.frame >= end) {
-      if (S.looping) { S.frame = 0; S.trails = []; }
-      else { S.frame = end; S.playing = false; $('play').textContent = 'Play'; }
+    if (S.frame < lo) S.frame = lo;
+    if (S.frame >= hi) {
+      if (S.looping) { S.frame = lo; S.trails = []; }
+      else { S.frame = hi; S.playing = false; $('play').textContent = 'Play'; }
     }
     paint();
   }
@@ -1321,6 +1370,31 @@ function tick(now) {
 /* ------------------------------------------------------------------ boot --- */
 resize();
 applyCamera();
+
+/* Keys follow the region when one is set: space plays, arrows step (shift ×10),
+   Home/End jump to the edges, [ and ] mark it, Escape clears it. */
+addEventListener('keydown', e => {
+  const t = e.target;
+  if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+  if (!S.rec) return;
+  const {lo, hi} = bounds();
+  const go = f => {
+    S.playing = false; $('play').textContent = 'Play';
+    S.frame = Math.max(lo, Math.min(hi, f)); S.trails = []; paint();
+  };
+  const step = e.shiftKey ? 10 : 1;
+  switch (e.key) {
+    case ' ': e.preventDefault(); $('play').click(); break;
+    case 'ArrowLeft': e.preventDefault(); go(S.frame - step); break;
+    case 'ArrowRight': e.preventDefault(); go(S.frame + step); break;
+    case 'Home': e.preventDefault(); go(lo); break;
+    case 'End': e.preventDefault(); go(hi); break;
+    case '[': markRegion('a'); break;
+    case ']': markRegion('b'); break;
+    case 'Escape': if (S.region) clearRegion(); break;
+  }
+});
+
 requestAnimationFrame(tick);
 
 /* A read handle for the page's own state: the preview tools and the browser
