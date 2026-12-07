@@ -624,3 +624,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - "Take pose" copies the ghost record's skeleton at the current frame onto the editable one through `insertPose`, so it lands as one grouped, undoable edit that autosaves like any drag; the ghost frame clamps when the reference is shorter, and no ghost chosen says so instead of doing nothing
 - verified in the running page: with Six-step as ghost over the default record at frame 7, taking its pose left 0 mm error against the ghost's keypoints, the history held 25 joint entries, `bf.edits:<id>` was written, and one undo returned the original pose to 0 mm error
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — joint curve strip
+
+- timing was edited blind: the timeline showed dots for keys and edits, but nothing showed how a joint's x/y/z actually travelled between them, so easing mistakes were only visible by scrubbing
+- "Curves" (key `c`) opens a strip above the footer plotting the selected joint's three axes on one shared scale (x accent, y run-green, z ink at half opacity), with dashed lines at pose keys, ticks at edited frames, a zero line when the range crosses it, and a live value readout; clicking the plot seeks
+- the cached plot is keyed by record, joint, frame count, a value sum and the key/edit counts, so a drag invalidates it even before its edit count changes; the playhead is a DOM line that moves without rebuilding the polylines
+- `marks()` now refreshes the strip, since keys and edits can change without a repaint (the Key button did exactly that and left the plot stale)
+- verified in the running page: the strip opened via the key and closed again, drew 3 polylines of exactly the record's 120 frame points with exact x spacing and matching y ordering, the cursor sat at 50.4202% for the matching frame, a real pointer drag changed both the signature and the markup, clicking 75% across seeked to frame 89 = round(0.75 × 119), and after switching to the 144-frame record all three polylines held 144 points; key toggles tracked the dashed markers exactly (2→1→2, keys 2→1→2)
+- `node --check` on the extracted module script: CHECK_OK
