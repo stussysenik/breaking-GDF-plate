@@ -759,11 +759,23 @@ function scaled(frame) {
 
 function forceAt(frame) {
   if (!S.bundle) return new Float32Array(36);
-  const f = Math.max(0, Math.min(frame, S.rec.frames - 1));
+  const t = Math.max(0, Math.min(frame, S.rec.frames - 1));
+  const f = Math.floor(t), u = t - f, g = Math.min(f + 1, S.rec.frames - 1);
   // Live records were solved for this exact body and speed; rescaling them
   // again would count the same physics twice.
-  if (SOLVE.live) return Float32Array.from(S.rec.force[f].flat());
-  return scaled(f);
+  const a = SOLVE.live ? S.rec.force[f].flat() : scaled(f);
+  if (u < 1e-6 || g === f) return Float32Array.from(a);
+  const b = SOLVE.live ? S.rec.force[g].flat() : scaled(g);
+  return Float32Array.from(a, (v, i) => v + (b[i] - v) * u);
+}
+
+/* The momentum arrow is a sample too; between samples it glides with the body. */
+function spinAt(frame) {
+  const h = S.rec && S.rec.spin;
+  if (!h || !h.length) return null;
+  const t = Math.max(0, Math.min(frame, h.length - 1));
+  const f = Math.floor(t), u = t - f, g = Math.min(f + 1, h.length - 1);
+  return h[f].map((v, i) => v + (h[g][i] - v) * u);
 }
 
 /* ------------------------------------------------------------ draw frame --- */
@@ -781,7 +793,7 @@ function paint() {
   S.frame = Math.max(0, Math.min(S.frame, r.frames - 1));
   const f = Math.floor(S.frame);
   const kp = frameAt(r, S.frame);
-  const force = forceAt(f);
+  const force = forceAt(S.frame);
   const bwN = S.mass * 9.81;
 
   li = 0; pi = 0;
@@ -912,7 +924,7 @@ function paint() {
   /* Angular momentum: an arrow at the COM, scaled against this trial's peak.
      H comes from the same keypoints the solver differentiated, so the arrow and
      the spin torque in the panel describe one quantity, not two. */
-  const spinNow = r.spin && r.spin[f];
+  const spinNow = spinAt(S.frame);
   if (spinNow) {
     let hPeak = 1e-6;
     for (const s of r.spin) hPeak = Math.max(hPeak, Math.hypot(s[0], s[1], s[2]));
@@ -992,7 +1004,7 @@ function sparkMu(r, f) {
 }
 
 function readouts(f, force, bwN, r) {
-  sparkMu(r, f);
+  sparkMu(r, S.frame);
   selReadout(r, f);
   const peak = Math.max(...force, 0);
   $('tiles').innerHTML = Array.from({length: 9}, (_, t) => {

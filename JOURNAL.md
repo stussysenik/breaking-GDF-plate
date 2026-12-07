@@ -394,3 +394,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `tick` already advanced `S.frame` fractionally, so this removes the only remaining step in playback at any tempo or display rate
 - `apps/web/vercel.json` pins the deploy to a static site (`installCommand`/`buildCommand` `:`, `outputDirectory` `.`) and `.gitignore` drops `.vercel`
 - Verified in the running page (cache-bypassed reload): at frame 30.5 every joint equalled the midpoint of frames 30 and 31 (max error 0), Toprock loaded 120 frames; `node --check` green
+
+## 2026-12-07 — force readouts read between the samples
+
+- `forceAt` now takes a fractional frame and lerps between the two neighbouring force samples (after mass/tempo scaling), so pads, stalks, CoP and tile numbers glide with the body instead of stepping at every frame boundary
+- `spinAt` does the same for the momentum arrow; the μ spark marker follows the continuous playhead
+- Integer frames stay exact (u < 1e-6 short-circuits), and keyframe-keyed things (nudge edits, onion peels, region marks) keep their integer frame
+- Verified in the running page (cache-bypassed reload): at frame 30.5 the summed pad opacity sat 8e-6 from the midpoint of frames 30 and 31 (14.87598 / 14.87824 / 14.88049), and the μ marker x was exactly the midpoint (25.21 / 25.63 / 26.05); `node --check` green
