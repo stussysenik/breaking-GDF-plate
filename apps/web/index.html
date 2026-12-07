@@ -176,6 +176,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
    </div>
    <div class="row" style="margin-top:4px"><button id="copyPose" title="copy the pose at this frame (⌘C)">Copy pose</button><button id="pastePose" title="paste the pose here (⌘V)">Paste</button><button id="mirrorPose" title="mirror left and right (m)">Mirror</button></div>
    <div class="row" style="margin-top:4px"><button id="keyPose" title="set or remove a pose key at this frame (k)">Key</button><button id="tweenPose" title="ease between adjacent keys">Tween</button><select id="curve" aria-label="Joint easing" title="easing for the selected joint(s)"><option value="smooth">ease smooth</option><option value="linear">ease linear</option><option value="in">ease in</option><option value="out">ease out</option></select></div>
+   <div class="row" style="margin-top:4px"><span class="u" id="jlabel">joint</span><input id="jx" type="number" step="1" style="width:58px" aria-label="Joint X in millimetres" disabled><input id="jy" type="number" step="1" style="width:58px" aria-label="Joint Y in millimetres" disabled><input id="jz" type="number" step="1" style="width:58px" aria-label="Joint Z in millimetres" disabled><button id="japply" title="set the selected joint exactly (enter)">Set</button></div>
     <div class="row" style="margin-top:4px"><span class="u">Frames</span><input id="frameCount" type="number" min="2" max="600" step="1" style="width:64px" aria-label="Stage length in frames"><button id="resizeFrames" title="extend or trim the stage">Set</button></div></div>
   <div class="block"><h2>Pose library</h2>
    <div class="row"><input id="poseName" placeholder="pose name" aria-label="Pose name" style="flex:1;min-width:0"><button id="poseSave" title="save the pose at this frame">Save</button></div>
@@ -406,6 +407,7 @@ function selectJoint(i, add = false) {
     S.selSet = new Set([i]); S.sel = i;
   }
   bodyPanel();
+  posRow();
   if ($('curve')) $('curve').value = (S.sel >= 0 && S.rec && S.rec._curves && S.rec._curves.get(S.sel)) || 'smooth';
   paint();
 }
@@ -435,6 +437,28 @@ function nudge(d) {
   applyEdit(Math.floor(S.frame), S.sel, d.map(v => v * s));
   paint();
 }
+/* The exact position of the selected joint, in millimetres. Dragging is fast,
+   typing is precise; both land as the same undoable edit. */
+function posRow() {
+  const r = S.rec, j = S.sel, on = !!(r && j >= 0);
+  $('jlabel').textContent = on ? S.bundle.joints[j] : 'joint';
+  for (const id of ['jx', 'jy', 'jz']) {
+    $(id).disabled = !on;
+    $(id).value = on ? +r.keypoints[Math.floor(S.frame)][j][['jx', 'jy', 'jz'].indexOf(id)].toFixed(1) : '';
+  }
+}
+function setJointPos() {
+  const r = S.rec, j = S.sel;
+  if (!r || j < 0) return;
+  const f = Math.floor(S.frame), p = r.keypoints[f][j];
+  const want = ['jx', 'jy', 'jz'].map(id => +$(id).value);
+  if (want.some(v => !Number.isFinite(v))) return;
+  const delta = want.map((v, i) => v - p[i]);
+  if (delta.every(v => Math.abs(v) < 1e-9)) return;
+  applyEdit(f, j, delta);
+  paint();
+  $('editnote').textContent = `${S.bundle.joints[j]} → [${want.map(v => v.toFixed(1)).join(', ')}]`;
+}
 function undoEdit() {
   const r = S.rec;
   if (!r || !r._hist || !r._hist.length) return;
@@ -453,6 +477,7 @@ function undoEdit() {
   marks();
   saveEdits();
   paint();
+  posRow();
 }
 function redoEdit() {
   const r = S.rec;
@@ -468,6 +493,7 @@ function redoEdit() {
   marks();
   saveEdits();
   paint();
+  posRow();
 }
 function revertEdits() {
   const r = S.rec;
@@ -477,6 +503,7 @@ function revertEdits() {
   marks();
   saveEdits();
   paint();
+  posRow();
 }
 
 /* ---------------------------------------------------------- pose gestures --- */
@@ -1227,7 +1254,7 @@ function pick(id) {
   $('total').textContent = S.rec.frames;
   $('scrub').max = S.rec.frames - 1;
   $('frameCount').value = S.rec.frames;
-  buildMoves(); renderChips(); panel(); bodyPanel(); marks(); regionUI(); paint();
+  buildMoves(); renderChips(); panel(); bodyPanel(); marks(); regionUI(); paint(); posRow();
   if (restored) $('editnote').textContent = `restored ${restored} saved edits`;
   if (S.rec.meta && S.rec.meta.move) loadAuthor(S.rec.meta.move);
   if (SOLVE.live && !matches(rec)) {
@@ -2127,6 +2154,9 @@ $('loop').onclick = () => { S.looping = !S.looping;
 $('region').onclick = clearRegion;
 for (const b of document.querySelectorAll('#nudge [data-n]'))
   b.onclick = () => nudge(b.dataset.n.split(',').map(Number));
+$('japply').onclick = setJointPos;
+for (const id of ['jx', 'jy', 'jz'])
+  $(id).addEventListener('keydown', e => { if (e.key === 'Enter') setJointPos(); });
 $('undoEdit').onclick = undoEdit;
 $('redoEdit').onclick = redoEdit;
 $('revertEdit').onclick = revertEdits;
@@ -2144,7 +2174,7 @@ $('tweenPose').onclick = tweenKeys;
 $('peels').oninput = e => { S.peels = +e.target.value; $('peelsv').textContent = S.peels; paint(); };
 $('scrub').oninput = e => {
   S.playing = false; $('play').textContent = 'Play';
-  S.frame = +e.target.value; S.trails = []; paint();
+  S.frame = +e.target.value; S.trails = []; paint(); posRow();
 };
 $('height').oninput = e => { S.subject.height = +e.target.value; $('preset').value = ''; onSubject(); };
 $('mass').oninput = e => { S.subject.mass = +e.target.value; $('preset').value = ''; onSubject(); };
@@ -2353,7 +2383,7 @@ addEventListener('keydown', e => {
   const {lo, hi} = bounds();
   const go = f => {
     S.playing = false; $('play').textContent = 'Play';
-    S.frame = Math.max(lo, Math.min(hi, f)); S.trails = []; paint();
+    S.frame = Math.max(lo, Math.min(hi, f)); S.trails = []; paint(); posRow();
   };
   const step = e.shiftKey ? 10 : 1;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {

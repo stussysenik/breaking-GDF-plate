@@ -534,3 +534,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - "Duplicate" copies the current keypoints (edits already baked), keys and per-joint curves into a new authored record named `<move> copy N`, keeps the source licence because a copy of BRACE-derived motion is still derived, and gives it a MOTION gate
 - verified in the running page: Toprock (with a temporary S-Lab licence and a key at 40) duplicated to `Toprock copy 1` with identical 120 frames, copied keys, independent keypoints (moving a joint in the copy left the source untouched), the non-commercial chip, and persistence in `bf.authored`; deleting the copy emptied the shelf
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — exact joint position by typing
+
+- dragging is fast but imprecise, and there was no way to put a joint at an exact millimetre
+- the Edit block now shows X/Y/Z fields for the selected joint at the current frame; Set (or enter) applies the difference as one ordinary undoable edit, so typed and dragged changes share one history
+- the fields follow joint selection, frame changes (scrub, arrows, keys) and undo/redo/revert, and stay disabled with no joint selected
+- verified in the running page: fields disabled before selection; selecting l_knee at frame 13 showed its position; typing a +[12, −7, 5] offset moved the joint exactly that much with exactly one grouped history entry (3 triples); undo restored the original to 1e-9; scrubbing to frame 40 refreshed the fields to that frame's position
+- `node --check` on the extracted module script: CHECK_OK
