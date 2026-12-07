@@ -351,3 +351,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - One closed limb mesh per bone and an ellipsoid at every joint, all radiused as fractions of stature, so the body stays human at every subject height
 - Joint ellipsoids are scaled per joint (chest wide, hand flat, heel long) and a hemisphere over two directional lights plus a contact shadow ground the figure on the deck
 - Verified: the page's module script passes `node --check`; in the running page the mannequin group has 49 meshes, world bounds z 348–1567 mm, and it renders at frame 0 with no console errors
+
+## 2026-12-07 — segment mass: the body reads in kilograms
+
+- Every joint is a button carrying its Dempster share of the subject mass, so the body panel's kg column adds to the subject and the COM is visibly their weighted mean
+- Selecting a joint — in the list or by clicking the mannequin (a limb hit selects the joint it ends at) — draws that joint's whole path as a rail plus a crosshair on the current point, and reads x·y·z, instantaneous speed and the trial peak
+- Verified in the running page: 25 parts, chest selects at 21.0 kg / 30.0 %, the trajectory adds 278 line segments around the body, no console errors; module script passes `node --check`

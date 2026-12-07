@@ -68,6 +68,15 @@ aside{overflow-y:auto;background:var(--paper);display:flex;flex-direction:column
 .sl input[type=range]:disabled{opacity:.35}
 select{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);
  border-radius:3px;padding:3px 6px;min-height:24px;width:100%}
+.parts{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+.part{display:flex;justify-content:space-between;gap:4px;border:1px solid transparent;
+ padding:1px 4px;background:none;border-radius:2px;cursor:pointer;font:inherit;color:inherit;
+ font-size:10px;min-height:18px;text-align:left;overflow:hidden;white-space:nowrap}
+.part span:first-child{overflow:hidden;text-overflow:ellipsis}
+.part:hover{border-color:var(--line)}
+.part.hi{border-color:var(--acc);color:var(--acc)}
+.part .kg{color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
+.part.hi .kg{color:inherit}
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;min-height:22px}
 .chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);
  border-radius:3px;padding:2px 5px;font-size:11px;background:var(--surface)}
@@ -130,6 +139,10 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
    <div class="sl"><span class="u">Speed</span><input id="tempo" type="range" min="0.5" max="2" step="0.05" value="1"><span class="v" id="tempov">1.00×</span></div>
    <div class="kv" id="derived" style="margin-top:6px"></div>
    <div class="u" id="mode" style="margin-top:6px">…</div></div>
+  <div class="block"><h2>Body · segment mass</h2>
+   <div id="bodyparts" class="parts"></div>
+   <div class="kv" id="seljoint" style="margin-top:6px"></div>
+   <div class="u" id="selnote">click a joint here or on the body · Dempster fraction of subject mass</div></div>
   <div class="block"><h2>Move library</h2><div id="moves" class="moves"></div>
    <div id="msg" class="u" style="margin-top:8px">loading records…</div></div>
   <div class="block"><h2>Combo</h2><div id="chips" class="chips"></div>
@@ -234,8 +247,8 @@ const skinMat = new THREE.MeshStandardMaterial({
 const limbGeo = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true);
 const jointGeo = new THREE.SphereGeometry(1, 14, 10);
 const limbs = [], joints = [];
-for (let i = 0; i < 24; i++) { const m = new THREE.Mesh(limbGeo, skinMat); mannequin.add(m); limbs.push(m); }
-for (let i = 0; i < 25; i++) { const m = new THREE.Mesh(jointGeo, skinMat); mannequin.add(m); joints.push(m); }
+for (let i = 0; i < 24; i++) { const m = new THREE.Mesh(limbGeo, skinMat); m.userData.bone = i; mannequin.add(m); limbs.push(m); }
+for (let i = 0; i < 25; i++) { const m = new THREE.Mesh(jointGeo, skinMat); m.userData.joint = i; mannequin.add(m); joints.push(m); }
 
 /* Z-up world: the camera has always been the odd one out, never the geometry. */
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8a857c, 1.35));
@@ -277,6 +290,59 @@ function poseBody(kp, h) {
   }
 }
 
+/* --------------------------------------------------- body · segment mass --- */
+/* A joint's mass is Dempster's fraction of body mass, the same weights the
+   COM uses, so the kg column adds to the subject and the balance point is
+   their weighted mean. Selecting a joint draws its path and reads it per
+   frame; the list and the body are two views of one selection. */
+function jointKg(i) {
+  const mf = S.bundle && S.bundle.mass_fraction;
+  return mf ? mf[i] * S.subject.mass : null;
+}
+function bodyPanel() {
+  const el = $('bodyparts');
+  if (!el || !S.bundle) return;
+  el.innerHTML = S.bundle.joints.map((n, i) => {
+    const kg = jointKg(i);
+    return `<button class="part${S.sel === i ? ' hi' : ''}" data-j="${i}" title="${n}">`
+      + `<span>${n}</span><span class="kg">${kg == null ? '—' : kg.toFixed(1)}</span></button>`;
+  }).join('');
+  for (const b of el.querySelectorAll('.part')) b.onclick = () => selectJoint(+b.dataset.j);
+}
+function selectJoint(i) {
+  S.sel = S.sel === i ? -1 : i;
+  bodyPanel();
+  paint();
+}
+function selReadout(r, f) {
+  const el = $('seljoint'), note = $('selnote');
+  if (!el) return;
+  if (S.sel < 0) {
+    el.innerHTML = '';
+    note.textContent = 'click a joint here or on the body · Dempster fraction of subject mass';
+    return;
+  }
+  const i = S.sel, kp = r.keypoints, n = r.frames, p = kp[f][i];
+  const lo = Math.max(0, f - 1), hi = Math.min(n - 1, f + 1);
+  const dt = (hi - lo) / r.fps;
+  const a = kp[lo][i], c = kp[hi][i];
+  const v = dt > 0 ? Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]) / dt : 0;
+  let vmax = 0;
+  for (let k = 0; k + 1 < n; k++) {
+    const q0 = kp[k][i], q1 = kp[k + 1][i];
+    vmax = Math.max(vmax, Math.hypot(q1[0] - q0[0], q1[1] - q0[1], q1[2] - q0[2]) * r.fps);
+  }
+  const kg = jointKg(i);
+  el.innerHTML = [
+    ['Joint', S.bundle.joints[i]],
+    ['Mass', kg == null ? 'not recorded' : `${kg.toFixed(2)} kg · ${(kg / S.subject.mass * 100).toFixed(1)} %`],
+    ['x · y · z', `${p[0].toFixed(0)} · ${p[1].toFixed(0)} · ${p[2].toFixed(0)} mm`],
+    ['Speed', `${(v / 1000).toFixed(2)} m/s`],
+    ['Trial peak', `${(vmax / 1000).toFixed(2)} m/s`],
+  ].map(([k, val]) => `<span>${k}</span><span>${val}</span>`).join('');
+  note.textContent = `frame ${f} · Z up · speed from the keypoints`;
+}
+
 /* --------------------------------------------------------------- helpers --- */
 const ink = () => color('--ink'), hair = () => color('--hair'),
       line = () => color('--line'), acc = () => color('--acc'),
@@ -305,7 +371,7 @@ function rect(cx, cy, half, z, c) {
 /* ----------------------------------------------------------------- state --- */
 const S = {
   bundle: null, rec: null, frame: 0, playing: false, looping: true,
-  mass: 70, tempo: 1, tile: -1, trails: [], peels: 0, last: performance.now(),
+  mass: 70, tempo: 1, tile: -1, trails: [], peels: 0, sel: -1, last: performance.now(),
   subject: {height: 175, mass: 70, floor: 1.2, speed: 1},
   combo: [],
   author: null,
@@ -427,6 +493,7 @@ function onSubject() {
   S.mass = S.subject.mass;
   S.tempo = S.subject.speed;
   syncControls();
+  bodyPanel();
   if (SOLVE.live) scheduleSolve();
   else paint();
 }
@@ -520,7 +587,7 @@ function pick(id) {
   $('now').textContent = S.rec.id;
   $('total').textContent = S.rec.frames;
   $('scrub').max = S.rec.frames - 1;
-  buildMoves(); renderChips(); panel(); marks(); paint();
+  buildMoves(); renderChips(); panel(); bodyPanel(); marks(); paint();
   if (S.rec.meta && S.rec.meta.move) loadAuthor(S.rec.meta.move);
   if (SOLVE.live && !matches(rec)) {
     if (S.rec.meta && S.rec.meta.source === 'authored-custom') solveNow([], [], S.author || S.rec.meta.move);
@@ -537,7 +604,7 @@ function refresh() {
   $('now').textContent = S.rec.id;
   $('total').textContent = S.rec.frames;
   $('scrub').max = S.rec.frames - 1;
-  buildMoves(); renderChips(); panel(); marks(); paint();
+  buildMoves(); renderChips(); panel(); bodyPanel(); marks(); paint();
   if (S.rec.meta && S.rec.meta.move) loadAuthor(S.rec.meta.move);
 }
 
@@ -660,6 +727,20 @@ function paint() {
     pt(p, p[2] < 14 ? cAcc : cHair);
   }
 
+  /* selected joint: its whole path as a rail, the current point on top */
+  if (S.sel >= 0 && S.sel < kp.length) {
+    const stride = Math.max(1, Math.ceil(r.frames / 160));
+    const cPath = cLine.clone().lerp(cRun, .6);
+    for (let k = 0; k + stride < r.frames; k += stride) {
+      seg(r.keypoints[k][S.sel], r.keypoints[k + stride][S.sel], cPath);
+    }
+    const q = kp[S.sel];
+    seg([q[0] - 70, q[1], q[2]], [q[0] + 70, q[1], q[2]], cAcc);
+    seg([q[0], q[1] - 70, q[2]], [q[0], q[1] + 70, q[2]], cAcc);
+    seg([q[0], q[1], q[2] - 70], [q[0], q[1], q[2] + 70], cAcc);
+    pt(q, cAcc);
+  }
+
   /* COM and CoP */
   const mf = b.mass_fraction || null;
   let com = [0, 0, 0], wsum = 0;
@@ -761,6 +842,7 @@ function sparkMu(r, f) {
 
 function readouts(f, force, bwN, r) {
   sparkMu(r, f);
+  selReadout(r, f);
   const peak = Math.max(...force, 0);
   $('tiles').innerHTML = Array.from({length: 9}, (_, t) => {
     const tN = force[t*4] + force[t*4+1] + force[t*4+2] + force[t*4+3];
@@ -1002,10 +1084,16 @@ function preset(view) {
 let drag = null;
 const cv = renderer.domElement;
 cv.addEventListener('pointerdown', e => {
-  drag = {x: e.clientX, y: e.clientY, shift: e.shiftKey || e.button === 2};
+  drag = {x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY,
+    shift: e.shiftKey || e.button === 2};
   cv.setPointerCapture(e.pointerId);
 });
-cv.addEventListener('pointerup', e => { drag = null; cv.releasePointerCapture(e.pointerId); });
+cv.addEventListener('pointerup', e => {
+  const d = drag;
+  drag = null;
+  cv.releasePointerCapture(e.pointerId);
+  if (d && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) <= 5) selectAt(e);
+});
 cv.addEventListener('pointermove', e => {
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
@@ -1027,6 +1115,22 @@ cv.addEventListener('wheel', e => {
   applyCamera();
 }, {passive: false});
 cv.addEventListener('contextmenu', e => e.preventDefault());
+
+/* A click, not a drag, picks what is under it. A limb hit selects the joint
+   the limb ends at, so thin arms stay clickable; empty space clears. */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function selectAt(e) {
+  if (!S.bundle) return;
+  const box = cv.getBoundingClientRect();
+  ndc.set((e.clientX - box.left) / box.width * 2 - 1,
+          -((e.clientY - box.top) / box.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(mannequin.children, false)[0];
+  if (!hit) { if (S.sel >= 0) selectJoint(S.sel); return; }
+  const u = hit.object.userData;
+  const j = u.joint != null ? u.joint : u.bone != null ? S.bundle.bones[u.bone][1] : -1;
+  if (j >= 0) selectJoint(j);
+}
 
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
