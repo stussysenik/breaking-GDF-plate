@@ -33,6 +33,8 @@ def gate1(
     height_mm: float = REF_HEIGHT_MM,
     residual_pct: float,
     cop_err_mm: float,
+    dcop_err_mm: float = 0.0,
+    dcop_frame: int = -1,
     peak_bw: float,
     peak_cell: str,
     min_force_n: float,
@@ -122,6 +124,8 @@ def gate1(
         "numbers": {
             "residual_pct": round(float(residual_pct), 3),
             "cop_err_mm": round(float(cop_err_mm), 3),
+            "dcop_err_mm": round(float(dcop_err_mm), 3),
+            "dcop_frame": int(dcop_frame),
             "peak_bw": round(float(peak_bw), 3),
             "peak_cell": peak_cell,
             "min_force_n": round(float(min_force_n), 2),

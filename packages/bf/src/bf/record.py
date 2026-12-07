@@ -169,4 +169,14 @@ def validate_record(rec: dict) -> list[str]:
         elif grip.size and not np.isfinite(grip).all():
             bad.append("grip values: must be finite")
 
+    # The force-plate CoP: two coordinates per frame, NaN where airborne.
+    if "dcop" in rec:
+        dc = np.asarray(rec["dcop"], dtype=np.float64)
+        if dc.ndim != 2 or dc.shape[1] != 2:
+            bad.append(f"dcop shape: expected (T,2), got {dc.shape}")
+        elif key.ndim == 3 and dc.shape[0] != key.shape[0]:
+            bad.append(f"dcop frames: {dc.shape[0]} vs keypoints {key.shape[0]}")
+        elif dc.size and np.isinf(dc).any():
+            bad.append("dcop values: must be finite or NaN")
+
     return bad

@@ -51,6 +51,7 @@
 - [x] 2026-11-29 — Add a horizontal (friction) reaction to the record so the spin torque it needs can be accounted for instead of reported as 0
   - done 2026-12-07: `grip` per contact joint in the record and on the stage; the balance test closes sum(grip) = m*a_xy
 - [ ] 2026-11-29 — Drive the plant position from the required CoP instead of the shoulder (measured: the dynamic CoP leaves the support polygon on 75/75 contact frames, worst 292 mm)
+  - 2026-12-07: the dynamic CoP is now in the record (`dcop`, `dcop_err_mm`); worst frames outside the support polygon: Six-step 340.1, Windmill 270.8, Flare 255.6, Airflare 205.1, Chair 209.7, Toprock 9.6 mm. The plant still comes from the shoulder
 - [ ] 2026-11-29 — Run Gate 2: OpenSim Moco muscle solve on the passing moves
 - [ ] 2026-11-29 — Author a combo whose blend seams keep mu under the floor's 1.2 (currently 1.69)
 - [x] 2026-11-29 — Decide whether the browser player gains a real re-solve or keeps the derived mass/speed transform (`bf serve` `/solve`, and the panel says which mode it is in)

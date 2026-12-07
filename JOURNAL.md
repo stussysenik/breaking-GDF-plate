@@ -861,3 +861,18 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - the web exporter carries it (`webexport._frames`, integer newtons, mostly-zero field) and the workbench draws it as an arrow at each contact joint, fixed 0.15 mm/N so frames compare; bundle 1.15 -> 1.37 MB
 - every frame-level edit path in the app carries `grip` like `force`/`mu_req`: insert, cut, trim, retime, repeat, duplicate, blank stage
 - `make test` 70 passed; `make solve` regenerated `records.json`; reloaded in the real page (localhost:8000): playback advances 56/120, console clean
+
+## 2026-12-07 — the combo's worst step is a fast turn, not a pop
+
+- measured the 164.9 mm worst joint step (l_toe, frame 445->446, the Chair->Windmill blend): the ankle->toe vector keeps its 158 mm length, the knee is bent 18-20 deg (so the pole is well defined), and `foot_frame`'s own rotation forms a smooth bell (4, 5, 7, 9, 13, 19, 30, 38, 29, 19, 12, 7, 3 deg/frame). The step is a fast turnover of the foot as the body inverts, not a one-frame flip
+- same profile for the head (~66->110->44 mm/frame around frame 464): the Windmill spin, smooth. No combo step is a discontinuity; the snap-free gate applies to the standalone moves, where it passes
+- nothing changed: this closes the "remaining toe pop" item as measured, and the next front is a feature or the CoP-driven plant
+
+## 2026-12-07 — the dynamic CoP enters the record
+
+- `tangential_friction`/`grip` said what the contacts must supply; nothing said where the net reaction must act. `rig.dynamic_cop` now solves the moment balance about the COM: with N = m(g+a_z), F = m a_xy and Hdot the rate of angular momentum, dx = (-Hdot_y - zc F_x)/N and dy = (Hdot_x - zc F_y)/N. It is the point a force plate under the dancer would read, so it can leave the support polygon while the COM shadow stays inside
+- tested against hand-derived answers: at rest it is the COM shadow; under 1 m/s^2 horizontal acceleration it sits 101.9 mm behind it (zc a/g); a 1 N m/s ramp in H_x shifts it 1.46 mm sideways; in free fall it is NaN
+- `solve` compares it to the contact hull each frame and reports `dcop_err_mm` + `dcop_frame` in Gate 1; the record carries it as optional `dcop` (NaN airborne, kept in npz and written as null in the web bundle)
+- measured, worst frame outside the support polygon: Toprock 9.6, Six-step 340.1, Chair 209.7, Windmill 270.8, Flare 255.6, Airflare 205.1, Combo 2643.3 mm (frame 95, the Toprock->Six-step seam where the COM plunges 950 -> 330). The static contact-weighted CoP is 0 on every record, so this is inertia and spin, not a distribution error
+- the combo number is a seam artifact, not a plant fact; the standalone numbers are the ones to judge plants by. The board item "drive the plant from the CoP" stays open, now with a number in the record to drive it from
+- `make test` 72 passed; `make solve` regenerated `records.json` (1.39 MB)

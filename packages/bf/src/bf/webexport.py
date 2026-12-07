@@ -60,6 +60,10 @@ def _frames(rec: dict, stride: int) -> dict:
     if "grip" in rec:
         grip = np.asarray(rec["grip"], dtype=np.float64)[::stride]
         out["grip"] = np.rint(grip).astype(int).tolist()
+    if "dcop" in rec:
+        dc = np.asarray(rec["dcop"], dtype=np.float64)[::stride]
+        # NaN means "no CoP this frame"; JSON has no NaN, so it becomes null.
+        out["dcop"] = [[round(float(v), 1) if np.isfinite(v) else None for v in row] for row in dc]
     return out
 
 

@@ -1082,6 +1082,53 @@ def com_derivatives(
     return com, vel, acc
 
 
+def dynamic_cop(
+    keypoints: np.ndarray,
+    spin: np.ndarray,
+    mass_kg: float,
+    fps: float,
+    speed: float = 1.0,
+    periodic: bool = True,
+) -> np.ndarray:
+    """The ground point the net reaction must act through, per frame, in mm.
+
+    The ground supplies the vertical load N = m(g + a_z) and the horizontal
+    force F = m a_xy; the moment of those forces about the COM must equal the
+    rate of angular momentum. With the reaction applied at the deck plane
+    (z = 0), the COM at height zc and the offset d from the COM shadow:
+
+        M_x = d_y N + zc F_y = Hdot_x
+        M_y = -zc F_x - d_x N = Hdot_y
+
+    so
+
+        d_x = (-Hdot_y - zc F_x) / N      d_y = (Hdot_x - zc F_y) / N
+
+    with Hdot in N m, zc in mm, forces in N. This is the CoP a force plate
+    under the dancer would read, not the contact-weighted mean: it carries the
+    inertia and the spin, which is why it can leave the support polygon while
+    the COM shadow is inside it. A frame with no vertical load has no CoP and
+    is NaN.
+    """
+    kp = np.asarray(keypoints, dtype=np.float64)
+    h = np.asarray(spin, dtype=np.float64)
+    com, _vel, acc = com_derivatives(kp, fps, speed, periodic=periodic)
+    dt = 1.0 / (fps * speed)
+    if periodic:
+        hdot = np.gradient(np.pad(h, ((2, 2), (0, 0)), mode="wrap")[2:-2], dt, axis=0, edge_order=2)
+    else:
+        hdot = np.gradient(h, dt, axis=0, edge_order=2)
+    n = mass_kg * (acc[:, 2] + 9.81)
+    fx = mass_kg * acc[:, 0]
+    fy = mass_kg * acc[:, 1]
+    zc = com[:, 2]
+    loaded = n > 1.0
+    safe = np.where(loaded, n, 1.0)
+    dx = np.where(loaded, (-hdot[:, 1] * 1000.0 - zc * fx) / safe, np.nan)
+    dy = np.where(loaded, (hdot[:, 0] * 1000.0 - zc * fy) / safe, np.nan)
+    return np.stack([com[:, 0] + dx, com[:, 1] + dy], axis=1)
+
+
 def seam_gaps(keypoints: np.ndarray, fps: float) -> tuple[float, float]:
     """Measure the wrap discontinuity: (pose gap mm, velocity gap mm/s).
 

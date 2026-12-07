@@ -927,6 +927,60 @@ def test_the_floor_decides_the_verdict_not_the_forces():
     assert "slip" in rep_slick["gates"]["gate1"]["reason"]
 
 
+def test_dynamic_cop_is_the_force_plate_point():
+    """The CoP carries inertia and spin, so it is not the COM shadow.
+
+    With every joint at one point the COM is that point, so a hand-derived
+    answer is possible: at rest the CoP is the shadow; under constant
+    horizontal acceleration it sits behind it by zc*a/g (weight transfers
+    back); a changing H_x shifts it sideways by Hdot_x/N; in free fall
+    there is no support and no CoP.
+    """
+    t, fps, mass = 60, 60.0, 70.0
+    tt = np.arange(t) / fps
+    kp = np.zeros((t, record.N_JOINTS, 3))
+    kp[:, :, 2] = 1000.0
+    still = rig.dynamic_cop(kp, np.zeros((t, 3)), mass, fps, periodic=False)
+    assert np.allclose(still, kp[:, 0, :2])
+
+    a = 1.0
+    kp[:, :, 0] = (0.5 * a * tt**2 * 1000.0)[:, None]
+    com_x = kp[:, 0, 0]
+    cop = rig.dynamic_cop(kp, np.zeros((t, 3)), mass, fps, periodic=False)
+    assert np.allclose(cop[:, 0], com_x - 1000.0 * a / 9.81, atol=0.5)
+    assert np.allclose(cop[:, 1], 0.0, atol=1e-9)
+
+    h = np.zeros((t, 3))
+    h[:, 0] = tt
+    kp[:, :, 0] = 0.0
+    cop = rig.dynamic_cop(kp, h, mass, fps, periodic=False)
+    assert np.allclose(cop[:, 1], 1000.0 / (mass * 9.81), atol=0.01)
+    assert np.allclose(cop[:, 0], 0.0, atol=1e-9)
+
+    kp[:, :, 2] = (1000.0 - 0.5 * 9.81 * tt**2 * 1000.0)[:, None]
+    cop = rig.dynamic_cop(kp, np.zeros((t, 3)), mass, fps, periodic=False)
+    assert np.isnan(cop).all()
+
+
+def test_dcop_is_optional_and_conforms(tmp_path):
+    """The force-plate CoP rides the record and survives an npz round trip.
+
+    NaN is legitimate (an airborne frame has no CoP), so validation must
+    accept it while still rejecting a wrong shape or a frame-count mismatch.
+    """
+    rec, _rep = solve([get_move("Windmill")])
+    dc = np.asarray(rec["dcop"], dtype=float)
+    assert dc.shape == (np.asarray(rec["keypoints"]).shape[0], 2)
+    assert not np.isinf(dc).any()
+    path = record.write_record(tmp_path / "g.npz", **rec)
+    back = record.read_record(path)
+    assert record.validate_record(back) == []
+    assert np.allclose(np.asarray(back["dcop"], dtype=float), dc, equal_nan=True)
+    bad = dict(rec)
+    bad["dcop"] = dc[:, :1]
+    assert any("dcop" in line for line in record.validate_record(bad))
+
+
 def test_mu_req_is_per_frame_and_conforms(tmp_path):
     rec, rep = solve([get_move("Toprock")])
     mu = np.asarray(rec["mu_req"], dtype=float)

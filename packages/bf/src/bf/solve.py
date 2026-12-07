@@ -249,6 +249,13 @@ def solve_keypoints(
         hz_rate = np.gradient(hz, dt, axis=0, edge_order=2)
     spin_torque = float(np.abs(hz_rate).max()) if frames else 0.0
 
+    # Where the net reaction must act for the motion to happen at all: the
+    # force-plate CoP, inertia and spin included. Compared against the support
+    # polygon (the contacts), because a push can only be applied where the body
+    # touches. NaN on airborne frames, which have no CoP.
+    dcop = rig.dynamic_cop(kp, spin, cfg.mass_kg, cfg.fps, cfg.speed, periodic=loop)
+    dcop_err = np.zeros(frames)
+
     total_fz = cfg.mass_kg * (acc[:, 2] + 9.81)
     total_fh = cfg.mass_kg * np.linalg.norm(acc[:, :2], axis=1)
 
@@ -289,6 +296,8 @@ def solve_keypoints(
         if fz > 1.0:
             loaded = cells[cell_force > 1e-3 * fz]
             cop_err[t] = hull_distance(cop_req, loaded)
+            if np.isfinite(dcop[t]).all():
+                dcop_err[t] = hull_distance(dcop[t], contact_xy)
         # Grip answers two demands at once: the horizontal force that
         # accelerates the COM, and the couple that changes the vertical spin. A
         # vertical load has no moment about z, so the second one can only come
@@ -332,6 +341,8 @@ def solve_keypoints(
         height_mm=cfg.height_mm,
         residual_pct=residual_pct,
         cop_err_mm=float(cop_err.max()) if frames else 0.0,
+        dcop_err_mm=float(dcop_err.max()) if frames else 0.0,
+        dcop_frame=int(np.argmax(dcop_err)) if frames else -1,
         peak_bw=peak_bw,
         peak_cell=peak_label,
         min_force_n=min_force,
@@ -392,6 +403,10 @@ def solve_keypoints(
         # plane). Optional in v1 like `mu_req`: it is the vector the workbench
         # draws, not a quantity to re-derive from an acceleration in a browser.
         "grip": grip.astype(np.float32),
+        # The force-plate CoP, per frame, mm in the deck plane; NaN airborne.
+        # Optional in v1 like `grip`: it is what the stage draws, and it is a
+        # different point from the contact-weighted mean above.
+        "dcop": dcop.astype(np.float32),
         "K": K,
         "R": R,
         "t": tvec,
