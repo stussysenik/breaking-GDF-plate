@@ -774,3 +774,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - verified against a real reference importer: Blender 4.2.3 headless imported all 25 bones and 120 frames; over all 300 joint pairs per frame the worst pairwise-distance error is 0.0265 mm, with source keypoints quantized at 0.01 mm
 - an independent double-precision parser written from the spec agrees: 0.0266 mm with the declared ZXY order, 65.7 mm when composed as YXZ, so the Euler convention is proven by contrast, not assumed
 - the format has no metadata field, so a non-commercial licence rides the file name (-noncommercial) and a leading comment is not an option (Blender refuses it, tested); fixed offsets cannot carry stretched frames, so the note under the button reports the fit (pelvis moved 120 mm alone → "up to 120 mm of stretch", clean record → "rigid skeleton, pose kept")
+
+## 2026-12-07 · bvh import
+
+- the export was one-way: a BVH could leave the workbench but never come back, so a move finished in Blender could not return
+- drop now sniffs `HIERARCHY` and routes BVH text to `parseBvh`/`bvhBundle`: joint hierarchy by name onto the rig, per-frame forward kinematics in millimetres, rotations composed in the file's listed channel order
+- validated as a round trip through the real drop handler: a 12-frame region export re-imported to 12 frames at 60 fps with a worst joint error of 0.0223 mm (r_toe, frame 16) - the same source-quantization floor the export check measured
+- malformed files are refused with named reasons, not silently loaded: a renamed joint gives "this BVH has no l_hand", a truncated row gives "frame 0: 77 values, expected 78"
+- one parsing bug found and fixed on the way: the `CHANNELS n` count token was kept as a channel name, so every frame expected 25 extra values
+- the file carries no metadata, so an imported BVH reopens as animation only (gate reads `MOTION`) with metres assumed
