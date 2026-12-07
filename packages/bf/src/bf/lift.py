@@ -188,12 +188,20 @@ def _place_tree(x: np.ndarray, obs: np.ndarray, lengths: dict, prev_dy: dict) ->
     return np.stack([pos[name] for name in JOINTS])
 
 
-def _project(x: np.ndarray, obs: np.ndarray, lengths: dict, iterations: int = 400) -> np.ndarray:
-    """Position-based pass over the whole sequence: exact bone lengths, pinned
-    observations. Vectorised over time so the iteration count is cheap."""
+def _project(x: np.ndarray, obs: np.ndarray, lengths: dict, iterations: int = 400, settle: int = 50) -> np.ndarray:
+    """Position-based pass over the whole sequence: exact bone lengths, robustly
+    pinned observations. Vectorised over time so the iteration count is cheap.
+
+    A hard pin lets one detector outlier bend a neighbouring bone. A Huber
+    weight lets the bone win while the pose converges; once it has, points that
+    stayed far from it are dropped and the rest are pinned exactly, so clean
+    observations end where they were measured. The residual scale is floored in
+    millimetres so a converged pose does not shrink the inlier band to zero.
+    """
     pinned = ~np.isnan(obs[:, :, 0])
     x = x.copy()
-    for _ in range(iterations):
+
+    def bone_pass() -> None:
         for a, b in BONES:
             ia, ib = IDX[a], IDX[b]
             d = x[:, ib] - x[:, ia]
@@ -205,8 +213,26 @@ def _project(x: np.ndarray, obs: np.ndarray, lengths: dict, iterations: int = 40
             wb = 0.25 if b == "pelvis" else 1.0
             x[:, ia] += corr * (wa / (wa + wb))
             x[:, ib] -= corr * (wb / (wa + wb))
-        x[:, :, 0] = np.where(pinned, obs[:, :, 0], x[:, :, 0])
-        x[:, :, 2] = np.where(pinned, obs[:, :, 1], x[:, :, 2])
+
+    for _ in range(iterations):
+        bone_pass()
+        if not pinned.any():
+            continue
+        r = np.linalg.norm(x[:, :, [0, 2]] - obs, axis=2)
+        r = np.where(pinned, r, np.nan)
+        k = 2.5 * max(float(np.nanmedian(r)) * 1.4826, 1.0)
+        w = np.where(pinned, np.minimum(1.0, k / np.maximum(r, 1e-9)), 0.0)
+        x[:, :, 0] = (1.0 - w) * x[:, :, 0] + w * np.where(pinned, obs[:, :, 0], x[:, :, 0])
+        x[:, :, 2] = (1.0 - w) * x[:, :, 2] + w * np.where(pinned, obs[:, :, 1], x[:, :, 2])
+
+    r = np.linalg.norm(x[:, :, [0, 2]] - obs, axis=2)
+    r = np.where(pinned, r, np.nan)
+    c = 4.685 * max(float(np.nanmedian(r)) * 1.4826, 1.0)
+    keep = pinned & (r <= c)
+    for _ in range(settle):
+        bone_pass()
+        x[:, :, 0] = np.where(keep, obs[:, :, 0], x[:, :, 0])
+        x[:, :, 2] = np.where(keep, obs[:, :, 1], x[:, :, 2])
     return x
 
 

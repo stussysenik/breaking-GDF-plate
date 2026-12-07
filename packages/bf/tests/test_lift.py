@@ -64,6 +64,26 @@ def test_lift_recovers_a_projected_pose():
     assert res.clamped == 0
 
 
+def test_lift_downweights_a_one_frame_outlier():
+    pose = Pose(
+        pelvis=(100.0, -50.0, 1000.0),
+        tilt=25.0,
+        yaw=15.0,
+        roll=8.0,
+        hand_l=(250.0, 120.0, 0.0, 1.0),
+        hand_r=(-200.0, 80.0, 0.0, 1.0),
+        foot_l=(-80.0, 200.0, 90.0, 1.0),
+        foot_r=(120.0, -150.0, 90.0, 1.0),
+    )
+    s = 0.5
+    true = np.repeat(build_keypoints(pose)[None], 9, axis=0)
+    pixels = np.stack([true[:, :, 0] / s + 500.0, -(true[:, :, 2] / s) + 400.0], axis=2)
+    pixels[4, IDX["l_ankle"]] += 300.0  # one detector loss: 150 mm in world
+    res = lift(pixels, scale=s, iterations=400)
+    assert res.bone_error_mm < 2.0  # the bone wins; the outlier bends nothing
+    assert res.reprojection_mm > 50.0  # the outlier was dropped, not chased
+
+
 def test_estimate_scale_is_mm_per_px():
     s = 0.5
     true = np.repeat(build_keypoints(Pose(pelvis=(0.0, 0.0, 1000.0)))[None], 4, axis=0)

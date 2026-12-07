@@ -297,3 +297,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Why it is degenerate: q=1.0 is the smallest scale that makes every observed bone span fit inside its nominal length, so it removes every clamp by shrinking the body in millimetres until all limbs are deeply foreshortened. Bone consistency improves while the body stops being dancer-sized. The bench has no stature anchor, so it cannot tell the difference
 - A proportion check against the same three segments says the rig is closer to BRACE than expected: BRACE's p95 spans give each limb 0.94-1.16 of the rig's share of the skeleton (left forearm 1.16, right upper arm 0.95). Reshaping `SEG` is not the first lever
 - The remaining bone error is outlier-driven: one left ankle jumped 186 px in a single frame, and a hard pin turns that excess into a neighbouring bone's error. Next lever is robust pinning plus a stature term, one change, measured against J
+
+## 2026-12-07 — pins become weights, and the bone stops paying for them
+
+- Owner: "use constrain-build... always use git and push feature after feature correct so that it's restorable retraceable". First slice of the constrained list, applied with the `constrain-build` skill now installed at `~/.agents/skills/constrain-build` (symlinked into `~/.gemini/skills`)
+- `_project` now runs a Huber blend instead of a hard pin: a point that disagrees with the rest of the body pulls with weight `k/r`, so the bone wins. After convergence the points that stayed within `4.685 MAD` are pinned exactly in a final settle pass, so clean observations still end where they were measured
+- Measured on the fixed bench (q 0.9, Hampel 5): **J 259.63 -> 19.32**. Bone error 481/236/758 mm -> 11/10/11 mm. Gate 1 still FAILs on rom, snap, support and slip
+- The earlier q=1.0 "degenerate winner" (J 19.9) was the bench telling us the bone term was an artifact of hard pins, not that a tiny body was good: the same J now comes from a dancer-sized scale with bones consistent
+- Two bugs found by measuring, not reading: `0 * nan = nan` let unpinned observations erase joints (fixed with `np.where`), and a redescending weight from the start abandons points before they converge (the final settle pass replaced it)
+- Verified: 54 tests green (1 new: a one-frame 300 px outlier must keep bone error under the 2 mm gate)
