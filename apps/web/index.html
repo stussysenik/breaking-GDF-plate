@@ -226,7 +226,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
  <div id="curvePlot"></div>
 </div>
 <footer>
- <span id="state">idle</span><button id="loop" aria-pressed="true">Loop</button><button id="region" hidden></button>
+ <span id="state">idle</span><button id="loop" aria-pressed="true">Loop</button><button id="region" hidden></button><button id="snap" aria-pressed="false" title="keys, key drags and scrubbing land on the track's beat grid">Snap</button>
  <span class="peel"><span class="u">Peels</span><input id="peels" type="range" min="0" max="8" step="1" value="0" aria-label="onion skin depth"><span class="v" id="peelsv">0</span></span>
  <button id="origGhost" aria-pressed="false" title="show the pose before your edits">Orig</button>
  <button id="curvesToggle" aria-pressed="false" title="the selected joint over time (c)">Curves</button>
@@ -914,6 +914,7 @@ function rect(cx, cy, half, z, c) {
 const S = {
   bundle: null, rec: null, frame: 0, playing: false, looping: true,
   mass: 70, tempo: 1, tile: -1, trails: [], peels: 0, sel: -1, selSet: new Set(), locks: new Set(), region: null, showOrig: false, sym: false, ghostId: null, showCurves: false,
+  snap: false,
   last: performance.now(),
   subject: {height: 175, mass: 70, floor: 1.2, speed: 1},
   combo: [],
@@ -2376,6 +2377,37 @@ function marks() {
   curvePanel();
 }
 
+/* Beat frames are a cached view of the same grid marks() draws: every loop of
+   the track restarts at its first beat, so snapping targets exactly what the
+   timeline shows. */
+let snapCache = null;
+function beatFrames() {
+  const r = S.rec;
+  if (!music || !music.bpm || !music.dur || !r) return null;
+  const sig = [music.name, music.bpm, music.phase, music.dur, r.frames, r.fps].join('|');
+  if (snapCache && snapCache.sig === sig) return snapCache.list;
+  const span = r.frames / r.fps, step = 60 / music.bpm, out = [];
+  for (let base = 0; base < span; base += music.dur) {
+    for (let t = base + music.phase; t < Math.min(span, base + music.dur); t += step) {
+      out.push(Math.round(t * r.fps));
+    }
+  }
+  const list = [...new Set(out)].filter(f => f >= 0 && f < r.frames).sort((a, b) => a - b);
+  snapCache = {sig, list};
+  return list;
+}
+function snapFrame(f) {
+  if (!S.snap) return f;
+  const beats = beatFrames();
+  if (!beats || !beats.length) return f;
+  let best = f, bd = Infinity;
+  for (const b of beats) {
+    const d = Math.abs(b - f);
+    if (d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+
 let keyDrag = null;
 function frameAtX(x) {
   const box = $('scrub').getBoundingClientRect(), r = S.rec;
@@ -2383,7 +2415,7 @@ function frameAtX(x) {
 }
 function keyMove(e) {
   if (!keyDrag) return;
-  const r = S.rec, f = frameAtX(e.clientX);
+  const r = S.rec, f = snapFrame(frameAtX(e.clientX));
   if (f === keyDrag.from || r._keys.has(f)) return;
   const pose = r._keys.get(keyDrag.from);
   r._keys.delete(keyDrag.from);
@@ -2837,6 +2869,10 @@ $('reset').onclick = () => { S.frame = 0; S.trails = []; paint(); };
 $('loop').onclick = () => { S.looping = !S.looping;
   $('loop').setAttribute('aria-pressed', String(S.looping)); };
 $('region').onclick = clearRegion;
+$('snap').onclick = () => {
+  S.snap = !S.snap;
+  $('snap').setAttribute('aria-pressed', String(S.snap));
+};
 for (const b of document.querySelectorAll('#nudge [data-n]'))
   b.onclick = () => nudge(b.dataset.n.split(',').map(Number));
 $('japply').onclick = setJointPos;
@@ -2892,7 +2928,7 @@ $('curvesToggle').onclick = () => {
 $('lockJoint').onclick = toggleLock;
 $('scrub').oninput = e => {
   S.playing = false; $('play').textContent = 'Play';
-  S.frame = +e.target.value; S.trails = []; paint(); posRow();
+  S.frame = snapFrame(+e.target.value); e.target.value = S.frame; S.trails = []; paint(); posRow();
 };
 $('height').oninput = e => { S.subject.height = +e.target.value; $('preset').value = ''; onSubject(); };
 $('mass').oninput = e => { S.subject.mass = +e.target.value; $('preset').value = ''; onSubject(); };

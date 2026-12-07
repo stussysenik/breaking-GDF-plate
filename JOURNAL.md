@@ -697,3 +697,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - marks() draws the track's grid when one exists, restarting it on every loop of the track, and keeps the 120 bpm fallback otherwise; the track name shows the detected tempo
 - verified in the running page with synthesized click tracks: 150 bpm at offset 0 detected 150 / phase 0 with ticks at 0/20/40/60/80% of a 2 s stage; 100 bpm at offset 0.2 detected 100 / phase 0.2 with ticks at 10/40/70%; clearing returned the 120 bpm grid at 0/25/50/75/100%
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 · snap to the beat grid
+
+- the beat grid was read-only: keys and the playhead still landed anywhere, so the grid could not be used to time a move
+- a `Snap` toggle in the footer routes the scrub input and key dragging through `snapFrame()`, which picks the nearest beat from the same grid marks() draws (cached per track, tempo, phase, frames and fps, and restarting on every loop of the track)
+- with no track or no detected tempo, snap is a no-op, and toggling it off returns exact frames
+- verified in the running page with a 150 bpm click track on a 120-frame, 60 fps stage (beats every 24 frames): seeks snapped 10 → 0, 13 → 24, 30 → 24, 95 → 96; with snap off the same seeks stayed 13 and 95; a key placed at frame 0 and dragged toward frame 50 landed on 48
+- `node --check` on the extracted module script: CHECK_OK
