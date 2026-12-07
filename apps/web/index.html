@@ -110,6 +110,8 @@ footer{height:36px;display:flex;align-items:center;gap:10px;padding:0 12px;
  padding:0 6px;font:inherit;font-size:11px;cursor:pointer}
 #marks b{position:absolute;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;background:var(--acc);
  transform:rotate(45deg);border-radius:1px}
+#marks s{position:absolute;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;
+ background:var(--run);border-radius:50%}
 .foot b{color:var(--ink);font-variant-numeric:tabular-nums}
 .peel{display:flex;align-items:center;gap:5px}
 .peel input{width:64px}
@@ -137,7 +139,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
 </header>
 <main>
  <section id="stage">
-  <div id="hint">drag to orbit · drag a joint to pose · wheel to zoom · shift-drag to pan · space play · ←/→ step · [ ] region</div>
+  <div id="hint">drag to orbit · drag a joint to pose · option-drag for depth · wheel to zoom · shift-drag to pan · space play · ←/→ step · [ ] region</div>
   <div id="vignette"></div>
   <div id="drop">Drop a record JSON</div>
  </section>
@@ -161,6 +163,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
      <button data-n="0,-1,0" title="nudge −y (s)">y−</button><button data-n="0,1,0" title="nudge +y (w)">y+</button>
      <button data-n="0,0,-1" title="nudge −z (q)">z−</button><button data-n="0,0,1" title="nudge +z (e)">z+</button>
     </div>
+    <div class="row" style="margin-top:4px"><span class="u">Brush</span><input id="brush" type="number" min="0" max="30" step="1" value="0" style="width:52px" aria-label="Brush falloff in frames"></div>
     <div class="row" style="margin-top:4px"><button id="undoEdit">Undo</button><button id="revertEdit">Revert</button><span class="u" id="editnote"></span></div>
    </div></div>
   <div class="block"><h2>Move library</h2><div id="moves" class="moves"></div>
@@ -393,6 +396,7 @@ function applyEdit(f, j, delta, record = true) {
   r._edits.set(key, before.map((v, i) => v + delta[i]));
   const p = r.keypoints[f][j];
   for (let i = 0; i < 3; i++) p[i] += delta[i];
+  marks();
 }
 function nudge(d) {
   if (!S.rec || S.sel < 0) return;
@@ -403,11 +407,18 @@ function nudge(d) {
 function undoEdit() {
   const r = S.rec;
   if (!r || !r._hist || !r._hist.length) return;
-  const [f, j, delta] = r._hist.pop();
-  const p = r.keypoints[f][j];
-  for (let i = 0; i < 3; i++) p[i] -= delta[i];
-  const key = `${f}:${j}`, next = r._edits.get(key).map((v, i) => v - delta[i]);
-  if (next.every(v => Math.abs(v) < 1e-9)) r._edits.delete(key); else r._edits.set(key, next);
+  const e = r._hist.pop();
+  /* A gesture can land on several frames at once (brush), so one history
+     entry can be a group of [frame, joint, delta] triples. */
+  for (const [f, j, delta] of (Array.isArray(e[0]) ? e : [e])) {
+    const p = r.keypoints[f][j];
+    for (let i = 0; i < 3; i++) p[i] -= delta[i];
+    const key = `${f}:${j}`, cur = r._edits.get(key);
+    if (!cur) continue;
+    const next = cur.map((v, i) => v - delta[i]);
+    if (next.every(v => Math.abs(v) < 1e-9)) r._edits.delete(key); else r._edits.set(key, next);
+  }
+  marks();
   paint();
 }
 function revertEdits() {
@@ -415,6 +426,7 @@ function revertEdits() {
   if (!r || !r._orig) return;
   r.keypoints = r._orig;
   r._orig = null; r._edits = new Map(); r._hist = [];
+  marks();
   paint();
 }
 function editNote() {
@@ -1220,6 +1232,17 @@ function marks() {
   for (let i = 0; i < n; i++) {
     html += `<b style="left:${((i + 0.5) / Math.max(n, 1)) * 100}%"></b>`;
   }
+  /* Every edited frame gets a tick, so a nudge or a brush gesture is visible
+     in time instead of only in the 3D path. */
+  if (r._edits) {
+    const seen = new Set();
+    for (const k of r._edits.keys()) {
+      const f = +k.split(':')[0];
+      if (seen.has(f)) continue;
+      seen.add(f);
+      html += `<s style="left:${f / Math.max(r.frames - 1, 1) * 100}%"></s>`;
+    }
+  }
   el.innerHTML = html;
 }
 
@@ -1288,21 +1311,42 @@ function preset(view) {
 let drag = null, jdrag = null;
 const cv = renderer.domElement;
 const _planeN = new THREE.Vector3(), _hit = new THREE.Vector3();
+/* A posed frame eases into its neighbours instead of popping: weight falls
+   from 1 at the playhead to 0 just outside the brush. Brush 0 is exact. */
+function brushWeights(brush) {
+  const w = [];
+  for (let k = -brush; k <= brush; k++) {
+    const t = 1 - Math.abs(k) / (brush + 1);
+    w.push(t * t * (3 - 2 * t));
+  }
+  return w;
+}
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId);
   /* Grab a joint to pose it: the drag lives in a plane parallel to the screen
-     through the clicked point, and lands as one edit on the record. */
+     through the clicked point, option turns vertical travel into depth along
+     the view axis, and the brush spreads the edit over neighbouring frames.
+     Everything lands on the record as one undoable gesture. */
   if (S.rec && !S.playing && S.bundle && e.button === 0 && !e.shiftKey) {
     const hit = pickAt(e);
     const j = hit ? jointOfHit(hit) : -1;
     if (j >= 0) {
       if (S.sel !== j) selectJoint(j);
-      const f = Math.floor(S.frame);
+      const r = S.rec, f = Math.floor(S.frame);
       if (S.frame !== f) { S.frame = f; paint(); }
       camera.getWorldDirection(_planeN);
-      const r = S.rec, key = `${f}:${j}`;
-      jdrag = {j, f, key, total: [0, 0, 0],
-        before: (r._edits && r._edits.get(key) || [0, 0, 0]).slice(),
+      const brush = Math.max(0, Math.min(30, +$('brush').value || 0));
+      const ws = brushWeights(brush), frames = [];
+      for (let k = -brush; k <= brush; k++) {
+        const fk = f + k;
+        if (fk < 0 || fk >= r.frames) continue;
+        const key = `${fk}:${j}`;
+        frames.push({f: fk, key, w: ws[k + brush],
+          base: r.keypoints[fk][j].slice(),
+          before: ((r._edits && r._edits.get(key)) || [0, 0, 0]).slice()});
+      }
+      jdrag = {j, f, mode: e.altKey ? 'depth' : 'plane', frames, total: [0, 0, 0],
+        py: e.clientY,
         plane: new THREE.Plane().setFromNormalAndCoplanarPoint(_planeN, hit.point),
         prev: hit.point.clone()};
       return;
@@ -1314,9 +1358,20 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointerup', e => {
   cv.releasePointerCapture(e.pointerId);
   if (jdrag) {
-    const {f, j, total} = jdrag;
-    if (total.some(v => Math.abs(v) > 1e-6)) (S.rec._hist ||= []).push([f, j, total]);
+    const r = S.rec, group = [];
+    for (const fr of jdrag.frames) {
+      const d = jdrag.total.map(v => v * fr.w);
+      if (!d.some(v => Math.abs(v) > 1e-6)) {
+        r.keypoints[fr.f][jdrag.j] = fr.base;
+        if (fr.before.every(v => Math.abs(v) < 1e-9)) r._edits.delete(fr.key);
+        else r._edits.set(fr.key, fr.before);
+        continue;
+      }
+      group.push([fr.f, jdrag.j, d]);
+    }
+    if (group.length) (r._hist ||= []).push(group);
     jdrag = null;
+    marks();
     paint();
     return;
   }
@@ -1326,20 +1381,33 @@ cv.addEventListener('pointerup', e => {
 });
 cv.addEventListener('pointermove', e => {
   if (jdrag) {
-    const box = cv.getBoundingClientRect();
-    ndc.set((e.clientX - box.left) / box.width * 2 - 1,
-            -((e.clientY - box.top) / box.height) * 2 + 1);
-    ray.setFromCamera(ndc, camera);
-    if (!ray.ray.intersectPlane(jdrag.plane, _hit)) return;
-    const d = [_hit.x - jdrag.prev.x, _hit.y - jdrag.prev.y, _hit.z - jdrag.prev.z];
-    jdrag.prev.copy(_hit);
+    const d = [0, 0, 0];
+    if (jdrag.mode === 'depth') {
+      /* The screen plane can never change what the camera looks along, so
+         option maps vertical travel onto the view axis instead. */
+      const dy = e.clientY - jdrag.py;
+      jdrag.py = e.clientY;
+      camera.getWorldDirection(_planeN);
+      const s = cam.dist * 0.0016 * -dy;
+      d[0] = _planeN.x * s; d[1] = _planeN.y * s; d[2] = _planeN.z * s;
+    } else {
+      const box = cv.getBoundingClientRect();
+      ndc.set((e.clientX - box.left) / box.width * 2 - 1,
+              -((e.clientY - box.top) / box.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      if (!ray.ray.intersectPlane(jdrag.plane, _hit)) return;
+      d[0] = _hit.x - jdrag.prev.x; d[1] = _hit.y - jdrag.prev.y; d[2] = _hit.z - jdrag.prev.z;
+      jdrag.prev.copy(_hit);
+    }
     for (let i = 0; i < 3; i++) jdrag.total[i] += d[i];
     const r = S.rec;
     if (!r._orig) r._orig = r.keypoints.map(row => row.map(p => p.slice()));
     r._edits ||= new Map();
-    r._edits.set(jdrag.key, jdrag.before.map((v, i) => v + jdrag.total[i]));
-    const p = r.keypoints[jdrag.f][jdrag.j];
-    for (let i = 0; i < 3; i++) p[i] += d[i];
+    for (const fr of jdrag.frames) {
+      const t = jdrag.total.map(v => v * fr.w);
+      for (let i = 0; i < 3; i++) r.keypoints[fr.f][jdrag.j][i] = fr.base[i] + t[i];
+      r._edits.set(fr.key, fr.before.map((v, i) => v + t[i]));
+    }
     paint();
     return;
   }

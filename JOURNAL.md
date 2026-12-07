@@ -432,3 +432,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - a drag writes through the same record edit path as nudge (`_orig`, `_edits`, `_hist`) but accumulates into one history entry per gesture, so undo reverts the whole drag and export bakes it
 - verified in the running page after a cache-bypassed reload by dispatching a pointer sequence on the projected left knee: one edit, one history entry, delta +70.6/+66.2/+57.7 mm; undo restored the exact keypoint and cleared edits and history; an empty-space drag changed yaw 34 → 51.5
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — brush, depth and grouped undo while posing
+
+- a joint drag was one frame with no falloff, so easing a pose into its neighbours meant nudging frame by frame
+- brush (0–30 frames) spreads the gesture with a smoothstep weight; option-drag maps vertical travel onto the view axis because the screen plane can never change what the camera looks along
+- one gesture lands as one grouped history entry, undo reverts every frame at once, and edited frames get ticks on the timeline
+- verified in the running page after a cache-bypassed reload: brush 3 gave |delta| 17.6/56.4/95.2/112.9/95.2/56.4/17.6 mm (smoothstep 0.156/0.5/0.844/1), 7 edits and 7 ticks, one undo restored all and cleared the record; depth drag delta [-118.8, 176.2, -56.9] with dot 220 against |delta| 220, i.e. exactly along the camera forward [-0.54, 0.801, -0.259]
+- `node --check` on the extracted module script: CHECK_OK
