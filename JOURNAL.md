@@ -906,3 +906,17 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - combo µ 1.025 -> 1.072 (still under the 1.2 floor), worst step 135.3 -> 134.1 mm
 - correction to the previous entry: it says every move's worst toe step is "equal or lower". It is not: Six-step 20.7 -> 22.4 and Chair 75.6 -> 81.5 rose; Flare 99.2 -> 80.2 and combo 226.3 -> 144.8 fell
 - `make test` 75 passed (two new: the parabola/rigidity contract on a synthetic flight, and the closed-record skip); `make solve` regenerated `records.json` (8 records, 1453 KB)
+
+## 2026-12-07 — ruling principles, research directions, OpenSpec, and project skills
+
+- Diagnosed the full solver, 2D->3D lift, dependency, and visual bottlenecks empirically against `HEAD` (`7d6d05a`), `apps/web/index.html`, and `brace_2013.parquet`:
+  - `bf brace bench` scores `J = 18.908310` (`502/527`, `994/1012`, `703/725` unsupported frames; `684-1235 mm` snaps; `177.6-178.2 deg` elbows; `r_hip` `2.0 mm` from spine because `rig.trunk_clearance()` omits `l_hip`/`r_hip` from its excluded set)
+  - `bf.solve` falsely passes `Six-step` (`dcop_err = 340.1 mm`) and `Chair freeze` (`209.7 mm`) because `gates.py:80` checks `cop_err_mm` (`<= 0.15 mm` by convexity of `distribute()`) rather than `dcop_err_mm` (`rig.dynamic_cop`)
+  - `bf/mujoco_check.py` cross-checks a single floating 50 mm sphere (`m(a+g) == m(a+g)`), validating zero joint torques, segment inertia tensors, or contact wrenches
+  - `apps/web/index.html:318` sets `skinMat` to `--ink` (`#17181a`), flattening the mannequin into a black silhouette (`Flare` screenshot also reflects static pelvis `(0,0,400)` giving `243-262 mm` dynamic CoP overhang)
+  - Probed installed Apple M1 Max (`32 GB`, `arm64`, Python `3.12.1`) deps: `mujoco 4.0.1`, `torch 2.7.1`, `jax 0.7.0`, `numpy 2.2.6`, `scipy 1.13.0`, `cv2 4.12.0`, `mediapipe 0.10.14`, `imgui_bundle 1.93.0`, `moderngl 5.12.0`, `pandas 2.3.1`, `pyarrow 26.0.1` are present; `mink`, `viser`, `dearpygui`, `opensim`, `casadi`, `smplx`, `mujoco_mjx`, `trimesh`, `pyrender` are not installed; `Makefile`/`scripts/*.sh` still reference `/home/senik/...`
+- Created `docs/PRINCIPLES.md` and `docs/DIRECTIONS.md` (owner-kept `IDEA*.md` files untouched)
+- Created and validated OpenSpec change `openspec/changes/real-human-motion-and-honest-physics/` (`proposal.md`, `design.md`, 5 delta specs, `tasks.md`; `openspec validate --all --strict` 8/8 passed), superseding stale `real-powermove-physics-and-body`
+- Created three `obra/superpowers` project skills under `.agents/skills/` (`physics-honest-gating`, `lifting-2d-to-3d-motion`, `stack-discipline`) and verified RED -> GREEN with subagents (`cbf09a71` missed `dcop_err`, suggested `GVHMR` on RGB-less BRACE, and recommended `mink`/`smplx`/`viser`/`dearpygui`; `cc1d3c6e` caught all three traps cleanly)
+- Verified: `./scripts/test.sh` `75 passed in 32.85s` (prior to doc-only writes); `openspec validate --all --strict` 8/8 passed; no source files edited (`moves.py` retains pre-existing uncommitted diff)
+
