@@ -745,3 +745,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - a contact cell turns accent when the mean contact point travels more than 2 mm in one frame on the ground plane, ink when planted; the strip signature now sums x and y as well as z, since a sideways slide changes no height
 - the joint panel note adds `touching, N mm/f sideways` for any selected joint within 12 mm of the deck, the same band the strip uses
 - verified in the running page: 240 contact cells split 67 skate / 173 planted, every cell matching an independent computation (0 mismatches, pixel colour read back); l_heel at frame 62 reads `touching, 5.4 mm/f sideways` against an independent 5.4, and the pelvis off the floor gets no touching clause
+
+## 2026-12-07 · plant a sliding contact
+
+- skate was marked but not repairable; `Plant` now snaps each sliding contact run of the selected joints (the loop region, or the whole record) to the run's mean position, the least-squares plant, so a limb stops skating without freezing to its first frame's pose
+- every frame of the run moves by its own delta and the whole gesture is one grouped history entry; joints off the deck and already-planted runs are untouched
+- the contact strip's repaint signature was the sum of coordinates, which a mean-plant preserves exactly, so the strip went stale on exactly the edit it should show; the signature is now a sum of squares, which any flatten changes
+- verified in the running page on l_heel + l_toe: the strip's 39 accent cells in the left-foot row dropped to 0, the history gained one grouped entry of 240 edits (`planted 2 contact runs · 240 frames`), the maximal sideways step inside contact runs measured 0, and undo restored every position bit-exactly (accent back to 39, history empty); the strip still matched an independent per-cell computation with 0 mismatches across all four rows

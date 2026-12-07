@@ -183,7 +183,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
      <button data-n="0,0,-1" title="nudge −z (q)">z−</button><button data-n="0,0,1" title="nudge +z (e)">z+</button>
     </div>
     <div class="row" style="margin-top:4px"><span class="u">Brush</span><input id="brush" type="number" min="0" max="30" step="1" value="0" style="width:52px" aria-label="Brush falloff in frames"><button id="symToggle" aria-pressed="false" title="mirror drags onto the other side (y)">Sym</button><button id="lockJoint" aria-pressed="false" title="keep the selected joint planted while its parents move (l)">Lock</button></div>
-    <div class="row" style="margin-top:4px"><button id="undoEdit">Undo</button><button id="redoEdit">Redo</button><button id="revertEdit">Revert</button><button id="smoothEdit" title="smooth the selected joints over the region, keeping bone lengths">Smooth</button><span class="u" id="editnote"></span></div>
+    <div class="row" style="margin-top:4px"><button id="undoEdit">Undo</button><button id="redoEdit">Redo</button><button id="revertEdit">Revert</button><button id="smoothEdit" title="smooth the selected joints over the region, keeping bone lengths">Smooth</button><button id="plantEdit" title="snap each sliding contact run of the selected joints to one planted position, one undoable gesture">Plant</button><span class="u" id="editnote"></span></div>
    </div>
    <div class="row" style="margin-top:4px"><button id="copyPose" title="copy the pose at this frame (⌘C)">Copy pose</button><button id="pastePose" title="paste the pose here (⌘V)">Paste</button><button id="mirrorPose" title="mirror left and right (m)">Mirror</button></div>
    <div class="row" style="margin-top:4px"><button id="keyPose" title="set or remove a pose key at this frame (k)">Key</button><button id="tweenPose" title="ease between adjacent keys">Tween</button><select id="curve" aria-label="Joint easing" title="easing for the selected joint(s)"><option value="smooth">ease smooth</option><option value="linear">ease linear</option><option value="in">ease in</option><option value="out">ease out</option><option value="auto">ease auto</option></select></div>
@@ -817,6 +817,59 @@ function tweenKeys() {
   }
   marks(); saveEdits(); paint();
   $('editnote').textContent = `tweened ${group.length} edits over ${ks.length} keys`;
+}
+
+/* Plant: a contact run that slides is snapped to the run's mean position, so
+   the limb stops skating without being frozen to the first frame's pose. The
+   mean is the least-squares plant; every frame of the run moves by its own
+   delta, and the whole gesture is one grouped history entry. */
+function plantSelection() {
+  const r = S.rec;
+  if (!r) return;
+  const targets = S.selSet && S.selSet.size ? [...S.selSet] : S.sel >= 0 ? [S.sel] : [];
+  if (!targets.length) { $('editnote').textContent = 'select a joint first'; return; }
+  const g = regionOf(r), lo = g ? g.a : 0, hi = g ? g.b : r.frames - 1;
+  const SKATE = 2, group = [];
+  let runs = 0;
+  for (const j of targets) {
+    let f = lo;
+    while (f <= hi) {
+      if (r.keypoints[f][j][2] > 12) { f++; continue; }
+      let b = f;
+      while (b + 1 <= hi && r.keypoints[b + 1][j][2] <= 12) b++;
+      let skating = false;
+      for (let k = f; k < b && !skating; k++) {
+        const p = r.keypoints[k][j], q = r.keypoints[k + 1][j];
+        skating = Math.hypot(q[0] - p[0], q[1] - p[1]) > SKATE;
+      }
+      if (skating) {
+        const mean = [0, 1, 2].map(ax => {
+          let s = 0;
+          for (let k = f; k <= b; k++) s += r.keypoints[k][j][ax];
+          return s / (b - f + 1);
+        });
+        for (let k = f; k <= b; k++) {
+          const d = [0, 1, 2].map(ax => mean[ax] - r.keypoints[k][j][ax]);
+          if (d.some(v => Math.abs(v) > 1e-6)) group.push([k, j, d]);
+        }
+        runs++;
+      }
+      f = b + 1;
+    }
+  }
+  if (!group.length) { $('editnote').textContent = 'no sliding contact to plant'; return; }
+  if (!r._orig) r._orig = r.keypoints.map(row => row.map(p => p.slice()));
+  r._edits ||= new Map();
+  (r._hist ||= []).push(group);
+  r._redo = [];
+  for (const [f, j, d] of group) {
+    const key = `${f}:${j}`, before = r._edits.get(key) || [0, 0, 0];
+    r._edits.set(key, before.map((v, i) => v + d[i]));
+    const p = r.keypoints[f][j];
+    for (let i = 0; i < 3; i++) p[i] += d[i];
+  }
+  marks(); saveEdits(); paint();
+  $('editnote').textContent = `planted ${runs} contact run${runs === 1 ? '' : 's'} · ${group.length} frames`;
 }
 
 /* ------------------------------------------------------------ edit store --- */
@@ -2498,7 +2551,7 @@ function drawContacts() {
      It sums all three axes because a sideways slide changes no height. */
   let sum = 0;
   for (const row of rows) for (let f = 0; f < n; f++)
-    for (const i of row) sum += r.keypoints[f][i][0] + r.keypoints[f][i][1] + r.keypoints[f][i][2];
+    for (const i of row) { const p = r.keypoints[f][i]; sum += p[0] * p[0] + p[1] * p[1] + p[2] * p[2]; }
   const sig = [r.id, n, w, h, sum.toFixed(2),
     document.documentElement.dataset.theme || 'light'].join('|');
   if (sig === S._contactsSig) return;
@@ -3037,6 +3090,7 @@ $('undoEdit').onclick = undoEdit;
 $('redoEdit').onclick = redoEdit;
 $('revertEdit').onclick = revertEdits;
 $('smoothEdit').onclick = smoothSelection;
+$('plantEdit').onclick = plantSelection;
 $('copyPose').onclick = copyPose;
 $('pastePose').onclick = pastePose;
 $('mirrorPose').onclick = mirrorPose;
