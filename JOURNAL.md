@@ -558,3 +558,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - both operate on keypoints, force, mu_req and the pre-edit copy together, so the orig ghost stays aligned, and persist authored moves
 - verified in the running page on a fresh authored move: insert at 20 gave 121 frames with the edit moved 30 → 31, frames 20 and 21 identical, scrub max 120, undo and redo still exact on the shifted frame; cut restored 120 frames with the edit back at 30 and the pose intact; cutting the keyed frame 10 dropped that key and saved 119 frames
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — mirror a whole move
+
+- Mirror only flipped one pose, but learning or teaching a move means dancing the other side for all 120 frames
+- "Mirror move" builds a new authored record with every frame reflected across the pelvis line, keys reflected the same way, per-joint easing swapped left/right, the source licence carried and zero force (a mirror is a new motion, not a solved one); the source record is untouched
+- verified in the running page: Toprock mirrored to `Toprock mirrored` with max error 0 mm against an independent per-frame reflection of every joint, keys [20, 40] preserved, l_knee linear appearing on r_knee, source keypoints byte-identical, non-commercial chip; mirroring the mirror returned the original with max error 0
+- `node --check` on the extracted module script: CHECK_OK

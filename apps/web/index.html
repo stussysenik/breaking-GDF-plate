@@ -183,7 +183,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
    <div class="row"><input id="poseName" placeholder="pose name" aria-label="Pose name" style="flex:1;min-width:0"><button id="poseSave" title="save the pose at this frame">Save</button></div>
    <div id="poses" class="poses"></div></div>
   <div class="block"><h2>Move library</h2>
-   <div class="row" style="margin-bottom:6px"><button id="newMove" title="start a blank stage">New move</button><button id="dupMove" title="copy this move with its edits">Duplicate</button><span class="u">authored moves stay on this machine</span></div>
+   <div class="row" style="margin-bottom:6px"><button id="newMove" title="start a blank stage">New move</button><button id="dupMove" title="copy this move with its edits">Duplicate</button><button id="mirrorMove" title="mirror the whole move left-right">Mirror move</button><span class="u">authored moves stay on this machine</span></div>
    <div id="moves" class="moves"></div>
    <div id="msg" class="u" style="margin-top:8px">loading records…</div></div>
   <div class="block"><h2>Combo</h2><div id="chips" class="chips"></div>
@@ -1117,6 +1117,52 @@ function duplicateMove() {
   saveAuthored();
   pick(id);
   $('editnote').textContent = `duplicated as ${id}`;
+}
+/* The other side of the dance: every frame mirrored across the pelvis line
+   into a new record, with keys and easing swapped left/right. The source is
+   untouched and the licence travels, because a mirror is still derived. */
+function mirrorPoseOf(kp) {
+  const names = S.bundle.joints;
+  const out = kp.map(p => p.slice());
+  const c = kp[names.indexOf('pelvis')][0];
+  names.forEach((n, j) => {
+    const other = n.startsWith('l_') ? 'r_' + n.slice(2) : n.startsWith('r_') ? 'l_' + n.slice(2) : null;
+    const k = other ? names.indexOf(other) : j;
+    out[j] = [2 * c - kp[k][0], kp[k][1], kp[k][2]];
+  });
+  return out;
+}
+function mirrorMove() {
+  const r = S.rec;
+  if (!r) return;
+  const names = S.bundle.joints;
+  const partner = j => {
+    const n = names[j];
+    const other = n.startsWith('l_') ? 'r_' + n.slice(2) : n.startsWith('r_') ? 'l_' + n.slice(2) : null;
+    return other ? names.indexOf(other) : j;
+  };
+  const base = (r.name || r.id).replace(/ mirrored( \d+)?$/, '');
+  let id = `${base} mirrored`, n = 1;
+  while (S.bundle.records.some(x => x.id === id)) id = `${base} mirrored ${++n}`;
+  const rec = cleanRecord(r);
+  rec.id = id; rec.name = id; rec.cue = 0;
+  rec.tags = [...(r.tags || []), 'authored'];
+  rec.meta = {source: 'web', authored: true, created: new Date().toISOString(), moves: [id]};
+  if (r.meta && r.meta.license) rec.meta.license = r.meta.license;
+  rec.keypoints = r.keypoints.map(kp => mirrorPoseOf(kp));
+  const zeroForce = r.force && r.force[0] ? r.force[0].map(f => f.map(() => 0)) : [];
+  rec.force = Array.from({length: rec.keypoints.length}, () => zeroForce.map(f => f.slice()));
+  rec.mu_req = rec.keypoints.map(() => 0);
+  rec.gates = {gate1: {status: 'MOTION', reason: 'mirror · no physics for this move', numbers: {}}};
+  rec._keys = r._keys
+    ? new Map([...r._keys].map(([f, pose]) => [f, mirrorPoseOf(pose)])) : undefined;
+  rec._curves = r._curves
+    ? new Map([...r._curves].map(([j, c]) => [partner(j), c])) : undefined;
+  stamp(rec);
+  S.bundle.records.push(rec);
+  saveAuthored();
+  pick(id);
+  $('editnote').textContent = `mirrored as ${id}`;
 }
 function deleteMove(r) {
   S.bundle.records = S.bundle.records.filter(x => x !== r);
@@ -2252,6 +2298,7 @@ $('poseSave').onclick = savePose;
 $('curve').onchange = () => setCurve($('curve').value);
 $('newMove').onclick = newMove;
 $('dupMove').onclick = duplicateMove;
+$('mirrorMove').onclick = mirrorMove;
 $('resizeFrames').onclick = resizeFrames;
 $('insertFrame').onclick = insertFrame;
 $('cutFrame').onclick = cutFrame;
