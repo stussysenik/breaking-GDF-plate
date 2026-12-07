@@ -846,10 +846,6 @@ JOINT_LIMITS: dict[str, tuple[float, float, float]] = {
     # 151.7 deg and is a real tuck, so the active-range 150 would have failed a
     # move for the shape of its kneecap.
     "knee": (0.0, 160.0, 180.0),
-    # Hips are ball joints. Measured against the torso axis, so the range covers
-    # flexion, extension and abduction together — anything from splits to a
-    # pike. 150 is the passive flexion stop, and a straight leg is 0.
-    "hip": (0.0, 150.0, 180.0),
     # Ankle is measured from neutral (shin perpendicular to the sole): about
     # 20 deg of dorsiflexion and 50 of plantarflexion, passive.
     "ankle": (-20.0, 50.0, 90.0),
@@ -859,22 +855,67 @@ JOINT_LIMITS: dict[str, tuple[float, float, float]] = {
 # the sole world-flat, so the shin-to-foot angle there describes that assumption
 # rather than the dancer. Failing a real crouch for the model's foot would be a
 # wrong verdict, not a strict one.
-GATED_HINGES = ("elbow", "knee", "hip")
+GATED_HINGES = ("elbow", "knee")
+
+# Hips are ball joints, so a single chord cannot judge them: measured against
+# the torso alone, a 130 deg straddle read 159 deg and failed the flexion stop
+# while the leg was only going sideways. The thigh cone is split by azimuth in
+# the pelvis frame, and each component gets its own stop. Abduction is unsigned
+# because adduction across the midline has no stop this rig can measure.
+HIP_LIMITS: dict[str, tuple[float, float]] = {
+    "flex": (-35.0, 155.0),
+    "abd": (0.0, 120.0),
+}
 
 HINGES = {
     "elbow": ("{s}_shoulder", "{s}_elbow", "{s}_wrist"),
     "knee": ("{s}_hip", "{s}_knee", "{s}_ankle"),
-    "hip": ("spine", "{s}_hip", "{s}_knee"),
     "ankle": ("{s}_knee", "{s}_ankle", "{s}_toe"),
 }
 
 
-def joint_flexion(keypoints: np.ndarray) -> dict[str, np.ndarray]:
-    """Per-frame joint angle in degrees for every hinge, both sides.
+def hip_cone(keypoints: np.ndarray) -> dict[str, np.ndarray]:
+    """Thigh direction in the pelvis frame, split into flexion and abduction.
 
-    Measured from the joint's own neutral: 0 is a straight elbow or knee, or a
-    thigh in line with the torso; the ankle's neutral is the shin square to the
-    sole, so positive is plantarflexion. Values are unsigned about the joint's
+    The pelvis frame is the trunk axis (`pelvis -> spine`, up) and the line
+    between the hip joints (right), with front = right x up. The thigh's angle
+    from the down axis is split by its azimuth: flexion toward the front
+    (negative behind the torso), abduction sideways away from the midline,
+    unsigned. A thigh aligned with the trunk axis has no azimuth, so its angle
+    is all flexion.
+
+    The trunk axis carries the lumbar bend into the hip angle - a deep pike
+    reads less flexion than the hip joint itself makes - because the pelvis
+    has no second bone to measure against. That error is shared with any
+    torso-relative hip measure; it is named, not hidden.
+    """
+    kp = np.asarray(keypoints, dtype=float)
+    up = kp[:, IDX["spine"]] - kp[:, IDX["pelvis"]]
+    up /= np.maximum(np.linalg.norm(up, axis=1, keepdims=True), 1e-9)
+    right = kp[:, IDX["r_hip"]] - kp[:, IDX["l_hip"]]
+    right -= up * (right * up).sum(1, keepdims=True)  # square to the trunk axis
+    right /= np.maximum(np.linalg.norm(right, axis=1, keepdims=True), 1e-9)
+    front = np.cross(right, up)
+    out: dict[str, np.ndarray] = {}
+    for side in ("l", "r"):
+        v = kp[:, IDX[f"{side}_knee"]] - kp[:, IDX[f"{side}_hip"]]
+        v /= np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+        down = -(v * up).sum(1)
+        f = (v * front).sum(1)
+        s = (v * right).sum(1)
+        theta = np.degrees(np.arccos(np.clip(down, -1.0, 1.0)))
+        phi = np.degrees(np.arctan2(s, f))
+        out[f"{side}_hip"] = theta * np.cos(np.radians(phi))
+        out[f"{side}_hip_abd"] = np.abs(theta * np.sin(np.radians(phi)))
+    return out
+
+
+def joint_flexion(keypoints: np.ndarray) -> dict[str, np.ndarray]:
+    """Per-frame chord angle in degrees for the elbow, knee and ankle hinges.
+
+    Hips are not chords - `hip_cone` measures them. Measured from the joint's
+    own neutral: 0 is a straight elbow or knee; the ankle's neutral is the shin
+    square to the sole, so positive is plantarflexion. Values are unsigned about the joint's
     line — a bend either way reads the same, because a point-mass rig has no
     segment twist to say which way the joint faces. The limits are therefore
     ranges, and the lower bound is a real stop only where the neutral is not a
@@ -900,19 +941,23 @@ def range_of_motion(keypoints: np.ndarray) -> dict:
     A violation carries the joint, the frame, the measured angle and the limit
     it broke. "ROM violated" on its own is not a diagnosis.
     """
-    angles = joint_flexion(keypoints)
+    measured = {}
+    for name, series in joint_flexion(keypoints).items():
+        hinge = name.split("_", 1)[1]
+        measured[name] = (series, JOINT_LIMITS[hinge][:2], hinge in GATED_HINGES)
+    for name, series in hip_cone(keypoints).items():
+        kind = "abd" if name.endswith("_abd") else "flex"
+        measured[name] = (series, HIP_LIMITS[kind], True)
     worst = {}
     violations = []
-    for name, series in angles.items():
-        hinge = name.split("_", 1)[1]
-        low, high, _neutral = JOINT_LIMITS[hinge]
+    for name, (series, (low, high), gated) in measured.items():
         worst[name] = {
             "min": round(float(series.min()), 1),
             "max": round(float(series.max()), 1),
             "limit": [low, high],
-            "gated": hinge in GATED_HINGES,
+            "gated": gated,
         }
-        if hinge not in GATED_HINGES:
+        if not gated:
             continue
         for limit, hits in ((high, np.where(series > high)[0]), (low, np.where(series < low)[0])):
             if hits.size:
@@ -935,6 +980,7 @@ def range_of_motion(keypoints: np.ndarray) -> dict:
             )
             for hinge in ("elbow", "knee", "hip", "ankle")
         },
+        "max_hip_abd_deg": round(max(worst[n]["max"] for n in worst if n.endswith("hip_abd")), 1),
         "min_ankle_deg": round(min(worst[n]["min"] for n in worst if n.endswith("ankle")), 1),
         "min_elbow_deg": round(min(worst[n]["min"] for n in worst if n.endswith("elbow")), 1),
         "min_knee_deg": round(min(worst[n]["min"] for n in worst if n.endswith("knee")), 1),
@@ -973,9 +1019,12 @@ def trunk_clearance(keypoints: np.ndarray, radius_mm: float = 150.0) -> dict:
     that cannot exist.
     """
     kp = np.asarray(keypoints, dtype=float)
-    # The trunk's own joints sit on its centre line by construction, so only
-    # limbs can intrude on it.
-    base = ("pelvis", "spine", "chest", "neck", "head", "l_clavicle", "r_clavicle")
+    # The trunk's own joints sit on (or hang off) its centre line by
+    # construction, so only limbs can intrude on it. The hips are the pelvis:
+    # 95 mm either side of the axis, they read as the closest "limb" in every
+    # pose and as a 2 mm intrusion on BRACE - the hip itself, not an arm.
+    base = ("pelvis", "spine", "chest", "neck", "head", "l_clavicle", "r_clavicle",
+            "l_hip", "r_hip")
     trunk = [n for n in JOINTS if n not in base]
     a = kp[:, IDX["pelvis"]]
     b = kp[:, IDX["neck"]]

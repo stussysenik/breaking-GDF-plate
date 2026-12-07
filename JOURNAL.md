@@ -937,3 +937,13 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `assist_pct > 0` now disqualifies a Gate 1 pass (physics assist), reported as `assist N% active (must be 0% for Gate 1)`
 - Toprock stays PASS at 9.6 mm (the control); Six-step and Chair freeze now FAIL naming the dynamic CoP; 77 tests passed (three new: tipping trajectory, impact vs stance, assisted solve)
 - `records.json` rebaked (8 records, 1455 KB, md5 828b7d9454461b9cabdbfe1b9eee45a9); openspec task 1.1 ticked
+
+## 2026-12-07 — Hips are a cone, and the trunk's hips are the pelvis
+
+- The hip chord `("spine", "{s}_hip", "{s}_knee")` could not tell a pike from a straddle: a 130° straddle read 159.2° against the 150° flexion stop, a false FAIL on a real flare. `rig.hip_cone` now splits the thigh angle from the down axis by azimuth in the pelvis frame (up = pelvis→spine, right = l_hip→r_hip, front = right × up, checked against the toes pointing +y in a stand)
+- Limits are separate per component: flexion −35–155° (passive stop), abduction 0–120° unsigned (adduction has no stop this rig can measure). The series keep the names `l_hip`/`r_hip` (flexion, the web cap reads `worst['l_hip'].limit[1]`) and add `l_hip_abd`/`r_hip_abd`; `max_hip_abd_deg` is reported next to `max_hip_deg`
+- The trunk-axis coupling is named in the docstring: a deep pike reads less flexion than the hip joint makes, because the pelvis has no second bone to measure against
+- `trunk_clearance` excludes `l_hip`/`r_hip`: they are the pelvis, 95 mm off the axis, and were the closest "limb" in every authored pose (99.6 mm) and a 2 mm "intrusion" on BRACE. Real limbs still fail honestly after the exclusion (BRACE footwork l_ankle 5.4 mm, Flare l_heel 13.5, Airflare r_elbow 10.4)
+- 80 tests passed (four new: 110° straddle passes as abduction with 0 flexion, 130° straddle fails naming abd/120, 150° pike passes and 160° fails naming 155, pelvic hips are not intrusion). `openspec validate --all --strict` 8/8; task 1.2 ticked
+- Bench A/B against 47335fb (same CLI, `--spike 5`): J 18.908310 → 21.908310, rom 4/6/6 → 6/10/9, bone/step/unsupported/µ unchanged. Every added entry is a hip: BRACE stands at −45.4/−45.1° extension (frame 0), footwork spreads 131.4/126.5° abduction and reaches 174.9° flexion (frame 902), powermove spreads 148.8/139.4°. A stricter honest gate costs J; BRACE's 2D lift is the low rung of the data ladder by design
+- `records.json` rebaked (8 records, 1457 KB, md5 4785058b9e202d0c383eeedf2ac4e070); the deploy is now stale

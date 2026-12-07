@@ -747,19 +747,71 @@ def test_hinges_are_measured_against_anatomical_stops():
     assert "hinge out of range" in g["reason"]
 
 
-def test_the_powermoves_tuck_a_hip_past_the_passive_stop():
-    """Found by adding hips to the range check: windmill, flare and airflare
-    put a thigh 155.2 / 157.5 / 163.2 degrees from the torso axis, past the 150
-    degree passive stop. It is a second, independent reason they fail — the
-    first is leaving the deck unsupported — and it is reported, not ignored.
+def _leg_cone(flex: float = 0.0, abd: float = 0.0) -> np.ndarray:
+    """Stand, then swing both thighs by a pike (flex) and a straddle (abd)."""
+
+    def rot(axis: np.ndarray, deg: float) -> np.ndarray:
+        a = axis / np.linalg.norm(axis)
+        th = np.radians(deg)
+        k = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+        return np.eye(3) * np.cos(th) + np.sin(th) * k + (1 - np.cos(th)) * np.outer(a, a)
+
+    kp = _stand()
+    p, s = kp[0, rig.IDX["pelvis"]], kp[0, rig.IDX["spine"]]
+    up = (s - p) / np.linalg.norm(s - p)
+    right = kp[0, rig.IDX["r_hip"]] - kp[0, rig.IDX["l_hip"]]
+    front = np.cross(right / np.linalg.norm(right), up)
+    for side, outward in (("l", -1.0), ("r", 1.0)):
+        hip = kp[0, rig.IDX[f"{side}_hip"]]
+        r = rot(front, outward * abd) @ rot(-right, flex)
+        for j in ("knee", "ankle", "heel", "toe"):
+            i = rig.IDX[f"{side}_{j}"]
+            kp[:, i] = hip + (kp[:, i] - hip) @ r.T
+    return kp
+
+
+def test_a_straddle_is_abduction_not_a_flexion_chord():
+    """A hip is a ball joint, so one chord cannot tell a pike from a straddle.
+
+    Measured against the torso alone, a 130 degree straddle read 159.2 and
+    failed the 150 flexion stop - a false FAIL on a real flare. In the pelvis
+    frame it is 0 flexion and 130 abduction, inside the 120 abduction stop
+    only at 110: the straddle limit is the one that should speak, not the pike's.
     """
-    for name, least in (("Windmill", 155.0), ("Flare", 157.0), ("Airflare", 163.0)):
+    rom = rig.range_of_motion(_leg_cone(abd=110))
+    assert rom["count"] == 0, rom["violations"]
+    assert rom["max_hip_deg"] == pytest.approx(0.0, abs=1e-6)
+    assert rom["max_hip_abd_deg"] == pytest.approx(110.0, abs=1e-6)
+    rom = rig.range_of_motion(_leg_cone(abd=130))
+    assert rom["count"] >= 1
+    assert rom["violations"][0]["joint"].endswith("hip_abd")
+    assert rom["violations"][0]["limit"] == 120.0
+
+
+def test_a_pike_is_judged_by_flexion():
+    rom = rig.range_of_motion(_leg_cone(flex=150))
+    assert rom["count"] == 0, rom["violations"]
+    assert rom["max_hip_deg"] == pytest.approx(150.0, abs=1e-6)
+    assert rom["max_hip_abd_deg"] == pytest.approx(0.0, abs=1e-6)
+    rom = rig.range_of_motion(_leg_cone(flex=160))
+    assert rom["count"] >= 1
+    assert rom["violations"][0]["joint"].endswith("hip")
+    assert rom["violations"][0]["limit"] == 155.0
+
+
+def test_the_powermoves_spread_a_hip_past_its_stop():
+    """Windmill, flare and airflare put a thigh 163.0 / 129.1 / 142.7 degrees
+    sideways from the pelvis midline, past the 120 degree abduction stop. It is
+    a second, independent reason they fail - the first is leaving the deck
+    unsupported - and it is reported, not ignored.
+    """
+    for name, least in (("Windmill", 163.0), ("Flare", 129.0), ("Airflare", 142.0)):
         rec, rep = solve([get_move(name)], SolveConfig(cross_check=False))
         assert rep["rom_violations"] >= 1, name
-        assert rep["max_hip_deg"] >= least, (name, rep["max_hip_deg"])
-        viol = [v for v in rec["meta"]["rom"]["violations"] if v["joint"].endswith("hip")]
+        assert rep["max_hip_abd_deg"] >= least, (name, rep["max_hip_abd_deg"])
+        viol = [v for v in rec["meta"]["rom"]["violations"] if v["joint"].endswith("hip_abd")]
         assert viol, name
-        assert viol[0]["limit"] == 150.0
+        assert viol[0]["limit"] == 120.0
         assert "hinge out of range" in rep["gates"]["gate1"]["reason"]
 
 
@@ -861,6 +913,22 @@ def test_a_wrist_through_the_ribcage_is_caught():
     assert rig.trunk_clearance(kp)["joint"] == "l_hand"
     assert rig.trunk_clearance(kp)["min_mm"] < 1.0
     assert rig.trunk_clearance(_stand())["min_mm"] > 45.0
+
+
+def test_pelvic_hips_are_not_limb_intrusion():
+    """The hip joints belong to the pelvis, 95 mm either side of the trunk axis.
+
+    Counted as limbs they made every pose read 99.6 mm from the spine and made
+    BRACE report a 2 mm intrusion that was the hip itself.
+    """
+    for name in ("Toprock", "Six-step", "Chair freeze"):
+        rec, _ = solve([get_move(name)])
+        trunk = rec["meta"]["body"]["trunk"]
+        assert trunk["joint"] not in ("l_hip", "r_hip"), (name, trunk)
+        assert trunk["min_mm"] >= 45.0, (name, trunk)
+    kp = _stand()
+    kp[:, rig.IDX["r_hip"]] = kp[:, rig.IDX["pelvis"]]
+    assert rig.trunk_clearance(kp)["joint"] != "r_hip"
 
 
 def test_a_powermove_arm_goes_through_the_trunk():

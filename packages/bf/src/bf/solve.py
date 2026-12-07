@@ -509,6 +509,7 @@ def solve_keypoints(
         "vertical_torque_nm": round(vertical_torque, 4),
         "max_hip_deg": rom["max_hip_deg"],
         "min_hip_deg": rom["min_hip_deg"],
+        "max_hip_abd_deg": rom["max_hip_abd_deg"],
         "max_ankle_deg": rom["max_ankle_deg"],
         "min_ankle_deg": rom["min_ankle_deg"],
         "bone_dev_mm": bones["max_mm"],
