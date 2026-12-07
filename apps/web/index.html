@@ -881,7 +881,9 @@ function selReadout(r, f) {
     ['Speed', `${(v / 1000).toFixed(2)} m/s`],
     ['Trial peak', `${(vmax / 1000).toFixed(2)} m/s`],
   ].map(([k, val]) => `<span>${k}</span><span>${val}</span>`).join('');
-  note.textContent = `frame ${f} · Z up · speed from the keypoints`;
+  const sup = support(comOf(kp[f]), kp[f]);
+  note.textContent = `frame ${f} · Z up · speed from the keypoints` +
+    (sup ? ` · base ${sup.margin >= 0 ? 'inside' : 'outside'} ${Math.abs(sup.margin).toFixed(0)} mm` : ' · airborne');
   editNote();
 }
 
@@ -908,6 +910,67 @@ function pt(p, c) {
 function rect(cx, cy, half, z, c) {
   const p = [[cx-half,cy-half,z],[cx+half,cy-half,z],[cx+half,cy+half,z],[cx-half,cy+half,z]];
   for (let i = 0; i < 4; i++) seg(p[i], p[(i+1)%4], c);
+}
+/* Balance is a 2D question: project the contacts and the COM onto the deck.
+   Andrew's monotone chain gives the convex hull (CCW, collinear points
+   dropped), and the margin is the distance from the COM to that hull, negative
+   once it is outside the base. */
+function hull2(pts) {
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length > 1 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of p.slice().reverse()) { while (up.length > 1 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  lo.pop(); up.pop();
+  return lo.concat(up).length ? lo.concat(up) : [p[0]];
+}
+function closestOnSeg(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const L = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L));
+  return [a[0] + t * dx, a[1] + t * dy];
+}
+/* Mass-weighted centre of the joints, from the same Dempster fractions the
+   segment inspector reports. */
+function comOf(kp) {
+  const mf = S.bundle.mass_fraction, n = S.bundle.joints.length;
+  let x = 0, y = 0, z = 0, wsum = 0;
+  for (let i = 0; i < n; i++) {
+    const w = mf ? mf[i] : 1 / n;
+    x += kp[i][0] * w; y += kp[i][1] * w; z += kp[i][2] * w;
+    wsum += w;
+  }
+  return [x / (wsum || 1), y / (wsum || 1), z / (wsum || 1)];
+}
+/* A joint is a contact when its centre is within its own radius of the deck:
+   a thick shoulder touches at 55 mm where a wrist touches at 20. */
+function support(com, kp) {
+  const names = S.bundle.joints;
+  const pts = [];
+  for (let i = 0; i < kp.length; i++) {
+    const rad = (JOINT_R[names[i]] || 0.03) * 1000;
+    if (kp[i][2] < rad + 15) pts.push([kp[i][0], kp[i][1]]);
+  }
+  if (!pts.length) return null;
+  const hull = hull2(pts);
+  const c = [com[0], com[1]];
+  const edges = hull.length > 2 ? hull.map((p, i) => [p, hull[(i + 1) % hull.length]])
+    : hull.length === 2 ? [[hull[0], hull[1]]] : [];
+  let near = hull[0], margin = Math.hypot(c[0] - hull[0][0], c[1] - hull[0][1]);
+  if (edges.length) {
+    margin = Infinity;
+    for (const [a, b] of edges) {
+      const q = closestOnSeg(c, a, b), d = Math.hypot(c[0] - q[0], c[1] - q[1]);
+      if (d < margin) { margin = d; near = q; }
+    }
+    const inside = hull.length > 2 && hull.every((a, i) => {
+      const b = hull[(i + 1) % hull.length];
+      return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) >= 0;
+    });
+    if (!inside) margin = -margin;
+  } else margin = -margin;
+  return {hull, edges, margin, near};
 }
 
 /* ----------------------------------------------------------------- state --- */
@@ -1780,14 +1843,7 @@ function paint() {
   }
 
   /* COM and CoP */
-  const mf = b.mass_fraction || null;
-  let com = [0, 0, 0], wsum = 0;
-  for (let i = 0; i < b.joints.length; i++) {
-    const w = mf ? mf[i] : 1 / b.joints.length;
-    com = [com[0] + kp[i][0] * w, com[1] + kp[i][1] * w, com[2] + kp[i][2] * w];
-    wsum += w;
-  }
-  com = com.map(v => v / (wsum || 1));
+  const com = comOf(kp);
   /* contact shadow: tight and dark near the deck, wide and faint in the air */
   const lift = Math.max(0, com[2]);
   shadow.position.set(com[0], com[1], .6);
@@ -1795,6 +1851,16 @@ function paint() {
   shadow.material.opacity = .11 * Math.max(.15, 1 - lift / 2200);
   pt(com, cRun);
   seg([com[0] - 40, com[1], com[2]], [com[0] + 40, com[1], com[2]], cRun);
+  /* Balance: the base the deck contacts make, and whether the COM's shadow is
+     over it. Outside, a tie runs to the nearest edge and its length is the
+     imbalance. */
+  const sup = support(com, kp);
+  if (sup) {
+    const cSup = sup.margin >= 0 ? cLine : cAcc;
+    for (const [a, b] of sup.edges) seg([a[0], a[1], 2], [b[0], b[1], 2], cSup);
+    pt([com[0], com[1], 2], cSup);
+    if (sup.margin < 0) seg([com[0], com[1], 2], [sup.near[0], sup.near[1], 2], cAcc);
+  }
 
   /* Angular momentum: an arrow at the COM, scaled against this trial's peak.
      H comes from the same keypoints the solver differentiated, so the arrow and

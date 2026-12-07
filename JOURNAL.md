@@ -705,3 +705,13 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - with no track or no detected tempo, snap is a no-op, and toggling it off returns exact frames
 - verified in the running page with a 150 bpm click track on a 120-frame, 60 fps stage (beats every 24 frames): seeks snapped 10 → 0, 13 → 24, 30 → 24, 95 → 96; with snap off the same seeks stayed 13 and 95; a key placed at frame 0 and dragged toward frame 50 landed on 48
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 · balance base under the COM
+
+- the bench drew the COM and the CoP but never asked the question a freeze lives on: is the mass actually over the base?
+- every joint whose centre is within its own contact radius of the deck is a contact (the mannequin's `JOINT_R`, so a shoulder counts at 55 mm where a wrist counts at 20); their convex hull (Andrew's monotone chain) is the support base, drawn on the deck
+- the margin is the distance from the COM's ground shadow to that hull, negative once it is outside; inside the hull draws in the line tone, outside in the accent with a tie to the nearest edge, whose length is the imbalance
+- the joint panel's note carries the number: `base inside 51 mm`, `base outside 51 mm`, or `airborne`
+- the COM math moved into `comOf()`, shared by the paint and the readout (same Dempster fractions, same order, same values)
+- verified in the running page: at frame 0 the drawn base is exactly the quadrilateral of r_heel/l_heel/l_toe/r_toe at z 0, every hull vertex is a joint, the deck point sits exactly at the COM xy (0, 0.6), and the drawn margin 50.6 mm matches the note's 51 mm; pushing the pelvis 1500 mm shifted the COM 145.5 mm, flipped the note to `outside 51 mm` and added the tie segment (4 → 5 deck segments); revert restored the pose
+- `node --check` on the extracted module script: CHECK_OK
