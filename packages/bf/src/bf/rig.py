@@ -461,10 +461,12 @@ def rest_trunk(
 
     The torso is rigid, so rotating it about the pelvis keeps every bone length
     and the authored root: the tilt is bounded to the feasible set instead of
-    the body being lifted off its contacts. Each violating joint proposes the
-    rotation plane that lifts it fastest; in that plane the smallest angle that
-    satisfies *every* trunk constraint at once is found by scan and bisection,
-    and the smallest such rotation over the proposals wins. Returns
+    the body being lifted off its contacts. The lift happens in the vertical
+    plane that contains the spine, which is the plane a back roll actually
+    pivots in; along that one axis the smallest angle satisfying *every* trunk
+    constraint at once is found by scan and bisection. One continuous axis
+    matters: choosing between per-joint axes made a rolling trunk flip between
+    corrections and jump hundreds of millimetres in a single frame. Returns
     (rotation, given-up degrees), zero meaning the pose already cleared.
     Targets still resolve in the authored frame; only the skeleton is clamped.
     """
@@ -480,41 +482,40 @@ def rest_trunk(
     def clearance(rot: np.ndarray) -> np.ndarray:
         return np.array([pelvis[2] + (rot @ local)[2] - radius for radius, local in limits])
 
-    def turn(axis: np.ndarray, theta: float) -> np.ndarray:
+    def turn(theta: float) -> np.ndarray:
         return np.column_stack([rotate_about(r[:, c], axis, theta) for c in range(3)])
 
     if clearance(r).min() >= 0.0:
         return r, 0.0
-    best = None  # smallest feasible (theta, axis)
-    fallback = (-np.inf, 0.0, None)  # deepest floor seen, for an unreachable rest
-    for radius, local in limits:
-        v = r @ local
-        if pelvis[2] + v[2] - radius >= 0.0:
-            continue
-        axis = np.array([v[1], -v[0], 0.0])
-        n = float(np.linalg.norm(axis))
-        axis = axis / n if n > 1e-9 else np.array([1.0, 0.0, 0.0])
-        for i in range(1, samples + 1):
-            theta = np.pi * i / samples
-            floor = clearance(turn(axis, theta)).min()
-            if floor > fallback[0]:
-                fallback = (floor, theta, axis)
-            if floor >= 0.0:
-                lo, hi = np.pi * (i - 1) / samples, theta
-                for _ in range(32):
-                    mid = (lo + hi) / 2
-                    if clearance(turn(axis, mid)).min() >= 0.0:
-                        hi = mid
-                    else:
-                        lo = mid
-                if best is None or hi < best[0]:
-                    best = (hi, axis)
-                break
-    if best is None:
-        if fallback[2] is None:
-            return r, 0.0
-        best = (fallback[1], fallback[2])
-    out = turn(best[1], best[0])
+    spine = r @ np.array([0.0, 0.0, 1.0])
+    h = float(np.hypot(spine[0], spine[1]))
+    if h > 1e-9:
+        axis = np.array([spine[1], -spine[0], 0.0]) / h
+    else:
+        # Exactly inverted: the spine has no horizontal direction, but its
+        # limit is the shoulder line, which is always horizontal, so the axis
+        # stays continuous through the singularity (either sign is the same
+        # rest, since the clearance depends on cos of the turn).
+        side = r @ np.array([1.0, 0.0, 0.0])
+        axis = np.array([side[0], side[1], 0.0])
+        axis = axis / float(np.linalg.norm(axis))
+    best_theta, best_floor = 0.0, clearance(r).min()
+    for i in range(1, samples + 1):
+        theta = np.pi * i / samples
+        floor = clearance(turn(theta)).min()
+        if floor > best_floor:
+            best_theta, best_floor = theta, floor
+        if floor >= 0.0:
+            lo, hi = np.pi * (i - 1) / samples, theta
+            for _ in range(32):
+                mid = (lo + hi) / 2
+                if clearance(turn(mid)).min() >= 0.0:
+                    hi = mid
+                else:
+                    lo = mid
+            best_theta = hi
+            break
+    out = turn(best_theta)
     cos = float(np.clip((np.trace(r.T @ out) - 1.0) / 2.0, -1.0, 1.0))
     return out, float(np.degrees(np.arccos(cos)))
 

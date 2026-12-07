@@ -800,3 +800,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - measured: tilt 170 with the pelvis 120 mm up rests at exactly 0.0 mm surface (75.2 degrees given up); a fully inverted trunk at pelvis 50 still rests (98.6); upright poses return the identical rotation, bit-equal, with 0.0 given up
 - with a planted hand the elbow now stays up at every tilt tried (142 mm at 140 degrees), so the floor blocker on the Windmill re-authoring is gone; the re-authoring itself is the next step
 - no-op proven on the library: `make solve` regenerated `records.json` byte-identical, gate verdicts unchanged; 66 tests pass
+
+## 2026-12-07 — one continuous trunk axis
+
+- `rig.rest_trunk` now lifts the trunk in one plane: the vertical plane containing the spine, continued through the fully-inverted singularity along the shoulder line (the spine's own horizontal limit). It used to try a per-joint axis and keep the smallest rotation, which made a rolling trunk flip between two equally valid corrections and jump 410 mm in one frame inside the Windmill probe
+- measured in the probe: worst trunk rotation step at the seam dropped from 1.69 (a discrete flip at tilt exactly 180) to 0.23; head z went from a 153 mm hop at frame 16 to a continuous sweep
+- upright poses still return the identical rotation; `make solve` regenerated `records.json` byte-identical, gate verdicts unchanged; 66 tests pass
