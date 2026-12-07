@@ -783,3 +783,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - malformed files are refused with named reasons, not silently loaded: a renamed joint gives "this BVH has no l_hand", a truncated row gives "frame 0: 77 values, expected 78"
 - one parsing bug found and fixed on the way: the `CHANNELS n` count token was kept as a channel name, so every frame expected 25 extra values
 - the file carries no metadata, so an imported BVH reopens as animation only (gate reads `MOTION`) with metres assumed
+
+## 2026-12-07 · floor-bounded IK
+
+- `clear_deck` is best effort: it turns the bend plane, and on a vertical limb axis that circle is horizontal, so the middle joint's height cannot move and the joint stays below the deck (the Windmill re-authoring hit exactly this)
+- `rig.floor_bounded_ik` adds the remaining freedom - the reach: the target is pulled back along the root-target line until the folded limb clears, interpolating the crossing so output stays continuous (worst middle-joint shift 0.0047 mm per 1 mm of input in the test range), and it reports the pull in mm
+- honesty when the floor is unreachable: clearance 150 on a 400/300 limb tops out at 135.4 mm, and the function returns that best pose instead of claiming clearance
+- wired into `solve_pose`: a planted hand or foot stays authoritative (bend plane only), a free limb may be pulled in because floor non-penetration outranks the target
+- no-op proven on the library: `make solve` regenerated `records.json` byte-identical, so no existing move changed and every gate verdict is unchanged; 64 tests pass (61 + 3 new)

@@ -401,6 +401,59 @@ def clear_deck(root: np.ndarray, end: np.ndarray, mid: np.ndarray, clearance: fl
     return centre + rho * (np.cos(best) * p + np.sin(best) * q)
 
 
+def floor_bounded_ik(
+    root: np.ndarray,
+    target: np.ndarray,
+    l1: float,
+    l2: float,
+    pole: np.ndarray,
+    clearance: float,
+    samples: int = 64,
+) -> tuple[np.ndarray, np.ndarray, float, float]:
+    """Return (middle, end, residual mm, pull mm) with the middle joint above the floor.
+
+    `clear_deck` can only turn the bend plane, and some poses leave that circle
+    entirely below the clearance (a vertical limb axis pins the middle joint's
+    height). The reach is the remaining freedom: pulling the target back along
+    the root-target line folds the limb and lifts the middle joint. The
+    crossing is interpolated between ladder samples, so the result moves
+    continuously with the input, and `pull` is the extra shortening beyond the
+    one `two_bone_ik` already applies. When no fold clears the floor, the
+    highest pose found is returned instead of an imaginary guarantee.
+    """
+    span = float(np.linalg.norm(target - root))
+
+    def at(t: float):
+        mid, end, err = two_bone_ik(root, root + (target - root) * t, l1, l2, pole)
+        return clear_deck(root, end, mid, clearance), end, err
+
+    mid, end, err = at(1.0)
+    base = float(np.linalg.norm(end - root))
+
+    def done(m, e, er):
+        return m, e, er, max(0.0, base - float(np.linalg.norm(e - root)))
+
+    if mid[2] >= clearance:
+        return done(mid, end, err)
+    best = (mid[2], mid, end, err)
+    prev_t, prev_z = 1.0, mid[2]
+    for i in range(1, samples + 1):
+        t = 1.0 - i / samples
+        m, e, er = at(t)
+        if m[2] >= clearance:
+            # land exactly on the clearance: linear in z between two samples
+            t_star = prev_t + (t - prev_t) * (clearance - prev_z) / (m[2] - prev_z)
+            ms, es, ers = at(t_star)
+            if ms[2] >= clearance - 1e-9:
+                return done(ms, es, ers)
+            return done(m, e, er)
+        if m[2] > best[0]:
+            best = (m[2], m, e, er)
+        prev_t, prev_z = t, m[2]
+    _z, m, e, er = best
+    return done(m, e, er)
+
+
 def ground_height(joint: str) -> float:
     """The authored z that means 'palm or sole is on the deck'.
 
@@ -518,13 +571,20 @@ def build_keypoints(
         target, _ = target_point(pose, f"{side}_hand", height_mm)
         pole = limb_pole(target - shoulder, r @ np.array([0.0, -1.0, 0.0]), poles, f"{side}_elbow")
         pole = _twisted(pole, target - shoulder, twist, f"{side}_elbow")
-        elbow, hand, reach = two_bone_ik(shoulder, target, l1, l2, pole)
-        elbow = clear_deck(shoulder, hand, elbow, SURFACE_RADIUS_MM[f"{side}_elbow"])
+        hand_blend = (pose.hand_l if side == "l" else pose.hand_r)[3]
+        if hand_blend > 0.5:
+            # a planted hand is the truth: the elbow may only turn its bend plane
+            elbow, hand, reach = two_bone_ik(shoulder, target, l1, l2, pole)
+            elbow = clear_deck(shoulder, hand, elbow, SURFACE_RADIUS_MM[f"{side}_elbow"])
+        else:
+            # a free hand may be pulled in: floor non-penetration outranks the target
+            elbow, hand, reach, _pull = floor_bounded_ik(
+                shoulder, target, l1, l2, pole, SURFACE_RADIUS_MM[f"{side}_elbow"]
+            )
         wrist = elbow + (hand - elbow) * (SEG["forearm"] / (SEG["forearm"] + SEG["hand"]))
         kp[IDX[f"{side}_elbow"]] = elbow
         kp[IDX[f"{side}_wrist"]] = wrist
         kp[IDX[f"{side}_hand"]] = hand
-        hand_blend = (pose.hand_l if side == "l" else pose.hand_r)[3]
         if report is not None and hand_blend > 0.5:
             report[f"{side}_hand"] = (reach, float(target[2]))
 
@@ -534,11 +594,16 @@ def build_keypoints(
         ftarget, _ = target_point(pose, f"{side}_ankle", height_mm)
         knee_pole = limb_pole(ftarget - hip, r @ np.array([0.0, 1.0, 0.0]), poles, f"{side}_knee")
         knee_pole = _twisted(knee_pole, ftarget - hip, twist, f"{side}_knee")
-        knee, ankle, reach = two_bone_ik(hip, ftarget, lt, ls, knee_pole)
-        knee = clear_deck(hip, ankle, knee, KNEE_CLEARANCE_MM)
+        foot_blend = (pose.foot_l if side == "l" else pose.foot_r)[3]
+        if foot_blend > 0.5:
+            knee, ankle, reach = two_bone_ik(hip, ftarget, lt, ls, knee_pole)
+            knee = clear_deck(hip, ankle, knee, KNEE_CLEARANCE_MM)
+        else:
+            knee, ankle, reach, _pull = floor_bounded_ik(
+                hip, ftarget, lt, ls, knee_pole, KNEE_CLEARANCE_MM
+            )
         kp[IDX[f"{side}_knee"]] = knee
         kp[IDX[f"{side}_ankle"]] = ankle
-        foot_blend = (pose.foot_l if side == "l" else pose.foot_r)[3]
         if report is not None and foot_blend > 0.5:
             report[f"{side}_ankle"] = (reach, float(ftarget[2]) - SEG["foot_height"] * s)
 

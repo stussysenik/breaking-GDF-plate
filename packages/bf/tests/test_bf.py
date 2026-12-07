@@ -70,6 +70,43 @@ def test_two_bone_ik_keeps_bone_lengths():
         assert np.linalg.norm(end - mid) == pytest.approx(260.0, abs=1e-6)
 
 
+def test_floor_bounded_ik_folds_to_clear_the_floor():
+    # A vertical limb axis pins the middle joint's height: no rotation of the
+    # bend plane can lift it, so only pulling the target in can.
+    root = np.array([0.0, 0.0, 400.0])
+    target = np.array([0.0, 0.0, 0.0])
+    pole = np.array([0.0, 1.0, 0.0])
+    m0, e0, _ = rig.two_bone_ik(root, target, 400.0, 300.0, pole)
+    assert rig.clear_deck(root, e0, m0, 120.0)[2] < 120.0
+    mid, end, _err, pull = rig.floor_bounded_ik(root, target, 400.0, 300.0, pole, 120.0)
+    assert mid[2] >= 120.0 - 1e-6
+    assert pull > 0.0
+    assert np.linalg.norm(mid - root) == pytest.approx(400.0, abs=1e-6)
+    assert np.linalg.norm(end - mid) == pytest.approx(300.0, abs=1e-6)
+
+
+def test_floor_bounded_ik_admits_an_unreachable_floor():
+    # Clearance 150 is above every fold of this limb (best 135.4): the honest
+    # answer is the best pose, not a claim of clearance.
+    root = np.array([0.0, 0.0, 400.0])
+    mid, _end, _err, _pull = rig.floor_bounded_ik(
+        root, np.array([0.0, 0.0, 0.0]), 400.0, 300.0, np.array([0.0, 1.0, 0.0]), 150.0
+    )
+    assert 112.5 < mid[2] < 150.0
+
+
+def test_floor_bounded_ik_moves_continuously():
+    pole = np.array([0.0, 1.0, 0.0])
+
+    def solve(tz):
+        return rig.floor_bounded_ik(
+            np.array([0.0, 0.0, 400.0]), np.array([0.0, 0.0, tz]), 400.0, 300.0, pole, 120.0
+        )[0]
+
+    for tz in np.linspace(-20.0, 20.0, 41):
+        assert np.linalg.norm(solve(tz) - solve(tz + 1.0)) < 0.1
+
+
 def test_all_moves_have_reachable_floor_targets():
     for move in MOVES:
         kp, reach = build_combo_keypoints([move], 1750.0, 60.0)
