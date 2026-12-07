@@ -171,7 +171,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
      <button data-n="0,-1,0" title="nudge −y (s)">y−</button><button data-n="0,1,0" title="nudge +y (w)">y+</button>
      <button data-n="0,0,-1" title="nudge −z (q)">z−</button><button data-n="0,0,1" title="nudge +z (e)">z+</button>
     </div>
-    <div class="row" style="margin-top:4px"><span class="u">Brush</span><input id="brush" type="number" min="0" max="30" step="1" value="0" style="width:52px" aria-label="Brush falloff in frames"><button id="symToggle" aria-pressed="false" title="mirror drags onto the other side (y)">Sym</button></div>
+    <div class="row" style="margin-top:4px"><span class="u">Brush</span><input id="brush" type="number" min="0" max="30" step="1" value="0" style="width:52px" aria-label="Brush falloff in frames"><button id="symToggle" aria-pressed="false" title="mirror drags onto the other side (y)">Sym</button><button id="lockJoint" aria-pressed="false" title="keep the selected joint planted while its parents move (l)">Lock</button></div>
     <div class="row" style="margin-top:4px"><button id="undoEdit">Undo</button><button id="redoEdit">Redo</button><button id="revertEdit">Revert</button><span class="u" id="editnote"></span></div>
    </div>
    <div class="row" style="margin-top:4px"><button id="copyPose" title="copy the pose at this frame (⌘C)">Copy pose</button><button id="pastePose" title="paste the pose here (⌘V)">Paste</button><button id="mirrorPose" title="mirror left and right (m)">Mirror</button></div>
@@ -392,7 +392,7 @@ function bodyPanel() {
     const kg = jointKg(i);
     const hi = S.selSet && S.selSet.size ? S.selSet.has(i) : S.sel === i;
     return `<button class="part${hi ? ' hi' : ''}" data-j="${i}" title="${n}">`
-      + `<span>${n}</span><span class="kg">${kg == null ? '—' : kg.toFixed(1)}</span></button>`;
+      + `<span>${n}</span><span class="kg">${S.locks.has(i) ? 'locked' : kg == null ? '—' : kg.toFixed(1)}</span></button>`;
   }).join('');
   for (const b of el.querySelectorAll('.part')) b.onclick = () => selectJoint(+b.dataset.j);
 }
@@ -440,6 +440,16 @@ function nudge(d) {
   const s = +$('nstep').value;
   applyEdit(Math.floor(S.frame), S.sel, d.map(v => v * s));
   paint();
+}
+function toggleLock() {
+  if (!S.rec) return;
+  const set = S.selSet && S.selSet.size ? [...S.selSet] : S.sel >= 0 ? [S.sel] : [];
+  if (!set.length) return;
+  const on = !set.every(j => S.locks.has(j));
+  for (const j of set) { if (on) S.locks.add(j); else S.locks.delete(j); }
+  $('lockJoint').setAttribute('aria-pressed', String(on));
+  bodyPanel();
+  $('editnote').textContent = `${set.map(j => S.bundle.joints[j]).join(', ')} ${on ? 'locked' : 'unlocked'}`;
 }
 /* The exact position of the selected joint, in millimetres. Dragging is fast,
    typing is precise; both land as the same undoable edit. */
@@ -814,7 +824,7 @@ function rect(cx, cy, half, z, c) {
 /* ----------------------------------------------------------------- state --- */
 const S = {
   bundle: null, rec: null, frame: 0, playing: false, looping: true,
-  mass: 70, tempo: 1, tile: -1, trails: [], peels: 0, sel: -1, selSet: new Set(), region: null, showOrig: false, sym: false,
+  mass: 70, tempo: 1, tile: -1, trails: [], peels: 0, sel: -1, selSet: new Set(), locks: new Set(), region: null, showOrig: false, sym: false,
   last: performance.now(),
   subject: {height: 175, mass: 70, floor: 1.2, speed: 1},
   combo: [],
@@ -2220,6 +2230,30 @@ function mirrorDeltas(fr, deltas) {
   }
   return out;
 }
+/* A locked joint plants: when its ancestors move it stays where it was and
+   the two bones above it re-solve, so a foot never slides while the body
+   dances. Deepest lock wins when two sit on one chain. */
+function pinDeltas(fr, deltas, dragged) {
+  const at = k => {
+    const d = deltas.get(k);
+    return d ? fr.snap[k].map((v, i) => v + d[i]) : fr.snap[k];
+  };
+  for (const L of [...S.locks].sort((a, b) => depthOf(a) - depthOf(b))) {
+    if (L === dragged || !deltas.has(L)) continue;
+    const P = parentOf(L), G = parentOf(P);
+    if (G < 0 || P < 0) continue;
+    const Gf = at(G), Pf = at(P);
+    const l1 = Math.hypot(fr.snap[P][0] - fr.snap[G][0],
+      fr.snap[P][1] - fr.snap[G][1], fr.snap[P][2] - fr.snap[G][2]);
+    const l2 = Math.hypot(fr.snap[L][0] - fr.snap[P][0],
+      fr.snap[L][1] - fr.snap[P][1], fr.snap[L][2] - fr.snap[P][2]);
+    const {mid} = twoBoneIk(Gf, fr.snap[L], l1, l2, [Pf[0] - Gf[0], Pf[1] - Gf[1], Pf[2] - Gf[2]]);
+    deltas.set(P, mid.map((v, i) => v - fr.snap[P][i]));
+    deltas.set(L, [0, 0, 0]);
+    for (const d of descendantsOf(L)) deltas.set(d, [0, 0, 0]);
+  }
+  return deltas;
+}
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId);
   /* Grab a joint to pose it: the drag lives in a plane parallel to the screen
@@ -2377,6 +2411,7 @@ cv.addEventListener('pointermove', e => {
         for (const jj of jdrag.chain) deltas.set(jj, delta);
       }
       if (jdrag.sym) deltas = mirrorDeltas(fr, deltas);
+      if (S.locks.size) deltas = pinDeltas(fr, deltas, jdrag.j);
       fr.deltas = deltas;
       for (const [jj, delta] of deltas) {
         for (let i = 0; i < 3; i++) r.keypoints[fr.f][jj][i] = fr.snap[jj][i] + delta[i];
@@ -2493,6 +2528,7 @@ $('symToggle').onclick = () => {
   $('symToggle').setAttribute('aria-pressed', String(S.sym));
   $('editnote').textContent = S.sym ? 'symmetry on · both sides move' : 'symmetry off';
 };
+$('lockJoint').onclick = toggleLock;
 $('scrub').oninput = e => {
   S.playing = false; $('play').textContent = 'Play';
   S.frame = +e.target.value; S.trails = []; paint(); posRow();
@@ -2729,6 +2765,7 @@ addEventListener('keydown', e => {
     case 'k': if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); toggleKey(); } break;
     case 'o': if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); $('origGhost').click(); } break;
     case 'y': if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); $('symToggle').click(); } break;
+    case 'l': if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); toggleLock(); } break;
     case ',': e.preventDefault(); stepKey(-1); break;
     case '.': e.preventDefault(); stepKey(1); break;
     /* the nudge keys are world axes, so they read the same from any orbit */

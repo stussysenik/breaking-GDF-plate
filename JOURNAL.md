@@ -595,3 +595,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `partnerJoint` is now the one left/right mapping, reused by the whole-move mirror and `mirrorPoseOf`
 - verified in the running page through real pointer events: symmetry off left r_elbow byte-identical while l_elbow moved; on, both sides moved with max bone-length error 0, both sides in one history group of 6 triples, undo restored both; an IK ankle drag mirrored too with 0 bone-length error; on a mirrored (exactly symmetric) pose the dragged elbow and its wrist landed at 0 mm from the reflection
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — lock a joint while posing
+
+- dragging the pelvis or a hip carried the supporting foot with it, so a planted foot slid and every pose had to be repaired by hand
+- "Lock" (key `l`) pins the selected joint: when an ancestor drag moves it, it stays exactly where it was and the two bones above it re-solve with `twoBoneIk`, so the knee bends while the foot plants; deepest lock wins, a locked joint can still be grabbed directly, and the body list reads "locked"
+- the pinned joint lands as a zero delta, so the gesture's history holds the re-solved knee and one undo restores the whole leg
+- verified in the running page through real pointer events: with l_ankle locked, dragging l_hip moved the hip 25.5 mm and the knee 42.6 mm while the ankle moved 0 mm and both thigh and shin kept their length to 0 error; undo restored the hip; unlocked, the same drag carried the ankle 23.4 mm; grabbing the locked ankle itself still moved it 91.3 mm
+- `node --check` on the extracted module script: CHECK_OK
