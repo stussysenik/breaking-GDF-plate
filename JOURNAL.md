@@ -723,3 +723,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - it marks, never clamps: silently trading a bone's length for a floor is exactly the defect the marker exists to expose
 - verified in the running page: at frame 0 nothing is under the deck; sinking the pelvis to z −50 drew the exact stem `[0,0,0] → [0,0,−50]` (its child joints followed and were marked too) and the note read `base inside 51 mm · 50 mm below deck at pelvis`; restoring z cleared every mark
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 · C1 tween through keys
+
+- the tween baked each key pair independently, so velocity stalled at every key: smoothstep's slope is 0 at both ends of a segment, and a body with three keys moved in two lurches
+- a new per-joint ease, `auto`, is a cubic Hermite whose tangents come from the neighbouring keys (non-uniform Catmull-Rom, one-sided at the ends), so velocity crosses a key instead of stopping on it; the other eases are unchanged and a joint still owns its own choice
+- motion import accepts `auto` alongside the named eases, so the choice rides `meta.curves` in the interchange file
+- verified on Toprock with keys at 0/24/48 and the pelvis on `auto`: speed across key 24 is 1.18 then 1.08 mm/frame (one shared tangent, from both sides), against 0.22 then 0.06 with `smooth` on the same keys and segment averages 1.78 / 0.53; undo restores the record exactly (1.76 / 1.71); each tween is one grouped history entry of 1150 triples; frame 60 outside the key range is bit-identical
+- round trip: `Export motion` wrote `meta.curves.pelvis = "auto"`, and dropping the file back restored `auto` on the pelvis (`schema: motion-1`, 120 frames)
