@@ -315,3 +315,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - The honest read: one camera cannot tell a small dancer from a distant one, so the scale is not identifiable from the data; the anchor is an assumption that bounds the degenerate end, not a measurement that picks the right answer. `0.5` is deliberately conservative and does not flip the winner
 - The remaining J is no longer dominated by bone error (8-11 mm at q 0.9): it is snap (684-1234 mm vs the 120 mm limit), support (90% of frames unsupported) and friction. The next lever is the contact model, which is a real gap, not a prior
 - Verified: 55 tests green (1 new: a wild detection must not shrink the body below the anchor)
+
+## 2026-12-07 — derivatives get a fit, contacts stay as they were
+
+- Third item of the constrained list. `com_derivatives` now differentiates with a Savitzky-Golay fit (window 11, cubic, wrap for loops) instead of two raw gradients: keypoint noise doubles under a second difference and became a force the dancer never made
+- Measured: **J 19.32 -> 18.91** on the fixed bench. Support does not improve (unsupported 475/926/653 -> 486/994/703): with the acceleration smoothed, the vertical demand stays near bodyweight instead of dipping under the 5% threshold on noise, so more frames honestly ask for support
+- Discarded in the same loop: judging contacts against the frame's lowest surface plus a 150 mm flight threshold. It manufactured contacts on hovering frames, friction on the powermove jumped to mu 11.6, J rose to 23.0, and `test_planted_contacts_stay_in_the_deck_frame` failed. Reverted, suite green
+- What the discard taught: on BRACE the feet wander ~400 mm in image height across a segment because the camera perspective turns depth motion into fake vertical motion, so absolute contact heights are not trustworthy in either direction. The support model needs the camera, not a bigger tolerance
+- Verified: 55 tests green; bench J 18.908310

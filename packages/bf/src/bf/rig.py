@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.signal import savgol_filter
 
 JOINTS = (
     "pelvis",
@@ -845,10 +846,22 @@ def com_derivatives(
     one-sided stencil invents a deceleration at the loop seam. A combo does not
     close, and wrapping it would glue the last pose to the first and report a
     force the dancer never made, so the caller says which it is.
+
+    Differentiation is a Savitzky-Golay fit, not a raw second difference:
+    keypoint noise doubles under the stencil and shows up as a force the dancer
+    never made. A cubic fit over a short window keeps real peaks and drops the
+    noise between them.
     """
     kp = np.asarray(keypoints, dtype=np.float64)
     com = (kp * MASS_FRACTION[:, None]).sum(axis=1)
     dt = 1.0 / (fps * speed)
+    n = com.shape[0]
+    window = min(11, n if n % 2 else n - 1)
+    if window >= 5:
+        mode = "wrap" if periodic else "interp"
+        vel = savgol_filter(com, window, 3, deriv=1, delta=dt, axis=0, mode=mode) / 1000.0
+        acc = savgol_filter(com, window, 3, deriv=2, delta=dt, axis=0, mode=mode) / 1000.0
+        return com, vel, acc
 
     def ends(a: np.ndarray) -> np.ndarray:
         if periodic:
