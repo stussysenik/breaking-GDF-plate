@@ -1088,9 +1088,22 @@ def closes(
     Both matter. A pose that closes with a velocity step still gives the solver
     a discontinuity to differentiate, so only a measured close on both is
     treated as a loop; anything else stays open and is differentiated as such.
+
+    A fast move has a large seam velocity gap from sampling alone: the backward
+    and forward differences straddle the true velocity by h*f'', so a perfectly
+    smooth loop at speed can exceed any fixed tolerance. The gap is therefore
+    also compared against the largest frame-to-frame velocity change inside the
+    record: a seam step no bigger than the interior acceleration is the same
+    curvature every other frame carries, not a discontinuity. Only a seam that
+    is an outlier against the interior keeps the move open.
     """
     kp = np.asarray(keypoints, dtype=np.float64)
     if len(kp) < 3:
         return False
     pose_gap, vel_gap = seam_gaps(kp, fps)
-    return pose_gap <= pose_tol_mm and vel_gap <= vel_tol_mm_s
+    if pose_gap > pose_tol_mm:
+        return False
+    if vel_gap <= vel_tol_mm_s:
+        return True
+    step = float(np.linalg.norm(np.diff(kp, n=2, axis=0), axis=2).max())
+    return vel_gap <= step * fps

@@ -806,3 +806,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `rig.rest_trunk` now lifts the trunk in one plane: the vertical plane containing the spine, continued through the fully-inverted singularity along the shoulder line (the spine's own horizontal limit). It used to try a per-joint axis and keep the smallest rotation, which made a rolling trunk flip between two equally valid corrections and jump 410 mm in one frame inside the Windmill probe
 - measured in the probe: worst trunk rotation step at the seam dropped from 1.69 (a discrete flip at tilt exactly 180) to 0.23; head z went from a 153 mm hop at frame 16 to a continuous sweep
 - upright poses still return the identical rotation; `make solve` regenerated `records.json` byte-identical, gate verdicts unchanged; 66 tests pass
+
+## 2026-12-07 — the seam is judged against the interior
+
+- `rig.closes` no longer refuses a fast loop on the fixed 500 mm/s velocity tolerance alone: one-sided differences at the seam straddle the true velocity by one frame of acceleration (h*f''), so a smooth loop at speed always exceeds a flat cap. The seam now also counts as closed when its gap is no larger than the largest frame-to-frame velocity change inside the record; a genuine velocity corner stays an outlier and stays open
+- measured in the Windmill probe: the 0.84 s candidate was being differentiated as an open record, which put the one-sided stencil's force spike at frame 48 (mu 12.11). Treated as the loop it is, frame 48 reads mu 3.47 and the rest of the record is unchanged
+- records stay byte-identical (`make solve`), because every baked record either closed under the old rule or fails on the pose gap; 67 tests pass, the new one pins a smooth fast circle as closed and a triangular wave as open

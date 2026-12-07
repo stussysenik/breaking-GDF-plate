@@ -303,6 +303,35 @@ def test_single_move_is_periodic():
     assert rig.closes(kp)
 
 
+def test_seam_gap_is_judged_against_the_interior_acceleration():
+    """A fast loop's seam gap is sampling, a corner's is a discontinuity.
+
+    One-sided differences straddle the true velocity by one frame of
+    acceleration, so a smooth loop at speed can exceed the fixed 500 mm/s
+    tolerance: here 850 mm/s at the seam of a circle that is deliberately slow
+    at t=0 and fast mid-loop. That seam is no worse than the interior, so it
+    must still count as closed. A triangular wave closes in pose but flips its
+    velocity at the seam, twice the interior change, and must stay open.
+    """
+    fps = 60.0
+    n = 12
+    t = np.arange(n) / (n - 1)
+    theta = 2.0 * np.pi * t - 0.8 * np.sin(2.0 * np.pi * t)
+    circle = 2000.0 * np.stack([np.cos(theta), np.sin(theta), np.zeros(n)], axis=1)
+    circle[:, 2] = 900.0
+    kp = np.repeat(circle[:, None, :], len(rig.JOINTS), axis=1)
+    pose_gap, vel_gap = rig.seam_gaps(kp, fps)
+    assert pose_gap <= rig.SEAM_POSE_TOL_MM
+    assert vel_gap > rig.SEAM_VEL_TOL_MM_S, "the probe no longer exceeds the fixed tolerance"
+    assert rig.closes(kp, fps)
+
+    corner = np.zeros((n, len(rig.JOINTS), 3))
+    corner[:, :, 0] = 200.0 * np.minimum(np.arange(n), n - 1 - np.arange(n))[:, None]
+    pose_gap, _ = rig.seam_gaps(corner, fps)
+    assert pose_gap <= rig.SEAM_POSE_TOL_MM
+    assert not rig.closes(corner, fps), "a velocity corner at the seam must stay open"
+
+
 def test_keyframe_velocity_flows_through_keys():
     """Cubic Hermite keeps speed through a key; smoothstep stopped dead on each.
 
