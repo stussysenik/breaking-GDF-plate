@@ -300,25 +300,32 @@ def slerp(a: np.ndarray, b: np.ndarray, w: float) -> np.ndarray:
     return _unit(a * (np.sin((1.0 - w) * theta) / s) + b * (np.sin(w * theta) / s))
 
 
-def foot_frame(shin: np.ndarray, side_axis: np.ndarray) -> np.ndarray:
-    """Direction the toes point, given the shin and the body's side axis.
+def foot_frame(shin: np.ndarray, side_axis: np.ndarray, up_axis: np.ndarray) -> np.ndarray:
+    """Direction the toes point, given the shin and the body's side and up axes.
 
     `side x shin` is the natural choice and is well conditioned while the shin
     is upright, but a windmill swings the shank until it is nearly parallel to
-    the side axis. There the cross product collapses, normalising it snaps the
-    foot to an arbitrary fallback, and the toe jumps a hand's width in a single
-    frame. Falling back to `up x shin` — which cannot degenerate at the same
-    time, since the side axis is horizontal — and rotating between the two
-    keeps the foot heading continuous.
+    the side axis. There the cross product collapses, its direction reverses,
+    and blending toward it by distance snapped the foot a hand's width in one
+    frame.
+
+    Both candidates are perpendicular to the shin, so each is weighted by how
+    much of it survives the projection (the sine of its angle to the shin)
+    squared. The collapsing term is then already at zero weight when its
+    direction turns. Both references are body axes, so a leg fixed in the body
+    frame keeps a fixed foot direction however the body spins.
     """
     a = np.cross(side_axis, shin)
+    b = np.cross(up_axis, shin)
     na = float(np.linalg.norm(a))
-    if na >= 0.35:
+    nb = float(np.linalg.norm(b))
+    toes = na * a + nb * b
+    n = float(np.linalg.norm(toes))
+    if n > 1e-9:
+        return toes / n
+    if na > 1e-9:
         return _unit(a)
-    b = np.cross(np.array([0.0, 0.0, 1.0]), shin)
-    if float(np.linalg.norm(b)) < 1e-9:
-        return _unit(a) if na > 1e-9 else np.array([0.0, 1.0, 0.0])
-    return slerp(_unit(b), _unit(a), min(na / 0.35, 1.0))
+    return _unit(b) if nb > 1e-9 else np.array([0.0, 1.0, 0.0])
 
 
 def _twisted(pole: np.ndarray, axis: np.ndarray, twist: dict | None, key: str) -> np.ndarray:
@@ -683,8 +690,9 @@ def build_keypoints(
         # shin would otherwise drive a corner through the floor. Airborne it
         # follows the shin. The blend is on ankle height, which is continuous.
         side_axis = r @ np.array([1.0, 0.0, 0.0])
+        up_axis = r @ np.array([0.0, 0.0, 1.0])
         shin = _unit(ankle - knee)
-        shin_toes = foot_frame(shin, side_axis)
+        shin_toes = foot_frame(shin, side_axis, up_axis)
         shin_sole = _unit(np.cross(shin_toes, side_axis))
         flat_toes = rotation(pose.yaw, 0.0, pose.roll) @ np.array([0.0, 1.0, 0.0])
         w = float(np.clip((ankle[2] - 110.0 * s) / (190.0 * s), 0.0, 1.0))

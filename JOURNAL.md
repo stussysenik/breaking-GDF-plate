@@ -818,3 +818,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `_tangents` wrapped the forward neighbour's value but not its time: at the key before the seam the span went negative and the limiter zeroed the tangent, so a 0 -> 360 yaw ramp read 3.3 rad/s against a 7.7 mean there and the solver charged the stall to grip as a spin couple no dancer produced
 - the wrap rounding is half-up in both directions (`np.floor(x + 0.5)`) because `round(0.5)` is 0 in Python and a half-turn neighbour was left unwrapped
 - Airflare's first two right-foot targets rise 30 mm so the hip tuck stays past the 150 degree stop (161.3 -> 164.0 at the peak) now that the seam no longer dwells; its last key rises with them or the loop opens 31 mm
+
+## 2026-12-07 — the foot heading is weighted, not snapped
+
+- `foot_frame` blended toward `side x shin` by distance, but as the side axis sweeps through the shin that cross product collapses and reverses, so the toe heading turned 0.44 per 0.1 rad of body spin in the Windmill probe (a 187 mm toe step in one frame)
+- both candidates are now weighted by their squared projection (the sine of their angle to the shin), and the fallback uses the body's up axis rather than world up, so a leg fixed in the body frame keeps a fixed foot direction however the body spins
+- measured on the same sweep: worst step 0.063, and the new test pins it under 0.1

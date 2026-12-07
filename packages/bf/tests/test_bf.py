@@ -666,7 +666,27 @@ def test_the_ankle_is_measured_but_not_gated():
     assert rep["rom_violations"] == 0
 
 
-def test_a_stretched_bone_is_caught():
+def test_the_foot_heading_stays_continuous_as_the_body_spins_past_it():
+    """A windmill spins the trunk around a shank that is nearly still.
+
+    The toes came from `side x shin`, and as the side axis swept through the
+    shin that cross product collapsed and reversed: the toe heading turned
+    ~0.44 per step of the 0.1 rad body spin, a hand's width in one frame.
+    Weighting each candidate by its squared projection keeps the collapsing
+    term at zero weight while its direction turns; the same sweep now moves
+    at most 0.063 per step.
+    """
+    shin = np.array([1.0, 0.0, 0.0])
+    up = np.array([0.0, 0.0, 1.0])
+    toes = [
+        rig.foot_frame(shin, np.array([np.cos(p), np.sin(p), 0.0]), up)
+        for p in np.linspace(-0.4, 0.4, 9)
+    ]
+    steps = [np.linalg.norm(b - a) for a, b in zip(toes, toes[1:])]
+    assert max(steps) < 0.1, steps
+
+
+
     kp = _stand()
     elbow = kp[0, rig.IDX["l_elbow"]]
     wrist = kp[0, rig.IDX["l_wrist"]]
