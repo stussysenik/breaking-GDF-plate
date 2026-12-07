@@ -689,3 +689,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - verified in the running page with a synthesized swell track: the decoded peaks ramp 0.0122 → 0.232 across a ramp file; the drawn column heights follow the swell (7 vs 9 px); x and x+50% of a 2 s stage read identical heights for a 4 s looping track (max pair error 0); doubling the stage moved the 50% column from 1 px to 3 px as the fuller ramp half came into view
 - early ramp columns floor at 1 px because a 1 px stroke is the minimum ink, not because the mapping is flat
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 · the track owns the beat grid
+
+- the timeline's beat ticks were hardcoded at 120 bpm, so a loaded track's own tempo and downbeat were not what the grid showed
+- on decode, the track now yields an onset flux (energy per 10 ms hop, positive difference), autocorrelated over 70–180 bpm for the beat period, then the strongest comb phase places the first beat; `music.bpm` and `music.phase` are stored
+- marks() draws the track's grid when one exists, restarting it on every loop of the track, and keeps the 120 bpm fallback otherwise; the track name shows the detected tempo
+- verified in the running page with synthesized click tracks: 150 bpm at offset 0 detected 150 / phase 0 with ticks at 0/20/40/60/80% of a 2 s stage; 100 bpm at offset 0.2 detected 100 / phase 0.2 with ticks at 10/40/70%; clearing returned the 120 bpm grid at 0/25/50/75/100%
+- `node --check` on the extracted module script: CHECK_OK

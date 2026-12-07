@@ -2335,9 +2335,21 @@ function marks() {
     const w = (g.b - g.a + 1) / r.frames;
     html += `<em style="left:${g.a / r.frames * 100}%;width:${w * 100}%"></em>`;
   }
-  const beats = Math.round(r.frames / r.fps * 2); // 120 bpm
-  for (let i = 0; i <= beats; i++) {
-    html += `<i style="left:${(i / Math.max(beats, 1)) * 100}%"></i>`;
+  /* A loaded track owns the beat grid: its detected tempo and phase beat the
+     guessed 120 bpm, and the grid restarts on every loop of the track. */
+  const span = r.frames / r.fps;
+  if (music && music.bpm && music.dur) {
+    const step = 60 / music.bpm;
+    for (let base = 0; base < span; base += music.dur) {
+      for (let t = base + music.phase; t < Math.min(span, base + music.dur); t += step) {
+        html += `<i style="left:${t / span * 100}%"></i>`;
+      }
+    }
+  } else {
+    const beats = Math.round(span * 2); // 120 bpm
+    for (let i = 0; i <= beats; i++) {
+      html += `<i style="left:${(i / Math.max(beats, 1)) * 100}%"></i>`;
+    }
   }
   const n = r.meta.moves ? r.meta.moves.length : 1;
   for (let i = 0; i < n; i++) {
@@ -3096,7 +3108,38 @@ function loadMusic(file) {
     }
     music.peaks = peaks;
     music.dur = audio.duration;
-    drawWave();
+    /* Tempo and phase from the onset flux: a dancer times to the track's own
+       grid, not a guessed 120 bpm. Energy per 10 ms hop, positive difference,
+       then autocorrelation over 70-180 bpm picks the beat period and the
+       strongest comb phase places the first beat. */
+    const hop = Math.max(32, Math.round(audio.sampleRate / 100));
+    const env = [];
+    for (let i = 0; i + hop <= ch.length; i += hop) {
+      let e = 0;
+      for (let k = i; k < i + hop; k++) e += ch[k] * ch[k];
+      env.push(e);
+    }
+    const flux = env.map((v, i) => Math.max(0, v - (env[i - 1] || 0)));
+    const rate = audio.sampleRate / hop;
+    const lagMin = Math.floor(60 * rate / 180), lagMax = Math.ceil(60 * rate / 70);
+    const ac = [];
+    for (let lag = lagMin; lag <= lagMax; lag++) {
+      let s = 0;
+      for (let i = 0; i + lag < flux.length; i++) s += flux[i] * flux[i + lag];
+      ac[lag] = s;
+    }
+    let bestLag = lagMin;
+    for (let lag = lagMin; lag <= lagMax; lag++) if (ac[lag] > ac[bestLag]) bestLag = lag;
+    let phase = 0, score = -1;
+    for (let ph = 0; ph < bestLag; ph++) {
+      let s = 0;
+      for (let k = ph; k < flux.length; k += bestLag) s += flux[k];
+      if (s > score) { score = s; phase = ph; }
+    }
+    music.bpm = 60 * rate / bestLag;
+    music.phase = phase / rate;
+    $('musicName').textContent = `${file.name} · ${Math.round(music.bpm)} bpm`;
+    marks();
   }).catch(() => {});
 }
 function clearMusic() {
@@ -3108,6 +3151,7 @@ function clearMusic() {
   $('musicName').title = '';
   $('musicClear').hidden = true;
   drawWave();
+  marks();
 }
 /* The waveform maps frame f to time f / fps, exactly where playback puts the
    track, and reads it modulo its length because the element loops. */
