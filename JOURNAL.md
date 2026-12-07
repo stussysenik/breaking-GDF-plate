@@ -610,3 +610,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - the footer "ghost" select wires any other record over the current one at the same frame, drawn dim in the accent as a 24-bone wire plus joint dots, clamped when the ghost is shorter; the current record is never its own ghost
 - verified in the running page: the select listed all 8 records, choosing Six-step while editing Toprock at frame 10 added exactly 24 line segments and 25 points, and every one of the 24 ghost bone endpoint pairs was found in the drawn vertex buffer; clearing it returned to 97 segments
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — joints win the pick
+
+- the pelvis was unreachable by clicking: the torso capsule sat in front of its joint sphere and a limb hit resolves to the bone's child, so clicking the hips selected the spine and the root could never be dragged
+- `pickAt` now raycasts the joint spheres first and falls back to the limb capsules, so clicking near any joint grabs that joint
+- verified in the running page: clicking the projected pelvis now selects pelvis (was spine), and dragging it moved the pelvis, head and left ankle together by 94.0 mm; undo restored
+- `node --check` on the extracted module script: CHECK_OK

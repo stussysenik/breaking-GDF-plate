@@ -2470,7 +2470,11 @@ function pickAt(e) {
   ndc.set((e.clientX - box.left) / box.width * 2 - 1,
           -((e.clientY - box.top) / box.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  return ray.intersectObjects(mannequin.children, false)[0] || null;
+  /* Joints win over the limb capsules they sit inside: clicking the torso near
+     the pelvis must grab the pelvis, not the spine, or the root is unreachable. */
+  const joints = mannequin.children.filter(o => o.userData.joint != null);
+  return ray.intersectObjects(joints, false)[0]
+    || ray.intersectObjects(mannequin.children, false)[0] || null;
 }
 function jointOfHit(hit) {
   const u = hit.object.userData;
