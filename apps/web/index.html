@@ -84,6 +84,10 @@ select{font:inherit;color:inherit;background:var(--surface);border:1px solid var
 .part.hi .kg{color:inherit}
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;min-height:22px}
 .poses{display:flex;flex-direction:column;gap:2px;margin-top:6px}
+#keyPoses{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+#keyPoses button{padding:2px;display:grid;justify-items:center;gap:1px;background:var(--paper)}
+#keyPoses canvas{display:block}
+#keyPoses span{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
 .poserow{display:flex;align-items:center;gap:4px}
 .poserow .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .poserow.empty{opacity:.55}
@@ -219,6 +223,8 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
   <div class="block"><h2>Tile load · N / BW</h2><div id="tiles" class="tiles"></div>
    <div class="u" style="margin-top:6px">shade = share of this trial's peak cell · ring = over 5 BW · bars scale to the frame peak</div></div>
   <div class="block"><h2>Method</h2><div id="method" class="kv"></div></div>
+  <div class="block"><h2>Keys</h2><div id="keyPoses"></div>
+   <div class="u" style="margin-top:6px">one pose per key, from the stage camera · click to seek</div></div>
  </aside>
 </main>
 <div id="curveWrap" hidden>
@@ -2527,6 +2533,7 @@ function marks() {
   }
   el.innerHTML = html;
   drawWave();
+  drawKeys();
   curvePanel();
 }
 
@@ -2583,6 +2590,64 @@ function drawContacts() {
       g.fillRect(f * col, k * rowH + 0.5, Math.max(col, 1), Math.max(rowH - 1, 1));
     }
   }
+}
+
+/* Key storyboard: every key pose drawn small through the stage camera, so a
+   move reads as a sequence instead of dots. Click seeks. Cached by pose
+   values, camera and theme; the sum of squares changes on any joint move. */
+function drawKeys() {
+  const r = S.rec, el = $('keyPoses');
+  if (!el || !r) return;
+  const keys = r._keys ? [...r._keys.keys()].sort((a, b) => a - b) : [];
+  const vs = camera.matrixWorldInverse.elements, ps = camera.projectionMatrix.elements;
+  const sig = [r.id,
+    keys.map(f => f + ':' + r.keypoints[f].reduce((s, p) =>
+      s + p[0] * p[0] + p[1] * p[1] + p[2] * p[2], 0).toFixed(1)).join(';'),
+    [...vs, ...ps].map(v => v.toFixed(2)).join(','),
+    document.documentElement.dataset.theme || 'light'].join('|');
+  if (sig === S._keysSig) return;
+  S._keysSig = sig;
+  el.innerHTML = '';
+  if (!keys.length) { el.innerHTML = '<span class="u">no keys yet</span>'; return; }
+  const mul = (m, v) => [0, 1, 2, 3].map(i => m[i] * v[0] + m[i + 4] * v[1] + m[i + 8] * v[2] + m[i + 12] * v[3]);
+  const W = 64, H = 52, dpr = 2, ink = color('--ink').getStyle();
+  for (const f of keys) {
+    const btn = document.createElement('button');
+    btn.dataset.f = f;
+    btn.title = `seek to key ${f}`;
+    const cv = document.createElement('canvas');
+    cv.width = W * dpr; cv.height = H * dpr;
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    const g = cv.getContext('2d');
+    g.scale(dpr, dpr);
+    const pts = r.keypoints[f].map(p => {
+      const q = mul(ps, mul(vs, [p[0], p[1], p[2], 1]));
+      return [q[0] / q[3], -q[1] / q[3]];
+    });
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const pad = 4;
+    const sc = Math.min((W - 2 * pad) / Math.max(x1 - x0, 1e-6), (H - 2 * pad) / Math.max(y1 - y0, 1e-6));
+    const ox = (W - (x1 - x0) * sc) / 2 - x0 * sc, oy = (H - (y1 - y0) * sc) / 2 - y0 * sc;
+    g.strokeStyle = ink; g.lineWidth = 1; g.lineJoin = 'round';
+    for (const [a, b] of S.bundle.bones) {
+      g.beginPath();
+      g.moveTo(pts[a][0] * sc + ox, pts[a][1] * sc + oy);
+      g.lineTo(pts[b][0] * sc + ox, pts[b][1] * sc + oy);
+      g.stroke();
+    }
+    const tag = document.createElement('span');
+    tag.textContent = f;
+    btn.append(cv, tag);
+    el.append(btn);
+  }
+  el.onclick = e => {
+    const b = e.target.closest('button[data-f]');
+    if (!b) return;
+    const scrub = $('scrub');
+    scrub.value = b.dataset.f;
+    scrub.dispatchEvent(new Event('input', {bubbles: true}));
+  };
 }
 
 /* Beat frames are a cached view of the same grid marks() draws: every loop of

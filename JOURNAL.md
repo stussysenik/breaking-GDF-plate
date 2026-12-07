@@ -752,3 +752,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - every frame of the run moves by its own delta and the whole gesture is one grouped history entry; joints off the deck and already-planted runs are untouched
 - the contact strip's repaint signature was the sum of coordinates, which a mean-plant preserves exactly, so the strip went stale on exactly the edit it should show; the signature is now a sum of squares, which any flatten changes
 - verified in the running page on l_heel + l_toe: the strip's 39 accent cells in the left-foot row dropped to 0, the history gained one grouped entry of 240 edits (`planted 2 contact runs · 240 frames`), the maximal sideways step inside contact runs measured 0, and undo restored every position bit-exactly (accent back to 39, history empty); the strip still matched an independent per-cell computation with 0 mismatches across all four rows
+
+## 2026-12-07 · key storyboard
+
+- the timeline showed keys as dots, so a move's poses could only be read by scrubbing one at a time
+- a Keys panel draws every key pose as a small stick figure through the stage camera, one button per key labelled with its frame; clicking one seeks there through the same scrub input a user has
+- projection is the live camera's view and projection matrices, the body fitted and centred per thumbnail; the draw is cached on pose sums of squares, camera matrices and theme, so it repaints exactly when a key pose, the camera or the theme changes
+- verified in the running page: three keys at 0/24/48 gave three labelled thumbnails, all distinct, with the neck above the pelvis in canvas space (the projection is not flipped); raising l_hand 500 mm at key 24 changed only that thumbnail ([false,true,false] hash deltas), and undo restored all three hashes exactly; clicking the key-48 thumbnail set S.frame to 48
