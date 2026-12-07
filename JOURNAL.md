@@ -331,3 +331,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - One reader, not two: `bf vision` now loads through `bf.motion`, so the legacy unversioned `frames` file and the schema'd file take the same path
 - The web player coerces a dropped motion file into a playable bundle with an empty force channel and the deck geometry derived from the workbench constants. Verified in node against both files: 1 record, 36 cells, 9 tiles, 527/120 frames, 9x4 zero force, 25 joints, 24 bones, 25 mass fractions
 - Verified: 61 tests green (6 new in `test_motion.py`); the page's module script passes `node --check`
+
+## 2026-12-07 — the player exports the motion file too
+
+- The loop is closed in the browser: **Export motion** writes the loaded move as `motion-1` (rig, fps, stature, keypoints, provenance, camera when known) with no force channel and no invented verdicts, so a move authored or solved in the page leaves it as pure animation
+- A loaded motion file keeps its camera: `motionBundle` wraps `camera.K/R/t` into the bundle's per-record arrays, so the Cam view and a re-export both see it
+- Honest state for animation-only files: the list dot is neutral `MOTION`, the gates panel shows Gate 1 as `animation only · no physics for this file` and skips absent gates instead of crashing, and subject sliders do not try to re-solve a motion that has no move behind it
+- Verified: 61 tests green; the page's module script passes `node --check`; the extracted `motionBundle` returns 1 record, 36 cells, 9 tiles, 120 frames at 60 fps, a 120x9x4 zero force channel, 25 joints, 24 bones, 25 mass fractions, gate `MOTION`, camera true

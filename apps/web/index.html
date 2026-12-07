@@ -42,6 +42,7 @@ aside{overflow-y:auto;background:var(--paper);display:flex;flex-direction:column
 .mv[aria-pressed=true]{background:var(--surface);border-color:var(--ink)}
 .mv .st{width:7px;height:7px;border-radius:50%;background:var(--idle)}
 .mv .st.PASS{background:var(--run)}.mv .st.FAIL{background:var(--acc)}
+.mv .st.MOTION{background:var(--muted)}
 .mv .n{overflow:hidden;text-overflow:ellipsis}
 .mv .t{font-size:10px;color:var(--muted)}
 .gate{display:grid;grid-template-columns:9px 1fr auto;gap:8px;align-items:center;min-height:24px}
@@ -135,7 +136,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
    <div class="u" style="margin-bottom:6px">Edit keyframes as JSON, then solve and export.</div>
    <textarea id="author" spellcheck="false" aria-label="Move keyframes JSON"></textarea>
    <div class="row" style="margin-top:6px"><button id="loadMove">Load current</button><button id="applyMove">Apply &amp; solve</button></div>
-   <div class="row" style="margin-top:6px"><button id="exportMove">Export move</button><button id="exportRecord">Export record</button></div>
+   <div class="row" style="margin-top:6px"><button id="exportMove">Export move</button><button id="exportRecord">Export record</button><button id="exportMotion">Export motion</button></div>
    <div class="u" id="authorNote" style="margin-top:6px">manual keyframes · live solve via bf serve</div></div>
   <div class="block"><h2>Gates</h2><div id="gates"></div></div>
   <div class="block"><h2>Angular momentum · H₂</h2><div id="spark"></div>
@@ -330,6 +331,9 @@ async function solveNow(names, combo, customMove) {
 
 function scheduleSolve() {
   if (!SOLVE.live) return;
+  // A motion file has no move behind it to re-solve; the subject only changes
+  // forces, and it carries none.
+  if (S.rec && S.rec.gates.gate1.status === 'MOTION') { paint(); return; }
   clearTimeout(SOLVE.timer);
   SOLVE.timer = setTimeout(() => {
     if (S.rec && S.rec.meta && S.rec.meta.source === 'authored-custom') {
@@ -754,6 +758,7 @@ function panel() {
   let html = '';
   for (const key of ['gate1', 'gate2', 'gate3']) {
     const v = g[key];
+    if (!v) continue;
     html += `<div class="gate"><span class="dot ${v.status}"></span>`
       + `<span>${key.toUpperCase().replace('GATE', 'Gate ')}</span><span class="v">${v.status}</span></div>`
       + `<div class="reason">${v.reason || ''}</div>`;
@@ -1010,6 +1015,25 @@ $('exportRecord').onclick = () => {
   };
   downloadText(`${(S.rec.id || 'record').toLowerCase().replace(/[^a-z0-9]+/g,'-')}.record.json`, JSON.stringify(payload));
 };
+/* Animation without the physics: the same file `bf motion export` writes, so a
+   move authored or solved here plays anywhere and carries no fake verdicts. */
+$('exportMotion').onclick = () => {
+  if (!S.rec) return;
+  const r = S.rec;
+  const motion = {
+    schema: 'motion-1', id: r.id, name: r.name || r.id,
+    source: (r.meta && r.meta.source) || 'web', license: (r.meta && r.meta.license) || '',
+    frame: 'deck', fps: r.fps, frames: r.frames,
+    duration_s: +(r.frames / r.fps).toFixed(6),
+    subject_height_mm: r.height_mm,
+    joints: S.bundle.joints, bones: S.bundle.bones, mass_fraction: S.bundle.mass_fraction,
+    keypoints: r.keypoints, meta: r.meta || {},
+  };
+  const cam = r.K ? {K: r.K, R: r.R, t: r.t}
+    : (S.bundle.K ? {K: S.bundle.K, R: S.bundle.R, t: S.bundle.t} : null);
+  if (cam) motion.camera = cam;
+  downloadText(`${(r.id || 'motion').toLowerCase().replace(/[^a-z0-9]+/g,'-')}.motion.json`, JSON.stringify(motion));
+};
 $('theme').onclick = () => {
   const dark = document.documentElement.dataset.theme !== 'dark';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
@@ -1041,16 +1065,17 @@ function motionBundle(m, label) {
   const kp = m.keypoints || m.frames;
   const {tiles, cells} = deckGeometry();
   const zeroForce = kp.map(() => Array.from({length: 9}, () => [0, 0, 0, 0]));
+  const cam = m.camera ? {K: [m.camera.K], R: [m.camera.R], t: [m.camera.t]} : {};
   return {
     schema: m.schema, built: 'file', solver: 'motion',
     joints: m.joints, bones: m.bones, mass_fraction: m.mass_fraction,
-    cells, tile_centres: tiles, deck_mm: 904, tile_pitch_mm: 300,
+    cells, tile_centres: tiles, deck_mm: 904, tile_pitch_mm: 300, ...cam,
     records: [{
       id: label || m.id || 'motion', name: m.name || '', tags: ['motion'],
       fps: m.fps, frames: kp.length, mass_kg: 70,
       height_mm: m.subject_height_mm || 1750, cue: 0,
       keypoints: kp, force: zeroForce,
-      gates: {gate1: {status: 'MOTION', numbers: {}}},
+      gates: {gate1: {status: 'MOTION', reason: 'animation only · no physics for this file', numbers: {}}},
       meta: m.meta || {},
     }],
   };

@@ -98,7 +98,7 @@ flowchart LR
 
 Without `bf serve`, the page works from any static server (`python3 -m http.server -d apps/web`): mass/speed derive from baked records; height/floor friction need the solver.
 
-`?record=path/to/record.web.json` loads a different file; dropping one on the stage does the same. A motion file (`bf motion export`, `bf brace motion`) plays too: it carries the rig and the animation, and the force channel is empty.
+`?record=path/to/record.web.json` loads a different file; dropping one on the stage does the same. A motion file (`bf motion export`, `bf brace motion`) plays too: it carries the rig and the animation, and the force channel is empty. **Export motion** writes whatever is loaded back out as a `motion-1` file, so a move authored or solved in the page leaves it as animation alone.
 
 ## Choose your body
 
