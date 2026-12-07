@@ -20,8 +20,8 @@ its depth is invented**. Those are two separate faults and they compound:
    shrink the dancer by ~27 % or manufacture that pitch as depth.
 2. **The lifter assigns depth per bone with a greedy sign rule and no temporal
    prior.** With perfect pixels, a perfect level camera and a scale correct to
-   1 %, the depth's front/back order survives only **50–65 %** of the time — a
-   coin flip — and root-aligned 3D error is **12–29 % of stature**.
+   1 %, the depth's front/back order survives only **41–77 %** of the time —
+   near a coin flip — and root-aligned 3D error is **5–21 % of stature**.
 
 Two things that were assumed to be the main cause are measurable and are **not**:
 
@@ -278,10 +278,10 @@ Acceptance (root-aligned, per move, 4 px noise, 20 % dropout, cameras 0–30°):
 
 | Metric | Target | Current |
 |---|---:|---:|
-| MPJPE | ≤ 3 % stature (≤ 52 mm) | 12–29 % |
-| worst joint | ≤ 10 % stature | 25–66 % |
-| depth sign agreement | ≥ 0.95 | 0.50–0.65 |
-| jitter ratio | ≤ 1.5× | up to 25× |
+| MPJPE | ≤ 3 % stature (≤ 52 mm) | 5.3–20.5 % |
+| worst joint | ≤ 10 % stature | 28–82 % |
+| depth sign agreement | ≥ 0.95 | 0.41–0.77 |
+| jitter ratio | ≤ 1.5× | up to 45× |
 | bone error | ≤ 2 mm | up to 14 mm |
 | reprojection | ≤ 2 px | ~0 (tautology, not evidence) |
 
@@ -403,15 +403,16 @@ Measured acceptance:
 |---|---|
 | ratios within 5 % at 150/175/205 cm | PASS — exact at 1750, linear in height |
 | all tests pass | PASS — 101 passed |
-| Tier 0 MPJPE drops ≥ 8 points | **FAIL — 23.49 → 29.19 %** (+5.7) |
+| Tier 0 MPJPE drops ≥ 8 points | **FAIL — 12.23 → 14.94 %** (+2.7, same bench, 1200 sweeps each) |
 | neutral pose reads as a person | UNVERIFIED — owner's eye, not self-graded |
 
 The prediction was wrong, and the reason is structural: a longer trunk and
 limbs give the per-bone `±dy` rule more depth to lose, so the same broken sign
-choice costs more millimetres. Depth-sign agreement now spans 0.46–0.77
-(0.50–0.65 before), `clamped` is 5,706 of 76,224 bone-frames (7.5 %), bone
-error reaches 13.1 mm and reprojection 96 mm on perfect pixels. P1 is now the
-only path to a better number; the skeleton fix cannot buy one.
+choice costs more millimetres. Depth-sign agreement spans 0.41–0.77, `clamped`
+is 5,706 of 76,224 bone-frames (7.5 %), bone error reaches 13.5 mm and
+reprojection up to 161.6 mm on perfect pixels — the Huber pin drops a joint
+instead of pinning it. P1 is now the only path to a better number; the skeleton
+fix cannot buy one.
 
 **P1 — Replace the lift.** Pinhole rays, per-frame camera and zoom, second-
 difference prior, robust reprojection, joint solve; branch resolved by the

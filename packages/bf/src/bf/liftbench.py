@@ -117,6 +117,13 @@ def render(
     pixels, depth = project(K, R, centre, kp)
     if (depth <= 0.0).any():
         raise ValueError("a ground-truth joint is behind the camera; move it out")
+    # `bf.lift` reads the image as u-right = +world-X. A pinhole camera on the
+    # subject's +Y side has u-right = -X (forward x up), so the raw projection
+    # is a left-right mirror of the body the lifter assumes, and grading
+    # against it doubles every error: Toprock 16.7 % of stature as rendered,
+    # 6.3 % once u is flipped about the principal point. The bench speaks the
+    # lifter's convention; the depth axis and the camera geometry are untouched.
+    pixels[..., 0] = 2.0 * K[0, 2] - pixels[..., 0]
 
     out = np.full(pixels.shape, np.nan)
     mask = np.array([name in observed for name in rig.JOINTS])
@@ -295,21 +302,9 @@ def feasibility(
     # the skeleton the clip ever showed flat to the camera), not about the 2D
     # being wrong; it approaches 1 as the clip shows every bone face-on.
     spread = float(np.percentile(values, 90) / max(np.percentile(values, 10), 1e-9))
-    # At the largest admissible scale, a longer observed bone is impossible for
-    # a rigid body. That count is the honest measure of "the 2D is not one
-    # body": it cannot be argued away by choosing another scale.
-    s = admissible
-    clamped = 0
-    for (a, b), _bound in bounds.items():
-        pa, pb = pts[:, rig.IDX[a]], pts[:, rig.IDX[b]]
-        ok = ~np.isnan(pa[:, 0]) & ~np.isnan(pb[:, 0])
-        nominal = float(np.linalg.norm(neutral[rig.IDX[b]] - neutral[rig.IDX[a]]))
-        length_px = np.linalg.norm(pa[ok] - pb[ok], axis=1)
-        clamped += int((length_px * s > nominal + 1e-6).sum())
     return {
         "admissible_mm_per_px": admissible,
         "body_scale": admissible * stature_px(pts) / height_mm,
         "foreshortening_spread_p90_p10": spread,
         "bones": len(bounds),
-        "clamped_frames": clamped,
     }

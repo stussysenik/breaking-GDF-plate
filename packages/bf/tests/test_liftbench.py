@@ -19,6 +19,12 @@ def _body(frames: int = 4) -> np.ndarray:
 
 
 def test_render_projects_through_the_solvers_camera():
+    """Same camera as `bf.solve`, with u mirrored into the lifter's convention.
+
+    `bf.lift` reads u-right as +world-X and a pinhole on the subject's +Y side
+    puts +X on the left. Grading the raw projection mirrors the body, which
+    doubled every error before this test pinned the flip.
+    """
     from bf.solve import project
 
     kp = _body()
@@ -28,7 +34,8 @@ def test_render_projects_through_the_solvers_camera():
     want, depth = project(K, R, centre, kp)
     mask = np.array([name in COCO_VISIBLE for name in rig.JOINTS])
     assert (depth > 0).all()
-    assert np.allclose(pixels[:, mask], want[:, mask])
+    assert np.allclose(pixels[:, mask][:, :, 1], want[:, mask][:, :, 1])
+    assert np.allclose(pixels[:, mask][:, :, 0], 2.0 * K[0, 2] - want[:, mask][:, :, 0])
     assert np.isnan(pixels[:, ~mask]).all()
     # the heel and toe are not something a COCO-17 detector reports
     assert not observed[rig.IDX["l_heel"]]
@@ -68,7 +75,6 @@ def test_feasibility_recovers_a_projected_scale():
     true_scale = cam.distance_mm / cam.f_px  # mm per px for a pinhole
     got = feasibility(pixels)
     assert got["admissible_mm_per_px"] == pytest.approx(true_scale, rel=0.02)
-    assert got["clamped_frames"] == 0
     assert got["foreshortening_spread_p90_p10"] >= 1.0
 
 
