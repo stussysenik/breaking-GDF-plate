@@ -300,7 +300,12 @@ def slerp(a: np.ndarray, b: np.ndarray, w: float) -> np.ndarray:
     return _unit(a * (np.sin((1.0 - w) * theta) / s) + b * (np.sin(w * theta) / s))
 
 
-def foot_frame(shin: np.ndarray, side_axis: np.ndarray, up_axis: np.ndarray) -> np.ndarray:
+def foot_frame(
+    shin: np.ndarray,
+    side_axis: np.ndarray,
+    up_axis: np.ndarray,
+    pole: np.ndarray | None = None,
+) -> np.ndarray:
     """Direction the toes point, given the shin and the body's side and up axes.
 
     `side x shin` is the natural choice and is well conditioned while the shin
@@ -314,18 +319,27 @@ def foot_frame(shin: np.ndarray, side_axis: np.ndarray, up_axis: np.ndarray) -> 
     squared. The collapsing term is then already at zero weight when its
     direction turns. Both references are body axes, so a leg fixed in the body
     frame keeps a fixed foot direction however the body spins.
+
+    `pole` is the knee's bend direction, which points out the front of the leg.
+    Where the two candidates turn antiparallel the weighted sum cancels and the
+    toes reverse in one frame. Each candidate is then weighted by its signed
+    agreement with the front of the leg: an opposing candidate subtracts, which
+    reinforces the leading one instead of reversing it, and the weight passes
+    through zero so nothing jumps.
     """
     a = np.cross(side_axis, shin)
     b = np.cross(up_axis, shin)
-    na = float(np.linalg.norm(a))
-    nb = float(np.linalg.norm(b))
-    toes = na * a + nb * b
+    if pole is not None:
+        p = pole - shin * float(np.dot(pole, shin))
+        toes = a * float(np.dot(a, p)) + b * float(np.dot(b, p))
+    else:
+        toes = float(np.linalg.norm(a)) * a + float(np.linalg.norm(b)) * b
     n = float(np.linalg.norm(toes))
     if n > 1e-9:
         return toes / n
-    if na > 1e-9:
+    if float(np.linalg.norm(a)) > 1e-9:
         return _unit(a)
-    return _unit(b) if nb > 1e-9 else np.array([0.0, 1.0, 0.0])
+    return _unit(b) if float(np.linalg.norm(b)) > 1e-9 else np.array([0.0, 1.0, 0.0])
 
 
 def _twisted(pole: np.ndarray, axis: np.ndarray, twist: dict | None, key: str) -> np.ndarray:
@@ -692,7 +706,9 @@ def build_keypoints(
         side_axis = r @ np.array([1.0, 0.0, 0.0])
         up_axis = r @ np.array([0.0, 0.0, 1.0])
         shin = _unit(ankle - knee)
-        shin_toes = foot_frame(shin, side_axis, up_axis)
+        # The knee's bend direction is the front of the leg, so it settles
+        # which way the toes point when the spatial candidates disagree.
+        shin_toes = foot_frame(shin, side_axis, up_axis, knee_pole)
         shin_sole = _unit(np.cross(shin_toes, side_axis))
         flat_toes = rotation(pose.yaw, 0.0, pose.roll) @ np.array([0.0, 1.0, 0.0])
         w = float(np.clip((ankle[2] - 110.0 * s) / (190.0 * s), 0.0, 1.0))

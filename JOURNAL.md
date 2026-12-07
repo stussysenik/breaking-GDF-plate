@@ -838,3 +838,17 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/web` deployed to production at https://breakfloor.vercel.app (alias of `breakfloor-senik.vercel.app`, project `senik/breakfloor`, static config from `vercel.json`: no install, no build, output `.`)
 - verified over HTTP from the deployed alias: `/` 200 (179,994 B), `/records.json` 200 (1,146,241 B, all 7 records incl. the new Windmill), `/vendor/three.module.js` 200
 - the deployment URL `breakfloor-qo7pw49fm-senik.vercel.app` 302-redirects to the alias; `.vercel/` stays gitignored (`apps/web/.gitignore`)
+
+## 2026-12-07 — the foot follows the front of the leg
+
+- `foot_frame`'s two spatial candidates (`side x shin`, `up x shin`) collapse and reverse where they turn antiparallel, so the toe still reversed in one frame after the projection weighting. Each candidate now takes its signed agreement with the knee pole (the bend direction is the front of the leg) as weight: an opposing candidate subtracts instead of reversing, and the weight passes through zero without a jump. `build_keypoints` passes `knee_pole`; with `pole=None` the old rule is unchanged
+- measured on the baked library: combo worst joint step 280.2 -> 164.9 mm, Windmill 115.3 -> 69.8, Chair 80.6 -> 75.6, Six-step 29.8 -> 25.5; Flare 54.2 -> 99.2 (under the 120 mm gate; its FAIL is the 59 flight frames). µ unchanged on every record
+- rejected alternatives: parallel transport of the toes (fixed the combo snap at 109.9 but broke cyclic seam closure, Six-step 19.59 mm, and shifted the measured Windmill orbit 9.6 mm); hard sign flip against the pole (moved the discontinuity, Chair froze at 200 mm); pure pole projection (28 deg/frame toe twist where the pole nears the shin, min |P| 0.154 in Chair)
+- `make test` 69 passed; `make solve` regenerated `records.json`
+
+## 2026-12-07 — combo seam windows are noise, not a lever
+
+- the combo has no robust window optimum: uniform 20/24/28/32/40/48/60 and per-seam mixes all trade one seam's µ spike for another's. The best-looking numbers ([40,32,26,26,32]: µ 0.92) are luck: the neighbouring Chair seam reads 2.05 with trunk 11.1. The uniform 24-frame blend stays
+- phase alignment was tried and rejected: every move is a loop, so the next could start at the phase nearest the previous exit pose, but a full 22-channel match picks the same phases at every window and rotating Chair to phase 225 drives µ to 18.84 and the step to 343
+- mass/limb split windows were tried and rejected: blending the pelvis over a longer window than the limb targets stretches the body (worst step 774-993 mm); the coupled blend is what keeps bones and pose consistent
+- inserting transition frames instead of stealing them (a bridge) gives the best µ (0.76) but the same toe pop (339 mm inside the Chair->Windmill bridge), so the pop is the IK foot-heading artifact, not the blend arithmetic
