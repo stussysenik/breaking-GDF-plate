@@ -241,6 +241,14 @@ Opinionated: product code in `apps/` + `packages/`, generated/solved artifacts i
 | `JOURNAL.md` | Why, append-only |
 | `DOCS.md` | Developer board |
 
+## Licensing
+
+This project's own work ships as-is. BRACE-derived motion is different: BRACE
+is S-Lab 1.0 **non-commercial**, so a motion file lifted from it may be used
+for research and study only, and commercial use needs a licence from the
+BRACE authors. The full terms and how the tag travels with a file:
+`docs/LICENSING.md`.
+
 ## Tests
 
 ```sh

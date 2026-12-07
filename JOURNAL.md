@@ -380,3 +380,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Edits live on the record itself (`_edits`, `_hist`, `_orig`), so switching moves and returning keeps the work; Revert restores the pristine keypoints
 - Export bakes edits into the keypoints and records each one in `meta.edits` as `{frame, joint, d}`, filtered to the exported region
 - Verified in the running page: two `d` presses moved r_knee +20 x, `w` moved +10 y, two Cmd+Z popped back to +10 x, the button added +10 z, export carried `[{frame:100, joint:"r_knee", d:[10,0,10]}]`; with region [200,210] the edit was filtered out, with [100,110] it shipped and the exported keypoint equaled the edited source; revert removed exactly the outstanding deltas
+
+## 2026-12-07 — the licence travels with the motion
+
+- BRACE-derived motion is S-Lab 1.0 non-commercial, so the workbench shows a `non-commercial` chip beside the record name whenever a loaded record carries a licence; authored records show nothing
+- Motion files keep their licence through the player: `motionBundle` folds the top-level `license` into `meta`, and every export writes it back out
+- `docs/LICENSING.md` states what ships (authored records only), what the BRACE tag forbids, and that commercial use needs a licence from the BRACE authors; README points to it
+- Verified on a plain static server (`python3 -m http.server -d apps/web` on 8766, no `bf serve`): 7 authored records load and the chip stays hidden; dropping a 2-frame motion tagged S-Lab-1.0 shows the chip with its title, and export returns `license: "S-Lab-1.0 (non-commercial)"` with `meta.source: "brace"`; `node --check` green

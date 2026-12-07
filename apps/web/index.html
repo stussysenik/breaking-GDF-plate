@@ -20,6 +20,8 @@ header{height:48px;display:flex;align-items:center;gap:8px;padding:0 12px;
  border-bottom:1px solid var(--line);background:var(--surface);white-space:nowrap}
 .brand{font-size:14px;font-weight:600;letter-spacing:.04em}
 .tag{color:var(--muted);font-size:11px}.spacer{flex:1}
+.tag.lic{color:var(--acc);border:1px solid color-mix(in oklab, var(--acc) 40%, transparent);
+ border-radius:2px;padding:0 5px}
 main{height:calc(100% - 84px);display:grid;grid-template-columns:minmax(0,1fr) 372px}
 #stage{position:relative;overflow:hidden;background:var(--surface);border-right:1px solid var(--line)}
 #stage canvas{display:block;width:100%;height:100%;cursor:grab}
@@ -125,7 +127,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
 <header>
  <span class="brand">BREAKFLOOR</span><span class="tag">move workbench</span>
  <span class="spacer"></span>
- <span id="now" class="tag">no record</span>
+ <span id="now" class="tag">no record</span><span id="lic" class="tag lic" hidden></span>
  <button id="play">Play</button><button id="step">Step</button><button id="reset">Reset</button>
  <button id="vTrack" aria-pressed="true">Track</button><button id="vFront" aria-pressed="false">Front</button>
  <button id="vSide" aria-pressed="false">Side</button><button id="vPlan" aria-pressed="false">Plan</button>
@@ -687,6 +689,19 @@ function renderChips() {
     : '+ on a move appends it to the combo';
 }
 
+/* A motion file says where it came from; BRACE-derived motion is S-Lab 1.0
+   non-commercial, so the chip shows it and every export keeps the field. */
+function licenseChip() {
+  const el = $('lic'), lic = S.rec && S.rec.meta && S.rec.meta.license;
+  el.hidden = !lic;
+  if (!lic) return;
+  const nc = /non-?commercial/i.test(lic);
+  el.textContent = nc ? 'non-commercial' : lic;
+  el.setAttribute('title', nc
+    ? 'BRACE-derived motion · S-Lab 1.0 · commercial use needs a license from the BRACE authors'
+    : lic);
+}
+
 function pick(id) {
   const rec = S.bundle.records.find(r => r.id === id);
   if (!rec) return;
@@ -697,6 +712,7 @@ function pick(id) {
   S.region = null;
   S.mass = rec.mass_kg;
   $('now').textContent = S.rec.id;
+  licenseChip();
   $('total').textContent = S.rec.frames;
   $('scrub').max = S.rec.frames - 1;
   buildMoves(); renderChips(); panel(); bodyPanel(); marks(); regionUI(); paint();
@@ -714,6 +730,7 @@ function refresh() {
   S.frame = Math.max(0, Math.min(S.frame, S.rec.frames - 1));
   S.mass = S.rec.mass_kg;
   $('now').textContent = S.rec.id;
+  licenseChip();
   $('total').textContent = S.rec.frames;
   $('scrub').max = S.rec.frames - 1;
   buildMoves(); renderChips(); panel(); bodyPanel(); marks(); paint();
@@ -1450,7 +1467,8 @@ function motionBundle(m, label) {
       height_mm: m.subject_height_mm || 1750, cue: 0,
       keypoints: kp, force: zeroForce,
       gates: {gate1: {status: 'MOTION', reason: 'animation only · no physics for this file', numbers: {}}},
-      meta: m.meta || {},
+      /* the license rides in meta so the chip shows it and export keeps it */
+      meta: {...(m.meta || {}), ...(m.license ? {license: m.license} : {})},
     }],
   };
 }
