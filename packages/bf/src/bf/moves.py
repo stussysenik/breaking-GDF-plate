@@ -12,7 +12,17 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .rig import JOINT_LIMITS, Pose, SEG, anchor_for, build_keypoints, rotation, slerp
+from .rig import (
+    JOINT_LIMITS,
+    Pose,
+    SEG,
+    anchor_for,
+    ballistic_repair,
+    build_keypoints,
+    contact_sets,
+    rotation,
+    slerp,
+)
 
 FPS = 60.0
 
@@ -527,16 +537,18 @@ def _move_solution(
     field: list = []
     probe, probe_reach, first, last = _build_move(move, height_mm, fps, field=field)
     twist = _seam_twist(first, last)
-    if not twist:
-        return probe, probe_reach, field
+    if twist:
 
-    def schedule(i: int, n: int) -> dict[str, float]:
-        w = i / (n - 1)
-        return {key: angle * w for key, angle in twist.items()}
+        def schedule(i: int, n: int) -> dict[str, float]:
+            w = i / (n - 1)
+            return {key: angle * w for key, angle in twist.items()}
 
-    field = []
-    frames, reach, _, _ = _build_move(move, height_mm, fps, schedule, field=field)
-    return frames, reach, field
+        field = []
+        probe, probe_reach, _, _ = _build_move(move, height_mm, fps, schedule, field=field)
+    # The pole field is read off the poses, which the repair only translates,
+    # so it is collected before the flight is made ballistic.
+    probe, _ = ballistic_repair(probe, fps, contact_sets(probe))
+    return probe, probe_reach, field
 
 
 def build_move_keypoints(
@@ -746,4 +758,8 @@ def build_combo_keypoints(
                     poles[key] = (axis, slerp(pole, field[key][1], w))
         floor = [err for err, z in report.values() if z < 60.0]
         reach[i] = max(floor) if floor else 0.0
-    return np.stack(frames), reach
+    # A blend between two moves can lift every contact off the deck, so the
+    # joined motion is repaired as a whole, not only its blocks.
+    kp = np.stack(frames)
+    frames, _ = ballistic_repair(kp, fps, contact_sets(kp))
+    return frames, reach

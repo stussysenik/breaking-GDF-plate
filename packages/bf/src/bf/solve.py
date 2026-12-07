@@ -14,10 +14,8 @@ import numpy as np
 
 from . import gates, record, rig
 from .moves import FPS, Move, build_combo_keypoints
-from .rig import CONTACT_IDX, CONTACTS
 
 SOLVER = "bf 0.1.0"
-CONTACT_Z_MM = 12.0
 SOFT_MM2 = 1.0e4  # 100 mm softening on both distance kernels
 
 
@@ -96,20 +94,6 @@ def project(k: np.ndarray, r: np.ndarray, centre, points) -> tuple[np.ndarray, n
     u = k[0, 0] * p[..., 0] / depth + k[0, 2]
     v = k[1, 1] * p[..., 1] / depth + k[1, 2]
     return np.stack([u, v], axis=-1), depth
-
-
-def contact_sets(keypoints: np.ndarray) -> list[np.ndarray]:
-    """Per frame, the joints whose contact *surface* is on the deck.
-
-    A shoulder or a back touches when its surface does, which is the joint
-    height minus the capsule radius — not when the joint centre reaches zero.
-    """
-    z = rig.contact_heights(keypoints)
-    out = []
-    for t in range(z.shape[0]):
-        local = np.where(z[t] < CONTACT_Z_MM)[0]
-        out.append(np.array([CONTACT_IDX[i] for i in local], dtype=int))
-    return out
 
 
 def contact_weights(contact_xy: np.ndarray, com_xy: np.ndarray) -> np.ndarray:
@@ -277,7 +261,7 @@ def solve_keypoints(
     force_xy = cfg.mass_kg * acc[:, :2]
     cue = -1
 
-    contacts = contact_sets(kp)
+    contacts = rig.contact_sets(kp)
     for t, idx in enumerate(contacts):
         demand = float(total_fz[t])
         # Two impossible states: the body needs upward support with nothing on
@@ -436,7 +420,7 @@ def solve_keypoints(
             "seam_tol_vel_mm_s": rig.SEAM_VEL_TOL_MM_S,
             "reach_mm": round(float(reach), 2),
             "joint_step_mm": round(joint_step, 1),
-            "contact_z_mm": CONTACT_Z_MM,
+            "contact_z_mm": rig.CONTACT_Z_MM,
             "note": "forces are derived from the motion, not asserted; Gate 1 checks the model",
             "rom": rom,
             "body": {

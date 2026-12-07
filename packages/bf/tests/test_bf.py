@@ -9,7 +9,7 @@ import pytest
 
 from bf import gates, record, rig
 from bf.moves import MOVES, build_combo_keypoints, build_move_keypoints, get_move
-from bf.solve import SolveConfig, contact_sets, solve
+from bf.solve import SolveConfig, solve
 
 
 def _good_record() -> dict:
@@ -293,13 +293,17 @@ def test_combo_ends_are_not_wrapped_into_a_fake_loop():
     assert not rig.closes(kp)
     _c, _v, acc = rig.com_derivatives(kp, 60.0, 1.0, periodic=False)
     fz = 70.0 * (acc[:, 2] + 9.81) / (70.0 * 9.81)
-    # What the wrap did was demand 51 BW at the ends; they now read 0.97 and
-    # 1.03. This is the assertion that the seam is not wrapped.
+    # The repaired flights follow gravity exactly, so the record end now carries
+    # Airflare's landing impulse - a real force, a few BW - where the authored
+    # float had none. The wrap is the thing this test forbids, so the ends are
+    # held below the wrapped reading rather than below a bound a landing trips.
+    _wc, _wv, wacc = rig.com_derivatives(kp, 60.0, 1.0, periodic=True)
+    wfz = 70.0 * (wacc[:, 2] + 9.81) / (70.0 * 9.81)
+    wrapped = float(np.abs(np.concatenate([wfz[:3], wfz[-3:]])).max())
     ends = float(np.abs(np.concatenate([fz[:3], fz[-3:]])).max())
-    assert ends < 1.5, f"combo ends demand {ends:.2f} BW"
-    # The combo's own peak (3.05 BW) is a cross-fade edge mid-record, the size of
-    # a landing, and nowhere near the 51 BW this test exists to prevent.
-    assert fz.max() < 5.0, f"combo peak demands {fz.max():.2f} BW"
+    assert ends < wrapped, f"combo ends demand {ends:.2f} BW, the wrap {wrapped:.2f}"
+    # The combo's own peak is the same landing, 5 BW; the wrap read 51.
+    assert fz.max() < 6.0, f"combo peak demands {fz.max():.2f} BW"
 
 
 def test_single_move_is_periodic():
@@ -408,8 +412,53 @@ def test_a_winding_channel_keeps_its_tangent_at_the_seam():
 
 def test_contact_sets_include_planted_feet():
     kp, _ = build_combo_keypoints([get_move("Toprock")], 1750.0, 60.0)
-    contacts = contact_sets(kp)
+    contacts = rig.contact_sets(kp)
     assert all(len(c) >= 2 for c in contacts)
+
+
+def test_ballistic_repair_makes_a_flight_follow_gravity():
+    """A flat authored flight is free fall afterwards, and nothing else moves."""
+    # Toes on the deck (0 mm) for three frames, lifted (300 mm) for three, back
+    # down for three: one flight whose COM path is flat, asking the air to hold
+    # the body up. n = 9, 60 fps, so dt = 1/60 s.
+    base = np.full((9, len(rig.JOINTS), 3), 800.0)
+    base[:, rig.IDX["l_toe"], 2] = 0.0
+    base[:, rig.IDX["r_toe"], 2] = 0.0
+    base[3:6, :, 2] -= 300.0
+    base[3:6, rig.IDX["l_toe"], 2] = 300.0
+    base[3:6, rig.IDX["r_toe"], 2] = 300.0
+    before = base.copy()
+    out, report = rig.ballistic_repair(base, 60.0)
+
+    assert len(report) == 1 and (report[0]["start"], report[0]["end"]) == (3, 5)
+    assert report[0]["max_mm"] > 1.0, "a flat flight is not ballistic, so it must move"
+    # The takeoff and landing frames are the boundary poses: untouched.
+    assert np.array_equal(out[:3], before[:3]) and np.array_equal(out[6:], before[6:])
+    assert np.array_equal(out[3], before[3]) and np.array_equal(out[5], before[5])
+    # Interior COM follows the parabola: second difference exactly -g dt^2.
+    com = (out * rig.MASS_FRACTION[:, None]).sum(axis=1)
+    dd = com[5, 2] - 2.0 * com[4, 2] + com[3, 2]
+    assert abs(dd - (-9810.0 / 60.0**2)) < 1e-9, dd
+    # A rigid translation: every joint pair keeps its distance.
+    for a, b in ((0, 1), (rig.IDX["l_hand"], rig.IDX["l_elbow"]), (rig.IDX["pelvis"], rig.IDX["head"])):
+        d0 = np.linalg.norm(before[4, a] - before[4, b])
+        d1 = np.linalg.norm(out[4, a] - out[4, b])
+        assert abs(d0 - d1) < 1e-9
+
+
+def test_ballistic_repair_leaves_a_closed_all_air_record_alone():
+    """A record with no contact at all has no takeoff to anchor a flight to.
+
+    Its seam frame is one frame in two places; pinning each copy separately
+    would open the loop, so the repair declines and says so.
+    """
+    kp = np.full((6, len(rig.JOINTS), 3), 900.0)
+    kp[:, rig.IDX["l_toe"], 2] = 400.0
+    kp[:, rig.IDX["r_toe"], 2] = 400.0
+    kp[-1] = kp[0]
+    out, report = rig.ballistic_repair(kp, 60.0)
+    assert np.array_equal(out, kp)
+    assert report and report[0].get("skipped") == "loop seam"
 
 
 def test_snap_limit_scales_with_the_body():
@@ -1038,7 +1087,7 @@ def test_grip_is_the_tangent_field_behind_mu(tmp_path):
     _com, _vel, acc = rig.com_derivatives(kp, 60.0, 1.0, periodic=True)
     need = float(rec["subject_mass_kg"]) * acc[:, :2]
     checked = 0
-    for t, idx in enumerate(contact_sets(kp)):
+    for t, idx in enumerate(rig.contact_sets(kp)):
         if idx.size == 0:
             continue
         total = grip[t].sum(axis=0)

@@ -118,6 +118,9 @@ SURFACE_RADIUS_MM = {
 CONTACTS = tuple(SURFACE_RADIUS_MM)
 CONTACT_RADIUS = np.array([SURFACE_RADIUS_MM[c] for c in CONTACTS])
 CONTACT_IDX = tuple(IDX[c] for c in CONTACTS)
+# How close a contact surface must be to the deck to count as touching it: the
+# deck is not a mathematical plane, and a hand 5 mm up is carrying weight.
+CONTACT_Z_MM = 12.0
 
 # The knee is not a contact surface the gate tracks, so its floor is the deck
 # plane itself, not its joint radius: a knee may touch the floor, it may not
@@ -203,6 +206,91 @@ def contact_heights(keypoints: np.ndarray) -> np.ndarray:
     """
     kp = np.asarray(keypoints, dtype=float)
     return kp[:, CONTACT_IDX, 2] - CONTACT_RADIUS[None, :]
+
+
+def contact_sets(keypoints: np.ndarray) -> list[np.ndarray]:
+    """Per frame, the joints whose contact *surface* is on the deck.
+
+    A shoulder or a back touches when its surface does, which is the joint
+    height minus the capsule radius - not when the joint centre reaches zero.
+    """
+    z = contact_heights(keypoints)
+    out = []
+    for t in range(z.shape[0]):
+        local = np.where(z[t] < CONTACT_Z_MM)[0]
+        out.append(np.array([CONTACT_IDX[i] for i in local], dtype=int))
+    return out
+
+
+def ballistic_repair(
+    keypoints: np.ndarray,
+    fps: float = 60.0,
+    contacts: list[np.ndarray] | None = None,
+) -> tuple[np.ndarray, list[dict]]:
+    """Make every contact-free run follow free fall, keeping its end poses.
+
+    In flight the only force on the body is gravity, so the COM must move on a
+    parabola: constant horizontal velocity, vertical acceleration -g. An
+    authored arc that climbs while airborne asks for a push nothing supplies,
+    and one that dives faster than g asks the air to hold it.
+
+    Each run's first and last frames are kept exactly - they are the takeoff
+    and landing poses, adjacent to the frames that carry the floor's push -
+    and the interior COM is replaced by the parabola through those endpoints.
+    Every joint is translated by the COM difference, so poses, bone lengths
+    and joint angles are untouched; only where the body is in the air moves.
+
+    A run that is already ballistic moves by 0. A run that touches the loop
+    seam of a closed motion is left alone: the seam frame is one frame in two
+    places, and pinning each copy separately would open the loop. Returns the
+    repaired keypoints and one report entry per repaired run.
+    """
+    kp = np.asarray(keypoints, dtype=np.float64)
+    n = kp.shape[0]
+    if contacts is None:
+        contacts = contact_sets(kp)
+    air = np.array([len(c) == 0 for c in contacts], dtype=bool)
+    if not air.any():
+        return kp.copy(), []
+    # A flight cut by the seam is one flight in playback; repairing its two
+    # halves against different pins would put a kink at the seam.
+    closed = n > 2 and np.array_equal(kp[0], kp[-1])
+
+    out = kp.copy()
+    com = (kp * MASS_FRACTION[:, None]).sum(axis=1)
+    report = []
+    t0 = 0
+    while t0 < n:
+        if not air[t0]:
+            t0 += 1
+            continue
+        t1 = t0
+        while t1 + 1 < n and air[t1 + 1]:
+            t1 += 1
+        if closed and (t0 == 0 or t1 == n - 1):
+            report.append({"start": t0, "end": t1, "max_mm": 0.0, "skipped": "loop seam"})
+        elif t1 > t0:
+            T = (t1 - t0) / fps
+            s = np.arange(t1 - t0 + 1) / (t1 - t0)
+            want = np.empty_like(com[t0 : t1 + 1])
+            for axis in (0, 1):
+                want[:, axis] = com[t0, axis] + (com[t1, axis] - com[t0, axis]) * s
+            want[:, 2] = (
+                com[t0, 2]
+                + (com[t1, 2] - com[t0, 2]) * s
+                + 0.5 * 9810.0 * T * T * s * (1.0 - s)
+            )
+            delta = want - com[t0 : t1 + 1]
+            out[t0 : t1 + 1] += delta[:, None, :]
+            report.append(
+                {
+                    "start": t0,
+                    "end": t1,
+                    "max_mm": float(np.linalg.norm(delta, axis=1).max()),
+                }
+            )
+        t0 = t1 + 1
+    return out, report
 
 
 def floor_penetration(keypoints: np.ndarray) -> dict:

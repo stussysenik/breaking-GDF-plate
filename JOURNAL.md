@@ -894,3 +894,15 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `_blend_rows` keeps the straight Cartesian lerp for every channel, but a hand/foot target that lands closer to its root than the anatomical minimum reach (knee at its 160 deg stop -> 147.2 mm, elbow at 150 -> 177.7) is pushed radially out along the lerp direction. Continuous, and sane paths stay byte-identical; `test_blend_keeps_a_limb_out_of_its_root` pins both promises. A root-relative polar slerp was measured and rejected: it fixed one seam but broke the Chair -> Windmill entry (mu 6.82 @ f 668) through the near-antipodal direction singularity
 - `Move.loop` marks a transition as non-looping (standing to floor), and the seam tests skip it: their tolerances describe cycles. The Drop is the first such move, 1.0 s, feet planted until a hand plant at frame 44
 - `make test` 73 passed; `make solve` regenerated `records.json` (8 records, 1452 KB)
+
+## 2026-12-07 — flight is gravity, not the authored float
+
+- `rig.ballistic_repair`: each contact-free run's COM is replaced by the parabola through its first and last frames (constant horizontal velocity, z'' = -g); every joint takes the same translation, so poses, bone lengths and joint angles are untouched. The takeoff and landing frames are pinned. A run cut by the seam of a closed record is skipped with a reason: the seam frame is one frame in two places, and repairing its halves against different pins would put a kink at the seam
+- `contact_sets` moved from `solve` to `rig`: the contact band is body-vs-deck geometry, and `solve` imports `moves`, so `moves` could never import `solve`
+- applied in `_move_solution` (each move alone, after the pole field is collected) and once more on the joined combo
+- unsupported flight frames: Flare 59 -> 20, Airflare 45 -> 20, Combo 126 -> 50; peak BW Flare 0.49 -> 1.32, Airflare 0.53 -> 1.26
+- what remains at each run's edges is the takeoff/landing impulse: the authored takeoff speed (~0.5 m/s) is about half what the air time needs. Spreading the correction over 6/10/14 frames lowered the peak (5.00 -> 4.28 -> 1.85 BW) but raised the flagged frames (20 -> 24 -> 32), because the impulse is conserved - so the hard parabola stands
+- the Drop is unchanged (0 unsupported, 3 pulled): its fault is in contact frames, a descent faster than gravity, which a flight repair does not touch
+- combo µ 1.025 -> 1.072 (still under the 1.2 floor), worst step 135.3 -> 134.1 mm
+- correction to the previous entry: it says every move's worst toe step is "equal or lower". It is not: Six-step 20.7 -> 22.4 and Chair 75.6 -> 81.5 rose; Flare 99.2 -> 80.2 and combo 226.3 -> 144.8 fell
+- `make test` 75 passed (two new: the parabola/rigidity contract on a synthetic flight, and the closed-record skip); `make solve` regenerated `records.json` (8 records, 1453 KB)
