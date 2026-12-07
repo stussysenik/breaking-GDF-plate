@@ -373,13 +373,26 @@ function bodyPanel() {
   if (!el || !S.bundle) return;
   el.innerHTML = S.bundle.joints.map((n, i) => {
     const kg = jointKg(i);
-    return `<button class="part${S.sel === i ? ' hi' : ''}" data-j="${i}" title="${n}">`
+    const hi = S.selSet && S.selSet.size ? S.selSet.has(i) : S.sel === i;
+    return `<button class="part${hi ? ' hi' : ''}" data-j="${i}" title="${n}">`
       + `<span>${n}</span><span class="kg">${kg == null ? '—' : kg.toFixed(1)}</span></button>`;
   }).join('');
   for (const b of el.querySelectorAll('.part')) b.onclick = () => selectJoint(+b.dataset.j);
 }
-function selectJoint(i) {
-  S.sel = S.sel === i ? -1 : i;
+/* One joint or a set: a plain click picks one, a modifier click toggles one in
+   or out, and clicking inside an existing set keeps it so a drag moves all. */
+function selectJoint(i, add = false) {
+  S.selSet ||= new Set();
+  if (add) {
+    if (S.selSet.has(i)) S.selSet.delete(i); else S.selSet.add(i);
+    S.sel = S.selSet.has(i) ? i : ([...S.selSet].pop() ?? -1);
+  } else if (S.selSet.has(i) && S.selSet.size > 1) {
+    S.sel = i;
+  } else if (S.selSet.size === 1 && S.selSet.has(i)) {
+    S.selSet.clear(); S.sel = -1;
+  } else {
+    S.selSet = new Set([i]); S.sel = i;
+  }
   bodyPanel();
   paint();
 }
@@ -678,7 +691,7 @@ function rect(cx, cy, half, z, c) {
 /* ----------------------------------------------------------------- state --- */
 const S = {
   bundle: null, rec: null, frame: 0, playing: false, looping: true,
-  mass: 70, tempo: 1, tile: -1, trails: [], peels: 0, sel: -1, region: null,
+  mass: 70, tempo: 1, tile: -1, trails: [], peels: 0, sel: -1, selSet: new Set(), region: null,
   last: performance.now(),
   subject: {height: 175, mass: 70, floor: 1.2, speed: 1},
   combo: [],
@@ -904,6 +917,7 @@ function pick(id) {
   const rec = S.bundle.records.find(r => r.id === id);
   if (!rec) return;
   S.rec = rec;
+  S.selSet = new Set(S.sel >= 0 ? [S.sel] : []);
   S.frame = Math.max(0, Math.min(rec.cue >= 0 ? rec.cue : 0, rec.frames - 1));
   S.trails = [];
   S.tile = -1;
@@ -1523,6 +1537,11 @@ function descendantsOf(j) {
   while (stack.length) for (const c of kids[stack.pop()] || []) { out.push(c); stack.push(c); }
   return out;
 }
+function depthOf(j) {
+  let d = 0, p = parentOf(j);
+  while (p >= 0) { d++; p = parentOf(p); }
+  return d;
+}
 /* The foot and the hand are reaches, not free points: when one is dragged the
    knee or elbow follows so both bones keep their length. Mirrors rig.two_bone_ik. */
 const IK_JOINTS = new Set(['l_ankle', 'r_ankle', 'l_wrist', 'r_wrist']);
@@ -1555,15 +1574,21 @@ cv.addEventListener('pointerdown', e => {
     const hit = pickAt(e);
     const j = hit ? jointOfHit(hit) : -1;
     if (j >= 0) {
-      if (S.sel !== j) selectJoint(j);
+      if (!(S.selSet && S.selSet.has(j))) selectJoint(j);
       const r = S.rec, f = Math.floor(S.frame);
       if (S.frame !== f) { S.frame = f; paint(); }
       camera.getWorldDirection(_planeN);
       const brush = Math.max(0, Math.min(30, +$('brush').value || 0));
       const ws = brushWeights(brush), frames = [];
+      /* A drag inside a multi-joint selection moves every selected joint,
+         ancestors first, so each step clamps to its parent's moved position. */
+      const group = (S.selSet && S.selSet.has(j) && S.selSet.size > 1)
+        ? [...S.selSet].sort((a, b) => depthOf(a) - depthOf(b)) : null;
       const parent = parentOf(j), grand = parentOf(parent), desc = descendantsOf(j);
-      const ik = grand >= 0 && IK_JOINTS.has(S.bundle.joints[j]) ? {g: grand, p: parent} : null;
-      const chain = [j, ...desc, ...(ik ? [parent] : [])];
+      const ik = !group && grand >= 0 && IK_JOINTS.has(S.bundle.joints[j]) ? {g: grand, p: parent} : null;
+      const chain = group
+        ? [...new Set(group.flatMap(jj => [jj, ...descendantsOf(jj)]))]
+        : [j, ...desc, ...(ik ? [parent] : [])];
       for (let k = -brush; k <= brush; k++) {
         const fk = f + k;
         if (fk < 0 || fk >= r.frames) continue;
@@ -1572,7 +1597,7 @@ cv.addEventListener('pointerdown', e => {
         frames.push({f: fk, w: ws[k + brush], deltas: new Map(), before,
           snap: r.keypoints[fk].map(p => p.slice())});
       }
-      jdrag = {j, f, parent, desc, ik, chain, mode: e.altKey ? 'depth' : 'plane', frames,
+      jdrag = {j, f, parent, desc, ik, group, chain, mode: e.altKey ? 'depth' : 'plane', frames,
         total: [0, 0, 0],
         py: e.clientY,
         plane: new THREE.Plane().setFromNormalAndCoplanarPoint(_planeN, hit.point),
@@ -1598,7 +1623,8 @@ cv.addEventListener('pointerup', e => {
         }
         continue;
       }
-      for (const [jj, d] of fr.deltas) group.push([fr.f, jj, d]);
+      for (const [jj, d] of fr.deltas)
+        if (d.some(v => Math.abs(v) > 1e-6)) group.push([fr.f, jj, d]);
     }
     if (group.length) { (r._hist ||= []).push(group); r._redo = []; saveEdits(); }
     jdrag = null;
@@ -1637,8 +1663,32 @@ cv.addEventListener('pointermove', e => {
     for (const fr of jdrag.frames) {
       const t = jdrag.total.map(v => v * fr.w);
       const B = fr.snap[jdrag.j];
-      const deltas = new Map();
-      if (jdrag.ik) {
+      let deltas = new Map();
+      if (jdrag.group) {
+        /* Sequential chain moves: each selected joint clamps onto its parent's
+           already-moved position, so every bone keeps its length no matter how
+           the selection is ordered or overlapped. */
+        const cur = fr.snap.map(p => p.slice());
+        const acc = new Map();
+        for (const jj of jdrag.group) {
+          const P = parentOf(jj);
+          let delta = t;
+          if (P >= 0) {
+            const len0 = Math.hypot(fr.snap[jj][0] - fr.snap[P][0],
+              fr.snap[jj][1] - fr.snap[P][1], fr.snap[jj][2] - fr.snap[P][2]);
+            const dir = [cur[jj][0] + t[0] - cur[P][0],
+              cur[jj][1] + t[1] - cur[P][1], cur[jj][2] + t[2] - cur[P][2]];
+            const n = Math.hypot(dir[0], dir[1], dir[2]);
+            if (n > 1e-9 && len0 > 1e-9) delta = dir.map((v, i) => cur[P][i] + v / n * len0 - cur[jj][i]);
+          }
+          for (const jj2 of [jj, ...descendantsOf(jj)]) {
+            for (let i = 0; i < 3; i++) cur[jj2][i] += delta[i];
+            const a = acc.get(jj2) || [0, 0, 0];
+            acc.set(jj2, a.map((v, i) => v + delta[i]));
+          }
+        }
+        deltas = acc;
+      } else if (jdrag.ik) {
         /* Plant the foot or hand where the pointer says; the knee or elbow
            bends to keep both bone lengths, and the end joins its descendants. */
         const G = fr.snap[jdrag.ik.g], P = fr.snap[jdrag.ik.p];
@@ -1710,9 +1760,10 @@ function jointOfHit(hit) {
 function selectAt(e) {
   if (!S.bundle) return;
   const hit = pickAt(e);
-  if (!hit) { if (S.sel >= 0) selectJoint(S.sel); return; }
+  const add = e.shiftKey || e.metaKey || e.ctrlKey;
+  if (!hit) { if (S.sel >= 0 && !add) selectJoint(S.sel); return; }
   const j = jointOfHit(hit);
-  if (j >= 0) selectJoint(j);
+  if (j >= 0) selectJoint(j, add);
 }
 
 function resize() {

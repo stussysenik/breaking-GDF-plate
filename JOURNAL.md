@@ -479,3 +479,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - ankle and wrist drags now solve two-bone IK (mirrors `rig.two_bone_ik`): the target is the pointer position, the knee or elbow bends in the current bend plane, and both bone lengths stay exact
 - verified in the running page after a cache-bypassed reload: ankle delta 116.5 mm with the knee bending 103.4 mm, heel and toe follow the ankle exactly, all 24 bone lengths hold (max residual 5.7e-14 mm), one grouped entry of 4 triples (l_knee/l_ankle/l_heel/l_toe), undo exact; brush 2 on a 200-px drag gave 20 triples across frames 28–32 with max residual 0.015 mm (frame-to-frame jitter in the source data); a wrist drag grouped r_elbow/r_wrist/r_hand and undo left the edit count unchanged
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — multi-joint selection and group drag
+
+- posing a whole arm or leg meant dragging one joint at a time; selection was a single joint
+- a plain click picks one joint, shift/cmd/ctrl-click toggles one in or out, clicking inside an existing set keeps it, and a drag inside the set moves every selected joint in one gesture
+- group moves apply ancestors first, each joint clamping onto its parent's already-moved position, so every bone keeps its length whatever the selection order or overlap; one grouped history entry, undo exact
+- verified in the running page after a cache-bypassed reload: knee+ankle drag gave knee 56.4/60.6/25.3 mm and ankle 117.6/102.7/20.4 mm (follow plus clamp), all 24 bone lengths hold (max residual 5.7e-14 mm), 4 triples, undo exact; disjoint wrist+ankle with brush 1 gave 15 triples over frames 29–31, max residual 0.015 mm (source jitter), undo exact; a plain click on the head replaced the set
+- `node --check` on the extracted module script: CHECK_OK
