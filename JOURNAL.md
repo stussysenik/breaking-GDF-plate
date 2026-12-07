@@ -812,3 +812,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `rig.closes` no longer refuses a fast loop on the fixed 500 mm/s velocity tolerance alone: one-sided differences at the seam straddle the true velocity by one frame of acceleration (h*f''), so a smooth loop at speed always exceeds a flat cap. The seam now also counts as closed when its gap is no larger than the largest frame-to-frame velocity change inside the record; a genuine velocity corner stays an outlier and stays open
 - measured in the Windmill probe: the 0.84 s candidate was being differentiated as an open record, which put the one-sided stencil's force spike at frame 48 (mu 12.11). Treated as the loop it is, frame 48 reads mu 3.47 and the rest of the record is unchanged
 - records stay byte-identical (`make solve`), because every baked record either closed under the old rule or fails on the pose gap; 67 tests pass, the new one pins a smooth fast circle as closed and a triangular wave as open
+
+## 2026-12-07 — a winding channel keeps its tangent at the seam
+
+- `_tangents` wrapped the forward neighbour's value but not its time: at the key before the seam the span went negative and the limiter zeroed the tangent, so a 0 -> 360 yaw ramp read 3.3 rad/s against a 7.7 mean there and the solver charged the stall to grip as a spin couple no dancer produced
+- the wrap rounding is half-up in both directions (`np.floor(x + 0.5)`) because `round(0.5)` is 0 in Python and a half-turn neighbour was left unwrapped
+- Airflare's first two right-foot targets rise 30 mm so the hip tuck stays past the 150 degree stop (161.3 -> 164.0 at the peak) now that the seam no longer dwells; its last key rises with them or the loop opens 31 mm

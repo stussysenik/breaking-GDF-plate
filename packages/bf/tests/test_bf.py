@@ -357,6 +357,30 @@ def test_keyframe_velocity_flows_through_keys():
     assert np.abs(xs).max() < 56.0, "spline overshot Toprock's authored 55 mm swing"
 
 
+def test_a_winding_channel_keeps_its_tangent_at_the_seam():
+    """A periodic channel must not stall the key before the seam.
+
+    The forward neighbour of the second-to-last key is key 0 of the next
+    cycle. Its value was wrapped but its time was not, so span went negative
+    and the limiter zeroed the tangent: a 0 -> 360 yaw ramp read 3.3 rad/s
+    against a 7.7 mean at the seam, which the solver charges to grip as a
+    spin couple no dancer produced.
+    """
+    from bf.moves import Move, _p, sample_pose
+
+    move = Move(
+        "Turn",
+        1.0,
+        [(0.0, _p((0, 0, 300), 80, 0)), (0.5, _p((0, 0, 300), 80, 180)),
+         (1.0, _p((0, 0, 300), 80, 360))],
+    )
+    n = 240
+    yaw = np.unwrap(np.deg2rad([sample_pose(move, i / (n - 1)).yaw for i in range(n)]))
+    speed = np.diff(yaw) * 60.0
+    assert speed.min() > 0.95 * speed.mean(), (speed.min(), speed.max())
+    assert speed.max() < 1.05 * speed.mean(), (speed.min(), speed.max())
+
+
 def test_contact_sets_include_planted_feet():
     kp, _ = build_combo_keypoints([get_move("Toprock")], 1750.0, 60.0)
     contacts = contact_sets(kp)

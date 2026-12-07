@@ -142,11 +142,11 @@ MOVES: tuple[Move, ...] = (
         "Airflare",
         2.0,
         [
-            (0.00, _p((0, 0, 470), 82, 0, hl=PLANT, fl=(220, 120, 760, 1), fr=(-220, 120, 760, 1))),
-            (0.28, _p((0, 0, 476), 84, 110, hl=PLANT, fl=(260, -120, 820, 1), fr=(-200, 180, 780, 1))),
+            (0.00, _p((0, 0, 470), 82, 0, hl=PLANT, fl=(220, 120, 760, 1), fr=(-220, 120, 790, 1))),
+            (0.28, _p((0, 0, 476), 84, 110, hl=PLANT, fl=(260, -120, 820, 1), fr=(-200, 180, 810, 1))),
             (0.55, _p((0, 0, 480), 84, 220, hr=PLANT, fl=(200, -180, 780, 1), fr=(-260, 120, 820, 1))),
             (0.80, _p((0, 0, 474), 82, 310, hr=PLANT, fl=(240, 140, 740, 1), fr=(-220, 100, 740, 1))),
-            (1.00, _p((0, 0, 470), 82, 360, hl=PLANT, fl=(220, 120, 760, 1), fr=(-220, 120, 760, 1))),
+            (1.00, _p((0, 0, 470), 82, 360, hl=PLANT, fl=(220, 120, 760, 1), fr=(-220, 120, 790, 1))),
         ],
         tags=("powermove", "rotation", "airborne"),
     ),
@@ -259,7 +259,7 @@ def _tangents(times: np.ndarray, values: np.ndarray) -> np.ndarray:
                     t -= period
                 v = col[j]
                 if wrap > 0.0 and i == 0:
-                    v -= round((v - col[0]) / wrap) * wrap
+                    v -= np.floor((v - col[0]) / wrap + 0.5) * wrap
                 return t, v
             j = max(i - 1, 0)
             return times[j], col[j]
@@ -267,12 +267,15 @@ def _tangents(times: np.ndarray, values: np.ndarray) -> np.ndarray:
         def forward(i: int) -> tuple[float, float]:
             if loop:
                 j = (i + 1) % (n - 1)
-                t = times[j]
-                if i == n - 1:
-                    t += period
+                # Past the last distinct key the next one is key 0 of the next
+                # cycle: without the period, span goes negative at the key
+                # before the seam and the limiter zeroes a tangent that a
+                # winding channel (yaw 0 -> 360) needs to keep spinning.
+                wrapped = j == 0 or i == n - 1
+                t = times[j] + (period if wrapped else 0.0)
                 v = col[j]
-                if wrap > 0.0 and i == n - 1:
-                    v += round((col[-1] - v) / wrap) * wrap
+                if wrap > 0.0 and wrapped:
+                    v += np.floor((col[-1] - v) / wrap + 0.5) * wrap
                 return t, v
             j = min(i + 1, n - 1)
             return times[j], col[j]
