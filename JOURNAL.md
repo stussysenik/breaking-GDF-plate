@@ -274,3 +274,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 
 - `.gitignore` listed only `.DS_Store`, so `__pycache__` and `.pyc` files were committed and every solve showed up as a dirty tree. That noise is the opposite of committing often: a commit should mean a change, not a recompiled import
 - Ignored `__pycache__/`, `*.py[cod]`, `.pytest_cache/`, `*.egg-info/` and `.venv/`; untracked the 18 cached bytecode files already in the index, which stay on disk
+
+## 2026-12-07 — BRACE enters the record, and is measured
+
+- Owner: "build the realistic movements now that we have all the research... with brace dataset if you keep it close". BRACE is 334,020 frames of real breaking COCO-17 keypoints at `/Users/s3nik/Desktop/breaking-lab/data/keypoints`; the solver speaks 25-joint 3D millimetres. The bridge is now code: `bf.brace` reads a segment into the rig's vocabulary, `bf.lift` resolves depth from foreshortening while holding exact bone lengths
+- The lift is two passes: a tree placement that turns each bone's on-screen shortening into a signed depth step carried frame to frame, then a vectorised position-based projection that enforces all 24 bone lengths and re-pins every observation. On a synthetic projected pose: 2D error 0.0 mm, bone error 0.9 mm, 240 frames in 0.33 s
+- Two of my own mistakes, recorded because both looked like results. `chest` was pinned to the shoulder midpoint, so the 300 mm spine fought the pin and one bone read 75 mm off; the chest is not a COCO joint and is no longer invented. And I treated px/L as mm/px, which made the body three times too small and pointed every limb at the camera; the scale is the reciprocal
+- Honest limits. BRACE is 2D, so the depth sign is a continuity choice, not a measurement. fps and mass are inputs, not read from the data. The rig's proportions are not a real human's: at the fitted scale (1.81 mm/px on the longest 2013 toprock) 336 bone-frames clamp because the observed span exceeds the rig's length. Gate 1 still FAILs on the lifted toprock, for snap and support, and those reasons are printed rather than smoothed over
+- The `brace` extra (`pandas`, `pyarrow`) is development-only: BRACE is S-Lab 1.0 non-commercial, so nothing derived from it ships in the product
+- Verified: 53 tests green (4 new in `packages/bf/tests/test_lift.py`)

@@ -12,6 +12,9 @@ dependencies = ["numpy>=1.26", "scipy>=1.11"]
 [project.optional-dependencies]
 studio = ["imgui-bundle>=1.6", "moderngl>=5.10", "glfw>=2.6"]
 physics = ["mujoco>=3.2"]
+# Reading the BRACE reference (parquet). Development-only: nothing derived from
+# BRACE ships, because BRACE is S-Lab 1.0 non-commercial.
+brace = ["pandas>=2.0", "pyarrow>=15"]
 
 [project.scripts]
 bf = "bf.cli:main"
