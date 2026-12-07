@@ -180,7 +180,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
      <button data-n="0,0,-1" title="nudge −z (q)">z−</button><button data-n="0,0,1" title="nudge +z (e)">z+</button>
     </div>
     <div class="row" style="margin-top:4px"><span class="u">Brush</span><input id="brush" type="number" min="0" max="30" step="1" value="0" style="width:52px" aria-label="Brush falloff in frames"><button id="symToggle" aria-pressed="false" title="mirror drags onto the other side (y)">Sym</button><button id="lockJoint" aria-pressed="false" title="keep the selected joint planted while its parents move (l)">Lock</button></div>
-    <div class="row" style="margin-top:4px"><button id="undoEdit">Undo</button><button id="redoEdit">Redo</button><button id="revertEdit">Revert</button><span class="u" id="editnote"></span></div>
+    <div class="row" style="margin-top:4px"><button id="undoEdit">Undo</button><button id="redoEdit">Redo</button><button id="revertEdit">Revert</button><button id="smoothEdit" title="smooth the selected joints over the region, keeping bone lengths">Smooth</button><span class="u" id="editnote"></span></div>
    </div>
    <div class="row" style="margin-top:4px"><button id="copyPose" title="copy the pose at this frame (⌘C)">Copy pose</button><button id="pastePose" title="paste the pose here (⌘V)">Paste</button><button id="mirrorPose" title="mirror left and right (m)">Mirror</button></div>
    <div class="row" style="margin-top:4px"><button id="keyPose" title="set or remove a pose key at this frame (k)">Key</button><button id="tweenPose" title="ease between adjacent keys">Tween</button><select id="curve" aria-label="Joint easing" title="easing for the selected joint(s)"><option value="smooth">ease smooth</option><option value="linear">ease linear</option><option value="in">ease in</option><option value="out">ease out</option></select></div>
@@ -537,6 +537,65 @@ function revertEdits() {
   saveEdits();
   paint();
   posRow();
+}
+
+/* Savitzky–Golay (7, 3): the cubic window that keeps peaks better than a
+   moving average. The smoothed point is only a direction: each joint is then
+   re-placed on its bone at its original length, in depth order, so smoothing
+   never stretches anatomy. One grouped history entry covers every frame. */
+const SG7 = [-2, 3, 6, 7, 6, 3, -2].map(v => v / 21);
+function smoothSelection() {
+  const r = S.rec;
+  if (!r) return;
+  const targets = S.selSet && S.selSet.size ? [...S.selSet] : S.sel >= 0 ? [S.sel] : [];
+  if (!targets.length) { $('editnote').textContent = 'select a joint first'; return; }
+  const {lo, hi} = bounds();
+  if (hi - lo < 6) { $('editnote').textContent = 'smooth needs 7 frames · widen the region'; return; }
+  const base = r.keypoints.map(row => row.map(p => p.slice()));
+  const touched = new Set();
+  for (const j of targets) { touched.add(j); for (const d of descendantsOf(j)) touched.add(d); }
+  const order = [...touched].sort((a, b) => depthOf(a) - depthOf(b));
+  const parent = new Map(order.map(j => [j, parentOf(j)]));
+  const cl = k => Math.max(lo, Math.min(hi, k));
+  const triples = [];
+  for (let f = lo; f <= hi; f++) {
+    const pos = new Map([...touched].map(j => [j, base[f][j].slice()]));
+    for (const j of targets) for (let a = 0; a < 3; a++) {
+      let v = 0;
+      for (let k = 0; k < 7; k++) v += SG7[k] * base[cl(f + k - 3)][j][a];
+      pos.get(j)[a] = v;
+    }
+    for (const j of order) {
+      const P = parent.get(j);
+      if (P < 0) continue;
+      const q = pos.get(P) ?? base[f][P], p = pos.get(j);
+      const d = [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+      const len = Math.hypot(d[0], d[1], d[2]) || 1e-9;
+      const o = base[f][P], want = Math.hypot(base[f][j][0] - o[0], base[f][j][1] - o[1], base[f][j][2] - o[2]);
+      const s = want / len;
+      for (let a = 0; a < 3; a++) p[a] = q[a] + d[a] * s;
+    }
+    for (const j of touched) {
+      const d = [0, 1, 2].map(a => pos.get(j)[a] - base[f][j][a]);
+      if (d.some(v => Math.abs(v) > 1e-9)) triples.push([f, j, d]);
+    }
+  }
+  if (!triples.length) { $('editnote').textContent = 'nothing to smooth'; return; }
+  if (!r._orig) r._orig = base.map(row => row.map(p => p.slice()));
+  r._edits ||= new Map();
+  (r._hist ||= []).push(triples);
+  r._redo = [];
+  for (const [f, j, d] of triples) {
+    const key = `${f}:${j}`, before = r._edits.get(key) || [0, 0, 0];
+    r._edits.set(key, before.map((v, i) => v + d[i]));
+    const p = r.keypoints[f][j];
+    for (let i = 0; i < 3; i++) p[i] += d[i];
+  }
+  marks();
+  saveEdits();
+  paint();
+  posRow();
+  $('editnote').textContent = `smoothed ${targets.map(j => S.bundle.joints[j]).join(', ')} · f ${lo}–${hi}`;
 }
 
 /* ---------------------------------------------------------- pose gestures --- */
@@ -2770,6 +2829,7 @@ for (const id of ['jx', 'jy', 'jz'])
 $('undoEdit').onclick = undoEdit;
 $('redoEdit').onclick = redoEdit;
 $('revertEdit').onclick = revertEdits;
+$('smoothEdit').onclick = smoothSelection;
 $('copyPose').onclick = copyPose;
 $('pastePose').onclick = pastePose;
 $('mirrorPose').onclick = mirrorPose;

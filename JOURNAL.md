@@ -669,3 +669,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - verified in the running page with a synthesized 4 s WAV: the name showed and the clear button appeared; playing from frame 30 put the track at 0.76 s against 0.80 expected; scrubbing to frame 90 mid-play resynced to 1.647 s against 1.70; playbackRate followed tempo 1 → 1.5; pausing the stage paused it; the recorder's stream carried exactly 1 audio + 1 video track with mime `video/webm;codecs=vp9,opus`; after clearing, the name read "no track" and the next recording had 0 audio tracks
 - the 404 in the console is the static server's missing favicon, pre-existing noise
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — smooth a selection
+
+- hand-keyed and dragged poses carry jitter the bench had no way to remove: the only smoothing was in the Python COM derivatives, not on the pose itself
+- Smooth runs Savitzky–Golay (window 7, cubic) on the selected joints over the region (or the whole move), then re-places every touched joint on its parent's bone at that frame's original length in depth order, so descendants follow and no bone is stretched; the smoothed point is only a direction
+- every frame and joint lands as one grouped `_hist` entry, so a single undo restores the whole pass; the guard refuses a region shorter than the 7-frame window and asks for a joint first
+- verified in the running page: after 31 alternating ±50 mm nudges on the pelvis over frames 5–35, smoothing the region cut the x roughness from 5800.02 to 1257.18 (the rest is the real motion's curvature), bone lengths matched the pre-smooth pose exactly across all frames and joints (0 error), frames outside the region were untouched (0), the history got one grouped entry of 775 triples, and undo/redo restored both sides exactly (0 error)
+- a zero-delta nudge still writes a `_edits` entry; the first probe used `nstep = 20`, which is not a `<select>` option so the value became 0 and nothing moved — the option list is 1/5/10/50
+- `node --check` on the extracted module script: CHECK_OK
