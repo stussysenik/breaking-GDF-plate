@@ -457,3 +457,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - verified in the running page after a cache-bypassed reload: 3 keys, tween error 0 mm with 1 history entry and 950 edits, undo restored every frame exactly, redo re-applied exactly, key stepping 10→30→10, 3 key rings and 38 edit ticks drawn, keys and edits persisted then cleared by revert
 - the exported shape with `meta.keys` validates clean against `bf.motion.validate` on a real 25-joint record
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — bone lengths are anatomy
+
+- a joint drag moved one joint freely, so limbs stretched and the mannequin went off-model mid-gesture
+- the grabbed joint now rides the sphere around its parent and every descendant translates rigidly with it, so one gesture poses a chain and no bone changes length
+- verified in the running page after a cache-bypassed reload: knee drag delta [-110.8, 339.46, 398.88] mm (|delta| 535.37), nonzero before and after pointerup with afterMove == afterUp, all 24 bone lengths hold (max residual 0.011 mm across brush frames, the data's own jitter), 1 grouped history entry (4 triples at brush 0, 20 at brush 2), undo exact
+- visual proof: the chrome-devtools screenshot capture returns blank frames on this page even for an unmistakable DOM overlay, while in-page `readPixels` inside rAF after the tick render returns avg 136.2 with 14400/14400 nonzero pixels — the canvas paints; the capture path is the broken part, recorded as the named gap
+- `node --check` on the extracted module script: CHECK_OK

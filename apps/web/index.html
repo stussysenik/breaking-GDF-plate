@@ -1509,6 +1509,20 @@ function brushWeights(brush) {
   }
   return w;
 }
+/* Bone lengths are anatomy: a drag never stretches a limb. The grabbed joint
+   rides the sphere around its parent and everything below it translates with
+   it, so one gesture moves a chain and no bone changes length. */
+function parentOf(j) {
+  const b = S.bundle.bones.find(([, c]) => c === j);
+  return b ? b[0] : -1;
+}
+function descendantsOf(j) {
+  const kids = {};
+  for (const [a, c] of S.bundle.bones) (kids[a] ||= []).push(c);
+  const out = [], stack = [j];
+  while (stack.length) for (const c of kids[stack.pop()] || []) { out.push(c); stack.push(c); }
+  return out;
+}
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId);
   /* Grab a joint to pose it: the drag lives in a plane parallel to the screen
@@ -1525,15 +1539,17 @@ cv.addEventListener('pointerdown', e => {
       camera.getWorldDirection(_planeN);
       const brush = Math.max(0, Math.min(30, +$('brush').value || 0));
       const ws = brushWeights(brush), frames = [];
+      const parent = parentOf(j), chain = [j, ...descendantsOf(j)];
       for (let k = -brush; k <= brush; k++) {
         const fk = f + k;
         if (fk < 0 || fk >= r.frames) continue;
-        const key = `${fk}:${j}`;
-        frames.push({f: fk, key, w: ws[k + brush],
-          base: r.keypoints[fk][j].slice(),
-          before: ((r._edits && r._edits.get(key)) || [0, 0, 0]).slice()});
+        const before = new Map(chain.map(jj =>
+          [jj, ((r._edits && r._edits.get(`${fk}:${jj}`)) || [0, 0, 0]).slice()]));
+        frames.push({f: fk, w: ws[k + brush], delta: [0, 0, 0], before,
+          snap: r.keypoints[fk].map(p => p.slice())});
       }
-      jdrag = {j, f, mode: e.altKey ? 'depth' : 'plane', frames, total: [0, 0, 0],
+      jdrag = {j, f, parent, chain, mode: e.altKey ? 'depth' : 'plane', frames,
+        total: [0, 0, 0],
         py: e.clientY,
         plane: new THREE.Plane().setFromNormalAndCoplanarPoint(_planeN, hit.point),
         prev: hit.point.clone()};
@@ -1548,14 +1564,17 @@ cv.addEventListener('pointerup', e => {
   if (jdrag) {
     const r = S.rec, group = [];
     for (const fr of jdrag.frames) {
-      const d = jdrag.total.map(v => v * fr.w);
+      const d = fr.delta;
       if (!d.some(v => Math.abs(v) > 1e-6)) {
-        r.keypoints[fr.f][jdrag.j] = fr.base;
-        if (fr.before.every(v => Math.abs(v) < 1e-9)) r._edits.delete(fr.key);
-        else r._edits.set(fr.key, fr.before);
+        for (const jj of jdrag.chain) {
+          r.keypoints[fr.f][jj] = fr.snap[jj];
+          const key = `${fr.f}:${jj}`, prior = fr.before.get(jj);
+          if (prior.every(v => Math.abs(v) < 1e-9)) r._edits.delete(key);
+          else r._edits.set(key, prior);
+        }
         continue;
       }
-      group.push([fr.f, jdrag.j, d]);
+      for (const jj of jdrag.chain) group.push([fr.f, jj, d]);
     }
     if (group.length) { (r._hist ||= []).push(group); r._redo = []; saveEdits(); }
     jdrag = null;
@@ -1593,8 +1612,22 @@ cv.addEventListener('pointermove', e => {
     r._edits ||= new Map();
     for (const fr of jdrag.frames) {
       const t = jdrag.total.map(v => v * fr.w);
-      for (let i = 0; i < 3; i++) r.keypoints[fr.f][jdrag.j][i] = fr.base[i] + t[i];
-      r._edits.set(fr.key, fr.before.map((v, i) => v + t[i]));
+      const B = fr.snap[jdrag.j];
+      let delta = t;
+      if (jdrag.parent >= 0) {
+        /* clamp the grabbed joint onto the sphere of its parent bone: the
+           pointer can pull, the bone length does not move */
+        const P = fr.snap[jdrag.parent];
+        const len0 = Math.hypot(B[0] - P[0], B[1] - P[1], B[2] - P[2]);
+        const dir = [B[0] + t[0] - P[0], B[1] + t[1] - P[1], B[2] + t[2] - P[2]];
+        const n = Math.hypot(dir[0], dir[1], dir[2]);
+        if (n > 1e-9 && len0 > 1e-9) delta = dir.map((v, i) => P[i] + v / n * len0 - B[i]);
+      }
+      fr.delta = delta;
+      for (const jj of jdrag.chain) {
+        for (let i = 0; i < 3; i++) r.keypoints[fr.f][jj][i] = fr.snap[jj][i] + delta[i];
+        r._edits.set(`${fr.f}:${jj}`, fr.before.get(jj).map((v, i) => v + delta[i]));
+      }
     }
     paint();
     return;
