@@ -409,3 +409,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Clearance 40 mm was tried first and rejected: it pins the joint for six frames and releases with a 99 mm/frame pop; the deck plane keeps the max joint step at the pre-existing 72.8 (Chair) with no negative knee z anywhere
 - Side effect is a win: required friction dropped on every record (Chair 0.709 → 0.34, Combo 7.8 → 3.0) because the under-floor fold was demanding impossible grip; Gate 1 statuses unchanged (Toprock/Six-step/Chair PASS, Windmill/Flare/Airflare/Combo FAIL as before)
 - `make test` 61 passed; `make solve` rewrote `apps/web/records.json`
+
+## 2026-12-07 — six-step steps instead of skating
+
+- Every Six-step foot target moved at z=90 between all four authored keys, so the baked feet slid along the deck; a planted foot never slides
+- The move is now ten keys: each foot swings (z 150–170) while the other stays planted, staggered so one foot lands before the other lifts; the four original key poses are unchanged and the hand-weight ramps keep the original smoothstep timing
+- The swing exposed a rig bug: toes and sole were slerped independently, which is not orthonormal in between and changed the ankle-toe length by 19 mm mid-swing; `rig.py` now projects the sole perpendicular to the toes
+- Measured in the baked record: ankle slide while grounded 0.0 mm/frame (was up to ~130 mm per key segment), heel/toe roll ≤3.1 mm/frame, seam pose gap 0
+- Gate 1 still PASS for Six-step (mu 0.71 < 1.2 floor, was 0.16; max joint step 32.5 mm); `make test` 61 passed

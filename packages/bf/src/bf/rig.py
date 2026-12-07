@@ -557,6 +557,10 @@ def build_keypoints(
         w = w * w * (3.0 - 2.0 * w)
         toes = slerp(flat_toes, shin_toes, w)
         sole = slerp(np.array([0.0, 0.0, -1.0]), shin_sole, w)
+        # Two independent slerps of an orthonormal pair are not orthonormal in
+        # between, which changes the ankle-to-toe length while the foot swings.
+        # Project the sole back onto the plane perpendicular to the toes.
+        sole = _unit(sole - toes * float(np.dot(sole, toes)))
         base = ankle + sole * (SEG["foot_height"] * s)
         kp[IDX[f"{side}_heel"]] = base - toes * (SEG["foot_back"] * s)
         kp[IDX[f"{side}_toe"]] = base + toes * (SEG["foot_front"] * s)
