@@ -1769,15 +1769,17 @@ $('exportMotion').onclick = () => {
   if (!S.rec) return;
   const r = S.rec, g = regionOf(r);
   const a = g ? g.a : 0, b = g ? g.b : r.frames - 1;
+  /* keypoints are sliced to the region, so edits and keys are rebased to the
+     file's own frames too: an absolute marker would point outside the file */
   const kp = r.keypoints.slice(a, b + 1);
   const edits = r._edits && r._edits.size
     ? [...r._edits].map(([k, d]) => {
         const [f, j] = k.split(':').map(Number);
-        return {frame: f, joint: S.bundle.joints[j], d: d.map(v => +v.toFixed(2))};
-      }).filter(e => e.frame >= a && e.frame <= b)
+        return {frame: f - a, joint: S.bundle.joints[j], d: d.map(v => +v.toFixed(2))};
+      }).filter(e => e.frame >= 0 && e.frame <= b - a)
     : [];
   const keys = r._keys && r._keys.size
-    ? [...r._keys.keys()].filter(f => f >= a && f <= b) : [];
+    ? [...r._keys.keys()].filter(f => f >= a && f <= b).map(f => f - a) : [];
   const motion = {
     schema: 'motion-1', id: r.id, name: r.name || r.id,
     source: (r.meta && r.meta.source) || 'web', license: (r.meta && r.meta.license) || '',
@@ -1839,6 +1841,11 @@ function motionBundle(m, label) {
       height_mm: m.subject_height_mm || 1750, cue: 0,
       keypoints: kp, force: zeroForce,
       gates: {gate1: {status: 'MOTION', reason: 'animation only · no physics for this file', numbers: {}}},
+      /* key frames are structure, not history: a file that names them reopens
+         with them marked, seeded once here so clearing them later sticks */
+      _keys: (m.meta && Array.isArray(m.meta.keys) && m.meta.keys.length)
+        ? new Map(m.meta.keys.filter(f => kp[f]).map(f => [f, kp[f].map(p => p.slice())]))
+        : undefined,
       /* the license rides in meta so the chip shows it and export keeps it */
       meta: {...(m.meta || {}), ...(m.license ? {license: m.license} : {})},
     }],

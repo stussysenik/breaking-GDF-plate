@@ -465,3 +465,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - verified in the running page after a cache-bypassed reload: knee drag delta [-110.8, 339.46, 398.88] mm (|delta| 535.37), nonzero before and after pointerup with afterMove == afterUp, all 24 bone lengths hold (max residual 0.011 mm across brush frames, the data's own jitter), 1 grouped history entry (4 triples at brush 0, 20 at brush 2), undo exact
 - visual proof: the chrome-devtools screenshot capture returns blank frames on this page even for an unmistakable DOM overlay, while in-page `readPixels` inside rAF after the tick render returns avg 136.2 with 14400/14400 nonzero pixels — the canvas paints; the capture path is the broken part, recorded as the named gap
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — key-aware motion round-trip
+
+- a region export sliced keypoints to the region but wrote `meta.keys` and `meta.edits` with absolute frame numbers, so an importer had no way to place them; found by exporting a 9-frame region, validating, and re-importing through the page's drop path
+- the export now rebases edits and keys to the file's own frames (the region stays in `meta.region` as provenance), and an imported motion seeds its live key markers from `meta.keys` once, so clearing them afterwards sticks
+- verified in the running page after a cache-bypassed reload: region [10,18] exported keys [0,8] and edit frames 0–6, `bf.motion.validate` reports no problems, re-import gives max keypoint deviation 0 mm over 9 frames × 25 joints with joints and bones identical, seeded keys [0,8] hold the file's poses, and a cleared key set stays cleared after switching records and back
+- `node --check` on the extracted module script: CHECK_OK
