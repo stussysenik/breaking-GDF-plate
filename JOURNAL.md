@@ -659,3 +659,13 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `downloadText` was split into `downloadBlob` + a one-line wrapper so the video and the JSON backups share one download path
 - verified in the running page: a 10–40 pass ended exactly on frame 40 with playing false and looping restored true, the note reading "recorded 0.2 MB · f 10–40"; the blob opened with the EBML magic (26 69 223 163) at 215,734 bytes; a manual stop after 400 ms of a full-stage pass still produced 157,732 bytes and the note "recorded 0.2 MB · f 0–119" survived, with playback paused and the button back to Record
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — music on the bench
+
+- a dance workbench had no clock but the frame count: timing a move against the track it was danced to meant counting frames by eye
+- the Subject block now loads one local audio file (`Load` / name / `×`), and the track is rehearsal context only — it is never written into the exported motion, which stays pure animation interchange
+- the audio element is its own clock and one `musicSync()` in the tick keeps it honest against the stage: on play it seeks to `frame / fps` and plays, it follows tempo as playbackRate, it pauses when the stage pauses, and any drift over 0.3 s (a loop wrap, a scrub, an arrow jump) resyncs it, so no seek path has to remember the music
+- the recording mixes the track in: on the first record the element is routed through an AudioContext to both the speakers and a MediaStreamDestination, and its audio track joins the canvas stream, so the mime negotiation now prefers `vp9,opus` / `vp8,opus`
+- verified in the running page with a synthesized 4 s WAV: the name showed and the clear button appeared; playing from frame 30 put the track at 0.76 s against 0.80 expected; scrubbing to frame 90 mid-play resynced to 1.647 s against 1.70; playbackRate followed tempo 1 → 1.5; pausing the stage paused it; the recorder's stream carried exactly 1 audio + 1 video track with mime `video/webm;codecs=vp9,opus`; after clearing, the name read "no track" and the next recording had 0 audio tracks
+- the 404 in the console is the static server's missing favicon, pre-existing noise
+- `node --check` on the extracted module script: CHECK_OK

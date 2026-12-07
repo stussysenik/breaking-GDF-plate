@@ -165,6 +165,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
    <div class="sl"><span class="u">Mass</span><input id="mass" type="range" min="40" max="120" step="1" value="70"><span class="v" id="massv">70 kg</span></div>
    <div class="sl"><span class="u">Floor μ</span><input id="floor" type="range" min="0.05" max="1.80" step="0.01" value="1.2"><span class="v" id="floorv">1.20</span></div>
    <div class="sl"><span class="u">Speed</span><input id="tempo" type="range" min="0.5" max="2" step="0.05" value="1"><span class="v" id="tempov">1.00×</span></div>
+   <div class="row" style="margin-top:6px"><span class="u">Music</span><button id="musicBtn" title="load a local track for rehearsal and recording">Load</button><span class="u" id="musicName" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">no track</span><button id="musicClear" hidden aria-label="clear the music track">×</button><input id="musicFile" type="file" accept="audio/*" hidden></div>
    <div class="kv" id="derived" style="margin-top:6px"></div>
    <div class="u" id="mode" style="margin-top:6px">…</div></div>
   <div class="block"><h2>Body · segment mass</h2>
@@ -2750,6 +2751,13 @@ $('play').onclick = () => {
 $('step').onclick = () => { S.playing = false; $('play').textContent = 'Play';
   S.frame = Math.min(S.frame + 1, S.rec.frames - 1); paint(); };
 $('record').onclick = recordStage;
+$('musicBtn').onclick = () => $('musicFile').click();
+$('musicFile').onchange = e => {
+  const f = e.target.files && e.target.files[0];
+  if (f) loadMusic(f);
+  e.target.value = '';
+};
+$('musicClear').onclick = clearMusic;
 $('reset').onclick = () => { S.frame = 0; S.trails = []; paint(); };
 $('loop').onclick = () => { S.looping = !S.looping;
   $('loop').setAttribute('aria-pressed', String(S.looping)); };
@@ -2986,6 +2994,58 @@ addEventListener('drop', e => {
   rd.readAsText(file);
 });
 
+/* ----------------------------------------------------------------- music --- */
+/* One local track for the whole bench. It is rehearsal context, never part of
+   the exported motion: the file stays pure animation interchange. The audio
+   element is its own clock and `musicSync` keeps it honest against the stage,
+   so every seek path (scrub, arrows, loop wrap, curve seek) stays in sync
+   without remembering to resync it. */
+let music = null;
+function loadMusic(file) {
+  if (music) { music.el.pause(); URL.revokeObjectURL(music.url); }
+  const el = new Audio(URL.createObjectURL(file));
+  el.loop = true;
+  music = {el, url: el.src, name: file.name, ctx: null, dest: null};
+  $('musicName').textContent = file.name;
+  $('musicName').title = file.name;
+  $('musicClear').hidden = false;
+}
+function clearMusic() {
+  if (!music) return;
+  music.el.pause();
+  URL.revokeObjectURL(music.url);
+  music = null;
+  $('musicName').textContent = 'no track';
+  $('musicName').title = '';
+  $('musicClear').hidden = true;
+}
+function musicSync() {
+  if (!music || !S.rec) return;
+  const el = music.el;
+  el.playbackRate = S.tempo;
+  if (!S.playing) { if (!el.paused) el.pause(); return; }
+  const want = Math.max(0, S.frame / S.rec.fps);
+  if (el.paused) { el.currentTime = want; el.play().catch(() => {}); return; }
+  /* the stage is the master: a loop wrap or a scrub moves it, the audio follows */
+  if (Math.abs(el.currentTime - want) > 0.3) el.currentTime = want;
+}
+/* The recording mixes the track in: the element feeds both the speakers and a
+   stream destination. The graph is built once, on the first recording. */
+function musicTracks() {
+  if (!music) return [];
+  if (!music.ctx) {
+    const ctx = new AudioContext();
+    const src = ctx.createMediaElementSource(music.el);
+    src.connect(ctx.destination);
+    const dest = ctx.createMediaStreamDestination();
+    src.connect(dest);
+    music.ctx = ctx;
+    music.dest = dest;
+  }
+  if (music.ctx.state === 'suspended') music.ctx.resume();
+  return music.dest.stream.getAudioTracks();
+}
+
 /* ---------------------------------------------------------------- record --- */
 /* One pass of the region as WebM. The canvas is captured at the record's own
    fps while the stage plays the region once with looping held off, so the clip
@@ -3000,11 +3060,13 @@ function recordStage() {
     return;
   }
   const {lo, hi} = bounds();
-  const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+  const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9',
+    'video/webm;codecs=vp8', 'video/webm']
     .find(m => MediaRecorder.isTypeSupported(m)) || '';
   const chunks = [];
-  rec = new MediaRecorder(renderer.domElement.captureStream(r.fps),
-    mime ? {mimeType: mime, videoBitsPerSecond: 8e6} : undefined);
+  const stream = renderer.domElement.captureStream(r.fps);
+  for (const t of musicTracks()) stream.addTrack(t);
+  rec = new MediaRecorder(stream, mime ? {mimeType: mime, videoBitsPerSecond: 8e6} : undefined);
   rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
   rec.onstop = () => {
     const blob = new Blob(chunks, {type: 'video/webm'});
@@ -3047,6 +3109,7 @@ function tick(now) {
     paint();
   }
   if (rec && !S.playing && rec.state === 'recording') rec.stop();
+  musicSync();
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
 }
@@ -3108,7 +3171,8 @@ requestAnimationFrame(tick);
 /* A read handle for the page's own state: the preview tools and the browser
    console use it to ask "where is the camera, what is loaded". It writes
    nothing and is not an API for the app. */
-globalThis.__bf = {S, cam, camera, scene, preset, applyCamera, paint};
+globalThis.__bf = {S, cam, camera, scene, preset, applyCamera, paint,
+  get music() { return music; }};
 
 const wanted = new URLSearchParams(location.search).get('record');
 const from = wanted || './records.json';
