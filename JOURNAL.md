@@ -852,3 +852,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - phase alignment was tried and rejected: every move is a loop, so the next could start at the phase nearest the previous exit pose, but a full 22-channel match picks the same phases at every window and rotating Chair to phase 225 drives µ to 18.84 and the step to 343
 - mass/limb split windows were tried and rejected: blending the pelvis over a longer window than the limb targets stretches the body (worst step 774-993 mm); the coupled blend is what keeps bones and pose consistent
 - inserting transition frames instead of stealing them (a bridge) gives the best µ (0.76) but the same toe pop (339 mm inside the Chair->Windmill bridge), so the pop is the IK foot-heading artifact, not the blend arithmetic
+
+## 2026-12-07 — grip reaches the record and the stage
+
+- `tangential_friction` already solved the smallest tangential contact field that meets both the horizontal COM force and the spin couple, and `solve` discarded it (`_tangent`). It now lands in the record as an optional v1 field, `grip` (T, 25 joints, 2) N in the deck plane, zero at a non-contact joint
+- `record.validate_record` checks its shape, frame count against keypoints and finiteness; a malformed field is rejected, not silently ignored
+- `test_grip_is_the_tangent_field_behind_mu` closes the field's own balance: summed over the contacts it equals m*a_xy on every loaded Windmill frame (atol 1e-3), which a drawn or mis-indexed field could not
+- the web exporter carries it (`webexport._frames`, integer newtons, mostly-zero field) and the workbench draws it as an arrow at each contact joint, fixed 0.15 mm/N so frames compare; bundle 1.15 -> 1.37 MB
+- every frame-level edit path in the app carries `grip` like `force`/`mu_req`: insert, cut, trim, retime, repeat, duplicate, blank stage
+- `make test` 70 passed; `make solve` regenerated `records.json`; reloaded in the real page (localhost:8000): playback advances 56/120, console clean

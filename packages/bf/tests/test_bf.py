@@ -939,6 +939,36 @@ def test_mu_req_is_per_frame_and_conforms(tmp_path):
     assert any("mu_req" in line for line in record.validate_record(bad))
 
 
+def test_grip_is_the_tangent_field_behind_mu(tmp_path):
+    """The grip vectors must add up to the horizontal force the COM needs.
+
+    The tangential field is the minimum-friction solution of exactly that
+    balance, so summing it over the contacts recovers m*a_xy on every loaded
+    frame. A field that was merely drawn, or indexed by the wrong joint, would
+    not close.
+    """
+    rec, _rep = solve([get_move("Windmill")])
+    grip = np.asarray(rec["grip"], dtype=float)
+    kp = np.asarray(rec["keypoints"], dtype=float)
+    assert grip.shape == (kp.shape[0], record.N_JOINTS, 2)
+    _com, _vel, acc = rig.com_derivatives(kp, 60.0, 1.0, periodic=True)
+    need = float(rec["subject_mass_kg"]) * acc[:, :2]
+    checked = 0
+    for t, idx in enumerate(contact_sets(kp)):
+        if idx.size == 0:
+            continue
+        total = grip[t].sum(axis=0)
+        assert np.allclose(total, need[t], atol=1e-3)
+        assert np.count_nonzero(np.linalg.norm(grip[t], axis=1)) > 0
+        checked += 1
+    assert checked > 0
+    path = record.write_record(tmp_path / "g.npz", **rec)
+    assert record.validate_record(record.read_record(path)) == []
+    bad = dict(rec)
+    bad["grip"] = np.zeros(grip.shape[:-1] + (3,))
+    assert any("grip" in line for line in record.validate_record(bad))
+
+
 def test_grip_spin_account_closes_for_a_spin_move():
     """The couple a spin move needs must be supplied by grip where two or more
     contacts are loaded, and the numbers must say so."""

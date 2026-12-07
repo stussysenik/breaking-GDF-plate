@@ -48,7 +48,8 @@
 - [ ] 2026-11-29 — Feed `bf vision` a real clip and check the fitted floor against the visible deck
 - [x] 2026-11-29 — Hinge range as an anatomical fact (elbow 0–150°, knee 0–160° passive), enforced in Gate 1 with a named joint and frame
 - [x] 2026-11-29 — Angular momentum in the record and on screen: H vector, H_z trace, spin needed vs supplied
-- [ ] 2026-11-29 — Add a horizontal (friction) reaction to the record so the spin torque it needs can be accounted for instead of reported as 0
+- [x] 2026-11-29 — Add a horizontal (friction) reaction to the record so the spin torque it needs can be accounted for instead of reported as 0
+  - done 2026-12-07: `grip` per contact joint in the record and on the stage; the balance test closes sum(grip) = m*a_xy
 - [ ] 2026-11-29 — Drive the plant position from the required CoP instead of the shoulder (measured: the dynamic CoP leaves the support polygon on 75/75 contact frames, worst 292 mm)
 - [ ] 2026-11-29 — Run Gate 2: OpenSim Moco muscle solve on the passing moves
 - [ ] 2026-11-29 — Author a combo whose blend seams keep mu under the floor's 1.2 (currently 1.69)

@@ -57,6 +57,9 @@ def _frames(rec: dict, stride: int) -> dict:
     if "mu_req" in rec:
         mu = np.asarray(rec["mu_req"], dtype=np.float64)[::stride]
         out["mu_req"] = np.round(mu, 3).tolist()
+    if "grip" in rec:
+        grip = np.asarray(rec["grip"], dtype=np.float64)[::stride]
+        out["grip"] = np.rint(grip).astype(int).tolist()
     return out
 
 

@@ -263,6 +263,9 @@ def solve_keypoints(
     friction_req = np.zeros(frames)
     friction_spin = np.zeros(frames)
     unmet_spin = np.zeros(frames)
+    # Tangential force at each contact joint, N in the deck plane. Zero where
+    # the joint is not a contact. This is the grip the move needs, per point.
+    grip = np.zeros((frames, record.N_JOINTS, 2))
     force_xy = cfg.mass_kg * acc[:, :2]
     cue = -1
 
@@ -291,9 +294,10 @@ def solve_keypoints(
         # vertical load has no moment about z, so the second one can only come
         # from tangential force at the contacts.
         shares = contact_weights(contact_xy, com[t, :2])
-        _tangent, mu, supplied, unmet = rig.tangential_friction(
+        tangent, mu, supplied, unmet = rig.tangential_friction(
             contact_xy, com[t, :2], shares * fz, force_xy[t], float(hz_rate[t, 0])
         )
+        grip[t, idx, :] = tangent
         friction_req[t] = mu
         friction_spin[t] = supplied
         unmet_spin[t] = unmet
@@ -384,6 +388,10 @@ def solve_keypoints(
         # `spin`: the workbench's grip control reads it rather than re-deriving
         # an acceleration in the browser.
         "mu_req": friction_req.astype(np.float32),
+        # The grip those coefficients describe, per contact joint (N, deck
+        # plane). Optional in v1 like `mu_req`: it is the vector the workbench
+        # draws, not a quantity to re-derive from an acceleration in a browser.
+        "grip": grip.astype(np.float32),
         "K": K,
         "R": R,
         "t": tvec,

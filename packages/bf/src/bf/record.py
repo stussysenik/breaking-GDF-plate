@@ -158,4 +158,15 @@ def validate_record(rec: dict) -> list[str]:
         elif mu.size and (not np.isfinite(mu).all() or float(mu.min()) < -1e-6):
             bad.append(f"mu_req values: min {float(mu.min()):.3f}, must be finite and >= 0")
 
+    # The tangential force field behind that coefficient, per joint. It is a
+    # force, so a non-contact joint is exactly zero and a contact one is finite.
+    if "grip" in rec:
+        grip = np.asarray(rec["grip"], dtype=np.float64)
+        if grip.ndim != 3 or grip.shape[1:] != (N_JOINTS, 2):
+            bad.append(f"grip shape: expected (T,{N_JOINTS},2), got {grip.shape}")
+        elif key.ndim == 3 and grip.shape[0] != key.shape[0]:
+            bad.append(f"grip frames: {grip.shape[0]} vs keypoints {key.shape[0]}")
+        elif grip.size and not np.isfinite(grip).all():
+            bad.append("grip values: must be finite")
+
     return bad

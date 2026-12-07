@@ -1366,6 +1366,7 @@ function duplicateMove() {
   rec.keypoints = r.keypoints.map(row => row.map(p => p.slice()));
   if (r.force) rec.force = r.force.map(f => f.map(x => x.slice()));
   if (r.mu_req) rec.mu_req = r.mu_req.slice();
+  if (r.grip) rec.grip = r.grip.map(g => g.map(v => v.slice()));
   rec.gates = {gate1: {status: 'MOTION', reason: 'duplicate · no physics for this move', numbers: {}}};
   rec._keys = r._keys
     ? new Map([...r._keys].map(([f, pose]) => [f, pose.map(p => p.slice())])) : undefined;
@@ -1408,6 +1409,7 @@ function mirrorMove() {
   const zeroForce = r.force && r.force[0] ? r.force[0].map(f => f.map(() => 0)) : [];
   rec.force = Array.from({length: rec.keypoints.length}, () => zeroForce.map(f => f.slice()));
   rec.mu_req = rec.keypoints.map(() => 0);
+  rec.grip = null;
   rec.gates = {gate1: {status: 'MOTION', reason: 'mirror · no physics for this move', numbers: {}}};
   rec._keys = r._keys
     ? new Map([...r._keys].map(([f, pose]) => [f, mirrorPoseOf(pose)])) : undefined;
@@ -1452,11 +1454,12 @@ function resizeFrames() {
     if (!confirm(`Trim ${r.frames - n} frames?`)) return;
   }
   if (n < r.frames) {
-    for (const arr of [r.keypoints, r.force, r.mu_req, r._orig]) if (arr) arr.length = n;
+    for (const arr of [r.keypoints, r.force, r.mu_req, r.grip, r._orig]) if (arr) arr.length = n;
   } else while (r.keypoints.length < n) {
     r.keypoints.push(r.keypoints[r.keypoints.length - 1].map(p => p.slice()));
     if (r.force) r.force.push(r.force[r.force.length - 1].map(f => f.slice()));
     if (r.mu_req) r.mu_req.push(0);
+    if (r.grip) r.grip.push(r.grip[r.grip.length - 1].map(g => g.slice()));
     if (r._orig) r._orig.push(r._orig[r._orig.length - 1].map(p => p.slice()));
   }
   r.frames = n;
@@ -1519,7 +1522,7 @@ function insertFrame() {
   if (!r || r.frames >= 600) return;
   const f = Math.floor(S.frame);
   const ins = arr => { if (arr) arr.splice(f, 0, arr[f].map(v => Array.isArray(v) ? v.slice() : v)); };
-  ins(r.keypoints); ins(r.force); ins(r._orig);
+  ins(r.keypoints); ins(r.force); ins(r.grip); ins(r._orig);
   if (r.mu_req) r.mu_req.splice(f, 0, r.mu_req[f]);
   shiftTimeline(r, f, +1);
   afterTiming(r);
@@ -1530,7 +1533,7 @@ function cutFrame() {
   if (!r || r.frames <= 2) return;
   const f = Math.floor(S.frame);
   if (!confirm(`Cut frame ${f}?`)) return;
-  for (const arr of [r.keypoints, r.force, r.mu_req, r._orig]) if (arr) arr.splice(f, 1);
+  for (const arr of [r.keypoints, r.force, r.mu_req, r.grip, r._orig]) if (arr) arr.splice(f, 1);
   shiftTimeline(r, f, -1);
   afterTiming(r);
   $('editnote').textContent = `cut ${f} · ${r.frames} frames`;
@@ -1560,6 +1563,7 @@ function retime() {
   r.keypoints = sample(r.keypoints);
   r.force = sample(r.force);
   r.mu_req = sample(r.mu_req);
+  if (r.grip) r.grip = sample(r.grip);
   r._orig = sample(r._orig);
   if (r._keys) {
     const keys = new Map();
@@ -1591,7 +1595,7 @@ function repeatSpan() {
       Array.isArray(v) ? v.map(x => Array.isArray(x) ? x.slice() : x) : v);
     arr.splice(at, 0, ...part);
   };
-  copy(r.keypoints); copy(r.force); copy(r.mu_req); copy(r._orig);
+  copy(r.keypoints); copy(r.force); copy(r.mu_req); copy(r.grip); copy(r._orig);
   const clone = v => Array.isArray(v) ? v.map(x => Array.isArray(x) ? x.slice() : x) : v;
   const remap = (m, frameOf, make) => {
     if (!m) return m;
@@ -1648,7 +1652,7 @@ function buildCombo() {
   const rec = {
     ...cleanRecord(base), id, name: id, tags: ['combo'],
     fps: base.fps, frames: kp.length, cue: 0,
-    keypoints: kp, force, mu_req: kp.map(() => 0), spin: 0,
+    keypoints: kp, force, mu_req: kp.map(() => 0), grip: null, spin: 0,
     gates: {gate1: {status: 'MOTION', reason: 'combo · concatenated motion', numbers: {}}},
     meta: {source: 'web', moves: S.combo.slice(),
       ...(lic ? {license: lic} : {}),
@@ -1992,6 +1996,21 @@ function paint() {
     seg([cop[0], cop[1] - 55, cop[2]], [cop[0], cop[1] + 55, cop[2]], cRun);
     seg([cop[0], cop[1], 0], [cop[0], cop[1], 70], cRun);
     pt(cop, cRun);
+  }
+
+  /* Grip: the tangential force at each contact joint, in the deck plane. It is
+     the same field the μ verdict is taken from, drawn at the joint that
+     receives it, at a fixed 0.15 mm/N so arrows compare across frames and
+     moves instead of always filling the stage. */
+  const gripNow = r.grip && r.grip[f];
+  if (gripNow) {
+    for (let j = 0; j < gripNow.length; j++) {
+      const gx = gripNow[j][0], gy = gripNow[j][1];
+      if (Math.hypot(gx, gy) < 5) continue;
+      const p = kp[j], tip = [p[0] + gx * 0.15, p[1] + gy * 0.15, p[2]];
+      seg([p[0], p[1], p[2]], tip, cAcc);
+      pt(tip, cAcc);
+    }
   }
 
   lineGeo.setDrawRange(0, li * 2);
