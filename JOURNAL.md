@@ -424,3 +424,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Radii now derive from anatomy at 1750 mm: hip/thigh .043–.046 (75.3/80.5 mm), calf .027 (47.3), upper arm .027–.034 (47.3–59.5), forearm .021 (36.8), neck .028–.030
 - Verified in the running page after a cache-bypassed reload: a scene traverse read the limb scales back as the new fractions × 1750 (knee 80.5, elbow joint 47.3, hip 75.3), and the front view of Toprock frame 10 renders the figure with real limb mass
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — pose the body by dragging joints
+
+- joint edits were JSON or nine keyboard nudges; the body itself was not grabbable even though raycast picking already existed for selection
+- pointerdown on a limb or joint starts a joint drag in a plane parallel to the screen through the clicked point; empty space still orbits and shift still pans
+- a drag writes through the same record edit path as nudge (`_orig`, `_edits`, `_hist`) but accumulates into one history entry per gesture, so undo reverts the whole drag and export bakes it
+- verified in the running page after a cache-bypassed reload by dispatching a pointer sequence on the projected left knee: one edit, one history entry, delta +70.6/+66.2/+57.7 mm; undo restored the exact keypoint and cleared edits and history; an empty-space drag changed yaw 34 → 51.5
+- `node --check` on the extracted module script: CHECK_OK

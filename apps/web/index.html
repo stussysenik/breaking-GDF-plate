@@ -137,7 +137,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
 </header>
 <main>
  <section id="stage">
-  <div id="hint">drag to orbit · wheel to zoom · shift-drag to pan · space play · ←/→ step · [ ] region</div>
+  <div id="hint">drag to orbit · drag a joint to pose · wheel to zoom · shift-drag to pan · space play · ←/→ step · [ ] region</div>
   <div id="vignette"></div>
   <div id="drop">Drop a record JSON</div>
  </section>
@@ -382,18 +382,22 @@ function selectJoint(i) {
    loaded record and journalled so undo is exact. The record keeps its own
    edits, so switching moves and coming back does not lose the work, and the
    export bakes them and records what changed in meta. */
-function nudge(d) {
-  if (!S.rec || S.sel < 0) return;
-  const r = S.rec, f = Math.floor(S.frame), j = S.sel, s = +$('nstep').value;
+function applyEdit(f, j, delta, record = true) {
+  const r = S.rec;
+  if (!r) return;
   if (!r._orig) r._orig = r.keypoints.map(row => row.map(p => p.slice()));
   r._edits ||= new Map();
   r._hist ||= [];
   const key = `${f}:${j}`, before = r._edits.get(key) || [0, 0, 0];
-  const delta = d.map(v => v * s);
-  r._hist.push([f, j, delta]);
+  if (record) r._hist.push([f, j, delta]);
   r._edits.set(key, before.map((v, i) => v + delta[i]));
   const p = r.keypoints[f][j];
   for (let i = 0; i < 3; i++) p[i] += delta[i];
+}
+function nudge(d) {
+  if (!S.rec || S.sel < 0) return;
+  const s = +$('nstep').value;
+  applyEdit(Math.floor(S.frame), S.sel, d.map(v => v * s));
   paint();
 }
 function undoEdit() {
@@ -1281,20 +1285,64 @@ function preset(view) {
 }
 
 /* --------------------------------------------------------------- controls --- */
-let drag = null;
+let drag = null, jdrag = null;
 const cv = renderer.domElement;
+const _planeN = new THREE.Vector3(), _hit = new THREE.Vector3();
 cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId);
+  /* Grab a joint to pose it: the drag lives in a plane parallel to the screen
+     through the clicked point, and lands as one edit on the record. */
+  if (S.rec && !S.playing && S.bundle && e.button === 0 && !e.shiftKey) {
+    const hit = pickAt(e);
+    const j = hit ? jointOfHit(hit) : -1;
+    if (j >= 0) {
+      if (S.sel !== j) selectJoint(j);
+      const f = Math.floor(S.frame);
+      if (S.frame !== f) { S.frame = f; paint(); }
+      camera.getWorldDirection(_planeN);
+      const r = S.rec, key = `${f}:${j}`;
+      jdrag = {j, f, key, total: [0, 0, 0],
+        before: (r._edits && r._edits.get(key) || [0, 0, 0]).slice(),
+        plane: new THREE.Plane().setFromNormalAndCoplanarPoint(_planeN, hit.point),
+        prev: hit.point.clone()};
+      return;
+    }
+  }
   drag = {x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY,
     shift: e.shiftKey || e.button === 2};
-  cv.setPointerCapture(e.pointerId);
 });
 cv.addEventListener('pointerup', e => {
+  cv.releasePointerCapture(e.pointerId);
+  if (jdrag) {
+    const {f, j, total} = jdrag;
+    if (total.some(v => Math.abs(v) > 1e-6)) (S.rec._hist ||= []).push([f, j, total]);
+    jdrag = null;
+    paint();
+    return;
+  }
   const d = drag;
   drag = null;
-  cv.releasePointerCapture(e.pointerId);
   if (d && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) <= 5) selectAt(e);
 });
 cv.addEventListener('pointermove', e => {
+  if (jdrag) {
+    const box = cv.getBoundingClientRect();
+    ndc.set((e.clientX - box.left) / box.width * 2 - 1,
+            -((e.clientY - box.top) / box.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    if (!ray.ray.intersectPlane(jdrag.plane, _hit)) return;
+    const d = [_hit.x - jdrag.prev.x, _hit.y - jdrag.prev.y, _hit.z - jdrag.prev.z];
+    jdrag.prev.copy(_hit);
+    for (let i = 0; i < 3; i++) jdrag.total[i] += d[i];
+    const r = S.rec;
+    if (!r._orig) r._orig = r.keypoints.map(row => row.map(p => p.slice()));
+    r._edits ||= new Map();
+    r._edits.set(jdrag.key, jdrag.before.map((v, i) => v + jdrag.total[i]));
+    const p = r.keypoints[jdrag.f][jdrag.j];
+    for (let i = 0; i < 3; i++) p[i] += d[i];
+    paint();
+    return;
+  }
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.x = e.clientX; drag.y = e.clientY;
@@ -1319,16 +1367,22 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 /* A click, not a drag, picks what is under it. A limb hit selects the joint
    the limb ends at, so thin arms stay clickable; empty space clears. */
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-function selectAt(e) {
-  if (!S.bundle) return;
+function pickAt(e) {
   const box = cv.getBoundingClientRect();
   ndc.set((e.clientX - box.left) / box.width * 2 - 1,
           -((e.clientY - box.top) / box.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const hit = ray.intersectObjects(mannequin.children, false)[0];
-  if (!hit) { if (S.sel >= 0) selectJoint(S.sel); return; }
+  return ray.intersectObjects(mannequin.children, false)[0] || null;
+}
+function jointOfHit(hit) {
   const u = hit.object.userData;
-  const j = u.joint != null ? u.joint : u.bone != null ? S.bundle.bones[u.bone][1] : -1;
+  return u.joint != null ? u.joint : u.bone != null ? S.bundle.bones[u.bone][1] : -1;
+}
+function selectAt(e) {
+  if (!S.bundle) return;
+  const hit = pickAt(e);
+  if (!hit) { if (S.sel >= 0) selectJoint(S.sel); return; }
+  const j = jointOfHit(hit);
   if (j >= 0) selectJoint(j);
 }
 
