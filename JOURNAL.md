@@ -417,3 +417,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - The swing exposed a rig bug: toes and sole were slerped independently, which is not orthonormal in between and changed the ankle-toe length by 19 mm mid-swing; `rig.py` now projects the sole perpendicular to the toes
 - Measured in the baked record: ankle slide while grounded 0.0 mm/frame (was up to ~130 mm per key segment), heel/toe roll ≤3.1 mm/frame, seam pose gap 0
 - Gate 1 still PASS for Six-step (mu 0.71 < 1.2 floor, was 0.16; max joint step 32.5 mm); `make test` 61 passed
+
+## 2026-12-07 — mannequin proportions from anatomy
+
+- LIMB_R/JOINT_R were sized by eye and read far too thin: at a 1750 mm stature the thigh limb was 56 mm in radius where a human is ~85, the calf 38 where it is ~55, the upper arm 42 vs ~48
+- Radii now derive from anatomy at 1750 mm: hip/thigh .043–.046 (75.3/80.5 mm), calf .027 (47.3), upper arm .027–.034 (47.3–59.5), forearm .021 (36.8), neck .028–.030
+- Verified in the running page after a cache-bypassed reload: a scene traverse read the limb scales back as the new fractions × 1750 (knee 80.5, elbow joint 47.3, hip 75.3), and the front view of Toprock frame 10 renders the figure with real limb mass
+- `node --check` on the extracted module script: CHECK_OK
