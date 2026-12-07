@@ -211,6 +211,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
  <span id="state">idle</span><button id="loop" aria-pressed="true">Loop</button><button id="region" hidden></button>
  <span class="peel"><span class="u">Peels</span><input id="peels" type="range" min="0" max="8" step="1" value="0" aria-label="onion skin depth"><span class="v" id="peelsv">0</span></span>
  <button id="origGhost" aria-pressed="false" title="show the pose before your edits">Orig</button>
+ <select id="ghostMove" aria-label="Reference ghost move" title="wire another move at this frame for comparison"><option value="">ghost · none</option></select>
  <span id="track"><div id="marks"></div><input id="scrub" type="range" min="0" max="1" value="0"></span>
  <span class="foot"><b id="frame">0</b> / <b id="total">0</b></span>
 </footer>
@@ -824,7 +825,7 @@ function rect(cx, cy, half, z, c) {
 /* ----------------------------------------------------------------- state --- */
 const S = {
   bundle: null, rec: null, frame: 0, playing: false, looping: true,
-  mass: 70, tempo: 1, tile: -1, trails: [], peels: 0, sel: -1, selSet: new Set(), locks: new Set(), region: null, showOrig: false, sym: false,
+  mass: 70, tempo: 1, tile: -1, trails: [], peels: 0, sel: -1, selSet: new Set(), locks: new Set(), region: null, showOrig: false, sym: false, ghostId: null,
   last: performance.now(),
   subject: {height: 175, mass: 70, floor: 1.2, speed: 1},
   combo: [],
@@ -1024,6 +1025,14 @@ function buildMoves() {
       row.appendChild(del);
     }
     el.appendChild(row);
+  }
+  const gsel = $('ghostMove');
+  if (gsel) {
+    const want = S.ghostId || '';
+    gsel.innerHTML = '<option value="">ghost · none</option>'
+      + S.bundle.records.map(r => `<option value="${r.id}">${r.id}</option>`).join('');
+    gsel.value = S.bundle.records.some(r => r.id === want) ? want : '';
+    S.ghostId = gsel.value || null;
   }
 }
 
@@ -1621,6 +1630,17 @@ function paint() {
         for (const [a, bb] of b.bones) seg(gkp[a], gkp[bb], c);
       }
     }
+  }
+
+  /* Reference ghost: another move's skeleton at the same frame, so a move can
+     be matched against the one it is learning. */
+  const gr = S.ghostId && S.bundle.records.find(x => x.id === S.ghostId && x !== r);
+  if (gr) {
+    const gf = Math.min(Math.round(S.frame), gr.frames - 1);
+    const gkp = gr.keypoints[gf];
+    const cGhost = cAcc.clone().lerp(cHair, 0.6);
+    for (const [a, bb] of b.bones) seg(gkp[a], gkp[bb], cGhost);
+    for (const p of gkp) pt(p, cGhost);
   }
 
   /* The pre-edit pose of this frame: what the record was before your edits,
@@ -2528,6 +2548,7 @@ $('symToggle').onclick = () => {
   $('symToggle').setAttribute('aria-pressed', String(S.sym));
   $('editnote').textContent = S.sym ? 'symmetry on · both sides move' : 'symmetry off';
 };
+$('ghostMove').onchange = e => { S.ghostId = e.target.value || null; paint(); };
 $('lockJoint').onclick = toggleLock;
 $('scrub').oninput = e => {
   S.playing = false; $('play').textContent = 'Play';

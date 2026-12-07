@@ -603,3 +603,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - the pinned joint lands as a zero delta, so the gesture's history holds the re-solved knee and one undo restores the whole leg
 - verified in the running page through real pointer events: with l_ankle locked, dragging l_hip moved the hip 25.5 mm and the knee 42.6 mm while the ankle moved 0 mm and both thigh and shin kept their length to 0 error; undo restored the hip; unlocked, the same drag carried the ankle 23.4 mm; grabbing the locked ankle itself still moved it 91.3 mm
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — reference ghost
+
+- matching a move meant switching records back and forth, and the pose you were aiming at was never on screen while posing
+- the footer "ghost" select wires any other record over the current one at the same frame, drawn dim in the accent as a 24-bone wire plus joint dots, clamped when the ghost is shorter; the current record is never its own ghost
+- verified in the running page: the select listed all 8 records, choosing Six-step while editing Toprock at frame 10 added exactly 24 line segments and 25 points, and every one of the 24 ghost bone endpoint pairs was found in the drawn vertex buffer; clearing it returned to 97 segments
+- `node --check` on the extracted module script: CHECK_OK
