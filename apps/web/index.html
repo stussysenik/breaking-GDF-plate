@@ -178,7 +178,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
    <div class="row" style="margin-top:4px"><button id="keyPose" title="set or remove a pose key at this frame (k)">Key</button><button id="tweenPose" title="ease between adjacent keys">Tween</button><select id="curve" aria-label="Joint easing" title="easing for the selected joint(s)"><option value="smooth">ease smooth</option><option value="linear">ease linear</option><option value="in">ease in</option><option value="out">ease out</option></select></div>
    <div class="row" style="margin-top:4px"><span class="u" id="jlabel">joint</span><input id="jx" type="number" step="1" style="width:58px" aria-label="Joint X in millimetres" disabled><input id="jy" type="number" step="1" style="width:58px" aria-label="Joint Y in millimetres" disabled><input id="jz" type="number" step="1" style="width:58px" aria-label="Joint Z in millimetres" disabled><button id="japply" title="set the selected joint exactly (enter)">Set</button></div>
     <div class="row" style="margin-top:4px"><span class="u">Frames</span><input id="frameCount" type="number" min="2" max="600" step="1" style="width:64px" aria-label="Stage length in frames"><button id="resizeFrames" title="extend or trim the stage">Set</button></div>
-   <div class="row" style="margin-top:4px"><button id="insertFrame" title="hold this frame one beat longer">Insert frame</button><button id="cutFrame" title="delete this frame">Cut frame</button></div></div>
+   <div class="row" style="margin-top:4px"><button id="insertFrame" title="hold this frame one beat longer">Insert frame</button><button id="cutFrame" title="delete this frame">Cut frame</button><button id="repeatSpan" title="repeat the loop region (or the whole move)">Repeat</button></div></div>
   <div class="block"><h2>Pose library</h2>
    <div class="row"><input id="poseName" placeholder="pose name" aria-label="Pose name" style="flex:1;min-width:0"><button id="poseSave" title="save the pose at this frame">Save</button></div>
    <div id="poses" class="poses"></div></div>
@@ -1280,6 +1280,54 @@ function cutFrame() {
   afterTiming(r);
   $('editnote').textContent = `cut ${f} · ${r.frames} frames`;
 }
+/* A phrase is worth dancing twice: repeat the loop region (or the whole move)
+   right after itself, carrying keys and edits into the copy. The region grows
+   to cover both copies, so each click doubles the selected span. */
+function repeatSpan() {
+  const r = S.rec;
+  if (!r) return;
+  const g = regionOf(r) || {a: 0, b: r.frames - 1};
+  const len = g.b - g.a + 1;
+  if (r.frames + len > 600) {
+    $('editnote').textContent = 'repeat would pass 600 frames';
+    return;
+  }
+  const at = g.b + 1;
+  const copy = arr => {
+    if (!arr) return;
+    const part = arr.slice(g.a, g.b + 1).map(v =>
+      Array.isArray(v) ? v.map(x => Array.isArray(x) ? x.slice() : x) : v);
+    arr.splice(at, 0, ...part);
+  };
+  copy(r.keypoints); copy(r.force); copy(r.mu_req); copy(r._orig);
+  const clone = v => Array.isArray(v) ? v.map(x => Array.isArray(x) ? x.slice() : x) : v;
+  const remap = (m, frameOf, make) => {
+    if (!m) return m;
+    const out = new Map();
+    for (const [k, v] of m) {
+      const f = frameOf(k);
+      if (f > g.b) out.set(make(k, f + len), v);
+      else {
+        out.set(k, v);
+        if (f >= g.a) out.set(make(k, f + len), clone(v));
+      }
+    }
+    return out;
+  };
+  r._keys = remap(r._keys, k => k, (k, n) => n);
+  r._edits = remap(r._edits, k => +k.split(':')[0], (k, n) => `${n}:${k.split(':')[1]}`);
+  if (r._hist) {
+    r._hist = r._hist.map(e => {
+      const triples = Array.isArray(e[0]) ? e : [e];
+      const next = triples.map(([f, j, d]) => [f > g.b ? f + len : f, j, d]);
+      return Array.isArray(e[0]) ? next : next[0];
+    });
+    r._redo = [];
+  }
+  if (S.region) S.region.b = Math.min(g.b + len, r.frames + len - 1);
+  afterTiming(r);
+  $('editnote').textContent = `repeated ${len} frames · ${r.frames} total`;
+}
 
 function comboLabel(list) { return 'Combo · ' + list.join(' → '); }
 
@@ -2348,6 +2396,7 @@ $('restoreFile').onchange = e => {
 $('resizeFrames').onclick = resizeFrames;
 $('insertFrame').onclick = insertFrame;
 $('cutFrame').onclick = cutFrame;
+$('repeatSpan').onclick = repeatSpan;
 loadPoses();
 $('tweenPose').onclick = tweenKeys;
 $('peels').oninput = e => { S.peels = +e.target.value; $('peelsv').textContent = S.peels; paint(); };

@@ -572,3 +572,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - "Backup" downloads one `bf-workspace-1` JSON with the authored records, the pose shelf and every `bf.edits/keys/curves:*` entry; "Restore" reads that file back over the current workspace (after a confirm) and reloads
 - verified in the running page through the real buttons: backed up 1 authored move, 1 pose and 6 saved-edit files, wrecked localStorage (0 keys), fired the file input's onchange with the backup, the page reloaded and afterwards `bf.authored` held Authored 1, the pose shelf held the test pose, all 6 files were back and the move showed in the library with its edit
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — repeat a phrase
+
+- building a combo meant retyping a phrase you already had
+- "Repeat" duplicates the loop region (or the whole move when no region is set) right after itself, carrying keypoints, force, keys and edits into the copy; the region grows over both copies so each click doubles the span; capped at 600 frames
+- a bug caught in live verification: edit keys are `frame:joint` strings, so comparing them to frame numbers silently skipped both the copy and the shift; edits are now parsed by frame before remapping
+- verified in the running page: region [10, 30] repeated to 141 frames with a byte-identical copy, keys 10/25 copied to 31/46, region b 51, edit [15, 0, 0] at 20 kept and copied to 41; an edit at 50 shifted to 71 after a later repeat; whole-move repeat doubled 141 → 282; at 590 frames the repeat was refused with "repeat would pass 600 frames"
+- `node --check` on the extracted module script: CHECK_OK
