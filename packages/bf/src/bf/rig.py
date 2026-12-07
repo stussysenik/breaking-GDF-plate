@@ -454,6 +454,71 @@ def floor_bounded_ik(
     return done(m, e, er)
 
 
+def rest_trunk(
+    r: np.ndarray, pelvis: np.ndarray, height_mm: float = BASE_HEIGHT_MM, samples: int = 256
+) -> tuple[np.ndarray, float]:
+    """Clamp the torso's rotation so no trunk surface goes under the deck.
+
+    The torso is rigid, so rotating it about the pelvis keeps every bone length
+    and the authored root: the tilt is bounded to the feasible set instead of
+    the body being lifted off its contacts. Each violating joint proposes the
+    rotation plane that lifts it fastest; in that plane the smallest angle that
+    satisfies *every* trunk constraint at once is found by scan and bisection,
+    and the smallest such rotation over the proposals wins. Returns
+    (rotation, given-up degrees), zero meaning the pose already cleared.
+    Targets still resolve in the authored frame; only the skeleton is clamped.
+    """
+    s = height_mm / BASE_HEIGHT_MM
+    limits = [
+        (SURFACE_RADIUS_MM["chest"], np.array([0.0, 0.0, SEG["chest_z"]]) * s),
+        (SURFACE_RADIUS_MM["l_shoulder"],
+         np.array([SEG["shoulder_x"], 0.0, SEG["shoulder_z"]]) * s),
+        (SURFACE_RADIUS_MM["r_shoulder"],
+         np.array([-SEG["shoulder_x"], 0.0, SEG["shoulder_z"]]) * s),
+    ]
+
+    def clearance(rot: np.ndarray) -> np.ndarray:
+        return np.array([pelvis[2] + (rot @ local)[2] - radius for radius, local in limits])
+
+    def turn(axis: np.ndarray, theta: float) -> np.ndarray:
+        return np.column_stack([rotate_about(r[:, c], axis, theta) for c in range(3)])
+
+    if clearance(r).min() >= 0.0:
+        return r, 0.0
+    best = None  # smallest feasible (theta, axis)
+    fallback = (-np.inf, 0.0, None)  # deepest floor seen, for an unreachable rest
+    for radius, local in limits:
+        v = r @ local
+        if pelvis[2] + v[2] - radius >= 0.0:
+            continue
+        axis = np.array([v[1], -v[0], 0.0])
+        n = float(np.linalg.norm(axis))
+        axis = axis / n if n > 1e-9 else np.array([1.0, 0.0, 0.0])
+        for i in range(1, samples + 1):
+            theta = np.pi * i / samples
+            floor = clearance(turn(axis, theta)).min()
+            if floor > fallback[0]:
+                fallback = (floor, theta, axis)
+            if floor >= 0.0:
+                lo, hi = np.pi * (i - 1) / samples, theta
+                for _ in range(32):
+                    mid = (lo + hi) / 2
+                    if clearance(turn(axis, mid)).min() >= 0.0:
+                        hi = mid
+                    else:
+                        lo = mid
+                if best is None or hi < best[0]:
+                    best = (hi, axis)
+                break
+    if best is None:
+        if fallback[2] is None:
+            return r, 0.0
+        best = (fallback[1], fallback[2])
+    out = turn(best[1], best[0])
+    cos = float(np.clip((np.trace(r.T @ out) - 1.0) / 2.0, -1.0, 1.0))
+    return out, float(np.degrees(np.arccos(cos)))
+
+
 def ground_height(joint: str) -> float:
     """The authored z that means 'palm or sole is on the deck'.
 
@@ -549,27 +614,30 @@ def build_keypoints(
     pelvis = np.array(
         [pose.pelvis[0], pose.pelvis[1], pose.pelvis[2] * s], dtype=float
     )
+    # the torso rides on the deck: its rotation is clamped before anything
+    # hangs from it, so the arm is solved from a shoulder that can clear
+    rt, _trunk_given = rest_trunk(r, pelvis, height_mm)
 
-    def place(name: str, local: np.ndarray) -> np.ndarray:
-        p = pelvis + r @ (local * s)
+    def place(name: str, local: np.ndarray, rot: np.ndarray = r) -> np.ndarray:
+        p = pelvis + rot @ (local * s)
         kp[IDX[name]] = p
         return p
 
     place("pelvis", np.zeros(3))
-    place("spine", np.array([0.0, 0.0, SEG["spine_z"]]))
-    place("chest", np.array([0.0, 0.0, SEG["chest_z"]]))
-    place("neck", np.array([0.0, 0.0, SEG["neck_z"]]))
-    place("head", np.array([0.0, 0.0, SEG["head_z"]]))
+    place("spine", np.array([0.0, 0.0, SEG["spine_z"]]), rt)
+    place("chest", np.array([0.0, 0.0, SEG["chest_z"]]), rt)
+    place("neck", np.array([0.0, 0.0, SEG["neck_z"]]), rt)
+    place("head", np.array([0.0, 0.0, SEG["head_z"]]), rt)
 
     for side, sx in (("l", 1.0), ("r", -1.0)):
-        place(f"{side}_clavicle", np.array([sx * 0.55 * SEG["shoulder_x"], 0.0, SEG["shoulder_z"]]))
+        place(f"{side}_clavicle", np.array([sx * 0.55 * SEG["shoulder_x"], 0.0, SEG["shoulder_z"]]), rt)
         shoulder = place(
-            f"{side}_shoulder", np.array([sx * SEG["shoulder_x"], 0.0, SEG["shoulder_z"]])
+            f"{side}_shoulder", np.array([sx * SEG["shoulder_x"], 0.0, SEG["shoulder_z"]]), rt
         )
         l1 = SEG["upper_arm"] * s
         l2 = (SEG["forearm"] + SEG["hand"]) * s
         target, _ = target_point(pose, f"{side}_hand", height_mm)
-        pole = limb_pole(target - shoulder, r @ np.array([0.0, -1.0, 0.0]), poles, f"{side}_elbow")
+        pole = limb_pole(target - shoulder, rt @ np.array([0.0, -1.0, 0.0]), poles, f"{side}_elbow")
         pole = _twisted(pole, target - shoulder, twist, f"{side}_elbow")
         hand_blend = (pose.hand_l if side == "l" else pose.hand_r)[3]
         if hand_blend > 0.5:

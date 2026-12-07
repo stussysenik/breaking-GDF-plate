@@ -791,3 +791,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - honesty when the floor is unreachable: clearance 150 on a 400/300 limb tops out at 135.4 mm, and the function returns that best pose instead of claiming clearance
 - wired into `solve_pose`: a planted hand or foot stays authoritative (bend plane only), a free limb may be pulled in because floor non-penetration outranks the target
 - no-op proven on the library: `make solve` regenerated `records.json` byte-identical, so no existing move changed and every gate verdict is unchanged; 64 tests pass (61 + 3 new)
+
+## 2026-12-07 · trunk rests on the deck
+
+- a trunk pitched past horizontal could sink its chest and shoulders under the deck, and `clear_deck` only bounds elbows and knees - the Windmill re-authoring's 113 mm elbow came from a low shoulder
+- `rig.rest_trunk` clamps the torso's rotation about the pelvis: rigid, so every bone length and the authored root survive; for each violating joint it takes that joint's fastest-lifting rotation plane and finds, by scan + bisection, the smallest angle satisfying every trunk surface constraint at once (chest 95 mm, shoulders 55 mm), keeping the smallest rotation over the proposals
+- wired into `build_keypoints`: the torso is rested before the arms hang from it, and the arm pole follows the rested frame; targets still resolve in the authored frame, only the skeleton is clamped
+- measured: tilt 170 with the pelvis 120 mm up rests at exactly 0.0 mm surface (75.2 degrees given up); a fully inverted trunk at pelvis 50 still rests (98.6); upright poses return the identical rotation, bit-equal, with 0.0 given up
+- with a planted hand the elbow now stays up at every tilt tried (142 mm at 140 degrees), so the floor blocker on the Windmill re-authoring is gone; the re-authoring itself is the next step
+- no-op proven on the library: `make solve` regenerated `records.json` byte-identical, gate verdicts unchanged; 66 tests pass

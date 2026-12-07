@@ -107,6 +107,28 @@ def test_floor_bounded_ik_moves_continuously():
         assert np.linalg.norm(solve(tz) - solve(tz + 1.0)) < 0.1
 
 
+def test_a_deep_trunk_tilt_rests_on_the_deck():
+    r = rig.rotation(0.0, 170.0, 0.0)
+    pelvis = np.array([0.0, 0.0, 120.0])
+    rt, given = rig.rest_trunk(r, pelvis)
+    assert given > 0.0
+    for local, radius in (
+        (np.array([0.0, 0.0, rig.SEG["chest_z"]]), 95.0),
+        (np.array([rig.SEG["shoulder_x"], 0.0, rig.SEG["shoulder_z"]]), 55.0),
+    ):
+        assert pelvis[2] + (rt @ local)[2] >= radius - 1e-6
+    # rigid: the rest is a rotation, so lengths from the pelvis are exact
+    v = np.array([0.0, 0.0, rig.SEG["chest_z"]])
+    assert np.linalg.norm(rt @ v) == pytest.approx(np.linalg.norm(v), abs=1e-9)
+
+
+def test_an_upright_trunk_is_not_touched():
+    r = rig.rotation(0.0, 30.0, 0.0)
+    rt, given = rig.rest_trunk(r, np.array([0.0, 0.0, 1000.0]))
+    assert given == 0.0
+    assert np.array_equal(rt, r)
+
+
 def test_all_moves_have_reachable_floor_targets():
     for move in MOVES:
         kp, reach = build_combo_keypoints([move], 1750.0, 60.0)
@@ -617,12 +639,13 @@ def test_a_combo_keeps_every_bone_its_length():
 
 
 def test_a_body_below_the_deck_is_caught():
-    """Nothing stops a hand-authored pose from putting an elbow through the
-    floor; the deck is rigid, so the gate has to say so."""
-    kp = rig.build_keypoints(rig.Pose(pelvis=(0, 0, 60), tilt=140))
+    """Nothing stops a hand-authored target from going under the deck: the
+    trunk rests now, but a foot aimed 50 mm below the floor is still a
+    violation, and the gate has to say so."""
+    kp = rig.build_keypoints(rig.Pose(pelvis=(0, 0, 900), foot_l=(100, 0, -50, 1)))
     pen = rig.floor_penetration(kp[None, :, :])
     assert pen["min_mm"] < -50
-    assert pen["joint"] in ("l_elbow", "r_elbow", "chest", "l_shoulder", "r_shoulder")
+    assert pen["joint"] in ("l_heel", "l_toe", "r_heel", "r_toe")
     g = gates.gate1(
         residual_pct=0.0, cop_err_mm=0.0, peak_bw=0.0, peak_cell="-", min_force_n=0.0,
         reach_mm=0.0, joint_step_mm=0.0, max_friction_req=0.0, friction=1.2, frames=1,
@@ -632,12 +655,15 @@ def test_a_body_below_the_deck_is_caught():
     assert "through the floor" in g["reason"]
 
 
-def test_the_shoulders_can_carry_the_body():
-    """A trunk pitched past horizontal rests its shoulder surface on the deck
-    while its joint centre is 55 mm up — support a point-contact rig cannot see."""
+def test_the_trunk_surface_can_carry_the_body():
+    """A trunk pitched past horizontal rests its widest surface (the chest,
+    95 mm radius) on the deck while the joint centre is 95 mm up - support a
+    point-contact rig cannot see. The rest is a rotation about the pelvis, so
+    the authored root stays put."""
     kp = rig.build_keypoints(rig.Pose(pelvis=(0, 0, 300), tilt=140))
     h = dict(zip(rig.CONTACTS, rig.contact_heights(kp[None, :, :])[0]))
-    assert min(h["l_shoulder"], h["r_shoulder"]) < 12.0
+    assert h["chest"] == pytest.approx(0.0, abs=1e-6)
+    assert kp[rig.IDX["pelvis"]][2] == pytest.approx(300.0)
     assert h["l_hand"] > 300.0
 
 
