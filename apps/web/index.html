@@ -112,6 +112,8 @@ footer{height:36px;display:flex;align-items:center;gap:10px;padding:0 12px;
  transform:rotate(45deg);border-radius:1px}
 #marks s{position:absolute;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;
  background:var(--run);border-radius:50%}
+#marks k{position:absolute;top:50%;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;
+ border:1px solid var(--acc);border-radius:50%;background:var(--surface);z-index:2}
 .foot b{color:var(--ink);font-variant-numeric:tabular-nums}
 .peel{display:flex;align-items:center;gap:5px}
 .peel input{width:64px}
@@ -139,7 +141,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
 </header>
 <main>
  <section id="stage">
-  <div id="hint">drag to orbit · drag a joint to pose · option-drag for depth · wheel to zoom · shift-drag to pan · space play · ←/→ step · [ ] region</div>
+  <div id="hint">drag to orbit · drag a joint to pose · option-drag for depth · wheel to zoom · shift-drag to pan · space play · ←/→ step · [ ] region · k key · , . keys</div>
   <div id="vignette"></div>
   <div id="drop">Drop a record JSON</div>
  </section>
@@ -166,7 +168,8 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
     <div class="row" style="margin-top:4px"><span class="u">Brush</span><input id="brush" type="number" min="0" max="30" step="1" value="0" style="width:52px" aria-label="Brush falloff in frames"></div>
     <div class="row" style="margin-top:4px"><button id="undoEdit">Undo</button><button id="redoEdit">Redo</button><button id="revertEdit">Revert</button><span class="u" id="editnote"></span></div>
    </div>
-   <div class="row" style="margin-top:4px"><button id="copyPose" title="copy the pose at this frame (⌘C)">Copy pose</button><button id="pastePose" title="paste the pose here (⌘V)">Paste</button><button id="mirrorPose" title="mirror left and right (m)">Mirror</button></div></div>
+   <div class="row" style="margin-top:4px"><button id="copyPose" title="copy the pose at this frame (⌘C)">Copy pose</button><button id="pastePose" title="paste the pose here (⌘V)">Paste</button><button id="mirrorPose" title="mirror left and right (m)">Mirror</button></div>
+   <div class="row" style="margin-top:4px"><button id="keyPose" title="set or remove a pose key at this frame (k)">Key</button><button id="tweenPose" title="ease between adjacent keys">Tween</button></div></div>
   <div class="block"><h2>Move library</h2><div id="moves" class="moves"></div>
    <div id="msg" class="u" style="margin-top:8px">loading records…</div></div>
   <div class="block"><h2>Combo</h2><div id="chips" class="chips"></div>
@@ -444,7 +447,7 @@ function revertEdits() {
   const r = S.rec;
   if (!r || !r._orig) return;
   r.keypoints = r._orig;
-  r._orig = null; r._edits = new Map(); r._hist = []; r._redo = [];
+  r._orig = null; r._edits = new Map(); r._hist = []; r._redo = []; r._keys = new Map();
   marks();
   saveEdits();
   paint();
@@ -512,6 +515,61 @@ function mirrorPose() {
   paint();
 }
 
+/* ------------------------------------------------------------- pose keys --- */
+/* A key is the whole pose captured at one frame. Keys are markers to step
+   between and the ends a tween eases; they never move a joint by themselves. */
+function toggleKey() {
+  const r = S.rec;
+  if (!r) return;
+  const f = Math.floor(S.frame);
+  r._keys ||= new Map();
+  if (r._keys.has(f)) r._keys.delete(f);
+  else r._keys.set(f, r.keypoints[f].map(p => p.slice()));
+  saveEdits(); marks();
+  $('editnote').textContent = r._keys.has(f)
+    ? `key at ${f} · ${r._keys.size} total`
+    : `key removed · ${r._keys.size} left`;
+}
+function stepKey(dir) {
+  const r = S.rec;
+  if (!r || !r._keys || !r._keys.size) return;
+  const f = Math.floor(S.frame);
+  const ks = [...r._keys.keys()].sort((a, b) => a - b);
+  const next = dir > 0 ? ks.find(k => k > f) : [...ks].reverse().find(k => k < f);
+  if (next === undefined) return;
+  S.playing = false; $('play').textContent = 'Play';
+  S.frame = next; S.trails = []; paint();
+}
+function tweenKeys() {
+  const r = S.rec;
+  if (!r || !r._keys || r._keys.size < 2) return;
+  const ks = [...r._keys.keys()].sort((a, b) => a - b), group = [];
+  for (let i = 0; i + 1 < ks.length; i++) {
+    const fa = ks[i], fb = ks[i + 1], pa = r._keys.get(fa), pb = r._keys.get(fb);
+    for (let f = fa + 1; f < fb; f++) {
+      const t = (f - fa) / (fb - fa), e = t * t * (3 - 2 * t);
+      const kp = r.keypoints[f];
+      for (let j = 0; j < kp.length; j++) {
+        const d = [0, 1, 2].map(ax => pa[j][ax] + (pb[j][ax] - pa[j][ax]) * e - kp[j][ax]);
+        if (d.some(v => Math.abs(v) > 1e-6)) group.push([f, j, d]);
+      }
+    }
+  }
+  if (!group.length) return;
+  if (!r._orig) r._orig = r.keypoints.map(row => row.map(p => p.slice()));
+  r._edits ||= new Map();
+  (r._hist ||= []).push(group);
+  r._redo = [];
+  for (const [f, j, d] of group) {
+    const key = `${f}:${j}`, before = r._edits.get(key) || [0, 0, 0];
+    r._edits.set(key, before.map((v, i) => v + d[i]));
+    const p = r.keypoints[f][j];
+    for (let i = 0; i < 3; i++) p[i] += d[i];
+  }
+  marks(); saveEdits(); paint();
+  $('editnote').textContent = `tweened ${group.length} edits over ${ks.length} keys`;
+}
+
 /* ------------------------------------------------------------ edit store --- */
 /* Edits survive a reload, keyed by record id. The export is still the durable
    copy; this is the crash net for an accidental refresh. */
@@ -524,12 +582,20 @@ function saveEdits() {
   try {
     if (r._edits && r._edits.size) st.setItem(`bf.edits:${r.id}`, JSON.stringify([...r._edits]));
     else st.removeItem(`bf.edits:${r.id}`);
+    if (r._keys && r._keys.size) st.setItem(`bf.keys:${r.id}`, JSON.stringify([...r._keys]));
+    else st.removeItem(`bf.keys:${r.id}`);
   } catch {}
 }
 function restoreEdits(r) {
   const st = editStore();
   if (!st || r._edits) return 0;
+  let count = 0;
   try {
+    const savedKeys = JSON.parse(st.getItem(`bf.keys:${r.id}`) || '[]');
+    if (savedKeys.length) {
+      r._keys = new Map();
+      for (const [f, pose] of savedKeys) if (r.keypoints[f]) r._keys.set(f, pose);
+    }
     const saved = JSON.parse(st.getItem(`bf.edits:${r.id}`) || '[]');
     if (!saved.length) return 0;
     r._orig = r.keypoints.map(row => row.map(p => p.slice()));
@@ -541,8 +607,9 @@ function restoreEdits(r) {
       for (let i = 0; i < 3; i++) r.keypoints[f][j][i] += d[i];
     }
     r._hist = []; r._redo = [];
-    return r._edits.size;
-  } catch { return 0; }
+    count = r._edits.size;
+  } catch { return count; }
+  return count;
 }
 function editNote() {
   const r = S.rec, n = r && r._edits ? r._edits.size : 0;
@@ -1360,6 +1427,10 @@ function marks() {
       html += `<s style="left:${f / Math.max(r.frames - 1, 1) * 100}%"></s>`;
     }
   }
+  /* Pose keys are hollow rings: the anchors a tween eases between. */
+  if (r._keys) for (const f of r._keys.keys()) {
+    html += `<k style="left:${f / Math.max(r.frames - 1, 1) * 100}%"></k>`;
+  }
   el.innerHTML = html;
 }
 
@@ -1600,6 +1671,8 @@ $('revertEdit').onclick = revertEdits;
 $('copyPose').onclick = copyPose;
 $('pastePose').onclick = pastePose;
 $('mirrorPose').onclick = mirrorPose;
+$('keyPose').onclick = toggleKey;
+$('tweenPose').onclick = tweenKeys;
 $('peels').oninput = e => { S.peels = +e.target.value; $('peelsv').textContent = S.peels; paint(); };
 $('scrub').oninput = e => {
   S.playing = false; $('play').textContent = 'Play';
@@ -1670,6 +1743,8 @@ $('exportMotion').onclick = () => {
         return {frame: f, joint: S.bundle.joints[j], d: d.map(v => +v.toFixed(2))};
       }).filter(e => e.frame >= a && e.frame <= b)
     : [];
+  const keys = r._keys && r._keys.size
+    ? [...r._keys.keys()].filter(f => f >= a && f <= b) : [];
   const motion = {
     schema: 'motion-1', id: r.id, name: r.name || r.id,
     source: (r.meta && r.meta.source) || 'web', license: (r.meta && r.meta.license) || '',
@@ -1678,7 +1753,8 @@ $('exportMotion').onclick = () => {
     subject_height_mm: r.height_mm,
     joints: S.bundle.joints, bones: S.bundle.bones, mass_fraction: S.bundle.mass_fraction,
     keypoints: kp, meta: {...(r.meta || {}), ...(g ? {region: [a, b]} : {}),
-                            ...(edits.length ? {edits} : {})},
+                            ...(edits.length ? {edits} : {}),
+                            ...(keys.length ? {keys} : {})},
   };
   const cam = r.K ? {K: r.K, R: r.R, t: r.t}
     : (S.bundle.K ? {K: S.bundle.K, R: S.bundle.R, t: S.bundle.t} : null);
@@ -1814,6 +1890,9 @@ addEventListener('keydown', e => {
     case ']': markRegion('b'); break;
     case 'Escape': if (S.region) clearRegion(); break;
     case 'm': if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); mirrorPose(); } break;
+    case 'k': if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); toggleKey(); } break;
+    case ',': e.preventDefault(); stepKey(-1); break;
+    case '.': e.preventDefault(); stepKey(1); break;
     /* the nudge keys are world axes, so they read the same from any orbit */
     case 'a': case 'd': case 'w': case 's': case 'q': case 'e': {
       if (S.sel < 0 || e.metaKey || e.ctrlKey || e.altKey) break;

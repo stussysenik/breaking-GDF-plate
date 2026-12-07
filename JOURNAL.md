@@ -448,3 +448,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - edits autosave per record id in localStorage and restore on pick, so a reload no longer loses the work; revert clears the saved copy
 - verified in the running page after a cache-bypassed reload: paste error 0 mm over 25 joints (1 history entry), undo error 0 with redo available, redo error 0, mirror error 0 on the l_hip/r_hip swap and 0 mm after mirroring twice, 25 edits restored after a real reload with the pose matching frame 10
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — pose keys and eased tween
+
+- a pose could only be edited frame by frame; there was no way to say "this frame is the pose" and let the frames between ease into it
+- a key captures the whole pose at one frame as a marker on the timeline (`k` toggles, `,`/`.` step between keys); tween fills every frame between adjacent keys with a smoothstep pose as one grouped, undoable edit
+- keys autosave beside the edits (`bf.keys:${id}`) and restore on pick; revert clears both; the motion export carries `meta.keys` filtered to the region
+- verified in the running page after a cache-bypassed reload: 3 keys, tween error 0 mm with 1 history entry and 950 edits, undo restored every frame exactly, redo re-applied exactly, key stepping 10→30→10, 3 key rings and 38 edit ticks drawn, keys and edits persisted then cleared by revert
+- the exported shape with `meta.keys` validates clean against `bf.motion.validate` on a real 25-joint record
+- `node --check` on the extracted module script: CHECK_OK
