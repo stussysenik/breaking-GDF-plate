@@ -678,3 +678,14 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - verified in the running page: after 31 alternating ±50 mm nudges on the pelvis over frames 5–35, smoothing the region cut the x roughness from 5800.02 to 1257.18 (the rest is the real motion's curvature), bone lengths matched the pre-smooth pose exactly across all frames and joints (0 error), frames outside the region were untouched (0), the history got one grouped entry of 775 triples, and undo/redo restored both sides exactly (0 error)
 - a zero-delta nudge still writes a `_edits` entry; the first probe used `nstep = 20`, which is not a `<select>` option so the value became 0 and nothing moved — the option list is 1/5/10/50
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — waveform under the timeline
+
+- the music was a clock with no shape: the timeline showed a name, but aligning a move to a track meant listening and guessing
+- the loaded track is decoded once (on the same AudioContext the recording graph owns) into 2048 min/max peak pairs, kept with its duration, and drawn on a canvas behind the marks and scrub input
+- the mapping is the one playback uses: frame f is time f / fps, read modulo the track length because the element loops, so a 4 s track on a 2 s stage draws twice
+- the canvas repaints only when its signature changes (track, peaks, frames, fps, size, theme), and marks()/theme/resize call it, so it stays cheap during playback
+- `#ghostMove` had no width cap and took 718 px of the footer, leaving the timeline 0 px wide; it is capped at 170 px and the track keeps a 80 px min
+- verified in the running page with a synthesized swell track: the decoded peaks ramp 0.0122 → 0.232 across a ramp file; the drawn column heights follow the swell (7 vs 9 px); x and x+50% of a 2 s stage read identical heights for a 4 s looping track (max pair error 0); doubling the stage moved the 50% column from 1 px to 3 px as the fuller ramp half came into view
+- early ramp columns floor at 1 px because a 1 px stroke is the minimum ink, not because the mapping is flat
+- `node --check` on the extracted module script: CHECK_OK
