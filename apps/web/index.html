@@ -1523,6 +1523,28 @@ function descendantsOf(j) {
   while (stack.length) for (const c of kids[stack.pop()] || []) { out.push(c); stack.push(c); }
   return out;
 }
+/* The foot and the hand are reaches, not free points: when one is dragged the
+   knee or elbow follows so both bones keep their length. Mirrors rig.two_bone_ik. */
+const IK_JOINTS = new Set(['l_ankle', 'r_ankle', 'l_wrist', 'r_wrist']);
+function twoBoneIk(root, target, l1, l2, pole) {
+  const d = [target[0] - root[0], target[1] - root[1], target[2] - root[2]];
+  const dist = Math.hypot(d[0], d[1], d[2]);
+  const reach = l1 + l2;
+  const dd = Math.max(Math.abs(l1 - l2) + 25, Math.min(dist, reach - 1e-6));
+  const dir = dist > 1e-9 ? d.map(v => v / dist) : [0, 0, -1];
+  const a = (l1 * l1 - l2 * l2 + dd * dd) / (2 * dd);
+  const h = Math.sqrt(Math.max(l1 * l1 - a * a, 0));
+  const dot = pole[0] * dir[0] + pole[1] * dir[1] + pole[2] * dir[2];
+  let perp = [pole[0] - dir[0] * dot, pole[1] - dir[1] * dot, pole[2] - dir[2] * dot];
+  let n = Math.hypot(perp[0], perp[1], perp[2]);
+  if (n < 1e-9) {
+    perp = [dir[1], -dir[0], 0];
+    n = Math.hypot(perp[0], perp[1], perp[2]) || 1;
+  }
+  const mid = [0, 1, 2].map(i => root[i] + dir[i] * a + perp[i] / n * h);
+  const end = [0, 1, 2].map(i => root[i] + dir[i] * dd);
+  return {mid, end};
+}
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId);
   /* Grab a joint to pose it: the drag lives in a plane parallel to the screen
@@ -1539,16 +1561,18 @@ cv.addEventListener('pointerdown', e => {
       camera.getWorldDirection(_planeN);
       const brush = Math.max(0, Math.min(30, +$('brush').value || 0));
       const ws = brushWeights(brush), frames = [];
-      const parent = parentOf(j), chain = [j, ...descendantsOf(j)];
+      const parent = parentOf(j), grand = parentOf(parent), desc = descendantsOf(j);
+      const ik = grand >= 0 && IK_JOINTS.has(S.bundle.joints[j]) ? {g: grand, p: parent} : null;
+      const chain = [j, ...desc, ...(ik ? [parent] : [])];
       for (let k = -brush; k <= brush; k++) {
         const fk = f + k;
         if (fk < 0 || fk >= r.frames) continue;
         const before = new Map(chain.map(jj =>
           [jj, ((r._edits && r._edits.get(`${fk}:${jj}`)) || [0, 0, 0]).slice()]));
-        frames.push({f: fk, w: ws[k + brush], delta: [0, 0, 0], before,
+        frames.push({f: fk, w: ws[k + brush], deltas: new Map(), before,
           snap: r.keypoints[fk].map(p => p.slice())});
       }
-      jdrag = {j, f, parent, chain, mode: e.altKey ? 'depth' : 'plane', frames,
+      jdrag = {j, f, parent, desc, ik, chain, mode: e.altKey ? 'depth' : 'plane', frames,
         total: [0, 0, 0],
         py: e.clientY,
         plane: new THREE.Plane().setFromNormalAndCoplanarPoint(_planeN, hit.point),
@@ -1564,8 +1588,8 @@ cv.addEventListener('pointerup', e => {
   if (jdrag) {
     const r = S.rec, group = [];
     for (const fr of jdrag.frames) {
-      const d = fr.delta;
-      if (!d.some(v => Math.abs(v) > 1e-6)) {
+      const moved = [...fr.deltas.values()].some(d => d.some(v => Math.abs(v) > 1e-6));
+      if (!moved) {
         for (const jj of jdrag.chain) {
           r.keypoints[fr.f][jj] = fr.snap[jj];
           const key = `${fr.f}:${jj}`, prior = fr.before.get(jj);
@@ -1574,7 +1598,7 @@ cv.addEventListener('pointerup', e => {
         }
         continue;
       }
-      for (const jj of jdrag.chain) group.push([fr.f, jj, d]);
+      for (const [jj, d] of fr.deltas) group.push([fr.f, jj, d]);
     }
     if (group.length) { (r._hist ||= []).push(group); r._redo = []; saveEdits(); }
     jdrag = null;
@@ -1613,18 +1637,34 @@ cv.addEventListener('pointermove', e => {
     for (const fr of jdrag.frames) {
       const t = jdrag.total.map(v => v * fr.w);
       const B = fr.snap[jdrag.j];
-      let delta = t;
-      if (jdrag.parent >= 0) {
-        /* clamp the grabbed joint onto the sphere of its parent bone: the
-           pointer can pull, the bone length does not move */
-        const P = fr.snap[jdrag.parent];
-        const len0 = Math.hypot(B[0] - P[0], B[1] - P[1], B[2] - P[2]);
-        const dir = [B[0] + t[0] - P[0], B[1] + t[1] - P[1], B[2] + t[2] - P[2]];
-        const n = Math.hypot(dir[0], dir[1], dir[2]);
-        if (n > 1e-9 && len0 > 1e-9) delta = dir.map((v, i) => P[i] + v / n * len0 - B[i]);
+      const deltas = new Map();
+      if (jdrag.ik) {
+        /* Plant the foot or hand where the pointer says; the knee or elbow
+           bends to keep both bone lengths, and the end joins its descendants. */
+        const G = fr.snap[jdrag.ik.g], P = fr.snap[jdrag.ik.p];
+        const l1 = Math.hypot(P[0] - G[0], P[1] - G[1], P[2] - G[2]);
+        const l2 = Math.hypot(B[0] - P[0], B[1] - P[1], B[2] - P[2]);
+        const {mid, end} = twoBoneIk(G, [B[0] + t[0], B[1] + t[1], B[2] + t[2]], l1, l2,
+          [P[0] - G[0], P[1] - G[1], P[2] - G[2]]);
+        deltas.set(jdrag.ik.p, [mid[0] - P[0], mid[1] - P[1], mid[2] - P[2]]);
+        const dA = [end[0] - B[0], end[1] - B[1], end[2] - B[2]];
+        deltas.set(jdrag.j, dA);
+        for (const jj of jdrag.desc) deltas.set(jj, dA);
+      } else {
+        let delta = t;
+        if (jdrag.parent >= 0) {
+          /* clamp the grabbed joint onto the sphere of its parent bone: the
+             pointer can pull, the bone length does not move */
+          const P = fr.snap[jdrag.parent];
+          const len0 = Math.hypot(B[0] - P[0], B[1] - P[1], B[2] - P[2]);
+          const dir = [B[0] + t[0] - P[0], B[1] + t[1] - P[1], B[2] + t[2] - P[2]];
+          const n = Math.hypot(dir[0], dir[1], dir[2]);
+          if (n > 1e-9 && len0 > 1e-9) delta = dir.map((v, i) => P[i] + v / n * len0 - B[i]);
+        }
+        for (const jj of jdrag.chain) deltas.set(jj, delta);
       }
-      fr.delta = delta;
-      for (const jj of jdrag.chain) {
+      fr.deltas = deltas;
+      for (const [jj, delta] of deltas) {
         for (let i = 0; i < 3; i++) r.keypoints[fr.f][jj][i] = fr.snap[jj][i] + delta[i];
         r._edits.set(`${fr.f}:${jj}`, fr.before.get(jj).map((v, i) => v + delta[i]));
       }

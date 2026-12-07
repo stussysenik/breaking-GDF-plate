@@ -472,3 +472,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - the export now rebases edits and keys to the file's own frames (the region stays in `meta.region` as provenance), and an imported motion seeds its live key markers from `meta.keys` once, so clearing them afterwards sticks
 - verified in the running page after a cache-bypassed reload: region [10,18] exported keys [0,8] and edit frames 0–6, `bf.motion.validate` reports no problems, re-import gives max keypoint deviation 0 mm over 9 frames × 25 joints with joints and bones identical, seeded keys [0,8] hold the file's poses, and a cleared key set stays cleared after switching records and back
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — two-bone IK on foot and hand drags
+
+- dragging an ankle rotated the shin rigidly: the knee never bent, so placing a foot meant two separate gestures
+- ankle and wrist drags now solve two-bone IK (mirrors `rig.two_bone_ik`): the target is the pointer position, the knee or elbow bends in the current bend plane, and both bone lengths stay exact
+- verified in the running page after a cache-bypassed reload: ankle delta 116.5 mm with the knee bending 103.4 mm, heel and toe follow the ankle exactly, all 24 bone lengths hold (max residual 5.7e-14 mm), one grouped entry of 4 triples (l_knee/l_ankle/l_heel/l_toe), undo exact; brush 2 on a 200-px drag gave 20 triples across frames 28–32 with max residual 0.015 mm (frame-to-frame jitter in the source data); a wrist drag grouped r_elbow/r_wrist/r_hand and undo left the edit count unchanged
+- `node --check` on the extracted module script: CHECK_OK
