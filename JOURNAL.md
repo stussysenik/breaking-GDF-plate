@@ -519,3 +519,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - a Frames field extends (repeating the last frame) or trims a record, refusing to cut a frame that still holds a key or an edit; authored moves persist the new length
 - verified in the running page after a cache-bypassed reload: markers [10, 20] → drag → [15, 20] → right-click → [20]; an authored move grew 120 → 180 frames (scrub max 179, bf.authored saved 180), a trim to 100 was refused while a key sat at 170, then succeeded after deleting it (frames 100, frame clamped to 99, saved 100)
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — combo builds one motion client-side
+
+- a combo could only be assembled by the Python solver, so on the static deploy you could play the baked combo but never export your own sequence as one motion
+- "Build motion" concatenates the picked moves in order with their current edits baked in, rebases keys and per-joint curves onto the joined timeline, carries the strictest licence any member has, and opens the result as a MOTION record ready for the normal export
+- a rebuilt combo starts with a clean edit map so stale autosaved edits under the same derived id never land on fresh frames
+- verified in the running page: Toprock → Six-step gave 264 frames (120 + 144), both segments byte-identical to their sources, keys merged and rebased ([20]), a temporary S-Lab licence on one member propagated to the combo and the non-commercial chip, and the export was motion-1 with 264 frames
+- `node --check` on the extracted module script: CHECK_OK

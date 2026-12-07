@@ -185,7 +185,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
    <div id="moves" class="moves"></div>
    <div id="msg" class="u" style="margin-top:8px">loading records…</div></div>
   <div class="block"><h2>Combo</h2><div id="chips" class="chips"></div>
-   <div class="row"><button id="comboSolve">Solve combo</button><button id="comboClear">Clear</button></div>
+   <div class="row"><button id="comboSolve">Solve combo</button><button id="comboBuild" title="concatenate the combo into one exportable motion">Build motion</button><button id="comboClear">Clear</button></div>
    <div class="u" id="comboNote" style="margin-top:6px">+ on a move appends it to the combo</div></div>
   <div class="block"><h2>Author</h2>
    <div class="u" style="margin-bottom:6px">Edit keyframes as JSON, then solve and export.</div>
@@ -1109,6 +1109,53 @@ function resizeFrames() {
 }
 
 function comboLabel(list) { return 'Combo · ' + list.join(' → '); }
+
+/* A combo is one motion: the picked moves concatenated in order with their
+   current edits baked in, so the whole dance plays and exports as a single
+   file. Keys and curves are rebased onto the joined timeline. */
+function buildCombo() {
+  const picks = S.combo.map(id => S.bundle.records.find(r => r.id === id)).filter(Boolean);
+  if (picks.length < 2) {
+    $('comboNote').textContent = 'pick at least two moves';
+    return;
+  }
+  const id = comboLabel(S.combo);
+  const kp = picks.flatMap(r => r.keypoints.map(row => row.map(p => p.slice())));
+  const force = picks.flatMap(r => r.force
+    || Array.from({length: r.frames}, () => Array.from({length: 9}, () => [0, 0, 0, 0])));
+  const keys = [], curves = {};
+  let off = 0;
+  for (const r of picks) {
+    if (r._keys) for (const f of r._keys.keys()) keys.push(f + off);
+    if (r._curves) for (const [j, c] of r._curves) curves[S.bundle.joints[j]] = c;
+    off += r.frames;
+  }
+  const lic = picks.map(r => r.meta && r.meta.license).find(Boolean) || '';
+  const base = picks[0];
+  const rec = {
+    ...cleanRecord(base), id, name: id, tags: ['combo'],
+    fps: base.fps, frames: kp.length, cue: 0,
+    keypoints: kp, force, mu_req: kp.map(() => 0), spin: 0,
+    gates: {gate1: {status: 'MOTION', reason: 'combo · concatenated motion', numbers: {}}},
+    meta: {source: 'web', moves: S.combo.slice(),
+      ...(lic ? {license: lic} : {}),
+      ...(keys.length ? {keys} : {}),
+      ...(Object.keys(curves).length ? {curves} : {})},
+  };
+  /* a rebuilt combo starts clean: stale autosaved edits under the same
+     derived id must not land on fresh frames */
+  rec._edits = new Map();
+  rec._keys = keys.length
+    ? new Map(keys.filter(f => kp[f]).map(f => [f, kp[f].map(p => p.slice())])) : undefined;
+  rec._curves = Object.keys(curves).length
+    ? new Map(Object.entries(curves)
+        .map(([n, c]) => [S.bundle.joints.indexOf(n), c]).filter(([j]) => j >= 0)) : undefined;
+  stamp(rec);
+  const i = S.bundle.records.findIndex(r => r.id === id);
+  if (i >= 0) S.bundle.records[i] = rec; else S.bundle.records.push(rec);
+  pick(id);
+  $('comboNote').textContent = `${id} · ${(kp.length / rec.fps).toFixed(1)}s · export it as one motion`;
+}
 
 function renderChips() {
   const el = $('chips');
@@ -2092,6 +2139,7 @@ $('comboSolve').onclick = () => {
   solveNow([], S.combo);
 };
 $('comboClear').onclick = () => { S.combo = []; renderChips(); };
+$('comboBuild').onclick = buildCombo;
 $('loadMove').onclick = () => { loadAuthor(S.rec && S.rec.meta && S.rec.meta.move ? S.rec.meta.move : sampleMoveTemplate()); };
 $('applyMove').onclick = async () => {
   try {
