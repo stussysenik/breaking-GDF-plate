@@ -954,3 +954,14 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `PYTHONPATH_EXTRA` now defaults to the repo's own `packages/bf/src`; it stays overridable for a machine whose deps live in a separate environment, and the scripts honour `$PYTHON`
 - `scripts/test.sh` lost its venv-python branch: one interpreter, the active one
 - Verified with `PYTHONPATH` unset: `make test` 80 passed in 34.4 s; `make solve` reproduced `records.json` byte-identically (md5 4785058b9e202d0c383eeedf2ac4e070, empty git diff); `make dev` served `/` and `/records.json` 200 on 8765 and the port was released after the kill. Task 1.3 ticked
+
+## 2026-12-07 — The rig becomes an articulated humanoid
+
+- `bf/mjcf.py` compiles the rig's skeleton into MuJoCo XML: one body and one site per `rig.JOINTS` entry in rig order, so `mj_jacSite` and the workbench address the same names the rig does. 22 capsules span every `BONES` edge except `ankle→heel` (the foot is one rigid segment; the heel stays a site inside it), each attached to its proximal body
+- Mass is Dempster fractions of the dancer as explicit `<inertial>` at each body's capsule composite centre (parallel-axis over capsule volumes), with `density="0"` on the geoms. Total is exactly 75 kg at 75 kg: capsule geometry cannot silently add weight. A joint with mass but no capsule (head, hand) gets a small sphere inertia so no jointed body is inertia-free
+- The deck is 3×3 tiles of a 904 mm breaking square, top face at z=0 (the rig's deck plane), thick 20 mm, `friction="1.2 0.005 0.0001"` (the solver's `SolveConfig.friction`); a per-tile force split needs tiles, not one slab
+- Hinges are the anatomy already measured: knee/elbow from `JOINT_LIMITS`, hip flexion/abduction from `HIP_LIMITS` (mirrored abduction axes), spine as a 3-hinge ball (the rig's torso is rigid), shoulders 3-way, ankles plantar+inversion; wrist/hand/clavicle welded
+- `STAND_PELVIS_Z_MM = thigh + shank + foot_height − hip_z` = 960: qpos0 puts the soles exactly on the deck, and every site equals `build_keypoints` there to 1e-7 m
+- Two real bugs caught by the tests, both silent in a visual check: capsule `fromto` was authored in world coordinates where MJCF wants the body frame (found because the root torque in `mj_inverse` was nonzero with a COM 11.7 mm off the midline, now a mirror-symmetry assertion `com[0] == 0`), and the root body sat at the origin instead of the pelvis height
+- MuJoCo stores hinge ranges in radians and geom sizes in float32: the tests convert degrees at the boundary and keep tolerances physical (1e-6 m), never loosened to hide a real offset
+- 86 tests passed (six new); task 2.1 ticked

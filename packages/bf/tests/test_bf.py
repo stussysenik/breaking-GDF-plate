@@ -715,6 +715,144 @@ def _stand() -> np.ndarray:
     return rig.build_keypoints(rig.Pose(pelvis=(0, 0, 1000)))[None, :, :].repeat(3, axis=0)
 
 
+def test_the_mjcf_speaks_the_rigs_joint_names():
+    """One body and one site per rig joint, in rig order: the mapping is the contract.
+
+    The bounded IK addresses sites by name (`mj_jacSite`), the inverse check
+    reads qpos(t) per joint, and the workbench labels joints by the same names.
+    A site named anything else is a second vocabulary to keep in sync.
+    """
+    from bf import mjcf
+
+    model = mjcf.model()
+    assert model.nsite == len(rig.JOINTS)
+    assert [model.site(i).name for i in range(model.nsite)] == list(rig.JOINTS)
+    assert [model.body(i).name for i in range(1, model.nbody)] == list(rig.JOINTS)
+
+
+def test_the_mjcf_weighs_the_dancer():
+    """The articulated model carries the same 75 kg as the point-mass rig.
+
+    Mass comes from explicit segment inertials, not geom density: a capsule
+    that silently added its own volume mass would drift the total off the
+    dancer's weight and every force would be scaled by that error.
+    """
+    from bf import mjcf
+
+    model = mjcf.model(mass_kg=75.0)
+    assert float(model.body_mass.sum()) == pytest.approx(75.0, abs=1e-6)
+    import mujoco
+
+    capsules = [g for g in range(model.ngeom) if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_CAPSULE]
+    assert len(capsules) == 22
+    # Every jointed body carries inertia: a zero-inertia dof is a solver blow-up.
+    for i in range(1, model.nbody):
+        if model.body_jntnum[i]:
+            assert model.body_mass[i] > 0.0, model.body(i).name
+            assert model.body_inertia[i].min() > 0.0, model.body(i).name
+
+
+def test_the_deck_is_nine_tiles_of_the_breaking_square():
+    """The deck is 904 mm square (a breaking floor mat) in a 3x3 tile grid.
+
+    Nine tiles, not one slab, because the contact solver splits the ground
+    reaction per tile (`force [T, 9, 4]`); a single box could not say where
+    under the body the force acts. The top face is z=0 - the rig's deck.
+    """
+    import mujoco
+
+    from bf import mjcf
+
+    model = mjcf.model(mu=0.8)
+    boxes = [g for g in range(model.ngeom) if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX]
+    assert len(boxes) == 9
+    half = mjcf.DECK_MM / mjcf.DECK_TILES / 2.0 / 1000.0
+    for g in boxes:
+        assert model.geom_size[g][0] == pytest.approx(half, abs=1e-6)
+        assert model.geom_size[g][1] == pytest.approx(half, abs=1e-6)
+        assert model.geom_friction[g][0] == pytest.approx(0.8)
+        assert model.geom_pos[g][2] + model.geom_size[g][2] == pytest.approx(0.0)
+    xs = model.geom_pos[boxes, 0]
+    assert (xs.max() - xs.min()) + 2 * half == pytest.approx(mjcf.DECK_MM / 1000.0)
+    assert np.allclose(np.sort(model.geom_pos[boxes, 1]), np.sort(xs))
+
+
+def test_the_mjcf_stand_puts_the_rig_on_the_deck():
+    """qpos0 is the rig's neutral stand with the soles on the deck.
+
+    Every site must land exactly where build_keypoints puts its joint; a body
+    offset or a site attached to the wrong frame shows up here before any
+    dynamics run.
+    """
+    import mujoco
+
+    from bf import mjcf
+
+    model = mjcf.model()
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    kp = rig.build_keypoints(rig.Pose(pelvis=(0, 0, mjcf.STAND_PELVIS_Z_MM)))
+    for name in rig.JOINTS:
+        assert np.allclose(
+            data.site_xpos[model.site(name).id], kp[rig.IDX[name]] / 1000.0, atol=1e-7
+        ), name
+    for sole in ("l_toe", "l_heel", "r_toe", "r_heel"):
+        assert data.site_xpos[model.site(sole).id][2] == pytest.approx(0.0, abs=1e-6)
+    # The stand must be balanced: the COM projects inside the foot support,
+    # and mirror symmetry leaves no sideways bias. A capsule attached to the
+    # wrong frame drifts the COM away and this is where it shows.
+    com = data.subtree_com[1]
+    assert com[0] == pytest.approx(0.0, abs=1e-9)
+    assert -0.05 < com[1] < 0.13  # heel..toe of the sole
+    assert 0.9 < com[2] < 1.1  # a human COM sits near 55% of stature
+
+
+def test_a_knee_hinge_bends_the_shank():
+    """The shank is a child of the knee hinge, and the hinge sits at the knee.
+
+    A capsule attached one body too high would still pass the stand test - and
+    would not bend at all here. The shank length is preserved, so the hinge is a
+    rotation and not a scale.
+    """
+    import mujoco
+
+    from bf import mjcf
+
+    model = mjcf.model()
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    knee = model.site("l_knee").id
+    ankle = model.site("l_ankle").id
+    rest = data.site_xpos[ankle] - data.site_xpos[knee]
+    data.qpos[model.jnt_qposadr[model.joint("l_knee").id]] = np.radians(90.0)
+    mujoco.mj_forward(model, data)
+    bent = data.site_xpos[ankle] - data.site_xpos[knee]
+    assert np.linalg.norm(bent) == pytest.approx(np.linalg.norm(rest))
+    cos = np.dot(rest, bent) / np.linalg.norm(rest) / np.linalg.norm(bent)
+    assert np.degrees(np.arccos(np.clip(cos, -1.0, 1.0))) == pytest.approx(90.0)
+
+
+def test_the_mjcf_hinge_ranges_are_the_rigs_anatomy():
+    """The model's stops are the rig's stops, not a second opinion.
+
+    Knee and elbow are the measured hinges; the hip is the pelvis-frame cone
+    from task 1.2. If the MJCF had looser stops, the IK could fold a joint past
+    the limit the ROM gate reports, and the two layers would disagree.
+    """
+    from bf import mjcf
+
+    model = mjcf.model()
+
+    def rng(name):
+        # MuJoCo stores hinge ranges in radians; the rig speaks degrees.
+        return tuple(float(np.degrees(v)) for v in model.jnt_range[model.joint(name).id])
+
+    assert rng("l_knee") == pytest.approx(rig.JOINT_LIMITS["knee"][:2])
+    assert rng("r_elbow") == pytest.approx(rig.JOINT_LIMITS["elbow"][:2])
+    assert rng("l_hip_x") == pytest.approx(rig.HIP_LIMITS["flex"])
+    assert rng("r_hip_y") == pytest.approx(rig.HIP_LIMITS["abd"])
+
+
 def test_hinges_are_measured_against_anatomical_stops():
     """A knee or elbow past its stop is a broken body, not a hard move.
 
