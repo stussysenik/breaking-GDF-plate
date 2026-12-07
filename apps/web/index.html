@@ -171,7 +171,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
      <button data-n="0,-1,0" title="nudge −y (s)">y−</button><button data-n="0,1,0" title="nudge +y (w)">y+</button>
      <button data-n="0,0,-1" title="nudge −z (q)">z−</button><button data-n="0,0,1" title="nudge +z (e)">z+</button>
     </div>
-    <div class="row" style="margin-top:4px"><span class="u">Brush</span><input id="brush" type="number" min="0" max="30" step="1" value="0" style="width:52px" aria-label="Brush falloff in frames"></div>
+    <div class="row" style="margin-top:4px"><span class="u">Brush</span><input id="brush" type="number" min="0" max="30" step="1" value="0" style="width:52px" aria-label="Brush falloff in frames"><button id="symToggle" aria-pressed="false" title="mirror drags onto the other side (y)">Sym</button></div>
     <div class="row" style="margin-top:4px"><button id="undoEdit">Undo</button><button id="redoEdit">Redo</button><button id="revertEdit">Revert</button><span class="u" id="editnote"></span></div>
    </div>
    <div class="row" style="margin-top:4px"><button id="copyPose" title="copy the pose at this frame (⌘C)">Copy pose</button><button id="pastePose" title="paste the pose here (⌘V)">Paste</button><button id="mirrorPose" title="mirror left and right (m)">Mirror</button></div>
@@ -814,7 +814,7 @@ function rect(cx, cy, half, z, c) {
 /* ----------------------------------------------------------------- state --- */
 const S = {
   bundle: null, rec: null, frame: 0, playing: false, looping: true,
-  mass: 70, tempo: 1, tile: -1, trails: [], peels: 0, sel: -1, selSet: new Set(), region: null, showOrig: false,
+  mass: 70, tempo: 1, tile: -1, trails: [], peels: 0, sel: -1, selSet: new Set(), region: null, showOrig: false, sym: false,
   last: performance.now(),
   subject: {height: 175, mass: 70, floor: 1.2, speed: 1},
   combo: [],
@@ -1127,21 +1127,18 @@ function mirrorPoseOf(kp) {
   const names = S.bundle.joints;
   const out = kp.map(p => p.slice());
   const c = kp[names.indexOf('pelvis')][0];
-  names.forEach((n, j) => {
-    const other = n.startsWith('l_') ? 'r_' + n.slice(2) : n.startsWith('r_') ? 'l_' + n.slice(2) : null;
-    const k = other ? names.indexOf(other) : j;
-    out[j] = [2 * c - kp[k][0], kp[k][1], kp[k][2]];
+  names.forEach((_, j) => {
+    const k = partnerJoint(j), m = k >= 0 ? k : j;
+    out[j] = [2 * c - kp[m][0], kp[m][1], kp[m][2]];
   });
   return out;
 }
 function mirrorMove() {
   const r = S.rec;
   if (!r) return;
-  const names = S.bundle.joints;
   const partner = j => {
-    const n = names[j];
-    const other = n.startsWith('l_') ? 'r_' + n.slice(2) : n.startsWith('r_') ? 'l_' + n.slice(2) : null;
-    return other ? names.indexOf(other) : j;
+    const k = partnerJoint(j);
+    return k >= 0 ? k : j;
   };
   const base = (r.name || r.id).replace(/ mirrored( \d+)?$/, '');
   let id = `${base} mirrored`, n = 1;
@@ -2162,6 +2159,13 @@ function depthOf(j) {
   while (p >= 0) { d++; p = parentOf(p); }
   return d;
 }
+/* Left and right are one joint on two sides: a drag with symmetry reaches for
+   the mirrored target and a mirrored move swaps the sides. */
+function partnerJoint(j) {
+  const n = S.bundle.joints[j];
+  const other = n.startsWith('l_') ? 'r_' + n.slice(2) : n.startsWith('r_') ? 'l_' + n.slice(2) : null;
+  return other ? S.bundle.joints.indexOf(other) : -1;
+}
 /* The foot and the hand are reaches, not free points: when one is dragged the
    knee or elbow follows so both bones keep their length. Mirrors rig.two_bone_ik. */
 const IK_JOINTS = new Set(['l_ankle', 'r_ankle', 'l_wrist', 'r_wrist']);
@@ -2183,6 +2187,38 @@ function twoBoneIk(root, target, l1, l2, pole) {
   const mid = [0, 1, 2].map(i => root[i] + dir[i] * a + perp[i] / n * h);
   const end = [0, 1, 2].map(i => root[i] + dir[i] * dd);
   return {mid, end};
+}
+/* Symmetry solves the other side from the moved one: every mirrored joint
+   aims at the reflection of its partner's final position, then clamps onto
+   its own parent so both limbs keep their bone lengths. */
+function mirrorDeltas(fr, deltas) {
+  const c = fr.snap[S.bundle.joints.indexOf('pelvis')][0];
+  const targets = new Map();
+  for (const [jj, d] of deltas) {
+    const k = partnerJoint(jj);
+    if (k < 0 || k === jj || deltas.has(k) || targets.has(k)) continue;
+    targets.set(k, [2 * c - (fr.snap[jj][0] + d[0]), fr.snap[jj][1] + d[1], fr.snap[jj][2] + d[2]]);
+  }
+  if (!targets.size) return deltas;
+  const out = new Map(deltas);
+  const at = k => {
+    const d = out.get(k);
+    return d ? fr.snap[k].map((v, i) => v + d[i]) : fr.snap[k];
+  };
+  for (const k of [...targets.keys()].sort((a, b) => depthOf(a) - depthOf(b))) {
+    let want = targets.get(k);
+    const P = parentOf(k);
+    if (P >= 0) {
+      const Pp = at(P);
+      const len0 = Math.hypot(fr.snap[k][0] - fr.snap[P][0],
+        fr.snap[k][1] - fr.snap[P][1], fr.snap[k][2] - fr.snap[P][2]);
+      const dir = want.map((v, i) => v - Pp[i]);
+      const n = Math.hypot(dir[0], dir[1], dir[2]);
+      if (n > 1e-9 && len0 > 1e-9) want = dir.map((v, i) => Pp[i] + v / n * len0);
+    }
+    out.set(k, want.map((v, i) => v - fr.snap[k][i]));
+  }
+  return out;
 }
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId);
@@ -2209,6 +2245,13 @@ cv.addEventListener('pointerdown', e => {
       const chain = group
         ? [...new Set(group.flatMap(jj => [jj, ...descendantsOf(jj)]))]
         : [j, ...desc, ...(ik ? [parent] : [])];
+      /* Symmetry carries the other side in the same gesture, so the mirror
+         joints share the snapshots, the undo group and the rollback. */
+      const sym = S.sym && !group;
+      if (sym) for (const jj of [...chain]) {
+        const k = partnerJoint(jj);
+        if (k >= 0) chain.push(k);
+      }
       for (let k = -brush; k <= brush; k++) {
         const fk = f + k;
         if (fk < 0 || fk >= r.frames) continue;
@@ -2217,7 +2260,7 @@ cv.addEventListener('pointerdown', e => {
         frames.push({f: fk, w: ws[k + brush], deltas: new Map(), before,
           snap: r.keypoints[fk].map(p => p.slice())});
       }
-      jdrag = {j, f, parent, desc, ik, group, chain, mode: e.altKey ? 'depth' : 'plane', frames,
+      jdrag = {j, f, parent, desc, ik, group, sym, chain: [...new Set(chain)], mode: e.altKey ? 'depth' : 'plane', frames,
         total: [0, 0, 0],
         py: e.clientY,
         plane: new THREE.Plane().setFromNormalAndCoplanarPoint(_planeN, hit.point),
@@ -2333,6 +2376,7 @@ cv.addEventListener('pointermove', e => {
         }
         for (const jj of jdrag.chain) deltas.set(jj, delta);
       }
+      if (jdrag.sym) deltas = mirrorDeltas(fr, deltas);
       fr.deltas = deltas;
       for (const [jj, delta] of deltas) {
         for (let i = 0; i < 3; i++) r.keypoints[fr.f][jj][i] = fr.snap[jj][i] + delta[i];
@@ -2443,6 +2487,11 @@ $('origGhost').onclick = () => {
   S.showOrig = !S.showOrig;
   $('origGhost').setAttribute('aria-pressed', String(S.showOrig));
   paint();
+};
+$('symToggle').onclick = () => {
+  S.sym = !S.sym;
+  $('symToggle').setAttribute('aria-pressed', String(S.sym));
+  $('editnote').textContent = S.sym ? 'symmetry on · both sides move' : 'symmetry off';
 };
 $('scrub').oninput = e => {
   S.playing = false; $('play').textContent = 'Play';
@@ -2679,6 +2728,7 @@ addEventListener('keydown', e => {
     case 'm': if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); mirrorPose(); } break;
     case 'k': if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); toggleKey(); } break;
     case 'o': if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); $('origGhost').click(); } break;
+    case 'y': if (!e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); $('symToggle').click(); } break;
     case ',': e.preventDefault(); stepKey(-1); break;
     case '.': e.preventDefault(); stepKey(1); break;
     /* the nudge keys are world axes, so they read the same from any orbit */

@@ -587,3 +587,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - "Retime" rescales the whole move by a speed factor: frames are resampled by linear interpolation (keypoints, force, mu_req and the pre-edit copy), keys ride the same mapping, and edits are committed into the poses with the history cleared because the old frame indices stop meaning anything
 - verified in the running page: a 120-frame move with an edit at 20 and a key at 10 retimed ×2 to 61 frames with keypoints/force/mu all 61, the key at 5, edits and history cleared, and the pose at frame 10 matching an independent lerp of the old frames 19/20 to 0 error; ×0.5 then gave 121 frames
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — symmetry while posing
+
+- posing one arm or leg meant dragging the other side by hand to match, and matching by eye is never exact
+- "Sym" (key `y`) mirrors every drag onto the other side: the partner joint aims at the reflection of the moved joint's final position across the pelvis line, then clamps onto its own parent, so both limbs keep their bone lengths; the mirror joints join the same snapshots, brush weights, undo group and rollback
+- `partnerJoint` is now the one left/right mapping, reused by the whole-move mirror and `mirrorPoseOf`
+- verified in the running page through real pointer events: symmetry off left r_elbow byte-identical while l_elbow moved; on, both sides moved with max bone-length error 0, both sides in one history group of 6 triples, undo restored both; an IK ankle drag mirrored too with 0 bone-length error; on a mirrored (exactly symmetric) pose the dragged elbow and its wrist landed at 0 mm from the reflection
+- `node --check` on the extracted module script: CHECK_OK
