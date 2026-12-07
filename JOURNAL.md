@@ -824,3 +824,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `foot_frame` blended toward `side x shin` by distance, but as the side axis sweeps through the shin that cross product collapses and reverses, so the toe heading turned 0.44 per 0.1 rad of body spin in the Windmill probe (a 187 mm toe step in one frame)
 - both candidates are now weighted by their squared projection (the sine of their angle to the shin), and the fallback uses the body's up axis rather than world up, so a leg fixed in the body frame keeps a fixed foot direction however the body spins
 - measured on the same sweep: worst step 0.063, and the new test pins it under 0.1
+
+## 2026-12-07 — the windmill spins at real tempo
+
+- the Windmill is no longer a stub: `_windmill_keys()` in `moves.py` spins the body 360° in 0.84 s about a planted hand pivot (tilt 78°, 12 keys, yaw eased −6° near the seam)
+- the pelvis orbit `_WINDMILL_SPIN` is baked from the built motion as half the COM-cancelling orbit: full cancellation is a rigid spin and leaves grip 14 of the 36 N·m couple, half keeps µ at 0.72 and grip at 97.1 N·m; `test_windmill_spin_matches_the_measured_orbit` re-derives the table from `_windmill_keys` with a zero orbit, so a shape change fails instead of retuning silently
+- every pinned Windmill contract measured numerically: µ 0.72 ≤ 1.2, hip 169.7° ≥ 155° with the 150° violation reported, trunk clearance 78 mm ≥ 45, steps 98/115/135 mm at 150/175/205 cm (ratio 1.380 vs height ratio 1.367), CoP 0.0 mm, 0 unsupported frames, seam 328 mm/s ≤ 500, spin 32.1 N·m with grip 97.1 > 0.5 × spin and vertical 0.0
+- tuck scanned (0,−300,180) … (0,−240,260): the 250 mm tuck was trunk-clear but snapped 172 mm at 1750, the 150 mm tuck was snap-free but put the knee 36 mm from the spine; (0,−300,220) is the first shape passing both at all three heights
+- `make solve` regenerated `apps/web/records.json`; `make test`: 69 passed

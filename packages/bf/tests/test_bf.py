@@ -357,6 +357,27 @@ def test_keyframe_velocity_flows_through_keys():
     assert np.abs(xs).max() < 56.0, "spline overshot Toprock's authored 55 mm swing"
 
 
+def test_windmill_spin_matches_the_measured_orbit():
+    """The pelvis orbit is baked data, so prove it still equals its derivation.
+
+    _WINDMILL_SPIN is half the orbit that would put the centre of mass over the
+    hand. A change to the tuck, the tilt or the rig's mass fractions must fail
+    here instead of silently retuning the move.
+    """
+    from bf.moves import _WINDMILL_SPIN, Move, _windmill_keys
+
+    zero = ((0.0, 0.0),) * len(_WINDMILL_SPIN)
+    kp, _ = build_combo_keypoints([Move("Windmill", 0.84, _windmill_keys(zero))], 1750.0, 60.0)
+    com = (kp * rig.MASS_FRACTION[:, None]).sum(axis=1)
+    us = np.linspace(0, 1, len(kp))
+    n = len(_WINDMILL_SPIN) - 1
+    orbit = np.array(
+        [[-0.5 * np.interp(i / n, us, com[:, 0]), -0.5 * np.interp(i / n, us, com[:, 1])] for i in range(n + 1)]
+    )
+    diff = float(np.abs(orbit - np.asarray(_WINDMILL_SPIN)).max())
+    assert diff < 1.0, f"baked orbit is {diff:.1f} mm from the measured one"
+
+
 def test_a_winding_channel_keeps_its_tangent_at_the_seam():
     """A periodic channel must not stall the key before the seam.
 

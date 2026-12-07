@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .rig import Pose, anchor_for, build_keypoints
+from .rig import Pose, anchor_for, build_keypoints, rotation
 
 FPS = 60.0
 
@@ -58,6 +58,66 @@ NAN = float("nan")
 # cannot ask for a reach the body does not have.
 PLANT = (NAN, NAN, 0.0, 1.0)
 STAND = (NAN, NAN, 90.0, 1.0)
+
+_WINDMILL_SECONDS = 0.84
+_WINDMILL_TILT = 78.0
+# The yaw speeds up mid-cycle and slows at the seam; at 0.84 s a uniform spin
+# leaves the seam the one frame with the largest one-sided acceleration, and
+# the swing keeps the wrap inside the seam velocity budget (328 of 500 mm/s).
+_WINDMILL_SWING = -6.0
+_WINDMILL_TUCK = (0.0, -300.0, 220.0)
+_WINDMILL_EXT = (-300.0, -80.0, 340.0)
+# Pelvis offset per key (u = i / 12): half the orbit that would put the centre
+# of mass exactly over the hand. Full cancellation is a rigid spin with nothing
+# left for grip to supply (14 of the 36 N m spin couple), and a spin needs an
+# off-centre push; half keeps mu at 0.69 while grip carries the couple. The
+# orbit is measured from the built motion (test_windmill_spin_matches_the_
+# measured_orbit re-derives it), not fitted by hand.
+_WINDMILL_SPIN = (
+    (9.02, -97.98),
+    (50.29, -85.11),
+    (82.09, -53.75),
+    (95.78, -8.69),
+    (84.41, 39.79),
+    (47.65, 76.67),
+    (-4.46, 87.95),
+    (-54.06, 68.86),
+    (-84.60, 27.21),
+    (-88.74, -21.92),
+    (-69.04, -64.18),
+    (-33.52, -90.76),
+    (9.02, -97.98),
+)
+
+
+def _windmill_keys(
+    shift: tuple[tuple[float, float], ...] | None = None,
+) -> list[tuple[float, Pose]]:
+    orbit = _WINDMILL_SPIN if shift is None else shift
+    keys = []
+    tuck = np.asarray(_WINDMILL_TUCK, dtype=float)
+    ext = np.asarray(_WINDMILL_EXT, dtype=float)
+    for i, (dx, dy) in enumerate(orbit):
+        u = i / (len(orbit) - 1)
+        yaw = 360.0 * u + _WINDMILL_SWING * np.sin(2 * np.pi * u)
+        pelvis = np.array([dx, dy, 300.0])
+        r = rotation(yaw, _WINDMILL_TILT, 0.0)
+        keys.append(
+            (
+                u,
+                _p(
+                    tuple(pelvis),
+                    _WINDMILL_TILT,
+                    yaw,
+                    0.0,
+                    hl=PLANT,
+                    hr=(NAN, NAN, 0.0, 0.0),
+                    fl=(*(pelvis + r @ tuck), 1.0),
+                    fr=(*(pelvis + r @ ext), 1.0),
+                ),
+            )
+        )
+    return keys
 
 MOVES: tuple[Move, ...] = (
     Move(
@@ -106,25 +166,18 @@ MOVES: tuple[Move, ...] = (
         ],
         tags=("freeze", "hand-plant"),
     ),
-    # TODO(task-3.1): a real windmill rolls over one shoulder, across the upper
-    # back and out the far shoulder, with the torso pitching past horizontal.
-    # Attempting that here on the 2-DOF (yaw, tilt) trunk drove the left elbow
-    # 113 mm through the deck at 0.84 s: the pose is authored as absolute joint
-    # targets, so nothing stops it. That re-authoring is blocked on the bounded
-    # IK in physics_solve.solve_ik_sequence (openspec change
-    # real-powermove-physics-and-body, Task 2.1), which enforces floor
-    # non-penetration while solving. Kept as the slower, hovering original until
-    # then — a fake windmill that is honest about its 69 unsupported frames is
-    # better than one that is 5 frames supported and 113 mm underground.
+    # Windmill: a hand-pivot spin at real tempo. The legs keep one shape in the
+    # body frame (a tuck and an extension that never twist the feet against the
+    # shins), the yaw turns a full cycle, and the pelvis orbits so the centre of
+    # mass stays over the planted hand. The roll over the shoulder is still not
+    # modelled: the trunk is a 2-DOF (yaw, tilt) hinge, so the body spins around
+    # the hand instead of rolling across the back. _WINDMILL_SPIN is measured
+    # data (see its comment), guarded by
+    # test_windmill_spin_matches_the_measured_orbit.
     Move(
         "Windmill",
-        2.4,
-        [
-            (0.00, _p((0, 0, 300), 80, 0, hl=PLANT, fl=(200, 250, 520, 1), fr=(-200, 250, 520, 1))),
-            (0.35, _p((0, 0, 296), 82, 120, hl=PLANT, fl=(240, -160, 560, 1), fr=(-180, 240, 500, 1))),
-            (0.65, _p((0, 0, 296), 82, 240, hr=PLANT, fl=(-240, -160, 560, 1), fr=(180, 240, 500, 1))),
-            (1.00, _p((0, 0, 300), 80, 360, hl=PLANT, fl=(200, 250, 520, 1), fr=(-200, 250, 520, 1))),
-        ],
+        _WINDMILL_SECONDS,
+        _windmill_keys(),
         tags=("powermove", "rotation"),
     ),
     Move(
