@@ -511,3 +511,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - authored moves persist to localStorage (`bf.authored`, runtime fields stripped) and merge back at load; the × on their row deletes the record and its autosaved edits/keys/curves
 - verified in the running page after a cache-bypassed reload: created Authored 1 (120 static frames, lowest point 0 mm, head highest, bone lengths identical to the source record), keyed at frame 10, dragged the knee at 30, keyed, tweened with midpoint error 0 mm; after a reload the record reopened with keys [10, 30] and 80 restored edits, exported as motion-1 with no licence and authored: true; deleting it emptied the shelf and removed its autosaved edits
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — timeline key editing and stage length
+
+- keys were drawn on the scrubber but could not be touched, and every record was stuck at its baked frame count
+- key rings are now draggable (the marker moves, the frame follows) and right-clickable to delete, with the marks layer raised above the scrub input so the rings receive the pointer while the rest of the track still scrubs
+- a Frames field extends (repeating the last frame) or trims a record, refusing to cut a frame that still holds a key or an edit; authored moves persist the new length
+- verified in the running page after a cache-bypassed reload: markers [10, 20] → drag → [15, 20] → right-click → [20]; an authored move grew 120 → 180 frames (scrub max 179, bf.authored saved 180), a trim to 100 was refused while a key sat at 170, then succeeded after deleting it (frames 100, frame clamped to 99, saved 100)
+- `node --check` on the extracted module script: CHECK_OK

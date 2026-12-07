@@ -105,7 +105,7 @@ footer{height:36px;display:flex;align-items:center;gap:10px;padding:0 12px;
  border-top:1px solid var(--line);background:var(--surface);font-size:11px;color:var(--muted)}
 #track{position:relative;flex:1;height:26px;display:flex;align-items:center}
 #scrub{width:100%;accent-color:var(--acc);position:relative;z-index:2}
-#marks{position:absolute;inset:0;pointer-events:none;z-index:1}
+#marks{position:absolute;inset:0;pointer-events:none;z-index:3}
 #marks i{position:absolute;top:50%;width:1px;height:9px;margin-top:-4.5px;background:var(--hair)}
 #marks em{position:absolute;top:50%;height:13px;margin-top:-6.5px;
  background:color-mix(in oklab, var(--acc) 16%, transparent);
@@ -117,7 +117,9 @@ footer{height:36px;display:flex;align-items:center;gap:10px;padding:0 12px;
 #marks s{position:absolute;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;
  background:var(--run);border-radius:50%}
 #marks k{position:absolute;top:50%;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;
- border:1px solid var(--acc);border-radius:50%;background:var(--surface);z-index:2}
+ border:1px solid var(--acc);border-radius:50%;background:var(--surface);z-index:2;
+ pointer-events:auto;cursor:ew-resize}
+#marks k::after{content:'';position:absolute;inset:-6px}
 .foot b{color:var(--ink);font-variant-numeric:tabular-nums}
 .peel{display:flex;align-items:center;gap:5px}
 .peel input{width:64px}
@@ -173,7 +175,8 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
     <div class="row" style="margin-top:4px"><button id="undoEdit">Undo</button><button id="redoEdit">Redo</button><button id="revertEdit">Revert</button><span class="u" id="editnote"></span></div>
    </div>
    <div class="row" style="margin-top:4px"><button id="copyPose" title="copy the pose at this frame (⌘C)">Copy pose</button><button id="pastePose" title="paste the pose here (⌘V)">Paste</button><button id="mirrorPose" title="mirror left and right (m)">Mirror</button></div>
-   <div class="row" style="margin-top:4px"><button id="keyPose" title="set or remove a pose key at this frame (k)">Key</button><button id="tweenPose" title="ease between adjacent keys">Tween</button><select id="curve" aria-label="Joint easing" title="easing for the selected joint(s)"><option value="smooth">ease smooth</option><option value="linear">ease linear</option><option value="in">ease in</option><option value="out">ease out</option></select></div></div>
+   <div class="row" style="margin-top:4px"><button id="keyPose" title="set or remove a pose key at this frame (k)">Key</button><button id="tweenPose" title="ease between adjacent keys">Tween</button><select id="curve" aria-label="Joint easing" title="easing for the selected joint(s)"><option value="smooth">ease smooth</option><option value="linear">ease linear</option><option value="in">ease in</option><option value="out">ease out</option></select></div>
+    <div class="row" style="margin-top:4px"><span class="u">Frames</span><input id="frameCount" type="number" min="2" max="600" step="1" style="width:64px" aria-label="Stage length in frames"><button id="resizeFrames" title="extend or trim the stage">Set</button></div></div>
   <div class="block"><h2>Pose library</h2>
    <div class="row"><input id="poseName" placeholder="pose name" aria-label="Pose name" style="flex:1;min-width:0"><button id="poseSave" title="save the pose at this frame">Save</button></div>
    <div id="poses" class="poses"></div></div>
@@ -1071,6 +1074,39 @@ function deleteMove(r) {
   saveAuthored();
   if (S.rec === r && S.bundle.records.length) pick(S.bundle.records[0].id);
 }
+/* A stage has a length: extending repeats the last frame, trimming refuses to
+   cut a frame that still holds a key or an edit. */
+function resizeFrames() {
+  const r = S.rec;
+  if (!r) return;
+  const n = Math.max(2, Math.min(600, Math.round(+$('frameCount').value) || r.frames));
+  if (n === r.frames) return;
+  if (n < r.frames) {
+    const lastKey = r._keys && r._keys.size ? Math.max(...r._keys.keys()) : -1;
+    let lastEdit = -1;
+    if (r._edits) for (const k of r._edits.keys()) lastEdit = Math.max(lastEdit, +k.split(':')[0]);
+    const last = Math.max(lastKey, lastEdit);
+    if (last >= n) {
+      $('editnote').textContent = `cannot trim: a key or edit sits at frame ${last}`;
+      return;
+    }
+    if (!confirm(`Trim ${r.frames - n} frames?`)) return;
+  }
+  if (n < r.frames) {
+    for (const arr of [r.keypoints, r.force, r.mu_req, r._orig]) if (arr) arr.length = n;
+  } else while (r.keypoints.length < n) {
+    r.keypoints.push(r.keypoints[r.keypoints.length - 1].map(p => p.slice()));
+    if (r.force) r.force.push(r.force[r.force.length - 1].map(f => f.slice()));
+    if (r.mu_req) r.mu_req.push(0);
+    if (r._orig) r._orig.push(r._orig[r._orig.length - 1].map(p => p.slice()));
+  }
+  r.frames = n;
+  if (S.frame > n - 1) S.frame = n - 1;
+  $('scrub').max = n - 1; $('scrub').value = S.frame; $('total').textContent = n;
+  if (r.meta && r.meta.authored) saveAuthored();
+  marks(); regionUI(); paint();
+  $('editnote').textContent = `${n} frames`;
+}
 
 function comboLabel(list) { return 'Combo · ' + list.join(' → '); }
 
@@ -1115,6 +1151,7 @@ function pick(id) {
   licenseChip();
   $('total').textContent = S.rec.frames;
   $('scrub').max = S.rec.frames - 1;
+  $('frameCount').value = S.rec.frames;
   buildMoves(); renderChips(); panel(); bodyPanel(); marks(); regionUI(); paint();
   if (restored) $('editnote').textContent = `restored ${restored} saved edits`;
   if (S.rec.meta && S.rec.meta.move) loadAuthor(S.rec.meta.move);
@@ -1134,6 +1171,7 @@ function refresh() {
   licenseChip();
   $('total').textContent = S.rec.frames;
   $('scrub').max = S.rec.frames - 1;
+  $('frameCount').value = S.rec.frames;
   buildMoves(); renderChips(); panel(); bodyPanel(); marks(); paint();
   if (S.rec.meta && S.rec.meta.move) loadAuthor(S.rec.meta.move);
 }
@@ -1628,12 +1666,50 @@ function marks() {
       html += `<s style="left:${f / Math.max(r.frames - 1, 1) * 100}%"></s>`;
     }
   }
-  /* Pose keys are hollow rings: the anchors a tween eases between. */
+  /* Pose keys are hollow rings: the anchors a tween eases between. Drag one
+     to move it, right-click it to remove it. */
   if (r._keys) for (const f of r._keys.keys()) {
-    html += `<k style="left:${f / Math.max(r.frames - 1, 1) * 100}%"></k>`;
+    html += `<k data-f="${f}" title="drag to move · right-click to delete" style="left:${f / Math.max(r.frames - 1, 1) * 100}%"></k>`;
   }
   el.innerHTML = html;
 }
+
+let keyDrag = null;
+function frameAtX(x) {
+  const box = $('scrub').getBoundingClientRect(), r = S.rec;
+  return Math.max(0, Math.min(r.frames - 1, Math.round((x - box.left) / Math.max(box.width, 1) * (r.frames - 1))));
+}
+function keyMove(e) {
+  if (!keyDrag) return;
+  const r = S.rec, f = frameAtX(e.clientX);
+  if (f === keyDrag.from || r._keys.has(f)) return;
+  const pose = r._keys.get(keyDrag.from);
+  r._keys.delete(keyDrag.from);
+  r._keys.set(f, pose);
+  keyDrag.from = f;
+  S.frame = f; $('scrub').value = f;
+  marks(); saveEdits(); paint();
+}
+function keyEnd() {
+  keyDrag = null;
+  window.removeEventListener('pointermove', keyMove);
+}
+$('marks').addEventListener('pointerdown', e => {
+  const k = e.target.closest('k');
+  if (!k || !S.rec || !S.rec._keys) return;
+  e.preventDefault();
+  keyDrag = {from: +k.dataset.f};
+  window.addEventListener('pointermove', keyMove);
+  window.addEventListener('pointerup', keyEnd, {once: true});
+});
+$('marks').addEventListener('contextmenu', e => {
+  const k = e.target.closest('k');
+  if (!k || !S.rec || !S.rec._keys) return;
+  e.preventDefault();
+  S.rec._keys.delete(+k.dataset.f);
+  marks(); saveEdits(); paint();
+  $('editnote').textContent = `key removed · ${S.rec._keys.size} left`;
+});
 
 /* ---------------------------------------------------------------- camera --- */
 /* The record carries the rig's own camera (K, R, t). "Camera" puts the
@@ -1986,6 +2062,7 @@ $('keyPose').onclick = toggleKey;
 $('poseSave').onclick = savePose;
 $('curve').onchange = () => setCurve($('curve').value);
 $('newMove').onclick = newMove;
+$('resizeFrames').onclick = resizeFrames;
 loadPoses();
 $('tweenPose').onclick = tweenKeys;
 $('peels').oninput = e => { S.peels = +e.target.value; $('peelsv').textContent = S.peels; paint(); };
