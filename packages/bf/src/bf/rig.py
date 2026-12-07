@@ -119,6 +119,13 @@ CONTACTS = tuple(SURFACE_RADIUS_MM)
 CONTACT_RADIUS = np.array([SURFACE_RADIUS_MM[c] for c in CONTACTS])
 CONTACT_IDX = tuple(IDX[c] for c in CONTACTS)
 
+# The knee is not a contact surface the gate tracks, so its floor is the deck
+# plane itself, not its joint radius: a knee may touch the floor, it may not
+# pass through it. Raising this to the radius pins the joint for a stretch of
+# frames and releases it with a visible velocity pop, which reads worse than
+# the contact.
+KNEE_CLEARANCE_MM = 0.0
+
 BASE_HEIGHT_MM = 1750.0
 BASE_PELVIS_Z = 1000.0
 
@@ -356,6 +363,44 @@ def two_bone_ik(
     return mid, end, max(0.0, dist - reach)
 
 
+def clear_deck(root: np.ndarray, end: np.ndarray, mid: np.ndarray, clearance: float) -> np.ndarray:
+    """Turn a two-bone joint about its root-end axis until it clears the deck.
+
+    A folded leg can put a knee metres below the floor while both bones keep
+    their exact lengths: the bend plane is free, so the circle the middle joint
+    rides is free too. Rotating about the line through both endpoints keeps
+    every length and the hinge angle, and only changes which way the limb
+    bends. The nearest angle that reaches `clearance` is taken, so the change
+    is continuous and zero whenever the pose already clears.
+    """
+    if mid[2] >= clearance:
+        return mid
+    axis = end - root
+    n = float(np.linalg.norm(axis))
+    if n < 1e-9:
+        return mid
+    axis = axis / n
+    rel = mid - root
+    along = float(np.dot(rel, axis))
+    centre = root + axis * along
+    off = rel - axis * along
+    rho = float(np.linalg.norm(off))
+    if rho < 1e-9:
+        return mid
+    p = off / rho
+    q = np.cross(axis, p)
+    a, b = rho * p[2], rho * q[2]
+    m = float(np.hypot(a, b))
+    need = clearance - centre[2]
+    if m <= 1e-9 or need >= m:
+        return mid
+    phi = float(np.arctan2(b, a))
+    d = float(np.arccos(np.clip(need / m, -1.0, 1.0)))
+    candidates = [float(np.arctan2(np.sin(t), np.cos(t))) for t in (phi + d, phi - d)]
+    best = min(candidates, key=abs)
+    return centre + rho * (np.cos(best) * p + np.sin(best) * q)
+
+
 def ground_height(joint: str) -> float:
     """The authored z that means 'palm or sole is on the deck'.
 
@@ -474,6 +519,7 @@ def build_keypoints(
         pole = limb_pole(target - shoulder, r @ np.array([0.0, -1.0, 0.0]), poles, f"{side}_elbow")
         pole = _twisted(pole, target - shoulder, twist, f"{side}_elbow")
         elbow, hand, reach = two_bone_ik(shoulder, target, l1, l2, pole)
+        elbow = clear_deck(shoulder, hand, elbow, SURFACE_RADIUS_MM[f"{side}_elbow"])
         wrist = elbow + (hand - elbow) * (SEG["forearm"] / (SEG["forearm"] + SEG["hand"]))
         kp[IDX[f"{side}_elbow"]] = elbow
         kp[IDX[f"{side}_wrist"]] = wrist
@@ -489,6 +535,7 @@ def build_keypoints(
         knee_pole = limb_pole(ftarget - hip, r @ np.array([0.0, 1.0, 0.0]), poles, f"{side}_knee")
         knee_pole = _twisted(knee_pole, ftarget - hip, twist, f"{side}_knee")
         knee, ankle, reach = two_bone_ik(hip, ftarget, lt, ls, knee_pole)
+        knee = clear_deck(hip, ankle, knee, KNEE_CLEARANCE_MM)
         kp[IDX[f"{side}_knee"]] = knee
         kp[IDX[f"{side}_ankle"]] = ankle
         foot_blend = (pose.foot_l if side == "l" else pose.foot_r)[3]

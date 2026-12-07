@@ -401,3 +401,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `spinAt` does the same for the momentum arrow; the μ spark marker follows the continuous playhead
 - Integer frames stay exact (u < 1e-6 short-circuits), and keyframe-keyed things (nudge edits, onion peels, region marks) keep their integer frame
 - Verified in the running page (cache-bypassed reload): at frame 30.5 the summed pad opacity sat 8e-6 from the midpoint of frames 30 and 31 (14.87598 / 14.87824 / 14.88049), and the μ marker x was exactly the midpoint (25.21 / 25.63 / 26.05); `node --check` green
+
+## 2026-12-07 — keep knees out of the deck
+
+- Baked records put knees below the floor plane (Six-step −86 mm, Chair freeze −32, Combo −30/−24): a deeply folded leg keeps both bone lengths exact while the bend plane is free, so the pole direction can swing the knee metres under the deck
+- `clear_deck` in `packages/bf/src/bf/rig.py` now rotates the middle joint about the root→end axis (lengths and hinge angle preserved) only when it is below the deck; applied to knees (floor = deck plane) and elbows (floor = elbow radius)
+- Clearance 40 mm was tried first and rejected: it pins the joint for six frames and releases with a 99 mm/frame pop; the deck plane keeps the max joint step at the pre-existing 72.8 (Chair) with no negative knee z anywhere
+- Side effect is a win: required friction dropped on every record (Chair 0.709 → 0.34, Combo 7.8 → 3.0) because the under-floor fold was demanding impossible grip; Gate 1 statuses unchanged (Toprock/Six-step/Chair PASS, Windmill/Flare/Airflare/Combo FAIL as before)
+- `make test` 61 passed; `make solve` rewrote `apps/web/records.json`
