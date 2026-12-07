@@ -131,9 +131,7 @@ def render(
 
     rng = np.random.default_rng(seed)
     if noise_px > 0.0:
-        out[:, mask] += rng.normal(0.0, noise_px, size=(int(mask.sum()) * 2,)).reshape(
-            kp.shape[0], int(mask.sum()), 2
-        )
+        out[:, mask] += rng.normal(0.0, noise_px, size=(kp.shape[0], int(mask.sum()), 2))
     if dropout > 0.0:
         drop = rng.random((kp.shape[0], int(mask.sum()))) < dropout
         out[:, mask] = np.where(drop[..., None], np.nan, out[:, mask])
@@ -238,13 +236,26 @@ def trial(
     dropout: float = 0.0,
     seed: int = 0,
     lift_kwargs: dict | None = None,
+    solver: str = "tree",
 ) -> Trial:
-    """Project known 3D, lift it back, and measure the difference."""
+    """Project known 3D, lift it back, and measure the difference.
+
+    `solver` selects the lifter under test: `tree` is the shipped one, and
+    `trajectory` is `bf.lift3d` (P1, measured and not promoted - see its
+    module docstring for why). The bench outside this argument is immutable.
+    """
     pixels, observed = render(
         keypoints_mm, camera, noise_px=noise_px, dropout=dropout, seed=seed
     )
     kw = dict(lift_kwargs or {})
-    res = lift(pixels, height_mm=height_mm, **kw)
+    if solver == "trajectory":
+        from .lift3d import lift_trajectory as runner
+
+        res = runner(pixels, height_mm=height_mm, **kw)
+    elif solver == "tree":
+        res = lift(pixels, height_mm=height_mm, **kw)
+    else:
+        raise ValueError(f"unknown lifter {solver!r}; expected 'tree' or 'trajectory'")
     numbers = metrics(
         res.keypoints,
         keypoints_mm,

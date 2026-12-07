@@ -6,10 +6,11 @@
 <title>BREAKFLOOR — move workbench</title>
 <style>
 :root{--paper:#fbfaf7;--surface:#fff;--ink:#17181a;--muted:#6f6f68;--line:#c9c5bd;
- --hair:#e4e0d8;--acc:#a6402c;--run:#0a7f5a;--idle:#9a968e;
+ --hair:#e4e0d8;--acc:#a6402c;--run:#0a7f5a;--idle:#9a968e;--skin:#4e5257;
  --font:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 [data-theme=dark]{--paper:#15171a;--surface:#1c1f23;--ink:#e8e6df;--muted:#96928a;
- --line:#3a3d42;--hair:#292c31;--acc:#d9684c;--run:#4cc9a0;--idle:#67645e}
+ --line:#3a3d42;--hair:#292c31;--acc:#d9684c;--run:#4cc9a0;--idle:#67645e;
+ --skin:#a3a7ad}
 *{box-sizing:border-box;margin:0;padding:0}html,body{height:100%}
 body{background:var(--paper);color:var(--ink);font:12px/1.45 var(--font);letter-spacing:.01em;overflow:hidden}
 button{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);
@@ -310,18 +311,24 @@ const LIMB_R = {spine: .062, chest: .074, neck: .030, head: .026, clavicle: .020
 const JOINT_R = {head: .052, chest: .060, pelvis: .052, spine: .050, neck: .028,
   clavicle: .020, shoulder: .034, elbow: .027, wrist: .021, hand: .019,
   hip: .044, knee: .046, ankle: .027, heel: .017, toe: .016};
-const JOINT_S = {chest: [1.28, 1, .78], pelvis: [1.18, 1, .82], head: [.92, 1.05, 1],
+const JOINT_S = {chest: [1.28, 1, .78], pelvis: [1.18, 1, .82], head: [.85, 1.05, 1.25],
   hand: [1.15, 1, .55], heel: [1, 1, .6], toe: [1, 1, .55]};
 
 const mannequin = new THREE.Group();
 scene.add(mannequin);
 const skinMat = new THREE.MeshStandardMaterial({
-  color: color('--ink'), roughness: .82, metalness: 0});
+  color: color('--skin'), roughness: .72, metalness: .06});
+/* The sternum is the facing cue: a body is symmetric about its spine, so one
+   mark on the chest's anterior surface is what tells front from back. */
+const cueMat = new THREE.MeshStandardMaterial({
+  color: color('--ink'), roughness: .55, metalness: 0});
 const limbGeo = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true);
 const jointGeo = new THREE.SphereGeometry(1, 14, 10);
 const limbs = [], joints = [];
 for (let i = 0; i < 24; i++) { const m = new THREE.Mesh(limbGeo, skinMat); m.userData.bone = i; mannequin.add(m); limbs.push(m); }
 for (let i = 0; i < 25; i++) { const m = new THREE.Mesh(jointGeo, skinMat); m.userData.joint = i; mannequin.add(m); joints.push(m); }
+const sternum = new THREE.Mesh(jointGeo, cueMat);
+mannequin.add(sternum);
 
 /* Z-up world: the camera has always been the odd one out, never the geometry. */
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8a857c, 1.35));
@@ -382,7 +389,16 @@ function weave(cv) {
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _dir = new THREE.Vector3(), _mid = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _ax = new THREE.Vector3(), _ay = new THREE.Vector3(), _az = new THREE.Vector3(),
+  _basis = new THREE.Matrix4(), _torsoQ = new THREE.Quaternion(), _headQ = new THREE.Quaternion();
 const baseName = n => n.replace(/^[lr]_/, '');
+/* A shaped joint rides the body, never the world: the chest is wide across the
+   shoulders and flat down the spine whichever way the b-boy faces, and the
+   head keeps its long axis up the neck in a freeze as in a toprock. */
+function basisQ(q, x, y, z) {
+  _basis.makeBasis(x, y, z);
+  return q.setFromRotationMatrix(_basis);
+}
 function poseBody(kp, h) {
   const k = h / 1750, b = S.bundle;
   for (let i = 0; i < b.bones.length; i++) {
@@ -397,12 +413,38 @@ function poseBody(kp, h) {
     const r = (LIMB_R[baseName(b.joints[c])] || .025) * 1750 * k;
     m.scale.set(r, len, r);
   }
+  const at = n => kp[b.joints.indexOf(n)];
+  const axis = (v, a, c) => v.set(a[0] - c[0], a[1] - c[1], a[2] - c[2]);
+  axis(_az, at('chest'), at('pelvis'));
+  if (_az.lengthSq() < 1e-12) _az.set(0, 0, 1);
+  _az.normalize();
+  axis(_ax, at('l_hip'), at('r_hip'));
+  _ax.addScaledVector(_az, -_ax.dot(_az));
+  if (_ax.lengthSq() < 1e-12) _ax.set(1, 0, 0);
+  _ax.normalize();
+  _ay.crossVectors(_az, _ax);
+  basisQ(_torsoQ, _ax, _ay, _az);
+  axis(_az, at('head'), at('neck'));
+  if (_az.lengthSq() < 1e-12) _az.set(0, 0, 1);
+  _az.normalize();
+  _ax.addScaledVector(_az, -_ax.dot(_az));
+  if (_ax.lengthSq() < 1e-12) _ax.set(1, 0, 0);
+  _ax.normalize();
+  _ay.crossVectors(_az, _ax);
+  basisQ(_headQ, _ax, _ay, _az);
   for (let i = 0; i < b.joints.length; i++) {
     const n = baseName(b.joints[i]), p = kp[i], m = joints[i];
     m.position.set(p[0], p[1], p[2]);
     const r = (JOINT_R[n] || .018) * 1750 * k, s = JOINT_S[n] || [1, 1, 1];
     m.scale.set(r * s[0], r * s[1], r * s[2]);
+    if (n === 'chest' || n === 'pelvis') m.quaternion.copy(_torsoQ);
+    else if (n === 'head') m.quaternion.copy(_headQ);
   }
+  /* _ay points behind the body, so the chest's front surface is at -_ay. */
+  const rc = (JOINT_R.chest || .06) * 1750 * k;
+  sternum.position.copy(at('chest')).addScaledVector(_ay, -rc * .97);
+  sternum.quaternion.copy(_torsoQ);
+  sternum.scale.set(rc * .10, rc * .07, rc * .40);
 }
 
 /* --------------------------------------------------- body · segment mass --- */
@@ -1704,6 +1746,29 @@ function licenseChip() {
     : lic);
 }
 
+/* A move is framed by what it actually occupies: a toprock and a flare have
+   different heights, so one fixed camera either clips the big move or shrinks
+   the small one to a dot. Yaw and pitch stay the user's; only target and
+   distance follow the record's bounds. */
+function fitCamera(rec) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  const step = Math.max(1, Math.floor(rec.frames / 120));
+  for (let f = 0; f < rec.frames; f += step) {
+    for (const p of rec.keypoints[f]) {
+      for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]); }
+    }
+  }
+  if (!lo.every(Number.isFinite) || !hi.every(Number.isFinite)) return;
+  cam.target.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
+  const vfov = camera.fov * Math.PI / 180;
+  const aspect = Math.max(camera.aspect, 0.01);
+  const halfH = (hi[2] - lo[2]) / 2 * 1.25;
+  const halfW = Math.max(hi[0] - lo[0], hi[1] - lo[1]) / 2 * 1.25;
+  cam.dist = Math.max(900, Math.min(9000,
+    Math.max(halfH / Math.tan(vfov / 2), halfW / Math.tan(vfov / 2) / aspect)));
+  applyCamera();
+}
+
 function pick(id) {
   const rec = S.bundle.records.find(r => r.id === id);
   if (!rec) return;
@@ -1721,6 +1786,7 @@ function pick(id) {
   $('scrub').max = S.rec.frames - 1;
   $('frameCount').value = S.rec.frames;
   buildMoves(); renderChips(); panel(); bodyPanel(); marks(); regionUI(); paint(); posRow(); renderVersions();
+  if (cam.view !== 'cam') fitCamera(S.rec);
   if (restored) $('editnote').textContent = `restored ${restored} saved edits`;
   if (S.rec.meta && S.rec.meta.move) loadAuthor(S.rec.meta.move);
   if (SOLVE.live && !matches(rec)) {
@@ -3503,7 +3569,8 @@ $('theme').onclick = () => {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   $('theme').setAttribute('aria-pressed', String(dark));
   scene.background = color('--surface');
-  skinMat.color.copy(color('--ink'));
+  skinMat.color.copy(color('--skin'));
+  cueMat.color.copy(color('--ink'));
   weave(tatamiTex.image); tatamiTex.needsUpdate = true;
   paint();
   drawWave();
@@ -3528,8 +3595,19 @@ function deckGeometry() {
   }
   return {tiles, cells};
 }
+/* A capture is raw: gravity-aligned, but its floor sits wherever the clip
+   put it. The motion contract leaves alignment to each consumer, so the deck
+   here is the level of the stored floor points; records already in the deck
+   frame carry none and play as they are. */
+function onDeck(m, kp) {
+  const floor = m.frame === 'capture' && Array.isArray(m.floor_points) ? m.floor_points : [];
+  if (!floor.length) return kp;
+  const zs = floor.map(p => p[2]).sort((a, b) => a - b);
+  const z = zs[zs.length >> 1];
+  return kp.map(f => f.map(([x, y, zz]) => [x, y, zz - z]));
+}
 function motionBundle(m, label) {
-  const kp = m.keypoints || m.frames;
+  const kp = onDeck(m, m.keypoints || m.frames);
   const {tiles, cells} = deckGeometry();
   const zeroForce = kp.map(() => Array.from({length: 9}, () => [0, 0, 0, 0]));
   const cam = m.camera ? {K: [m.camera.K], R: [m.camera.R], t: [m.camera.t]} : {};
@@ -3572,6 +3650,19 @@ function coerce(data, label) {
     deck_mm: data.deck_mm || 904, tile_pitch_mm: data.tile_pitch_mm || 300,
     records: [{...data, id: label || data.source || 'record'}],
   };
+}
+/* Captured 3D motion exported as motion-1 rides along with the baked moves:
+   the clip stays out of records.json, which the solver rewrites each run. */
+const CAPTURES = ['cmu-85-05.json', 'cmu-85-06.json', 'cmu-85-08.json', 'cmu-85-10.json', 'cmu-85-14.json'];
+async function loadCaptures(bundle) {
+  for (const name of CAPTURES) {
+    try {
+      const res = await fetch(`./${name}`, {cache: 'no-store'});
+      if (!res.ok) continue;
+      for (const rec of coerce(await res.json(), name.replace(/\.json$/, '')).records)
+        if (!bundle.records.some(x => x.id === rec.id)) bundle.records.push(rec);
+    } catch {}
+  }
 }
 
 /* A BVH is the animation format every 3D tool writes: a joint hierarchy plus
@@ -3963,10 +4054,13 @@ const from = wanted || './records.json';
 // or a camera that no longer exists.
 fetch(from, {cache: 'no-store'})
   .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-  .then(data => {
+  .then(async data => {
     const bundle = coerce(data, wanted ? wanted.split('/').pop() : null);
     /* authored moves are local work, not part of the baked library */
-    if (!wanted) loadAuthored(bundle);
+    if (!wanted) {
+      loadAuthored(bundle);
+      await loadCaptures(bundle);
+    }
     load(bundle);
     // Is the live solver behind this page? If yes the sliders become real.
     return fetch('./health', {cache: 'no-store'})

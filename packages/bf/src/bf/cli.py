@@ -315,6 +315,7 @@ def cmd_liftbench(args) -> int:
                     dropout=args.dropout,
                     seed=args.seed,
                     lift_kwargs={"quantile": args.q, "spike_window": args.spike},
+                    solver=args.solver,
                 )
             )
     if args.json:
@@ -469,6 +470,12 @@ def build_parser() -> argparse.ArgumentParser:
     lb.add_argument("--q", type=float, default=0.9)
     lb.add_argument("--spike", type=int, default=0)
     lb.add_argument("--height", type=float, default=1750.0)
+    lb.add_argument(
+        "--solver",
+        default="tree",
+        choices=("tree", "trajectory"),
+        help="which lifter to score: the shipped tree pass or bf.lift3d",
+    )
     lb.add_argument("--json", action="store_true")
     lb.set_defaults(func=cmd_liftbench)
 

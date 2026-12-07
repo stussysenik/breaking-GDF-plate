@@ -190,14 +190,24 @@ def load_motion(path: str | Path) -> dict:
             f"{path.name} is a video and this machine cannot pose it: {reason}"
             + ("" if ok else ". Nothing was guessed from the pixels.")
         )
-    m = motion_file.read(path)
+    if path.suffix.lower() == ".bvh":
+        from .bvh import load as load_bvh
+
+        m = load_bvh(path)
+    elif path.suffix.lower() == ".npz":
+        from .aist import load as load_aist
+
+        m = load_aist(path)
+    else:
+        m = motion_file.read(path)
     return {
         "keypoints": m.keypoints,
         "fps": m.fps,
         "subject_height_mm": m.subject_height_mm,
         "camera": m.camera,
         "floor_points": m.floor_points,
-        "source_name": path.stem if m.source == "unknown" else m.source,
+        "source_name": path.stem if m.source in ("unknown", "bvh", "smpl") else m.source,
+        "extractor": {"bvh": "bvh capture", "smpl": "aist smpl"}.get(m.source),
     }
 
 
@@ -235,7 +245,8 @@ def retarget(
         "floor_residual_mm": alignment["residual_mm"],
         "floor_points": int(len(cloud)),
         "retarget": f"{motion['subject_height_mm']:.0f} -> {target_mm:.0f} mm",
-        "extractor": "external (GVHMR/SMPL-X on the capture machine)",
+        "extractor": motion["extractor"]
+        or "external (GVHMR/SMPL-X on the capture machine)",
         "capture": motion["source_name"],
     }
     camera = motion["camera"]

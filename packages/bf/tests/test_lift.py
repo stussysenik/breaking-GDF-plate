@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from bf.brace import COCO, Segment, to_bf
-from bf.lift import despike, estimate_scale, lift, stature_px
+from bf.lift import _bridge_teleports, despike, estimate_scale, lift, stature_px
 from bf.rig import BASE_HEIGHT_MM, IDX, Pose, build_keypoints
 
 
@@ -113,3 +113,19 @@ def test_despike_removes_a_one_frame_detector_loss():
     out = despike(pts, window=5, k=4.0)
     assert out[4, IDX["l_ankle"], 1] == pytest.approx(10.0)
     assert np.array_equal(out[:, IDX["l_ankle"], 1], [0, 2, 4, 6, 10, 10, 12, 14, 16])
+
+
+def test_bridge_spreads_a_sustained_teleport():
+    pts = np.zeros((40, 25, 2))
+    pts[:, IDX["l_ankle"], 0] = np.arange(40) * 3.0
+    pts[20:, IDX["l_ankle"], 0] += 900.0  # the track re-identifies 900 px away and stays
+    out = _bridge_teleports(pts)
+    assert np.isnan(out[20:29, IDX["l_ankle"], 0]).all()
+    assert np.array_equal(out[:20], pts[:20]) and np.array_equal(out[29:], pts[29:])
+
+
+def test_bridge_leaves_real_fast_motion_alone():
+    pts = np.zeros((40, 25, 2))
+    t = np.arange(40)
+    pts[:, IDX["l_ankle"], 0] = -700.0 * np.exp(-((t - 20.0) ** 2) / 50.0)  # a fast kick: fast neighbours
+    assert np.array_equal(_bridge_teleports(pts), pts)

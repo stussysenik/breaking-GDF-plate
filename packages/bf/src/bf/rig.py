@@ -320,6 +320,26 @@ def _unit(v: np.ndarray) -> np.ndarray:
     return v / n if n > 1e-9 else np.array([0.0, 0.0, 1.0])
 
 
+def foot_points(
+    ankle: np.ndarray, toes: np.ndarray, side_axis: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """(heel, toe) from one ankle and the foot's forward direction.
+
+    The one foot construction: the lateral axis is perpendicular to the foot
+    and up (the body's side when the foot is vertical), the sole perpendicular
+    to both, and the sole's surface sits `foot_height` under the ankle.
+    """
+    toes = _unit(toes)
+    up = np.array([0.0, 0.0, 1.0])
+    lateral = np.cross(toes, up)
+    if np.linalg.norm(lateral) < 1e-6:  # vertical foot
+        lateral = np.cross(toes, side_axis)
+    lateral = _unit(lateral)
+    sole = np.cross(toes, lateral)
+    base = ankle + sole * SEG["foot_height"]
+    return base - toes * SEG["foot_back"], base + toes * SEG["foot_front"]
+
+
 def swing_rotation(u0: np.ndarray, u1: np.ndarray) -> np.ndarray:
     """Minimal rotation taking direction u0 to u1 (Rodrigues)."""
     a, b = _unit(u0), _unit(u1)

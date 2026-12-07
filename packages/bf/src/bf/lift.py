@@ -86,6 +86,34 @@ def _lengths(height_mm: float = BASE_HEIGHT_MM) -> dict[tuple[str, str], float]:
     return out
 
 
+def _bridge_teleports(points: np.ndarray, cap: int = 12, ratio: float = 5.0, min_px: float = 600.0) -> np.ndarray:
+    """Mark the frames after a tracking teleport as missing, so the fill ramps.
+
+    A detector that loses a limb re-identifies it elsewhere: one step far above
+    the joint's own local speed, then a normal track at the new place. Neither
+    side is provably right, so the jump is spread over a short bridge instead
+    of being trusted or discarded. Real fast motion has fast neighbours and
+    fails the ratio test; a teleport has quiet ones.
+    """
+    out = points.copy()
+    T = len(out)
+    for j in range(out.shape[1]):
+        step = np.linalg.norm(np.diff(out[:, j], axis=0), axis=1)
+        ok = ~np.isnan(step)
+        for t in range(2, T - 2):
+            if not ok[t] or step[t] < min_px:
+                continue
+            lo, hi = max(0, t - 5), min(T - 1, t + 6)
+            neigh = step[lo:hi][ok[lo:hi]]
+            neigh = neigh[np.arange(lo, hi)[ok[lo:hi]] != t] if len(neigh) > 1 else neigh
+            base = float(np.median(neigh)) if len(neigh) else 0.0
+            if step[t] <= ratio * max(base, 1.0):
+                continue
+            span = min(cap, max(2, int(np.ceil(step[t] / 100.0)) - 1), T - 2 - t)
+            out[t + 1 : t + 1 + span, j] = np.nan
+    return out
+
+
 def _interp(points: np.ndarray) -> np.ndarray:
     """Fill NaNs across time per joint; joints never seen stay NaN."""
     out = points.copy()
@@ -220,6 +248,29 @@ def _place_tree(x: np.ndarray, obs: np.ndarray, lengths: dict, prev_dy: dict) ->
     return np.stack([pos[name] for name in JOINTS])
 
 
+def _despike_depth(x: np.ndarray, window: int = 5, k: float = 4.0) -> np.ndarray:
+    """Hampel over each joint's depth: a one-frame branch flip is not motion.
+
+    The tree pass picks the depth branch frame by frame, so one ambiguous span
+    flips a limb to the other side and back -- an 850 mm step at 30 fps, which
+    no limb makes. x,z are measurements and are left alone; only depth is
+    filtered, and the caller re-projects to restore bone lengths afterwards.
+    """
+    out = x.copy()
+    half = window // 2
+    y = out[:, :, 1]
+    for j in range(y.shape[1]):
+        col = y[:, j]
+        for i in range(len(col)):
+            lo, hi = max(0, i - half), min(len(col), i + half + 1)
+            win = col[lo:hi]
+            m = float(np.median(win))
+            mad = float(np.median(np.abs(win - m))) * 1.4826
+            if mad > 0 and abs(col[i] - m) > k * mad:
+                out[i, j, 1] = m
+    return out
+
+
 def _project(x: np.ndarray, obs: np.ndarray, lengths: dict, iterations: int = 400, settle: int = 50) -> np.ndarray:
     """Position-based pass over the whole sequence: exact bone lengths, robustly
     pinned observations. Vectorised over time so the iteration count is cheap.
@@ -279,10 +330,13 @@ def lift(
     iterations: int = 1200,
     quantile: float = 0.9,
     spike_window: int = 0,
+    bridge: int = 12,
 ) -> LiftResult:
     """Lift (T,25,2) pixel observations into (T,25,3) millimetres."""
     if spike_window:
         points = despike(points, window=spike_window)
+    if bridge:
+        points = _bridge_teleports(points, cap=bridge)
     points = _interp(np.asarray(points, dtype=np.float64))
     seen = ~np.isnan(points[:, :, 0])
     if not seen[:, IDX["pelvis"]].any():
@@ -310,6 +364,7 @@ def lift(
         raw[t] = _place_tree(x, obs[t], lengths, prev_dy)
         prev = raw[t]
     out = _project(raw, obs, lengths, iterations)
+    out = _project(_despike_depth(out), obs, lengths, iterations=400)
     out[:, :, 1] -= out[:, IDX["pelvis"], 1][:, None]  # depth relative to the pelvis
 
     # Measure what the result claims, before the world is re-centred: the

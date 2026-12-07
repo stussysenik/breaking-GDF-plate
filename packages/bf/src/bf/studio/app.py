@@ -1,4 +1,8 @@
-"""Desktop workbench entry point: GLFW + ImGui + ModernGL, solver off-thread."""
+"""Desktop workbench entry point: GLFW + ImGui + ModernGL, solver off-thread.
+
+Diagnostic inspection only: the product surface is `apps/web`, served by
+`bf serve`. This window stays a developer tool; new user features go there.
+"""
 
 from __future__ import annotations
 
