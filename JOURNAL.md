@@ -650,3 +650,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - versions ride the workspace backup (both regexes now cover `bf.versions:`) and are removed with their move
 - verified in the running page: a snapshot taken mid-edit, mutated by two nudges plus a key plus a curve change, restored to 0 mm pose error with identical edit keys (delta diff 0.005 mm, the snapshot rounding), identical key frames and curves, cleared history and the note "restored checkpoint · undo cleared"; after a real reload the pose still matched the snapshot to 0 mm; a tampered 125-frame version on a 120-frame stage was refused with the pose untouched; nine saves kept 8 rows in the store and 8 in the list; the backup file contained `bf.versions:`; deleting an authored move removed its version store
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — record the stage
+
+- a share link was measured impractical first: a typical 120-frame motion exports at 36 KB of base64 even after gzip (81.8 KB raw → 27.5 KB gz), so sharing the *result* as video beats sharing the data
+- the Record button captures the canvas at the record's own fps with MediaRecorder while the stage plays the region once with looping held off, then downloads `breakfloor-<id>-f<lo>-<hi>.webm` (vp9, 8 Mbps)
+- stopping pauses playback and paints once before writing the result: the note is a live readout during play (`selReadout → editNote` every frame), so a message written while the stage still runs is erased by the next frame
+- `downloadText` was split into `downloadBlob` + a one-line wrapper so the video and the JSON backups share one download path
+- verified in the running page: a 10–40 pass ended exactly on frame 40 with playing false and looping restored true, the note reading "recorded 0.2 MB · f 10–40"; the blob opened with the EBML magic (26 69 223 163) at 215,734 bytes; a manual stop after 400 ms of a full-stage pass still produced 157,732 bytes and the note "recorded 0.2 MB · f 0–119" survived, with playback paused and the button back to Record
+- `node --check` on the extracted module script: CHECK_OK

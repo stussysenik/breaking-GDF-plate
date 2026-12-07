@@ -145,6 +145,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
  <span class="spacer"></span>
  <span id="now" class="tag">no record</span><span id="lic" class="tag lic" hidden></span>
  <button id="play">Play</button><button id="step">Step</button><button id="reset">Reset</button>
+ <button id="record" title="record one pass of the region as video">Record</button>
  <button id="vTrack" aria-pressed="true">Track</button><button id="vFront" aria-pressed="false">Front</button>
  <button id="vSide" aria-pressed="false">Side</button><button id="vPlan" aria-pressed="false">Plan</button>
  <button id="vForce" aria-pressed="false">Force</button>
@@ -1973,12 +1974,15 @@ function readouts(f, force, bwN, r) {
   ].map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('');
 }
 
-function downloadText(name, text, type = 'application/json') {
+function downloadBlob(name, blob) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], {type}));
+  a.href = URL.createObjectURL(blob);
   a.download = name;
   a.click();
   URL.revokeObjectURL(a.href);
+}
+function downloadText(name, text, type = 'application/json') {
+  downloadBlob(name, new Blob([text], {type}));
 }
 
 /* ------------------------------------------------------------- versions --- */
@@ -2745,6 +2749,7 @@ $('play').onclick = () => {
 };
 $('step').onclick = () => { S.playing = false; $('play').textContent = 'Play';
   S.frame = Math.min(S.frame + 1, S.rec.frames - 1); paint(); };
+$('record').onclick = recordStage;
 $('reset').onclick = () => { S.frame = 0; S.trails = []; paint(); };
 $('loop').onclick = () => { S.looping = !S.looping;
   $('loop').setAttribute('aria-pressed', String(S.looping)); };
@@ -2981,6 +2986,52 @@ addEventListener('drop', e => {
   rd.readAsText(file);
 });
 
+/* ---------------------------------------------------------------- record --- */
+/* One pass of the region as WebM. The canvas is captured at the record's own
+   fps while the stage plays the region once with looping held off, so the clip
+   is exactly what the viewport showed. Recording while a drag is live would
+   capture half-poses, so the button is the only entry point. */
+let rec = null, recLoop = null;
+function recordStage() {
+  const r = S.rec;
+  if (rec) { if (rec.state === 'recording') rec.stop(); return; }
+  if (!r || typeof MediaRecorder === 'undefined' || !renderer.domElement.captureStream) {
+    $('editnote').textContent = 'video recording is not supported in this browser';
+    return;
+  }
+  const {lo, hi} = bounds();
+  const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+    .find(m => MediaRecorder.isTypeSupported(m)) || '';
+  const chunks = [];
+  rec = new MediaRecorder(renderer.domElement.captureStream(r.fps),
+    mime ? {mimeType: mime, videoBitsPerSecond: 8e6} : undefined);
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  rec.onstop = () => {
+    const blob = new Blob(chunks, {type: 'video/webm'});
+    downloadBlob(`breakfloor-${r.id.replace(/\W+/g, '-')}-f${lo}-${hi}.webm`, blob);
+    rec = null;
+    S.looping = recLoop;
+    $('loop').setAttribute('aria-pressed', String(S.looping));
+    $('record').textContent = 'Record';
+    /* The note is a live readout during playback, so halt and settle the view
+       before writing the result, or the next frame's readout erases it. */
+    S.playing = false;
+    $('play').textContent = 'Play';
+    $('state').textContent = 'paused';
+    paint();
+    $('editnote').textContent = `recorded ${(blob.size / 1e6).toFixed(1)} MB · f ${lo}–${hi}`;
+  };
+  recLoop = S.looping;
+  S.looping = false;
+  S.frame = lo; S.trails = [];
+  S.playing = true;
+  $('play').textContent = 'Pause';
+  $('state').textContent = 'recording';
+  rec.start();
+  $('record').textContent = 'Stop';
+  $('editnote').textContent = `recording · f ${lo}–${hi}`;
+}
+
 /* ------------------------------------------------------------------ loop --- */
 function tick(now) {
   const dt = Math.min((now - S.last) / 1000, 0.2);
@@ -2995,6 +3046,7 @@ function tick(now) {
     }
     paint();
   }
+  if (rec && !S.playing && rec.state === 'recording') rec.stop();
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
 }
