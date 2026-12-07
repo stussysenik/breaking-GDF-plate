@@ -767,12 +767,20 @@ function forceAt(frame) {
 }
 
 /* ------------------------------------------------------------ draw frame --- */
+/* A record is samples of one continuous move. Read between the samples so a
+   fast display or a slow tempo never steps; an integer frame stays exact. */
+function frameAt(r, t) {
+  const f = Math.floor(t), u = t - f, g = Math.min(f + 1, r.frames - 1);
+  const a = r.keypoints[f], b = r.keypoints[g];
+  return a.map((p, i) => p.map((v, k) => v + (b[i][k] - v) * u));
+}
+
 function paint() {
   if (!S.rec) return;
   const b = S.bundle, r = S.rec;
   S.frame = Math.max(0, Math.min(S.frame, r.frames - 1));
   const f = Math.floor(S.frame);
-  const kp = r.keypoints[f];
+  const kp = frameAt(r, S.frame);
   const force = forceAt(f);
   const bwN = S.mass * 9.81;
 
