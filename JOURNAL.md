@@ -290,3 +290,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Baseline on `brace_2013` (q 0.9, no despike): **J 260.38**. Toprock bone 481 mm / snap 1007, footwork bone 236 / unsupported 929 of 1012, powermove bone 758 / unsupported 652 of 725. Every segment FAILs Gate 1
 - Despiking (Hampel 5) moves J to 259.63: it helps the toprock snap (1007 -> 880) and changes little else. The dominant term is bone consistency, not detector noise
 - The honest read: 2D reprojection is exact by construction, so bone error measures how far the observed 2D is from being consistent with the rig's proportions. That is the next lever, and it is a design question about the rig, not a tuning knob
+
+## 2026-12-07 — the scale sweep prefers a degenerate body
+
+- First loop iteration, on the fixed bench: J falls monotonically as the scale quantile rises — q 0.60 / 0.70 / 0.80 / 0.90 / 0.95 / 1.00 gives 461.7 / 392.8 / 336.8 / 259.6 / 194.1 / **19.9**. The best is not the right answer
+- Why it is degenerate: q=1.0 is the smallest scale that makes every observed bone span fit inside its nominal length, so it removes every clamp by shrinking the body in millimetres until all limbs are deeply foreshortened. Bone consistency improves while the body stops being dancer-sized. The bench has no stature anchor, so it cannot tell the difference
+- A proportion check against the same three segments says the rig is closer to BRACE than expected: BRACE's p95 spans give each limb 0.94-1.16 of the rig's share of the skeleton (left forearm 1.16, right upper arm 0.95). Reshaping `SEG` is not the first lever
+- The remaining bone error is outlier-driven: one left ankle jumped 186 px in a single frame, and a hard pin turns that excess into a neighbouring bone's error. Next lever is robust pinning plus a stature term, one change, measured against J
