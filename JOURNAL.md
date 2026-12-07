@@ -495,3 +495,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - the joint list travels with each pose and an insert is refused on a record with a different skeleton
 - verified in the running page after a cache-bypassed reload: saved a pose on one record, switched to Toprock through the move library, inserted at frame 12 with target error 0 mm across 25 joints, one grouped entry of 25 triples, undo exact (3.6e-15 mm), shelf back to 0 after deleting the probe
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — per-joint easing
+
+- the tween applied one smoothstep to every joint, so a planted foot drifted as softly as the torso
+- each joint now carries its own easing (smooth default, linear, in, out); the select beside Key/Tween sets it for the selected joint or the whole selection, and the body panel reflects the current joint's curve
+- curves autosave with the edits (`bf.curves:${id}`), ride in `meta.curves` keyed by joint name on export, and are restored on motion import
+- verified in the running page after a cache-bypassed reload: keys at frames 10 and 20, ankle set to linear, tween at frame 13 matched linear for the ankle (error 0 mm) and smoothstep for the head (error 0 mm), both keyed frames exact, one grouped history entry; the exported file carried `{"l_ankle":"linear"}` and dropping it back restored the curve and both keys
+- `node --check` on the extracted module script: CHECK_OK

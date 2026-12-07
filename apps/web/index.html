@@ -173,7 +173,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
     <div class="row" style="margin-top:4px"><button id="undoEdit">Undo</button><button id="redoEdit">Redo</button><button id="revertEdit">Revert</button><span class="u" id="editnote"></span></div>
    </div>
    <div class="row" style="margin-top:4px"><button id="copyPose" title="copy the pose at this frame (⌘C)">Copy pose</button><button id="pastePose" title="paste the pose here (⌘V)">Paste</button><button id="mirrorPose" title="mirror left and right (m)">Mirror</button></div>
-   <div class="row" style="margin-top:4px"><button id="keyPose" title="set or remove a pose key at this frame (k)">Key</button><button id="tweenPose" title="ease between adjacent keys">Tween</button></div></div>
+   <div class="row" style="margin-top:4px"><button id="keyPose" title="set or remove a pose key at this frame (k)">Key</button><button id="tweenPose" title="ease between adjacent keys">Tween</button><select id="curve" aria-label="Joint easing" title="easing for the selected joint(s)"><option value="smooth">ease smooth</option><option value="linear">ease linear</option><option value="in">ease in</option><option value="out">ease out</option></select></div></div>
   <div class="block"><h2>Pose library</h2>
    <div class="row"><input id="poseName" placeholder="pose name" aria-label="Pose name" style="flex:1;min-width:0"><button id="poseSave" title="save the pose at this frame">Save</button></div>
    <div id="poses" class="poses"></div></div>
@@ -401,6 +401,7 @@ function selectJoint(i, add = false) {
     S.selSet = new Set([i]); S.sel = i;
   }
   bodyPanel();
+  if ($('curve')) $('curve').value = (S.sel >= 0 && S.rec && S.rec._curves && S.rec._curves.get(S.sel)) || 'smooth';
   paint();
 }
 
@@ -467,7 +468,7 @@ function revertEdits() {
   const r = S.rec;
   if (!r || !r._orig) return;
   r.keypoints = r._orig;
-  r._orig = null; r._edits = new Map(); r._hist = []; r._redo = []; r._keys = new Map();
+  r._orig = null; r._edits = new Map(); r._hist = []; r._redo = []; r._keys = new Map(); r._curves = new Map();
   marks();
   saveEdits();
   paint();
@@ -608,6 +609,30 @@ function stepKey(dir) {
   S.playing = false; $('play').textContent = 'Play';
   S.frame = next; S.trails = []; paint();
 }
+/* Easing is per joint: the default is smoothstep, and a joint can be set to
+   linear, ease-in or ease-out for a sharper or softer arrival. */
+const EASES = {
+  smooth: t => t * t * (3 - 2 * t),
+  linear: t => t,
+  in: t => t * t,
+  out: t => 1 - (1 - t) * (1 - t),
+};
+function easeOf(r, j) {
+  return EASES[(r._curves && r._curves.get(j)) || 'smooth'];
+}
+function curveFor(j, name) {
+  const r = S.rec;
+  if (!r) return;
+  r._curves ||= new Map();
+  if (name === 'smooth') r._curves.delete(j); else r._curves.set(j, name);
+  saveEdits();
+}
+function setCurve(name) {
+  const targets = S.selSet && S.selSet.size ? [...S.selSet] : (S.sel >= 0 ? [S.sel] : []);
+  if (!targets.length) { $('editnote').textContent = 'select a joint first'; return; }
+  for (const j of targets) curveFor(j, name);
+  $('editnote').textContent = `ease ${name} · ${targets.length} joint${targets.length === 1 ? '' : 's'}`;
+}
 function tweenKeys() {
   const r = S.rec;
   if (!r || !r._keys || r._keys.size < 2) return;
@@ -615,9 +640,12 @@ function tweenKeys() {
   for (let i = 0; i + 1 < ks.length; i++) {
     const fa = ks[i], fb = ks[i + 1], pa = r._keys.get(fa), pb = r._keys.get(fb);
     for (let f = fa + 1; f < fb; f++) {
-      const t = (f - fa) / (fb - fa), e = t * t * (3 - 2 * t);
+      const t = (f - fa) / (fb - fa);
       const kp = r.keypoints[f];
       for (let j = 0; j < kp.length; j++) {
+        /* each joint owns its easing: a foot can arrive sharp while the
+           torso floats, instead of one smoothstep for the whole body */
+        const e = easeOf(r, j)(t);
         const d = [0, 1, 2].map(ax => pa[j][ax] + (pb[j][ax] - pa[j][ax]) * e - kp[j][ax]);
         if (d.some(v => Math.abs(v) > 1e-6)) group.push([f, j, d]);
       }
@@ -652,6 +680,8 @@ function saveEdits() {
     else st.removeItem(`bf.edits:${r.id}`);
     if (r._keys && r._keys.size) st.setItem(`bf.keys:${r.id}`, JSON.stringify([...r._keys]));
     else st.removeItem(`bf.keys:${r.id}`);
+    if (r._curves && r._curves.size) st.setItem(`bf.curves:${r.id}`, JSON.stringify([...r._curves]));
+    else st.removeItem(`bf.curves:${r.id}`);
   } catch {}
 }
 function restoreEdits(r) {
@@ -664,6 +694,8 @@ function restoreEdits(r) {
       r._keys = new Map();
       for (const [f, pose] of savedKeys) if (r.keypoints[f]) r._keys.set(f, pose);
     }
+    const savedCurves = JSON.parse(st.getItem(`bf.curves:${r.id}`) || '[]');
+    if (savedCurves.length) r._curves = new Map(savedCurves);
     const saved = JSON.parse(st.getItem(`bf.edits:${r.id}`) || '[]');
     if (!saved.length) return 0;
     r._orig = r.keypoints.map(row => row.map(p => p.slice()));
@@ -1852,6 +1884,7 @@ $('pastePose').onclick = pastePose;
 $('mirrorPose').onclick = mirrorPose;
 $('keyPose').onclick = toggleKey;
 $('poseSave').onclick = savePose;
+$('curve').onchange = () => setCurve($('curve').value);
 loadPoses();
 $('tweenPose').onclick = tweenKeys;
 $('peels').oninput = e => { S.peels = +e.target.value; $('peelsv').textContent = S.peels; paint(); };
@@ -1928,6 +1961,8 @@ $('exportMotion').onclick = () => {
     : [];
   const keys = r._keys && r._keys.size
     ? [...r._keys.keys()].filter(f => f >= a && f <= b).map(f => f - a) : [];
+  const curves = r._curves && r._curves.size
+    ? Object.fromEntries([...r._curves].map(([j, c]) => [S.bundle.joints[j], c])) : {};
   const motion = {
     schema: 'motion-1', id: r.id, name: r.name || r.id,
     source: (r.meta && r.meta.source) || 'web', license: (r.meta && r.meta.license) || '',
@@ -1937,7 +1972,8 @@ $('exportMotion').onclick = () => {
     joints: S.bundle.joints, bones: S.bundle.bones, mass_fraction: S.bundle.mass_fraction,
     keypoints: kp, meta: {...(r.meta || {}), ...(g ? {region: [a, b]} : {}),
                             ...(edits.length ? {edits} : {}),
-                            ...(keys.length ? {keys} : {})},
+                            ...(keys.length ? {keys} : {}),
+                            ...(Object.keys(curves).length ? {curves} : {})},
   };
   const cam = r.K ? {K: r.K, R: r.R, t: r.t}
     : (S.bundle.K ? {K: S.bundle.K, R: S.bundle.R, t: S.bundle.t} : null);
@@ -1993,6 +2029,12 @@ function motionBundle(m, label) {
          with them marked, seeded once here so clearing them later sticks */
       _keys: (m.meta && Array.isArray(m.meta.keys) && m.meta.keys.length)
         ? new Map(m.meta.keys.filter(f => kp[f]).map(f => [f, kp[f].map(p => p.slice())]))
+        : undefined,
+      /* per-joint easing travels in meta.curves keyed by joint name */
+      _curves: (m.meta && m.meta.curves && m.joints)
+        ? new Map(Object.entries(m.meta.curves)
+            .map(([n, c]) => [m.joints.indexOf(n), c])
+            .filter(([i, c]) => i >= 0 && EASES[c]))
         : undefined,
       /* the license rides in meta so the chip shows it and export keeps it */
       meta: {...(m.meta || {}), ...(m.license ? {license: m.license} : {})},
