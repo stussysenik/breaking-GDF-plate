@@ -178,7 +178,8 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
    <div class="row" style="margin-top:4px"><button id="keyPose" title="set or remove a pose key at this frame (k)">Key</button><button id="tweenPose" title="ease between adjacent keys">Tween</button><select id="curve" aria-label="Joint easing" title="easing for the selected joint(s)"><option value="smooth">ease smooth</option><option value="linear">ease linear</option><option value="in">ease in</option><option value="out">ease out</option></select></div>
    <div class="row" style="margin-top:4px"><span class="u" id="jlabel">joint</span><input id="jx" type="number" step="1" style="width:58px" aria-label="Joint X in millimetres" disabled><input id="jy" type="number" step="1" style="width:58px" aria-label="Joint Y in millimetres" disabled><input id="jz" type="number" step="1" style="width:58px" aria-label="Joint Z in millimetres" disabled><button id="japply" title="set the selected joint exactly (enter)">Set</button></div>
     <div class="row" style="margin-top:4px"><span class="u">Frames</span><input id="frameCount" type="number" min="2" max="600" step="1" style="width:64px" aria-label="Stage length in frames"><button id="resizeFrames" title="extend or trim the stage">Set</button></div>
-   <div class="row" style="margin-top:4px"><button id="insertFrame" title="hold this frame one beat longer">Insert frame</button><button id="cutFrame" title="delete this frame">Cut frame</button><button id="repeatSpan" title="repeat the loop region (or the whole move)">Repeat</button></div></div>
+   <div class="row" style="margin-top:4px"><button id="insertFrame" title="hold this frame one beat longer">Insert frame</button><button id="cutFrame" title="delete this frame">Cut frame</button><button id="repeatSpan" title="repeat the loop region (or the whole move)">Repeat</button></div>
+   <div class="row" style="margin-top:4px"><span class="u">Speed</span><input id="retimeFactor" type="number" min="0.1" max="10" step="0.05" value="1" style="width:64px" aria-label="Retime factor"><button id="retime" title="rescale the whole move's timing">Retime</button></div></div>
   <div class="block"><h2>Pose library</h2>
    <div class="row"><input id="poseName" placeholder="pose name" aria-label="Pose name" style="flex:1;min-width:0"><button id="poseSave" title="save the pose at this frame">Save</button></div>
    <div id="poses" class="poses"></div></div>
@@ -1279,6 +1280,43 @@ function cutFrame() {
   shiftTimeline(r, f, -1);
   afterTiming(r);
   $('editnote').textContent = `cut ${f} · ${r.frames} frames`;
+}
+/* Timing is half the dance: rescale the whole move so it fits a beat or a
+   tempo. Edits are already baked into the poses, so they are committed and the
+   history is cleared; frames are resampled by linear interpolation and keys
+   ride the same mapping. */
+function retime() {
+  const r = S.rec;
+  if (!r) return;
+  const s = Math.max(0.1, Math.min(10, +$('retimeFactor').value || 1));
+  if (Math.abs(s - 1) < 1e-9) return;
+  const n = Math.max(2, Math.min(600, Math.round((r.frames - 1) / s) + 1));
+  if (n === r.frames) return;
+  const ratio = (r.frames - 1) / (n - 1);
+  const lerp = (a, b, u) => Array.isArray(a) ? a.map((v, i) => lerp(v, b[i], u)) : a + (b - a) * u;
+  const sample = arr => {
+    if (!arr) return arr;
+    const out = [];
+    for (let f = 0; f < n; f++) {
+      const t = f * ratio, i = Math.min(Math.floor(t), arr.length - 1), j = Math.min(i + 1, arr.length - 1);
+      out.push(lerp(arr[i], arr[j], t - i));
+    }
+    return out;
+  };
+  r.keypoints = sample(r.keypoints);
+  r.force = sample(r.force);
+  r.mu_req = sample(r.mu_req);
+  r._orig = sample(r._orig);
+  if (r._keys) {
+    const keys = new Map();
+    for (const [f, pose] of r._keys) keys.set(Math.min(n - 1, Math.round(f / ratio)), pose);
+    r._keys = keys;
+  }
+  r._edits = new Map();
+  r._hist = []; r._redo = [];
+  S.region = null;
+  afterTiming(r);
+  $('editnote').textContent = `retimed ${s}× · ${n} frames · edits committed`;
 }
 /* A phrase is worth dancing twice: repeat the loop region (or the whole move)
    right after itself, carrying keys and edits into the copy. The region grows
@@ -2397,6 +2435,7 @@ $('resizeFrames').onclick = resizeFrames;
 $('insertFrame').onclick = insertFrame;
 $('cutFrame').onclick = cutFrame;
 $('repeatSpan').onclick = repeatSpan;
+$('retime').onclick = retime;
 loadPoses();
 $('tweenPose').onclick = tweenKeys;
 $('peels').oninput = e => { S.peels = +e.target.value; $('peelsv').textContent = S.peels; paint(); };

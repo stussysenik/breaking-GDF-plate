@@ -580,3 +580,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - a bug caught in live verification: edit keys are `frame:joint` strings, so comparing them to frame numbers silently skipped both the copy and the shift; edits are now parsed by frame before remapping
 - verified in the running page: region [10, 30] repeated to 141 frames with a byte-identical copy, keys 10/25 copied to 31/46, region b 51, edit [15, 0, 0] at 20 kept and copied to 41; an edit at 50 shifted to 71 after a later repeat; whole-move repeat doubled 141 → 282; at 590 frames the repeat was refused with "repeat would pass 600 frames"
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — retime a move
+
+- a move was locked to its baked frame count, so fitting a phrase to a beat meant hand-editing every frame
+- "Retime" rescales the whole move by a speed factor: frames are resampled by linear interpolation (keypoints, force, mu_req and the pre-edit copy), keys ride the same mapping, and edits are committed into the poses with the history cleared because the old frame indices stop meaning anything
+- verified in the running page: a 120-frame move with an edit at 20 and a key at 10 retimed ×2 to 61 frames with keypoints/force/mu all 61, the key at 5, edits and history cleared, and the pose at frame 10 matching an independent lerp of the old frames 19/20 to 0 error; ×0.5 then gave 121 frames
+- `node --check` on the extracted module script: CHECK_OK
