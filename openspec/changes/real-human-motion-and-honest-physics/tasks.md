@@ -8,7 +8,7 @@
 ## 2. Articulated 22-Capsule MuJoCo Core & 3D Wrench Solver
 
 - [x] 2.1 Create `packages/bf/src/bf/mjcf.py` building a parametric 22-capsule humanoid + 9-tile deck (`904×904 mm`, Coulomb `μ`, capsule contact radii, segment inertia tensors, `<site>` mapping 1:1 to `rig.JOINTS`).
-- [ ] 2.2 Create `packages/bf/src/bf/physics_solve.py` implementing bounded damped Jacobian QP IK (`mujoco.mj_jacSite` + `scipy.optimize.lsq_linear`, no `mink`) and constrained 3D contact wrench split (`(Fx, Fy, Fz)` -> `force [T,9,4]` + `shear [T,9,4,2]`) closing `dH/dt = Σ r × F_3D`.
+- [x] 2.2 Create `packages/bf/src/bf/physics_solve.py` implementing bounded damped Jacobian QP IK (`mujoco.mj_jacSite` + `scipy.optimize.lsq_linear`, no `mink`) and constrained 3D contact wrench split (`(Fx, Fy, Fz)` -> `force [T,9,4]` + `shear [T,9,4,2]`) closing `dH/dt = Σ r × F_3D`.
 - [ ] 2.3 Replace the single floating sphere in `packages/bf/src/bf/mujoco_check.py` with full articulated `mj_inverse` verification over `qpos(t)`, and extend `record.py` + `solve.py` for optional `shear`, `qpos`, and `meta["physics"]`.
 
 ## 3. Real 3D Motion Ingestion & Two-Stage 2D → 3D Lifting

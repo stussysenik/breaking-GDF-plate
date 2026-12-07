@@ -1350,3 +1350,131 @@ def test_grip_spin_account_closes_for_a_spin_move():
     assert meta["spin_torque_nm"] > 1.0
     assert meta["vertical_torque_nm"] < 1e-6
     assert meta["grip_torque_nm"] > 0.5 * meta["spin_torque_nm"]
+
+
+def test_the_ik_reproduces_the_stand():
+    """The neutral stand is a fixed point of the bounded IK.
+
+    qpos0 already puts every site on the rig's stand, so a solver that moved
+    away from it would be adding error, not removing it.
+    """
+    from bf import mjcf, physics_solve
+
+    model = mjcf.model()
+    target = rig.build_keypoints(rig.Pose(pelvis=(0, 0, mjcf.STAND_PELVIS_Z_MM)))[None]
+    qpos, residual = physics_solve.solve_qpos(model, target)
+    assert residual[0] < 0.01
+    assert np.allclose(qpos[0], model.qpos0, atol=1e-6)
+
+
+def test_the_ik_recovers_a_bent_pose():
+    """Sites generated from a known qpos must solve back to it.
+
+    Knee, hip and shoulder are moved together so the solution is not a single
+    hinge the test could pass by accident.
+    """
+    import mujoco
+
+    from bf import mjcf, physics_solve
+
+    model = mjcf.model()
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    for joint, deg in (("l_knee", 90.0), ("l_hip_x", 30.0), ("l_shoulder_y", 70.0)):
+        data.qpos[model.jnt_qposadr[model.joint(joint).id]] = np.radians(deg)
+    mujoco.mj_forward(model, data)
+    qpos, residual = physics_solve.solve_qpos(model, (data.site_xpos * 1000.0)[None])
+    assert residual[0] < 0.5
+    knee = qpos[0][model.jnt_qposadr[model.joint("l_knee").id]]
+    assert np.degrees(knee) == pytest.approx(90.0, abs=0.5)
+
+
+def test_the_ik_cannot_fold_a_knee_past_its_stop():
+    """An unreachable target returns the best legal pose and its real residual.
+
+    The ankle is pulled up the shank: the knee wants to fold past its
+    anatomical stop. The bound holds and the residual says so - a clamped fit
+    reported as zero error would be a false green.
+    """
+    import mujoco
+
+    from bf import mjcf, physics_solve
+
+    model = mjcf.model()
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    knee = data.site_xpos[model.site("l_knee").id]
+    ankle = data.site_xpos[model.site("l_ankle").id]
+    target = data.site_xpos.copy()
+    target[model.site("l_ankle").id] = knee + 0.2 * (ankle - knee)
+    qpos, residual = physics_solve.solve_qpos(model, (target * 1000.0)[None])
+    q = qpos[0][model.jnt_qposadr[model.joint("l_knee").id]]
+    assert np.degrees(q) <= rig.JOINT_LIMITS["knee"][1] + 1e-6
+    assert residual[0] > 0.0
+
+
+def test_the_wrench_split_keeps_a_feasible_field():
+    """A cone-feasible field is its own wrench's solution.
+
+    The prior already satisfies closure and the cone, so the split must not
+    move it: any drift is the projection eating a valid answer.
+    """
+    from bf import physics_solve
+
+    rng = np.random.default_rng(7)
+    n = rng.uniform(0.0, 60.0, (3, 36))
+    s = rng.uniform(-1.0, 1.0, (3, 36, 2))
+    s *= (0.5 * physics_solve.MU * n / np.maximum(np.linalg.norm(s, axis=-1), 1e-9))[
+        ..., None
+    ]
+    b = np.concatenate([n[..., None], s], axis=-1).reshape(3, -1) @ physics_solve.wrench_matrix().T
+    force0 = n.reshape(3, record.N_TILES, record.CELLS_PER_TILE)
+    shear0 = s.reshape(3, record.N_TILES, record.CELLS_PER_TILE, 2)
+    force, shear = physics_solve.wrench_split(
+        b[:, [3, 4, 0]], b[:, [1, 2, 5]], np.zeros((3, 3)), force0, shear0
+    )
+    assert np.allclose(physics_solve.wrench_of(force, shear), b, atol=1e-9)
+    assert np.allclose(force, force0, atol=1e-6)
+    assert np.allclose(shear, shear0, atol=1e-6)
+    assert physics_solve.cone_gap(force, shear).max() == 0.0
+
+
+def test_the_wrench_split_closes_from_a_flat_prior():
+    """From an even prior, the split still closes the wrench and respects the cone.
+
+    Closure is an equality constraint, so it is exact; the cone is what the
+    iterations buy, and the bound below is the measured converged gap, not a
+    hope.
+    """
+    from bf import physics_solve
+
+    force_n = np.array([[40.0, -25.0, 700.0]])
+    hdot = np.array([[12.0, -8.0, 3.0]])
+    com = np.array([[10.0, -20.0, 900.0]])
+    b = physics_solve.wrench_target(force_n, hdot, com)
+    prior = np.full((1, record.N_TILES, record.CELLS_PER_TILE), 700.0 / 36.0)
+    force, shear = physics_solve.wrench_split(force_n, hdot, com, prior)
+    assert np.allclose(physics_solve.wrench_of(force, shear), b, atol=1e-9)
+    assert force.sum() == pytest.approx(700.0, abs=1e-6)
+    assert (force >= 0.0).all()
+    assert physics_solve.cone_gap(force, shear)[0] < 0.05
+
+
+def test_the_wrench_split_reports_an_impossible_shear():
+    """More shear than friction can supply keeps closure but shows the gap.
+
+    The split never lies about closure; when the demand exceeds `mu N` the
+    cone residual stays nonzero, which the caller can gate on. It is spread
+    over the cells (the equalities pin only the sums), so the reported number
+    is the worst cell, not the total shortfall.
+    """
+    from bf import physics_solve
+
+    force_n = np.array([[500.0, 0.0, 100.0]])  # 5x the friction limit
+    hdot = np.zeros((1, 3))
+    com = np.zeros((1, 3))
+    prior = np.full((1, record.N_TILES, record.CELLS_PER_TILE), 100.0 / 36.0)
+    force, shear = physics_solve.wrench_split(force_n, hdot, com, prior, iters=400)
+    b = physics_solve.wrench_target(force_n, hdot, com)
+    assert np.allclose(physics_solve.wrench_of(force, shear), b, atol=1e-9)
+    assert physics_solve.cone_gap(force, shear)[0] > 1.0

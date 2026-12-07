@@ -965,3 +965,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Two real bugs caught by the tests, both silent in a visual check: capsule `fromto` was authored in world coordinates where MJCF wants the body frame (found because the root torque in `mj_inverse` was nonzero with a COM 11.7 mm off the midline, now a mirror-symmetry assertion `com[0] == 0`), and the root body sat at the origin instead of the pelvis height
 - MuJoCo stores hinge ranges in radians and geom sizes in float32: the tests convert degrees at the boundary and keep tolerances physical (1e-6 m), never loosened to hide a real offset
 - 86 tests passed (six new); task 2.1 ticked
+
+## 2026-12-07 — Bounded IK and the 3D wrench split
+
+- `bf/physics_solve.py`: `solve_qpos` fits the MJCF to the rig's 25 site targets frame by frame with damped least squares, warm-started from the previous frame. The step is bounded by the model's own stops (`jnt_range - q` per hinge; a loose translation/rotation box on the free root) via `scipy.optimize.lsq_linear`, so the fit cannot fold a knee past 160° and call it a fit
+- The IK's contract is an honest residual: an unreachable target returns the best legal pose and its real error in mm; the stand is a fixed point (residual < 0.01 mm, qpos equals qpos0)
+- `wrench_split`: the net deck reaction and `dH/dt` become a 6-vector (Fz, M0x, M0y, Fx, Fy, M0z) about the deck origin, `M0 = Hdot + com × F`. The 36 cells each carry (N, sx, sy), solved by ADMM: an exact affine projection onto the six equalities plus a closed-form projection onto the per-cell Coulomb cone
+- Closure is exact by construction (the affine step enforces it every iteration); the cone is the converged half. A feasible prior is returned untouched; an infeasible shear demand keeps closure and leaves a measurable `cone_gap`, never a quietly broken wrench
+- The wrench matrix is a constant of the deck (cells fixed, moments about the origin), so the ADMM's 6×6 KKT inverse is computed once and every frame runs vectorized
+- 92 tests passed (six new: stand fixed point, bent-pose round trip, knee stop with a nonzero residual, feasible-field identity, flat-prior closure + cone, impossible-shear gap)
