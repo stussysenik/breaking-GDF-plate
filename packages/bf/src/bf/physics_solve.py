@@ -253,3 +253,80 @@ def cone_gap(force: np.ndarray, shear: np.ndarray, mu: float = MU) -> np.ndarray
     n = np.asarray(force).reshape(len(force), -1)
     s = np.linalg.norm(np.asarray(shear).reshape(len(force), -1, 2), axis=-1)
     return np.maximum(s - mu * n, 0.0).max(axis=1)
+
+
+def _project_disc(s: np.ndarray, radius: np.ndarray) -> np.ndarray:
+    """Project each cell's (sx, sy) onto the disc `|s| <= radius`."""
+    n = np.linalg.norm(s, axis=-1, keepdims=True)
+    scale = np.where(n > radius[..., None], radius[..., None] / np.maximum(n, 1e-12), 1.0)
+    return s * scale
+
+
+def shear_split(
+    force: np.ndarray,
+    force_xy: np.ndarray,
+    hdot_nm: np.ndarray,
+    com_mm: np.ndarray,
+    *,
+    mu: float = MU,
+    iters: int = 200,
+    rho: float = 1.0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Tangential cell forces that supply the horizontal reaction and spin.
+
+    The normal field is fixed (the support-respecting split already made it):
+    at z = 0 a normal force has no moment about z and no horizontal component,
+    so `Fx`, `Fy` and `M0z` can only come from shear. Solved per frame as
+    `min 1/2 ||s||^2` s.t. the three sums and `|s_i| <= mu N_i`, by the same
+    ADMM as `wrench_split`. Frames with no normal load have nothing to push
+    against: their shear is NaN, like the CoP.
+
+    Returns `shear [T,9,4,2]` and the per-frame cone residual (worst cell).
+    """
+    cells = record.cell_positions() / 1000.0
+    n_frames = len(force)
+    n = np.asarray(force, dtype=np.float64).reshape(n_frames, -1)
+    fz = np.maximum(n, 0.0)
+    radius = mu * fz
+
+    # [3, 2n]: sums of sx and sy, then the z moment x*sy - y*sx.
+    m = cells.shape[0]
+    A = np.zeros((3, 2 * m))
+    i = np.arange(m)
+    A[0, 2 * i] = 1.0
+    A[1, 2 * i + 1] = 1.0
+    A[2, 2 * i] = -cells[:, 1]
+    A[2, 2 * i + 1] = cells[:, 0]
+
+    f = np.asarray(force_xy, dtype=np.float64)
+    c = np.asarray(com_mm, dtype=np.float64) / 1000.0
+    h = np.asarray(hdot_nm, dtype=np.float64)
+    b = np.stack(
+        [f[:, 0], f[:, 1], h[:, 2] + c[:, 0] * f[:, 1] - c[:, 1] * f[:, 0]], axis=1
+    )
+
+    live = radius.max(axis=1) > 0.0
+    shear = np.full((n_frames, m, 2), np.nan)
+    gap = np.full(n_frames, np.nan)
+    if not live.any():
+        return shear.reshape(n_frames, record.N_TILES, record.CELLS_PER_TILE, 2), gap
+
+    aat_inv = np.linalg.inv(A @ A.T)
+    x0 = np.zeros((int(live.sum()), 2 * m))
+    z = x0.copy()
+    u = np.zeros_like(x0)
+    x = x0.copy()
+    bb = b[live]
+    rr = radius[live]
+    for _ in range(iters):
+        x_tilde = (x0 + rho * (z - u)) / (1.0 + rho)
+        x = x_tilde - (x_tilde @ A.T - bb) @ aat_inv @ A
+        z = _project_disc((x + u).reshape(-1, m, 2), rr).reshape(-1, 2 * m)
+        u += x - z
+    # Return the affine point, like `wrench_split`: closure is exact and the
+    # cone residual is the converged half, reported rather than hidden.
+    shear[live] = x.reshape(-1, m, 2)
+    gap[live] = np.maximum(
+        np.linalg.norm(x.reshape(-1, m, 2), axis=-1) - rr, 0.0
+    ).max(axis=1)
+    return shear.reshape(n_frames, record.N_TILES, record.CELLS_PER_TILE, 2), gap

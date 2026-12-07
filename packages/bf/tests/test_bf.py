@@ -1478,3 +1478,88 @@ def test_the_wrench_split_reports_an_impossible_shear():
     b = physics_solve.wrench_target(force_n, hdot, com)
     assert np.allclose(physics_solve.wrench_of(force, shear), b, atol=1e-9)
     assert physics_solve.cone_gap(force, shear)[0] > 1.0
+
+
+def test_the_shear_split_supplies_the_horizontal_reaction():
+    """The shear field sums to (Fx, Fy) and the spin moment, inside the cone.
+
+    With a light demand every cell stays well inside `mu N`, so the equality
+    sums are exact and the cone residual is zero: the tangential force is a
+    statement about the sums, and the cone is what makes it physical.
+    """
+    from bf import physics_solve
+
+    force = np.full((1, record.N_TILES, record.CELLS_PER_TILE), 60.0)
+    force_xy = np.array([[30.0, -20.0]])
+    hdot = np.array([[0.0, 0.0, 5.0]])
+    com = np.array([[10.0, -20.0, 900.0]])
+    shear, gap = physics_solve.shear_split(force, force_xy, hdot, com)
+    cells = record.cell_positions() / 1000.0
+    flat = shear.reshape(36, 2)
+    assert flat[:, 0].sum() == pytest.approx(30.0, abs=1e-9)
+    assert flat[:, 1].sum() == pytest.approx(-20.0, abs=1e-9)
+    # M0z of the reaction, about the deck origin: hdot_z + (c x F)_z
+    want = 5.0 + 0.010 * -20.0 - (-0.020) * 30.0
+    assert (cells[:, 0] * flat[:, 1] - cells[:, 1] * flat[:, 0]).sum() == pytest.approx(
+        want, abs=1e-9
+    )
+    assert gap[0] == 0.0
+
+
+def test_the_shear_split_reports_an_unreachable_spin():
+    """More spin than the loaded cells can generate leaves a cone residual.
+
+    One loaded cell far from the origin cannot make a pure couple: with
+    Fx = Fy = 0 its shear must vanish, so the demanded M0z is reported, never
+    absorbed by a shear the floor could not supply.
+    """
+    from bf import physics_solve
+
+    force = np.zeros((1, record.N_TILES, record.CELLS_PER_TILE))
+    force[0, 4, 0] = 10.0  # one cell, 10 N, radius 12 N at mu = 1.2
+    hdot = np.array([[0.0, 0.0, 100.0]])
+    com = np.zeros((1, 3))
+    shear, gap = physics_solve.shear_split(
+        force, np.zeros((1, 2)), hdot, com, iters=400
+    )
+    flat = shear.reshape(36, 2)
+    # Closure is exact even when the cone is not: the sums still hold.
+    assert np.allclose(flat.sum(axis=0), 0.0, atol=1e-9)
+    assert gap[0] > 10.0
+
+
+def test_the_shear_split_is_nan_without_load():
+    """Nothing on the deck means nothing to push with: NaN, not invented shear."""
+    from bf import physics_solve
+
+    force = np.zeros((2, record.N_TILES, record.CELLS_PER_TILE))
+    shear, gap = physics_solve.shear_split(
+        force, np.zeros((2, 2)), np.zeros((2, 3)), np.zeros((2, 3))
+    )
+    assert np.isnan(shear).all()
+    assert np.isnan(gap).all()
+
+
+def test_shear_and_qpos_are_optional_and_conform(tmp_path):
+    """The tangential field and the fitted qpos ride the record honestly.
+
+    Shear is NaN airborne like the CoP, so validation must accept it; qpos is
+    the exact configuration the MuJoCo check ran at. Wrong shapes or frame
+    counts still fail.
+    """
+    rec, _rep = solve([get_move("Toprock")])
+    shear = np.asarray(rec["shear"], dtype=float)
+    qpos = np.asarray(rec["qpos"], dtype=float)
+    frames = np.asarray(rec["keypoints"]).shape[0]
+    assert shear.shape == (frames, record.N_TILES, record.CELLS_PER_TILE, 2)
+    assert qpos.shape == (frames, 30)
+    assert not np.isinf(shear).any()
+    path = record.write_record(tmp_path / "s.npz", **rec)
+    back = record.read_record(path)
+    assert record.validate_record(back) == []
+    bad = dict(rec)
+    bad["shear"] = shear[:, :, :, :1]
+    assert any("shear" in line for line in record.validate_record(bad))
+    bad = dict(rec)
+    bad["qpos"] = qpos[:-1]
+    assert any("qpos" in line for line in record.validate_record(bad))

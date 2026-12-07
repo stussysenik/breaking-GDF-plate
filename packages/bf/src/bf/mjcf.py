@@ -160,6 +160,7 @@ def humanoid_xml(
     deck_mm: float = DECK_MM,
     tiles: int = DECK_TILES,
     timestep: float = 0.001,
+    point_mass: bool = False,
 ) -> str:
     """The whole model as XML: humanoid, deck, options."""
     s = height_mm / rig.BASE_HEIGHT_MM
@@ -185,7 +186,12 @@ def humanoid_xml(
         mass = float(rig.MASS_FRACTION[rig.IDX[name]]) * mass_kg
         if mass <= 0.0:
             return ""
-        if capsules[name]:
+        if point_mass:
+            # The rig's own reduction: mass at the joint, a tiny sphere's
+            # inertia. Used by the cross-check so both sides share one mass
+            # model and a difference means the reduction, not the anatomy.
+            centre, tensor = np.zeros(3), np.eye(3) * (0.4 * mass * (0.01 * s) ** 2)
+        elif capsules[name]:
             centre, tensor = _body_inertial(mass, capsules[name])
         else:
             # A joint with mass but no capsule of its own (head, hand): a small

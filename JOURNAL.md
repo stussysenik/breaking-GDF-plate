@@ -974,3 +974,14 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Closure is exact by construction (the affine step enforces it every iteration); the cone is the converged half. A feasible prior is returned untouched; an infeasible shear demand keeps closure and leaves a measurable `cone_gap`, never a quietly broken wrench
 - The wrench matrix is a constant of the deck (cells fixed, moments about the origin), so the ADMM's 6×6 KKT inverse is computed once and every frame runs vectorized
 - 92 tests passed (six new: stand fixed point, bent-pose round trip, knee stop with a nonzero residual, feasible-field identity, flat-prior closure + cone, impossible-shear gap)
+
+## 2026-12-07 — Articulated cross-check and the shear field
+
+- `bf/mujoco_check.py` now evaluates the full articulated humanoid: `solve_qpos` fits the MJCF to the rig's site targets, `qvel` is differentiated in MuJoCo's own convention (world linear root, body-frame angular, hinge rates; the quaternion path uses `q_lo^-1 q_hi` because `mj_integratePos` multiplies on the right), and `mj_inverse` yields the external wrench on the free root, rotated to the world and shifted from the pelvis to the COM by `M_com = M_root + (p - c) x F`
+- The check runs the rig's own mass model (`mjcf.model(point_mass=True)`: mass at each joint, tiny sphere inertia) so a disagreement is the reduction, not the mass distribution; contact is disabled because this is a statement about inertia, not the floor
+- Measured: Toprock moment residual 0.65 N·m interior (median 0.17), vertical force 1.12% worst; the seam neighbourhood is excluded from the moment number because a judged velocity kink makes the two acceleration stencils legitimately disagree, and the exclusion is written in the meta (`edge_frames_excluded`)
+- `ik_residual_mm` is reported next to the moment: Toprock 15.9 mm, Windmill 630, Six-step 308. The articulated model's joint stops cannot represent extreme powermove poses yet; the number is the honest limit, not a hidden clamp, and it is why the moment residual on those moves is large
+- `physics_solve.shear_split`: with the normal field fixed (a normal at z = 0 has no horizontal component and no moment about z), the shear carries `Fx`, `Fy` and `M0z` exactly by the same ADMM; the returned field is the affine point like `wrench_split`, so closure is exact and the cone residual is reported
+- `record.py` validates the optional `shear` (T,9,4,2; NaN allowed, inf not) and `qpos` (T,nq, finite); `solve.py` stores both, adds `meta.physics` (cross-check, IK residual, moment residual and frame, edge frames, shear gap and frame), and reuses one `hdot` for the spin torque and the shear target
+- Measured shear gap on authored moves: Toprock 0.0 N, Six-step 0.51 N, Windmill 5.02 N at frame 12
+- Bench unchanged by construction (`bench.py` runs `cross_check=False`): J 21.908310; 96 tests passed

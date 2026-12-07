@@ -179,4 +179,27 @@ def validate_record(rec: dict) -> list[str]:
         elif dc.size and np.isinf(dc).any():
             bad.append("dcop values: must be finite or NaN")
 
+    # The tangential cell field under the normals: same cell grid, two
+    # components, NaN where a cell carries no load.
+    if "shear" in rec:
+        sh = np.asarray(rec["shear"], dtype=np.float64)
+        if sh.ndim != 4 or sh.shape[1:] != (N_TILES, CELLS_PER_TILE, 2):
+            bad.append(
+                f"shear shape: expected (T,{N_TILES},{CELLS_PER_TILE},2), got {sh.shape}"
+            )
+        elif key.ndim == 3 and sh.shape[0] != key.shape[0]:
+            bad.append(f"shear frames: {sh.shape[0]} vs keypoints {key.shape[0]}")
+        elif sh.size and np.isinf(sh).any():
+            bad.append("shear values: must be finite or NaN")
+
+    # The articulated configuration the MuJoCo cross-check was solved at.
+    if "qpos" in rec:
+        q = np.asarray(rec["qpos"], dtype=np.float64)
+        if q.ndim != 2:
+            bad.append(f"qpos shape: expected (T,nq), got {q.shape}")
+        elif key.ndim == 3 and q.shape[0] != key.shape[0]:
+            bad.append(f"qpos frames: {q.shape[0]} vs keypoints {key.shape[0]}")
+        elif q.size and not np.isfinite(q).all():
+            bad.append("qpos values: must be finite")
+
     return bad

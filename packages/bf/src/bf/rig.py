@@ -1216,6 +1216,32 @@ def com_derivatives(
     return com, vel, acc
 
 
+def moment_rate(
+    keypoints: np.ndarray,
+    mass_kg: float,
+    fps: float = 60.0,
+    speed: float = 1.0,
+    periodic: bool = True,
+) -> np.ndarray:
+    """Rate of angular momentum about the COM, N m, [T, 3].
+
+    The moment the ground must supply: gravity has no moment about the centre
+    of mass. Same differentiation as the force path, so a seam cannot invent a
+    moment on one side and not the other.
+    """
+    h = angular_momentum(keypoints, mass_kg, fps, speed, periodic=periodic)
+    return moment_rate_of(h, fps, speed, periodic)
+
+
+def moment_rate_of(h: np.ndarray, fps: float, speed: float, periodic: bool) -> np.ndarray:
+    """Time derivative of a momentum path, [T, 3]."""
+    dt = 1.0 / (fps * speed)
+    if periodic:
+        padded = np.pad(h, ((2, 2), (0, 0)), mode="wrap")[2:-2]
+        return np.gradient(padded, dt, axis=0, edge_order=2)
+    return np.gradient(h, dt, axis=0, edge_order=2)
+
+
 def dynamic_cop(
     keypoints: np.ndarray,
     spin: np.ndarray,
@@ -1247,11 +1273,7 @@ def dynamic_cop(
     kp = np.asarray(keypoints, dtype=np.float64)
     h = np.asarray(spin, dtype=np.float64)
     com, _vel, acc = com_derivatives(kp, fps, speed, periodic=periodic)
-    dt = 1.0 / (fps * speed)
-    if periodic:
-        hdot = np.gradient(np.pad(h, ((2, 2), (0, 0)), mode="wrap")[2:-2], dt, axis=0, edge_order=2)
-    else:
-        hdot = np.gradient(h, dt, axis=0, edge_order=2)
+    hdot = moment_rate_of(h, fps, speed, periodic)
     n = mass_kg * (acc[:, 2] + 9.81)
     fx = mass_kg * acc[:, 0]
     fy = mass_kg * acc[:, 1]

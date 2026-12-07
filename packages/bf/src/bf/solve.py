@@ -12,7 +12,7 @@ from datetime import date
 
 import numpy as np
 
-from . import gates, record, rig
+from . import gates, physics_solve, record, rig
 from .moves import FPS, Move, build_combo_keypoints
 
 SOLVER = "bf 0.1.0"
@@ -242,11 +242,8 @@ def solve_keypoints(
     trunk = rig.trunk_clearance(kp)
     surface = rig.floor_penetration(kp)
     dt = 1.0 / (cfg.fps * cfg.speed)
-    hz = spin[:, 2:3]
-    if loop:
-        hz_rate = np.gradient(np.pad(hz, ((2, 2), (0, 0)), mode="wrap")[2:-2], dt, axis=0, edge_order=2)
-    else:
-        hz_rate = np.gradient(hz, dt, axis=0, edge_order=2)
+    hdot = rig.moment_rate_of(spin, cfg.fps, cfg.speed, loop)
+    hz_rate = hdot[:, 2:3]
     spin_torque = float(np.abs(hz_rate).max()) if frames else 0.0
 
     # Where the net reaction must act for the motion to happen at all: the
@@ -312,20 +309,46 @@ def solve_keypoints(
         friction_spin[t] = supplied
         unmet_spin[t] = unmet
 
+    # Tangential cell forces: the horizontal reaction and the spin couple are
+    # the part the normal field cannot supply at z = 0.
+    shear, shear_gap = physics_solve.shear_split(
+        force, force_xy, hdot, com, mu=cfg.friction
+    )
+
     residual_pct = 0.0
     cross_check = "self"
     per_frame_delta = np.zeros(frames)
+    physics_block: dict = {}
+    qpos_field = None
     if cfg.cross_check:
         try:
-            from .mujoco_check import com_forces
+            from .mujoco_check import articulated_wrench
 
-            mj = com_forces(kp, cfg.mass_kg, cfg.fps, cfg.speed, periodic=loop)
-            denom = np.maximum(np.abs(mj[:, 2]), 1.0)
-            per_frame_delta = np.abs(total_fz - mj[:, 2]) / denom * 100.0
+            mj = articulated_wrench(kp, cfg.mass_kg, cfg.fps, cfg.speed, periodic=loop)
+            denom = np.maximum(np.abs(mj["force"][:, 2]), 1.0)
+            per_frame_delta = np.abs(total_fz - mj["force"][:, 2]) / denom * 100.0
             residual_pct = float(per_frame_delta.max())
+            moment = rig.moment_rate(kp, cfg.mass_kg, cfg.fps, cfg.speed, periodic=loop)
+            moment_delta = np.linalg.norm(moment - mj["moment"], axis=1)
+            # The seam is a judged velocity kink (rig.closes): acceleration-level
+            # stencils on the two sides legitimately disagree there, so the
+            # moment residual is quoted on the smooth interior.
+            edge = min(2, frames // 4)
             cross_check = "mujoco mj_inverse"
+            qpos_field = mj["qpos"].astype(np.float32)
+            physics_block = {
+                "cross_check": cross_check,
+                "ik_residual_mm": round(float(mj["ik_mm"].max()), 3),
+                "moment_residual_nm": round(float(moment_delta[edge:-edge].max()), 4),
+                "moment_residual_frame": int(np.argmax(moment_delta[edge:-edge]) + edge),
+                "edge_frames_excluded": edge,
+            }
         except Exception as exc:  # noqa: BLE001 - the check is optional by design
             cross_check = f"unavailable: {type(exc).__name__}"
+    finite_gap = shear_gap[np.isfinite(shear_gap)]
+    if finite_gap.size:
+        physics_block["shear_gap_n"] = round(float(finite_gap.max()), 4)
+        physics_block["shear_gap_frame"] = int(np.nanargmax(shear_gap))
 
     # The gate judges stance, not impact: a one-frame loaded spike is excluded.
     stance = sustained_loaded(total_fz, cfg.mass_kg * 9.81, periodic=loop)
@@ -413,6 +436,13 @@ def solve_keypoints(
         # Optional in v1 like `grip`: it is what the stage draws, and it is a
         # different point from the contact-weighted mean above.
         "dcop": dcop.astype(np.float32),
+        # Tangential cell force [T,9,4,2] N: what the normals cannot give at
+        # z = 0. Optional in v1 like `grip`; NaN where nothing is loaded.
+        "shear": shear.astype(np.float32),
+        # The fitted articulated configuration, when the cross-check ran. It is
+        # the exact qpos the MuJoCo wrench was evaluated at, kept so a replay
+        # cannot silently diverge from the check.
+        **({"qpos": qpos_field} if qpos_field is not None else {}),
         "K": K,
         "R": R,
         "t": tvec,
@@ -443,6 +473,7 @@ def solve_keypoints(
             "contact_z_mm": rig.CONTACT_Z_MM,
             "note": "forces are derived from the motion, not asserted; Gate 1 checks the model",
             "rom": rom,
+            "physics": physics_block,
             "body": {
                 "bones": bones,
                 "trunk": trunk,
