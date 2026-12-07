@@ -25,7 +25,7 @@ import numpy as np
 
 from . import rig
 from .brace import Segment, to_bf
-from .lift import LiftResult, lift
+from .lift import LiftResult, lift, stature_px
 from .solve import SolveConfig, solve_keypoints
 
 
@@ -36,6 +36,7 @@ class Trial:
     frames: int
     lift: LiftResult
     gate: str
+    body: float = 0.0
     numbers: dict = field(default_factory=dict)
 
     @property
@@ -56,7 +57,8 @@ class Trial:
         n = self.numbers
         return (
             f"{self.move:<9} {self.segment:<32} {self.frames:>4}f "
-            f"{self.lift.scale_mm_per_px:5.2f}mm/px bone {n.get('bone_dev_mm', 0):6.1f} "
+            f"{self.lift.scale_mm_per_px:5.2f}mm/px body {self.body:4.2f}x "
+            f"bone {n.get('bone_dev_mm', 0):6.1f} "
             f"rom {n.get('rom_violations', 0):2d} snap {n.get('joint_step_mm', 0):6.0f} "
             f"unsup {n.get('unsupported_frames', 0):4d} mu {n.get('friction_req', 0):5.2f} "
             f"{self.gate:<4} J {self.penalty:7.3f}"
@@ -66,11 +68,13 @@ class Trial:
 def trial(seg: Segment, cfg: SolveConfig | None = None, **lift_kwargs) -> Trial:
     points, _conf = to_bf(seg)
     res = lift(points, **lift_kwargs)
-    rec, _rep = solve_keypoints(res.keypoints, cfg or SolveConfig(fps=30, cross_check=False))
+    cfg = cfg or SolveConfig(fps=30, cross_check=False)
+    rec, _rep = solve_keypoints(res.keypoints, cfg)
     gate = rec["gates"]["gate1"]
     numbers = dict(gate.get("numbers", {}))
-    numbers.setdefault("height_mm", (cfg or SolveConfig()).height_mm)
-    return Trial(seg.segment, seg.move, seg.frames, res, gate["status"], numbers)
+    numbers.setdefault("height_mm", cfg.height_mm)
+    body = res.scale_mm_per_px * stature_px(points) / cfg.height_mm
+    return Trial(seg.segment, seg.move, seg.frames, res, gate["status"], body, numbers)
 
 
 def select(segments: list[Segment], per_family: int = 1) -> list[Segment]:

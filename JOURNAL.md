@@ -306,3 +306,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - The earlier q=1.0 "degenerate winner" (J 19.9) was the bench telling us the bone term was an artifact of hard pins, not that a tiny body was good: the same J now comes from a dancer-sized scale with bones consistent
 - Two bugs found by measuring, not reading: `0 * nan = nan` let unpinned observations erase joints (fixed with `np.where`), and a redescending weight from the start abandons points before they converge (the final settle pass replaced it)
 - Verified: 54 tests green (1 new: a one-frame 300 px outlier must keep bone error under the 2 mm gate)
+
+## 2026-12-07 — the scale gets a floor, and is still not identified
+
+- Owner asked to keep pushing feature after feature. This is the second item of the constrained list: the stature anchor
+- `estimate_scale` now takes `min_body`: the most extended observed frame (98th percentile bounding-box diagonal) must cover at least half the assumed stature. `stature_px` is the robust extent, and every bench line now prints `body N.NNx`, the implied body size
+- Measured: the q=1.0 score moves from **J 8.59 to 11.46**, and its body sits exactly on the 0.50 floor. It still wins the sweep (q 0.60/0.80/0.90/0.95/1.00 -> 25.6/21.7/19.3/16.7/11.5)
+- The honest read: one camera cannot tell a small dancer from a distant one, so the scale is not identifiable from the data; the anchor is an assumption that bounds the degenerate end, not a measurement that picks the right answer. `0.5` is deliberately conservative and does not flip the winner
+- The remaining J is no longer dominated by bone error (8-11 mm at q 0.9): it is snap (684-1234 mm vs the 120 mm limit), support (90% of frames unsupported) and friction. The next lever is the contact model, which is a real gap, not a prior
+- Verified: 55 tests green (1 new: a wild detection must not shrink the body below the anchor)

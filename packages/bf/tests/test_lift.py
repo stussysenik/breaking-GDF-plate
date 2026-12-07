@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 
 from bf.brace import COCO, Segment, to_bf
-from bf.lift import despike, estimate_scale, lift
-from bf.rig import IDX, Pose, build_keypoints
+from bf.lift import despike, estimate_scale, lift, stature_px
+from bf.rig import BASE_HEIGHT_MM, IDX, Pose, build_keypoints
 
 
 def _segment(frames: int = 5) -> Segment:
@@ -91,6 +91,15 @@ def test_estimate_scale_is_mm_per_px():
     # a flat frontal pose is fully face-on, so the fraction is a free parameter
     est = estimate_scale(pixels, q=1.0)
     assert est == pytest.approx(s, rel=1e-6)
+
+
+def test_estimate_scale_never_shrinks_below_the_stature_anchor():
+    s = 0.5
+    true = np.repeat(build_keypoints(Pose(pelvis=(0.0, 0.0, 1000.0)))[None], 4, axis=0)
+    pixels = np.stack([true[:, :, 0] / s + 500.0, -(true[:, :, 2] / s) + 400.0], axis=2)
+    pixels[0, IDX["l_ankle"]] += 600.0  # one wild detection makes every bone fit at a tiny scale
+    est = estimate_scale(pixels, q=1.0)
+    assert est * stature_px(pixels) >= 0.5 * BASE_HEIGHT_MM - 1e-6
 
 
 def test_despike_removes_a_one_frame_detector_loss():

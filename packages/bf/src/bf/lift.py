@@ -128,12 +128,40 @@ def despike(points: np.ndarray, window: int = 5, k: float = 4.0) -> np.ndarray:
     return out
 
 
-def estimate_scale(points: np.ndarray, height_mm: float = BASE_HEIGHT_MM, q: float = 0.9) -> float:
+def stature_px(points: np.ndarray, q: float = 0.98) -> float:
+    """Robust image-space extent of the observed body, in pixels.
+
+    The bounding-box diagonal per frame, high-quantile over the segment: the
+    least foreshortened configuration the dancer showed. It is a lower bound on
+    the true stature in pixels, because joints sit inside the body.
+    """
+    ok = ~np.isnan(points[:, :, 0])
+    u = np.where(ok, points[:, :, 0], np.nan)
+    v = np.where(ok, points[:, :, 1], np.nan)
+    du = np.nanmax(u, axis=1) - np.nanmin(u, axis=1)
+    dv = np.nanmax(v, axis=1) - np.nanmin(v, axis=1)
+    ext = np.hypot(du, dv)
+    ext = ext[np.isfinite(ext)]
+    return float(np.percentile(ext, q * 100.0)) if ext.size else float("nan")
+
+
+def estimate_scale(
+    points: np.ndarray,
+    height_mm: float = BASE_HEIGHT_MM,
+    q: float = 0.9,
+    min_body: float = 0.5,
+) -> float:
     """mm per pixel, from the ratio of pixel span to nominal bone length.
 
     The q-th percentile is used because a bone seen fully face-on is the honest
     case; a bone pointing at the camera is shorter on screen and must not make
     the whole body bigger.
+
+    One camera cannot tell a small dancer from a distant one, so the scale is
+    unidentifiable on its own: the q quantile will happily shrink the body
+    until every limb fits. `min_body` is the anchor assumption that stops that
+    — the most extended observed frame covers at least that fraction of the
+    assumed stature. It is a stated prior, not a measurement.
     """
     lengths = _lengths(height_mm)
     ratios = []
@@ -151,7 +179,11 @@ def estimate_scale(points: np.ndarray, height_mm: float = BASE_HEIGHT_MM, q: flo
     if not ratios:
         raise ValueError("no observed bone to fit a scale from")
     # px per mm -> mm per px: the q-th percentile bone is taken as face-on.
-    return 1.0 / float(np.quantile(np.concatenate(ratios), q))
+    s = 1.0 / float(np.quantile(np.concatenate(ratios), q))
+    ext = stature_px(points)
+    if np.isfinite(ext) and ext > 0:
+        s = max(s, min_body * height_mm / ext)
+    return s
 
 
 def _place_tree(x: np.ndarray, obs: np.ndarray, lengths: dict, prev_dy: dict) -> np.ndarray:
