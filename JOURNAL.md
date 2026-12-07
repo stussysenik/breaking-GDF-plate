@@ -387,3 +387,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Motion files keep their licence through the player: `motionBundle` folds the top-level `license` into `meta`, and every export writes it back out
 - `docs/LICENSING.md` states what ships (authored records only), what the BRACE tag forbids, and that commercial use needs a licence from the BRACE authors; README points to it
 - Verified on a plain static server (`python3 -m http.server -d apps/web` on 8766, no `bf serve`): 7 authored records load and the chip stays hidden; dropping a 2-frame motion tagged S-Lab-1.0 shows the chip with its title, and export returns `license: "S-Lab-1.0 (non-commercial)"` with `meta.source: "brace"`; `node --check` green
+
+## 2026-12-07 — playback reads between the samples
+
+- A record is samples of one continuous move, so `paint()` now draws `frameAt(r, S.frame)` (linear between neighbouring keypoints) instead of snapping to the integer frame; an integer frame stays exact
+- `tick` already advanced `S.frame` fractionally, so this removes the only remaining step in playback at any tempo or display rate
+- `apps/web/vercel.json` pins the deploy to a static site (`installCommand`/`buildCommand` `:`, `outputDirectory` `.`) and `.gitignore` drops `.vercel`
+- Verified in the running page (cache-bypassed reload): at frame 30.5 every joint equalled the midpoint of frames 30 and 31 (max error 0), Toprock loaded 120 frames; `node --check` green
