@@ -832,3 +832,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - every pinned Windmill contract measured numerically: µ 0.72 ≤ 1.2, hip 169.7° ≥ 155° with the 150° violation reported, trunk clearance 78 mm ≥ 45, steps 98/115/135 mm at 150/175/205 cm (ratio 1.380 vs height ratio 1.367), CoP 0.0 mm, 0 unsupported frames, seam 328 mm/s ≤ 500, spin 32.1 N·m with grip 97.1 > 0.5 × spin and vertical 0.0
 - tuck scanned (0,−300,180) … (0,−240,260): the 250 mm tuck was trunk-clear but snapped 172 mm at 1750, the 150 mm tuck was snap-free but put the knee 36 mm from the spine; (0,−300,220) is the first shape passing both at all three heights
 - `make solve` regenerated `apps/web/records.json`; `make test`: 69 passed
+
+## 2026-12-07 — the workbench is live on Vercel
+
+- `apps/web` deployed to production at https://breakfloor.vercel.app (alias of `breakfloor-senik.vercel.app`, project `senik/breakfloor`, static config from `vercel.json`: no install, no build, output `.`)
+- verified over HTTP from the deployed alias: `/` 200 (179,994 B), `/records.json` 200 (1,146,241 B, all 7 records incl. the new Windmill), `/vendor/three.module.js` 200
+- the deployment URL `breakfloor-qo7pw49fm-senik.vercel.app` 302-redirects to the alias; `.vercel/` stays gitignored (`apps/web/.gitignore`)
