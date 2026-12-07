@@ -214,13 +214,19 @@ MOVES: tuple[Move, ...] = (
         _windmill_keys(),
         tags=("powermove", "rotation"),
     ),
+    # Support is continuous: each hand-off keeps both hands down for a moment
+    # and the outgoing hand lifts only after the incoming one has landed. Keys
+    # joined by a hand target that fades to a hang leave the body hanging from
+    # two hands in mid-air between plants - the Flare was never supported.
     Move(
         "Flare",
         2.0,
         [
             (0.00, _p((0, 0, 400), 70, 0, hl=PLANT, fl=(260, 160, 620, 1), fr=(-260, 160, 620, 1))),
-            (0.30, _p((0, 0, 396), 72, 120, hr=PLANT, fl=(300, -180, 660, 1), fr=(-220, 220, 600, 1))),
-            (0.65, _p((0, 0, 396), 72, 250, hl=PLANT, fl=(220, -220, 600, 1), fr=(-300, 180, 660, 1))),
+            (0.30, _p((0, 0, 396), 72, 120, hl=PLANT, hr=PLANT, fl=(300, -180, 660, 1), fr=(-220, 220, 600, 1))),
+            (0.42, _p((0, 0, 396), 72, 166, hr=PLANT, fl=(278, -209, 644, 1), fr=(-242, 211, 616, 1))),
+            (0.65, _p((0, 0, 396), 72, 250, hl=PLANT, hr=PLANT, fl=(220, -220, 600, 1), fr=(-300, 180, 660, 1))),
+            (0.77, _p((0, 0, 397), 71.5, 288, hl=PLANT, fl=(228, -117, 603, 1), fr=(-292, 170, 652, 1))),
             (1.00, _p((0, 0, 400), 70, 360, hl=PLANT, fl=(260, 160, 620, 1), fr=(-260, 160, 620, 1))),
         ],
         tags=("powermove", "rotation"),

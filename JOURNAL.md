@@ -920,3 +920,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Created three `obra/superpowers` project skills under `.agents/skills/` (`physics-honest-gating`, `lifting-2d-to-3d-motion`, `stack-discipline`) and verified RED -> GREEN with subagents (`cbf09a71` missed `dcop_err`, suggested `GVHMR` on RGB-less BRACE, and recommended `mink`/`smplx`/`viser`/`dearpygui`; `cc1d3c6e` caught all three traps cleanly)
 - Verified: `./scripts/test.sh` `75 passed in 32.85s` (prior to doc-only writes); `openspec validate --all --strict` 8/8 passed; no source files edited (`moves.py` retains pre-existing uncommitted diff)
 
+
+## 2026-12-07 — Flare support is continuous
+
+- A hand target blends from the deck to a natural hang as its blend falls, so between two plants both hands were in mid-air while the body still hung from them: the Flare's contact-free frames sat at every hand-off
+- The Flare keys now keep both hands down at each transfer (0.30, 0.65) and release the outgoing hand just after (0.42, 0.77), with the body values read from the move's own track
+- Flare: unsupported 20 -> 0, peak 1.325 -> 0.518 BW, worst step 80.2 -> 78.5 mm, trunk 8.1 -> 13.5 mm, dcop 268.4 -> 243.0 mm; µ 0.193 -> 0.403 is higher because the body now hangs from one hand instead of floating
+- Combo: unsupported 50 -> 40, worst step 134.1 -> 131.8 mm, peak 1.324 -> 1.255 BW, trunk 2.9 -> 10.3 mm
+- Remaining Flare reasons: l_hip 150.7 deg vs 150 (the chord gate cannot tell flexion from abduction; the pelvis-frame cone is the spec'd fix) and l_heel 14 mm from the spine
+- `make test` 75 passed; `records.json` rebaked (8 records, 1489834 bytes, md5 d8e03cd658aa72a99b41928dadfb9fe2)
