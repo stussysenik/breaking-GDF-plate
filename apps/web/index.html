@@ -184,6 +184,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
    <div id="poses" class="poses"></div></div>
   <div class="block"><h2>Move library</h2>
    <div class="row" style="margin-bottom:6px"><button id="newMove" title="start a blank stage">New move</button><button id="dupMove" title="copy this move with its edits">Duplicate</button><button id="mirrorMove" title="mirror the whole move left-right">Mirror move</button><span class="u">authored moves stay on this machine</span></div>
+   <div class="row" style="margin-bottom:6px"><button id="backupAll" title="download every authored move and saved edit">Backup</button><button id="restoreAll" title="load a workspace backup over this one">Restore</button><input id="restoreFile" type="file" accept="application/json,.json" hidden></div>
    <div id="moves" class="moves"></div>
    <div id="msg" class="u" style="margin-top:8px">loading records…</div></div>
   <div class="block"><h2>Combo</h2><div id="chips" class="chips"></div>
@@ -1723,6 +1724,44 @@ function downloadText(name, text, type = 'application/json') {
   URL.revokeObjectURL(a.href);
 }
 
+/* One file with everything this machine authored: the moves, the pose shelf
+   and every autosaved edit/key/curve. A cleared browser becomes recoverable
+   and the whole bench can move to another machine. */
+function backupAll() {
+  const st = editStore();
+  if (!st) return;
+  const out = {schema: 'bf-workspace-1', saved: new Date().toISOString(), authored: [], poses: [], files: {}};
+  try { out.authored = JSON.parse(st.getItem('bf.authored') || '[]'); } catch {}
+  try { out.poses = JSON.parse(st.getItem('bf.poses') || '[]'); } catch {}
+  for (let i = 0; i < st.length; i++) {
+    const k = st.key(i);
+    if (/^bf\.(edits|keys|curves):/.test(k)) out.files[k] = st.getItem(k);
+  }
+  downloadText('breakfloor-workspace.json', JSON.stringify(out, null, 1));
+  $('editnote').textContent = `backup · ${out.authored.length} moves · ${Object.keys(out.files).length} saved edits`;
+}
+function restoreAll(file) {
+  file.text().then(txt => {
+    let data;
+    try { data = JSON.parse(txt); } catch { $('editnote').textContent = 'restore failed: not JSON'; return; }
+    if (!data || data.schema !== 'bf-workspace-1') {
+      $('editnote').textContent = 'restore failed: not a workspace backup';
+      return;
+    }
+    const moves = (data.authored || []).length, files = Object.keys(data.files || {}).length;
+    if (!confirm(`Restore ${moves} authored moves and ${files} saved edits? This replaces what is here.`)) return;
+    const st = editStore();
+    if (!st) return;
+    for (let i = st.length - 1; i >= 0; i--) {
+      if (/^bf\.(edits|keys|curves):/.test(st.key(i))) st.removeItem(st.key(i));
+    }
+    st.setItem('bf.authored', JSON.stringify(data.authored || []));
+    st.setItem('bf.poses', JSON.stringify(data.poses || []));
+    for (const [k, v] of Object.entries(data.files || {})) st.setItem(k, v);
+    location.reload();
+  });
+}
+
 function sampleMoveTemplate() {
   const r = S.rec;
   if (r && r.meta && r.meta.move) return JSON.parse(JSON.stringify(r.meta.move));
@@ -2299,6 +2338,13 @@ $('curve').onchange = () => setCurve($('curve').value);
 $('newMove').onclick = newMove;
 $('dupMove').onclick = duplicateMove;
 $('mirrorMove').onclick = mirrorMove;
+$('backupAll').onclick = backupAll;
+$('restoreAll').onclick = () => $('restoreFile').click();
+$('restoreFile').onchange = e => {
+  const f = e.target.files[0];
+  if (f) restoreAll(f);
+  e.target.value = '';
+};
 $('resizeFrames').onclick = resizeFrames;
 $('insertFrame').onclick = insertFrame;
 $('cutFrame').onclick = cutFrame;

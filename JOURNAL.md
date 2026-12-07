@@ -565,3 +565,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - "Mirror move" builds a new authored record with every frame reflected across the pelvis line, keys reflected the same way, per-joint easing swapped left/right, the source licence carried and zero force (a mirror is a new motion, not a solved one); the source record is untouched
 - verified in the running page: Toprock mirrored to `Toprock mirrored` with max error 0 mm against an independent per-frame reflection of every joint, keys [20, 40] preserved, l_knee linear appearing on r_knee, source keypoints byte-identical, non-commercial chip; mirroring the mirror returned the original with max error 0
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — workspace backup and restore
+
+- every authored move, pose and autosaved edit lived only in this browser's localStorage, so clearing site data would erase hours of work and nothing could move to another machine
+- "Backup" downloads one `bf-workspace-1` JSON with the authored records, the pose shelf and every `bf.edits/keys/curves:*` entry; "Restore" reads that file back over the current workspace (after a confirm) and reloads
+- verified in the running page through the real buttons: backed up 1 authored move, 1 pose and 6 saved-edit files, wrecked localStorage (0 keys), fired the file input's onchange with the backup, the page reloaded and afterwards `bf.authored` held Authored 1, the pose shelf held the test pose, all 6 files were back and the move showed in the library with its edit
+- `node --check` on the extracted module script: CHECK_OK
