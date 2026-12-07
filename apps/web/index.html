@@ -189,6 +189,9 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
   <div class="block"><h2>Pose library</h2>
    <div class="row"><input id="poseName" placeholder="pose name" aria-label="Pose name" style="flex:1;min-width:0"><button id="poseSave" title="save the pose at this frame">Save</button></div>
    <div id="poses" class="poses"></div></div>
+   <div class="block"><h2>Versions · this move</h2>
+    <div class="row"><input id="versionName" placeholder="version name" aria-label="Version name" style="flex:1;min-width:0"><button id="versionSave" title="snapshot this move's pose, edits, keys and curves">Save</button></div>
+    <div id="versions" class="poses"></div></div>
   <div class="block"><h2>Move library</h2>
    <div class="row" style="margin-bottom:6px"><button id="newMove" title="start a blank stage">New move</button><button id="dupMove" title="copy this move with its edits">Duplicate</button><button id="mirrorMove" title="mirror the whole move left-right">Mirror move</button><span class="u">authored moves stay on this machine</span></div>
    <div class="row" style="margin-bottom:6px"><button id="backupAll" title="download every authored move and saved edit">Backup</button><button id="restoreAll" title="load a workspace backup over this one">Restore</button><input id="restoreFile" type="file" accept="application/json,.json" hidden></div>
@@ -1212,6 +1215,7 @@ function deleteMove(r) {
       st.removeItem(`bf.edits:${r.id}`);
       st.removeItem(`bf.keys:${r.id}`);
       st.removeItem(`bf.curves:${r.id}`);
+      st.removeItem(`bf.versions:${r.id}`);
     } catch {}
   }
   saveAuthored();
@@ -1496,7 +1500,7 @@ function pick(id) {
   $('total').textContent = S.rec.frames;
   $('scrub').max = S.rec.frames - 1;
   $('frameCount').value = S.rec.frames;
-  buildMoves(); renderChips(); panel(); bodyPanel(); marks(); regionUI(); paint(); posRow();
+  buildMoves(); renderChips(); panel(); bodyPanel(); marks(); regionUI(); paint(); posRow(); renderVersions();
   if (restored) $('editnote').textContent = `restored ${restored} saved edits`;
   if (S.rec.meta && S.rec.meta.move) loadAuthor(S.rec.meta.move);
   if (SOLVE.live && !matches(rec)) {
@@ -1977,6 +1981,100 @@ function downloadText(name, text, type = 'application/json') {
   URL.revokeObjectURL(a.href);
 }
 
+/* ------------------------------------------------------------- versions --- */
+/* A version is this move's whole editable state at one moment: the pose, the
+   edits, the keys and the curves. Restoring derives the pristine base under
+   the live edits and measures the version against it, so a snapshot still
+   lands correctly after the base was rewritten (a retime, an authored move
+   reloaded) instead of double-applying its old deltas on reload. */
+const VERSIONS_KEEP = 8;
+function loadVersions(r) {
+  const st = editStore();
+  if (!st || !r) return [];
+  try {
+    const a = JSON.parse(st.getItem(`bf.versions:${r.id}`) || '[]');
+    return Array.isArray(a) ? a.filter(v => v && Array.isArray(v.keypoints)) : [];
+  } catch { return []; }
+}
+function saveVersions(r, arr) {
+  const st = editStore();
+  if (!st || !r) return;
+  for (;;) {
+    try { st.setItem(`bf.versions:${r.id}`, JSON.stringify(arr)); return; }
+    catch {
+      if (arr.length <= 1) { $('editnote').textContent = 'version store full'; return; }
+      arr.shift();
+    }
+  }
+}
+function snapshotVersion() {
+  const r = S.rec;
+  if (!r) return;
+  const arr = loadVersions(r);
+  const name = ($('versionName').value || '').trim() || `v ${arr.length + 1}`;
+  arr.push({
+    name, at: new Date().toISOString(), frames: r.frames,
+    keypoints: r.keypoints.map(row => row.map(p => p.map(v => +v.toFixed(2)))),
+    edits: [...(r._edits || new Map())],
+    keys: [...(r._keys || new Map())],
+    curves: [...(r._curves || new Map())],
+  });
+  while (arr.length > VERSIONS_KEEP) arr.shift();
+  saveVersions(r, arr);
+  $('versionName').value = '';
+  renderVersions();
+  $('editnote').textContent = `version saved · ${name} · ${arr.length} kept`;
+}
+function restoreVersion(i) {
+  const r = S.rec;
+  if (!r) return;
+  const snap = loadVersions(r)[i];
+  if (!snap) return;
+  if (snap.frames !== r.frames) {
+    $('editnote').textContent = `version is ${snap.frames} frames, stage is ${r.frames} · resize first`;
+    return;
+  }
+  if (!confirm(`Restore "${snap.name}"? This replaces the pose and clears undo.`)) return;
+  const base = r.keypoints.map((row, f) => row.map((p, j) => {
+    const e = (r._edits && r._edits.get(`${f}:${j}`)) || [0, 0, 0];
+    return p.map((v, i) => v - e[i]);
+  }));
+  r.keypoints = snap.keypoints.map(row => row.map(p => p.slice()));
+  const edits = new Map();
+  r.keypoints.forEach((row, f) => row.forEach((p, j) => {
+    const d = p.map((v, i) => v - base[f][j][i]);
+    if (d.some(v => Math.abs(v) > 1e-9)) edits.set(`${f}:${j}`, d);
+  }));
+  r._edits = edits;
+  r._keys = new Map((snap.keys || []).map(([f, pose]) => [f, pose.map(p => p.slice())]));
+  r._curves = new Map(snap.curves || []);
+  if (r._orig) r._orig = base.map(row => row.map(p => p.slice()));
+  r._hist = []; r._redo = [];
+  marks(); saveEdits(); regionUI(); paint(); posRow(); bodyPanel();
+  $('editnote').textContent = `restored ${snap.name} · undo cleared`;
+}
+function deleteVersion(i) {
+  const r = S.rec;
+  if (!r) return;
+  const arr = loadVersions(r);
+  arr.splice(i, 1);
+  saveVersions(r, arr);
+  renderVersions();
+}
+function renderVersions() {
+  const el = $('versions');
+  if (!el) return;
+  const r = S.rec, arr = r ? loadVersions(r) : [];
+  el.innerHTML = arr.length
+    ? arr.map((v, i) => `<div class="poserow"><span class="n" title="${v.at || ''}">${v.name}</span>`
+        + `<span class="u">${v.frames}f</span>`
+        + `<button data-i="${i}" data-act="put">restore</button>`
+        + `<button data-i="${i}" data-act="del" aria-label="delete ${v.name}">×</button></div>`).join('')
+    : '<div class="poserow empty">no versions saved</div>';
+  for (const b of el.querySelectorAll('button')) b.onclick = () =>
+    b.dataset.act === 'del' ? deleteVersion(+b.dataset.i) : restoreVersion(+b.dataset.i);
+}
+
 /* One file with everything this machine authored: the moves, the pose shelf
    and every autosaved edit/key/curve. A cleared browser becomes recoverable
    and the whole bench can move to another machine. */
@@ -1988,7 +2086,7 @@ function backupAll() {
   try { out.poses = JSON.parse(st.getItem('bf.poses') || '[]'); } catch {}
   for (let i = 0; i < st.length; i++) {
     const k = st.key(i);
-    if (/^bf\.(edits|keys|curves):/.test(k)) out.files[k] = st.getItem(k);
+    if (/^bf\.(edits|keys|curves|versions):/.test(k)) out.files[k] = st.getItem(k);
   }
   downloadText('breakfloor-workspace.json', JSON.stringify(out, null, 1));
   $('editnote').textContent = `backup · ${out.authored.length} moves · ${Object.keys(out.files).length} saved edits`;
@@ -2006,7 +2104,7 @@ function restoreAll(file) {
     const st = editStore();
     if (!st) return;
     for (let i = st.length - 1; i >= 0; i--) {
-      if (/^bf\.(edits|keys|curves):/.test(st.key(i))) st.removeItem(st.key(i));
+      if (/^bf\.(edits|keys|curves|versions):/.test(st.key(i))) st.removeItem(st.key(i));
     }
     st.setItem('bf.authored', JSON.stringify(data.authored || []));
     st.setItem('bf.poses', JSON.stringify(data.poses || []));
@@ -2668,6 +2766,7 @@ $('curve').onchange = () => setCurve($('curve').value);
 $('newMove').onclick = newMove;
 $('dupMove').onclick = duplicateMove;
 $('mirrorMove').onclick = mirrorMove;
+$('versionSave').onclick = snapshotVersion;
 $('backupAll').onclick = backupAll;
 $('restoreAll').onclick = () => $('restoreFile').click();
 $('restoreFile').onchange = e => {

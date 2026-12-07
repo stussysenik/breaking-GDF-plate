@@ -641,3 +641,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - one gesture is one `_hist` entry: moves apply through `applyEdit(..., record = false)` and the pointerup pushes the total delta once, so undo and redo land exactly; the drag listeners live on the window because every repaint replaces the SVG they would otherwise be bound to
 - verified in the running page: grabbing the x line of l_knee at frame 50 and dragging 30 px up moved x by 441.081 mm against 440.98 mm predicted from the plot's own scale (0.02% off, the coordinate rounding), with y and z unchanged to 9 decimals, exactly one new history entry, the edit autosaved, undo restoring 0 error and redo re-applying 0 error; a click with no movement seeked to frame 30 = round(0.25 × 119)
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — per-move versions
+
+- the only recovery for a move was a whole-workspace backup: one bad tween or a mistaken restore and the move's earlier state was gone, and there was no named checkpoint to return to
+- the "Versions · this move" block snapshots a record's pose, edits, keys and curves into `bf.versions:<id>` (kept newest 8, oldest dropped; a full store drops the oldest and retries instead of losing the save)
+- restoring derives the pristine base under the live edits and measures the snapshot against it, so `keypoints = base + edits` still holds after the base was rewritten (retime, a reloaded authored move) and the next reload reconstructs exactly the snapshot; undo history is cleared and the note says so; a version from a different stage length is refused, never resized onto it
+- versions ride the workspace backup (both regexes now cover `bf.versions:`) and are removed with their move
+- verified in the running page: a snapshot taken mid-edit, mutated by two nudges plus a key plus a curve change, restored to 0 mm pose error with identical edit keys (delta diff 0.005 mm, the snapshot rounding), identical key frames and curves, cleared history and the note "restored checkpoint · undo cleared"; after a real reload the pose still matched the snapshot to 0 mm; a tampered 125-frame version on a 120-frame stage was refused with the pose untouched; nine saves kept 8 rows in the store and 8 in the list; the backup file contained `bf.versions:`; deleting an authored move removed its version store
+- `node --check` on the extracted module script: CHECK_OK
