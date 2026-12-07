@@ -1367,6 +1367,7 @@ function duplicateMove() {
   if (r.force) rec.force = r.force.map(f => f.map(x => x.slice()));
   if (r.mu_req) rec.mu_req = r.mu_req.slice();
   if (r.grip) rec.grip = r.grip.map(g => g.map(v => v.slice()));
+  if (r.dcop) rec.dcop = r.dcop.map(v => v.slice());
   rec.gates = {gate1: {status: 'MOTION', reason: 'duplicate · no physics for this move', numbers: {}}};
   rec._keys = r._keys
     ? new Map([...r._keys].map(([f, pose]) => [f, pose.map(p => p.slice())])) : undefined;
@@ -1410,6 +1411,7 @@ function mirrorMove() {
   rec.force = Array.from({length: rec.keypoints.length}, () => zeroForce.map(f => f.slice()));
   rec.mu_req = rec.keypoints.map(() => 0);
   rec.grip = null;
+  rec.dcop = null;
   rec.gates = {gate1: {status: 'MOTION', reason: 'mirror · no physics for this move', numbers: {}}};
   rec._keys = r._keys
     ? new Map([...r._keys].map(([f, pose]) => [f, mirrorPoseOf(pose)])) : undefined;
@@ -1454,12 +1456,13 @@ function resizeFrames() {
     if (!confirm(`Trim ${r.frames - n} frames?`)) return;
   }
   if (n < r.frames) {
-    for (const arr of [r.keypoints, r.force, r.mu_req, r.grip, r._orig]) if (arr) arr.length = n;
+    for (const arr of [r.keypoints, r.force, r.mu_req, r.grip, r.dcop, r._orig]) if (arr) arr.length = n;
   } else while (r.keypoints.length < n) {
     r.keypoints.push(r.keypoints[r.keypoints.length - 1].map(p => p.slice()));
     if (r.force) r.force.push(r.force[r.force.length - 1].map(f => f.slice()));
     if (r.mu_req) r.mu_req.push(0);
     if (r.grip) r.grip.push(r.grip[r.grip.length - 1].map(g => g.slice()));
+    if (r.dcop) r.dcop.push(r.dcop[r.dcop.length - 1].slice());
     if (r._orig) r._orig.push(r._orig[r._orig.length - 1].map(p => p.slice()));
   }
   r.frames = n;
@@ -1522,7 +1525,7 @@ function insertFrame() {
   if (!r || r.frames >= 600) return;
   const f = Math.floor(S.frame);
   const ins = arr => { if (arr) arr.splice(f, 0, arr[f].map(v => Array.isArray(v) ? v.slice() : v)); };
-  ins(r.keypoints); ins(r.force); ins(r.grip); ins(r._orig);
+  ins(r.keypoints); ins(r.force); ins(r.grip); ins(r.dcop); ins(r._orig);
   if (r.mu_req) r.mu_req.splice(f, 0, r.mu_req[f]);
   shiftTimeline(r, f, +1);
   afterTiming(r);
@@ -1533,7 +1536,7 @@ function cutFrame() {
   if (!r || r.frames <= 2) return;
   const f = Math.floor(S.frame);
   if (!confirm(`Cut frame ${f}?`)) return;
-  for (const arr of [r.keypoints, r.force, r.mu_req, r.grip, r._orig]) if (arr) arr.splice(f, 1);
+  for (const arr of [r.keypoints, r.force, r.mu_req, r.grip, r.dcop, r._orig]) if (arr) arr.splice(f, 1);
   shiftTimeline(r, f, -1);
   afterTiming(r);
   $('editnote').textContent = `cut ${f} · ${r.frames} frames`;
@@ -1564,6 +1567,7 @@ function retime() {
   r.force = sample(r.force);
   r.mu_req = sample(r.mu_req);
   if (r.grip) r.grip = sample(r.grip);
+  if (r.dcop) r.dcop = sample(r.dcop);
   r._orig = sample(r._orig);
   if (r._keys) {
     const keys = new Map();
@@ -1595,7 +1599,7 @@ function repeatSpan() {
       Array.isArray(v) ? v.map(x => Array.isArray(x) ? x.slice() : x) : v);
     arr.splice(at, 0, ...part);
   };
-  copy(r.keypoints); copy(r.force); copy(r.mu_req); copy(r.grip); copy(r._orig);
+  copy(r.keypoints); copy(r.force); copy(r.mu_req); copy(r.grip); copy(r.dcop); copy(r._orig);
   const clone = v => Array.isArray(v) ? v.map(x => Array.isArray(x) ? x.slice() : x) : v;
   const remap = (m, frameOf, make) => {
     if (!m) return m;
@@ -1652,7 +1656,7 @@ function buildCombo() {
   const rec = {
     ...cleanRecord(base), id, name: id, tags: ['combo'],
     fps: base.fps, frames: kp.length, cue: 0,
-    keypoints: kp, force, mu_req: kp.map(() => 0), grip: null, spin: 0,
+    keypoints: kp, force, mu_req: kp.map(() => 0), grip: null, dcop: null, spin: 0,
     gates: {gate1: {status: 'MOTION', reason: 'combo · concatenated motion', numbers: {}}},
     meta: {source: 'web', moves: S.combo.slice(),
       ...(lic ? {license: lic} : {}),
@@ -1996,6 +2000,21 @@ function paint() {
     seg([cop[0], cop[1] - 55, cop[2]], [cop[0], cop[1] + 55, cop[2]], cRun);
     seg([cop[0], cop[1], 0], [cop[0], cop[1], 70], cRun);
     pt(cop, cRun);
+  }
+  /* Dynamic CoP: where the net reaction must act once inertia and spin are
+     accounted for, so it is not the contact-weighted mean above. A diamond
+     (the static one is a cross) tied to the COM shadow, which is the distance
+     the body has to lean or push to make the motion happen at all. */
+  const dcNow = r.dcop && r.dcop[f];
+  if (dcNow && dcNow[0] != null) {
+    const d = [dcNow[0], dcNow[1], 6];
+    seg([d[0] - 45, d[1], d[2]], [d[0], d[1] + 45, d[2]], cAcc);
+    seg([d[0], d[1] + 45, d[2]], [d[0] + 45, d[1], d[2]], cAcc);
+    seg([d[0] + 45, d[1], d[2]], [d[0], d[1] - 45, d[2]], cAcc);
+    seg([d[0], d[1] - 45, d[2]], [d[0] - 45, d[1], d[2]], cAcc);
+    seg([com[0], com[1], 2], [d[0], d[1], 2], cAcc);
+    seg([d[0], d[1], 0], [d[0], d[1], 70], cAcc);
+    pt(d, cAcc);
   }
 
   /* Grip: the tangential force at each contact joint, in the deck plane. It is
@@ -2411,6 +2430,8 @@ function panel() {
       const rows = [
         ['Newton residual', n.residual_pct != null ? n.residual_pct.toFixed(3) + ' %' : '—'],
         ['CoP error', n.cop_err_mm != null ? n.cop_err_mm.toFixed(1) + ' mm' : '—'],
+        ['Dynamic CoP', n.dcop_err_mm != null
+          ? `${n.dcop_err_mm.toFixed(1)} mm out${n.dcop_frame >= 0 ? ` @ f ${n.dcop_frame}` : ''}` : '—'],
         ['Peak cell', n.peak_cell ? `${n.peak_cell} · ${n.peak_bw.toFixed(2)} BW` : '—'],
         ['Grip needed', n.friction_req != null
           ? `μ ${n.friction_req.toFixed(2)}${n.mu_req_frame >= 0 ? ` @ f ${n.mu_req_frame}` : ''}`

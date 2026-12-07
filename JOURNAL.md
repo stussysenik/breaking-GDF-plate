@@ -876,3 +876,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - measured, worst frame outside the support polygon: Toprock 9.6, Six-step 340.1, Chair 209.7, Windmill 270.8, Flare 255.6, Airflare 205.1, Combo 2643.3 mm (frame 95, the Toprock->Six-step seam where the COM plunges 950 -> 330). The static contact-weighted CoP is 0 on every record, so this is inertia and spin, not a distribution error
 - the combo number is a seam artifact, not a plant fact; the standalone numbers are the ones to judge plants by. The board item "drive the plant from the CoP" stays open, now with a number in the record to drive it from
 - `make test` 72 passed; `make solve` regenerated `records.json` (1.39 MB)
+
+## 2026-12-07 — the dynamic CoP on the stage
+
+- drawn as an accent diamond at deck height (the static CoP stays a grey cross), tied to the COM shadow: the tie length is how far the required reaction sits from the shadow, so a lean or push is visible before it is read
+- the gate panel carries "Dynamic CoP · N mm out @ f K" beside "CoP error"
+- `dcop` rides the same frame-edit paths as `grip`/`force`: insert, cut, trim, retime, repeat, duplicate, blank stage
+- checked in the real page (localhost:8000): Toprock shows 9.6 mm out @ f 80 in the panel, console clean but the favicon
