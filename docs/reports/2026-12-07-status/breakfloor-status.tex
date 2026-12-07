@@ -1,0 +1,272 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=20mm, top=18mm, bottom=18mm]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{colortbl}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, fit, backgrounds, calc}
+
+\definecolor{ink}{HTML}{17181A}
+\definecolor{graphite}{HTML}{4C5056}
+\definecolor{hairline}{HTML}{C9CCD1}
+\definecolor{paper}{HTML}{FAFAF8}
+\definecolor{accent}{HTML}{2F6F5E}
+\definecolor{warn}{HTML}{9A3B2E}
+
+\hypersetup{colorlinks=true, linkcolor=accent, urlcolor=accent, pdftitle={BREAKFLOOR status and research report}, pdfauthor={BREAKFLOOR}}
+
+\titleformat{\section}{\Large\bfseries\color{ink}}{}{0pt}{}[\vspace{-4pt}{\color{hairline}\titlerule[0.6pt]}]
+\titleformat{\subsection}{\normalsize\bfseries\color{ink}}{}{0pt}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt}{3pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\footnotesize\color{graphite}BREAKFLOOR --- status \& research report --- 2026-12-08 \quad \thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+\setlist[itemize]{leftmargin=1.4em, itemsep=1.5pt, topsep=2pt, parsep=0pt}
+\renewcommand{\arraystretch}{1.25}
+
+\newcommand{\good}{\textcolor{accent}{\textbf{green}}}
+\newcommand{\bad}{\textcolor{warn}{\textbf{red}}}
+\newcommand{\unrun}{\textcolor{graphite}{\textbf{unrun}}}
+
+\begin{document}
+
+\begin{center}
+{\Huge\bfseries BREAKFLOOR}\\[2pt]
+{\large\color{graphite} breaking move workbench --- status \& research report}\\[4pt]
+{\small\color{graphite} 2026-12-08 \quad$\cdot$\quad packages/bf \quad$\cdot$\quad apps/web \quad$\cdot$\quad cad/}
+\end{center}
+\vspace{-2pt}
+{\color{hairline}\rule{\linewidth}{0.6pt}}
+
+\section{What the project is}
+
+BREAKFLOOR designs a breaking move on a computer and reads the forces it puts into a
+$3\times3$ force floor, before anyone takes the risk on the real deck.
+
+Two halves, one system:
+\begin{itemize}
+  \item \textbf{Hardware (\texttt{cad/})} --- the $3\times3$ load-cell deck, cell seats, three-phone camera rig, signal chain and A1 TechDraw sheets, modelled in FreeCAD.
+  \item \textbf{Software (\texttt{packages/bf}, \texttt{apps/web})} --- an authored or imported move becomes keyframes, the keyframes become forces, and the forces become a verdict against the deck's friction and support.
+\end{itemize}
+
+The long-horizon goal is a breaking-specific measurement platform: the hardware is the wedge, the validated dataset and the metric definitions are the moat (see \texttt{IDEA.md}).
+
+\section{Where it stands today}
+
+\subsection{Scoreboard}
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{44mm}p{20mm}p{95mm}@{}}
+\toprule
+Area & State & Evidence \\
+\midrule
+Body model & \good & Anthropometric rig: Drillis \& Contini / Winter fractions $\times$ stature (P0, 2026-12-07) \\
+Authored move solver & \good & 6 moves + combo solve, validate and render; Gate 1 is a computed verdict \\
+Physics cross-check & \good & Articulated MuJoCo inverse check; residual 0.0000\,\% on all 7 records \\
+Web workbench & \good & Vanilla JS + Three.js, \texttt{bf serve} on :8765; 5 CMU captures load and play \\
+Desktop studio & \good & ImGui studio frozen to diagnostic inspection; web is the product surface \\
+Hardware CAD & \good & 6 models, 8 A1 pages; model gate 35/35, page gate 36/36 \\
+2D$\to$3D lifting & \bad & BRACE bench $J = 20.586$ (was 23.293); 3/3 segments still FAIL; teleport bridging + depth despike kept \\
+Real 3D ingestion & \good & CMU-85 BVH adapter + AIST++ SMPL npz adapter landed (task 3.1); real AIST++ Break row verified; more real data licence/locality-gated \\
+Vision import & \unrun & Floor alignment works; GVHMR / SMPL-X extraction is licence-gated and not on this machine \\
+Gate 2 --- human feasibility & \unrun & Needs an OpenSim Moco muscle solve \\
+Gate 3 --- cohort match & \unrun & No normative breaking force dataset exists yet \\
+FEM / modal / ASTM / reference plate & \unrun & Stated as unrun on the drawings \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Measured numbers (this week)}
+
+\begin{itemize}
+  \item Tests: \textbf{130 passed, 0 failed}
+        (\texttt{uv run pytest tests -q}, 126.56\,s, macOS Apple Silicon / Python 3.12.12).
+  \item BRACE 2013 lift: $J = 20.586$ (was 23.293) after 2D teleport bridging and depth despike.
+        All 3 segments still FAIL; worst snap reduced \textbf{1362 $\to$ 798\,mm}. The pre-rig $18.91$ is not a like-for-like target.
+  \item Tier-0 MPJPE: \textbf{16.14\,\%} of stature on the 16-trial synthetic bench (4\,px noise, 0.2 dropout, 0--30$^\circ$ elevation, 9\,m camera).
+        The prior-seeded/trajectory experiments did not beat the shipped tree lift and were reverted.
+  \item Depth-sign agreement: \textbf{$\approx$0.53} on the tree lift --- still near a coin flip. The dominant remaining fault is depth assignment / identity swaps in 2D, not scale.
+  \item Real captures: \textbf{5 CMU-85 BVH clips} (1634/950/1016/774/2969 frames) solve end to end and play on the web workbench with CMU attribution in capture metadata.
+  \item Active OpenSpec change \texttt{real-human-motion-and-honest-physics}: \textbf{9/12} task lines ticked
+        (1.1--1.3, 2.1--2.3, 3.1, 4.2 done; 1.4 archive half waits on owner yes; 3.2/3.3 improved but open; 4.1 partial).
+\end{itemize}
+
+\subsection{Authored-move verdicts}
+
+Toprock, Six-step and Chair freeze PASS. Windmill FAILs on the hip past its 150$^\circ$
+passive stop (169.7$^\circ$). Flare and Airflare FAIL on unsupported flight frames and grip
+demand. The combo FAILs on its seam and airborne frames. Gate 1 is real and computed;
+the failures are named by joint and frame. A PASS means the model is self-consistent,
+not that a person can perform the move --- the UI labels every source \texttt{authored}.
+
+\section{Research directions}
+
+The steering document is \texttt{docs/DIRECTIONS.md}, refined by
+\texttt{docs/RESEARCH-2D3D.md}. Four ordered phases:
+
+\begin{enumerate}[leftmargin=1.6em, itemsep=2pt]
+  \item \textbf{Phase 0 --- truth \& hygiene.} Enforce \texttt{dcop\_err} in Gate 1, fix the
+        structural rig bugs, fix macOS toolchain drift. Landed; archive half of 1.4 waits on owner yes.
+  \item \textbf{Phase 1 --- real 3D motion baseline.} CMU-85 BVH and AIST++ SMPL npz adapters landed; 5 CMU captures verified on the workbench. More real breakdance 3D still licence/locality-gated.
+  \item \textbf{Phase 2 --- articulated MuJoCo core.} 22-capsule MJCF, bounded QP IK,
+        3D wrench split, ballistic flight. Module work landed (2.1--2.3).
+  \item \textbf{Phase 3 --- accurate 2D$\to$3D pipeline.} Two stages, never conflated:
+        temporal 3D lifting (COCO-17 $\to$ H36M-17) and contact-constrained MuJoCo trajectory
+        optimisation. Depth despike and teleport bridging kept ($J$ 23.293 $\to$ 20.586); pose-prior experiments measured and reverted.
+  \item \textbf{Phase 4 --- one legible workbench.} Shaded silhouette, 3D wrench arrows,
+        honest \texttt{dcop} display, retire duplicate editing surfaces. Studio frozen; mannequin cue pass partial.
+\end{enumerate}
+
+The evidence rule behind all of it: fixtures test code, real data tests truth. Provenance
+ranking is calibrated 3D mocap $>$ multi-view $>$ monocular $>$ 2D keypoints $>$ authored splines.
+
+\section{Tech stack}
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{30mm}p{128mm}@{}}
+\toprule
+Layer & Technology \\
+\midrule
+Core & Python 3.12, numpy, scipy, uv \\
+Physics & MuJoCo 4.0.1: 22-capsule MJCF mannequin, \texttt{mj\_inverse} cross-check, scipy \texttt{lsq\_linear} QP IK \\
+Motion data & Authored Hermite keyframes; \texttt{motion-1} JSON; BRACE parquet; CMU-85 BVH + AIST++ SMPL npz adapters; GVHMR + SMPL-X licence-gated \\
+Web & Vanilla JS, HTML/CSS, vendored Three.js, \texttt{ThreadingHTTPServer}, no build step \\
+Desktop & ImGui studio (imgui-bundle, moderngl, glfw), diagnostic only \\
+CAD & FreeCAD 1.1.4, TechDraw A1 sheets, parametric B-rep \\
+Tests & pytest, 130 passing \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{System architecture}
+
+\begin{center}
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw=graphite, line width=0.4pt, rounded corners=1.5pt, fill=paper,
+              minimum height=7mm, align=center, inner sep=2.5pt},
+  core/.style={box, fill=accent!8},
+  arr/.style={-{Stealth[length=1.6mm]}, line width=0.4pt, draw=graphite},
+  dashedge/.style={-{Stealth[length=1.6mm]}, line width=0.4pt, draw=graphite, dashed},
+  lab/.style={font=\scriptsize\color{graphite}}
+]
+% inputs
+\node[box] (moves) at (0,0) {authored keys\\{\scriptsize bf/moves.py}};
+\node[box] (motion) at (3.4,0) {\texttt{motion-1} JSON\\{\scriptsize export / BRACE lift}};
+\node[box] (brace) at (6.8,0) {BRACE 2D\\{\scriptsize COCO-17 parquet}};
+\node[box] (mocap) at (10.2,0) {AIST++ / CMU-85\\{\scriptsize BVH + npz adapters}};
+\node[box] (video) at (13.6,0) {phone video\\{\scriptsize GVHMR+SMPL-X, gated}};
+
+% lifting
+\node[box] (lift) at (6.8,-1.6) {\texttt{bf/lift.py} + \texttt{lift3d.py}\\[1pt]{\scriptsize per-bone $\pm dy$; despike + bridge}};
+\node[box] (bench) at (10.2,-1.6) {\texttt{bf/liftbench.py}\\{\scriptsize exact-GT bench}};
+\node[box] (vision) at (13.6,-1.6) {\texttt{bf/vision.py}\\{\scriptsize floor align, stature}};
+
+% body
+\node[box] (rig) at (5.0,-3.2) {\texttt{bf/rig.py}\\{\scriptsize anthropometric joints, hinges, trunk clearance, dynamic CoP}};
+
+% solver
+\node[box] (solve) at (5.0,-4.8) {\texttt{bf/solve.py}\\{\scriptsize IK, C1 Hermite, forces, spin, grip}};
+
+% physics
+\node[box] (mjcf) at (9.2,-4.8) {\texttt{bf/mjcf.py}\\{\scriptsize 22-capsule + deck}};
+\node[box] (phys) at (12.4,-4.8) {\texttt{bf/physics\_solve.py}\\{\scriptsize QP IK + 3D wrench}};
+\node[box] (mjc) at (12.4,-6.2) {\texttt{bf/mujoco\_check.py}\\{\scriptsize \texttt{mj\_inverse} over $qpos(t)$}};
+
+% gates
+\node[box] (g1) at (2.2,-6.2) {Gate 1\\{\scriptsize Newton, CoP, grip, hinges}};
+\node[box] (g2) at (5.0,-6.2) {Gate 2 {\color{graphite}UNRUN}\\{\scriptsize OpenSim Moco}};
+\node[box] (g3) at (7.8,-6.2) {Gate 3 {\color{graphite}UNRUN}\\{\scriptsize cohort match}};
+
+% record
+\node[box] (rec) at (5.0,-7.8) {Record contract v1 \quad\texttt{data/records/*.npz}};
+
+% surfaces
+\node[box] (web) at (2.2,-9.3) {web workbench\\{\scriptsize Three.js, apps/web}};
+\node[box] (serve) at (5.0,-9.3) {\texttt{bf serve} :8765\\{\scriptsize static + /solve}};
+\node[box] (studio) at (7.8,-9.3) {\texttt{bf studio}\\{\scriptsize ImGui, diagnostic}};
+\node[box] (cad) at (12.4,-9.3) {\texttt{cad/} FreeCAD\\{\scriptsize deck, cameras, sheets}};
+
+% edges
+\draw[arr] (moves) -- (solve);
+\draw[arr] (motion) -- (solve);
+\draw[arr] (brace) -- (lift);
+\draw[dashedge] (mocap) -- (lift);
+\draw[dashedge] (mocap) -- (bench);
+\draw[dashedge] (video) -- (vision);
+\draw[arr] (lift) -- (bench);
+\draw[arr] (lift) -- (vision);
+\draw[arr] (vision) -- (rig);
+\draw[arr] (rig) -- (solve);
+\draw[arr] (solve) -- (g1);
+\draw[arr] (solve) -- (mjc);
+\draw[arr] (mjcf) -- (phys);
+\draw[arr] (phys) -- (mjc);
+\draw[dashedge] (g2) -- (rec);
+\draw[dashedge] (g3) -- (rec);
+\draw[arr] (g1) -- (rec);
+\draw[arr] (mjc) -- (rec);
+\draw[arr] (rec) -- (web);
+\draw[arr] (rec) -- (serve);
+\draw[arr] (rec) -- (studio);
+\draw[arr] (web) to[bend left=12] (serve);
+\draw[dashedge] (cad) to[bend right=10] node[lab, midway, below] {joint limits} (rig);
+\end{tikzpicture}
+\end{center}
+
+Every box is a real module under \texttt{packages/bf/src/bf/}; dashed edges are planned or
+licence-gated paths. Records are the single contract between the solver, the gates and
+every surface --- the web page and the studio read the same file.
+
+\section{What ``done'' means}
+
+Fully done, in the project's own terms: any realistic movement --- authored, mocap or
+video --- animates in the workbench, passes honest physics and human gates, and is tested
+end-to-end. Concretely:
+
+\begin{itemize}
+  \item Real 3D motion ingests and the solver reproduces it (MPJPE $\le 3\,\%$ stature, depth sign $\ge 0.95$, no silent clamping).
+  \item 2D video lifts to within that same bound, with contacts and flight modelled, not just posed.
+  \item Gate 2 runs on a passing move; Gate 3 has a cohort to compare against.
+  \item One workbench surface, no duplicate editors, every verdict traceable to a frame.
+\end{itemize}
+
+\section{Open risks and forks}
+
+\begin{itemize}
+  \item \textbf{Depth ambiguity is the bottleneck, not scale or camera.} Evidence: $\approx$0.53 depth-sign agreement on the tree lift at perfect pixels.
+  \item \textbf{BRACE is monocular 2D and licence-restricted} (S-Lab 1.0, non-commercial). Real 3D ground truth (AIST++, CMU-85) should be validated first.
+  \item \textbf{Flight frames at run edges.} The ballistic repair pins gravity but leaves the takeoff impulse unpaid: Flare/Airflare still show 20 unsupported frames, combo 50.
+  \item \textbf{Hip ROM.} Windmill reads 169.7$^\circ$ against a 150$^\circ$ passive stop --- either the motion is wrong or the stop is.
+  \item \textbf{One-way doors.} Cloud builds and published datasets spend money or reputation; they wait for an owner yes.
+\end{itemize}
+
+\section{Next actions}
+
+\begin{enumerate}[leftmargin=1.6em, itemsep=2pt]
+  \item Close task 3.3: push BRACE $J$ below the pre-rig 18.91 like-for-like baseline or document the new baseline as the honest target.
+  \item Promote a real 3D prior source (not self-generated records) and re-measure depth-sign on held-out real breaking motion.
+  \item Finish workbench legibility (task 4.1): shear arrows only when records carry shear; keep \texttt{dcop} honest.
+  \item Archive superseded \texttt{real-powermove-physics-and-body} with owner yes (task 1.4 archive half).
+  \item Run Gate 2 on a passing move; start the normative cohort study with the hardware.
+\end{enumerate}
+
+\vfill
+{\footnotesize\color{graphite} Sources: \texttt{README.md}, \texttt{DOCS.md}, \texttt{docs/DIRECTIONS.md}, \texttt{docs/RESEARCH-2D3D.md}, \texttt{openspec/changes/real-human-motion-and-honest-physics/tasks.md}, and the test run recorded on 2026-12-08.}
+
+\end{document}

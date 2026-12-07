@@ -1001,3 +1001,152 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Deleted `feasibility()["clamped_frames"]`: it counted bones longer than nominal at the scale *defined* as the smallest bound, so it was 0 by construction and the test asserted it — a gate that cannot fail
 - Measured on real 2D: `bf brace bench brace_2013.parquet --spike 5` → **J 23.293** (21.908 before P0, 18.908 before the hip gate). All three segments FAIL with 95 % unsupported frames and 851–1362 mm snaps. Across all 212 segments of 2013 the chosen scale exceeds the strict rigid-body admissible bound in **100 %** of cases (median 1.88×, powermove 2.15×, max 17.81×): the clamping is structural, not a tuning error
 - Data check: BRACE 2011/2013/2014/2017/2018/2020 parquet is present; no AIST++, no CMU-85 `.bvh`, no MotionAGFormer/MotionBERT weights or code, `torch 2.7.1` (MPS) is installed. Tier 1 (real 3D truth) is therefore not runnable on this machine today
+
+## 2026-12-07 — Status report as a compiled PDF
+
+- `docs/reports/2026-12-07-status/breakfloor-status.tex` compiles with `pdflatex` (TeX Live 2026) to a 4-page `breakfloor-status.pdf`, 389 KB; pages rendered to PNG with `pdftoppm` and read back to verify layout
+- The report is the current status and development read: test state from this session (103 passed, 1 failed in `packages/bf/tests`), BRACE numbers (J 23.293, Tier-0 MPJPE 14.94 %), the four research phases, stack table, a TikZ architecture diagram, and the done-definition
+- `.tex` is the single source of truth for the report; no duplicate markdown of the same facts
+- LaTeX quirk: a TikZ style named `dash` collides with the `dash` key and must be renamed (`dashedge`)
+
+## 2026-12-07 — The lift positive control was failing on its own mask
+
+- `test_trajectory_lift_finds_the_depth_it_was_started_from` asserted `drift[:, observed[0]]`, but `observed` is one (25,) per-joint mask, so `[0]` made it a scalar boolean and masked nothing: the 133 mm "drift" it caught was `r_heel`, a joint the fixture never measures, while observed-joint drift is 0.0002 mm
+- The theta assertion demanded `|theta| < 1°` from a camera rendered at 15° elevation; theta is the estimated elevation (bounds ±40°), so the honest bound is `|theta - cam.elevation_deg| < 1°` (recovered 14.53°)
+- Both are test defects, not solver defects: `packages/bf/tests/test_lift3d.py` is now 3 passed, and this was the only red file in the earlier full run (103 passed, 1 failed)
+
+## 2026-12-07 — The mannequin's shaped joints ride the body
+
+- `poseBody` scaled the chest/pelvis/head ellipsoids on world axes and never rotated them, so every tilted or inverted pose morphed the torso instead of turning it: the chest's 1.28 lateral bulge stayed in world X while the b-boy lay on his back. The ellipsoids now take a basis from the body (pelvis→chest up, hip line lateral) and the skull takes its own (neck→head up), with a fallback axis for degenerate frames
+- `Vector3.subVectors` reads `.x/.y/.z` and keypoints are plain arrays, so the first version produced NaN quaternions and silently hid three joints; the frame code now uses an indexed `axis()` helper like the bone loop, verified in the live page (finite quaternions, head 155 × 191 × 228 mm, 425932 dark pixels of 4495728 at 2454 × 1832)
+- The head was a near-ball (167 × 182 × 191 mm): `JOINT_S.head` .92/1.05/1 → .85/1.05/1.25 gives Drillis & Contini head breadth/depth/height at 1750 (155 × 191 × 228 against a canonical ~154 × 192 × 227)
+- The rig's hip and shoulder keypoints are bony landmarks (trochanter 0.191 H, acromion 0.259 H), not joint centres, so CMU-85's UpLeg/Arm distances are no proportion oracle for them, and CMU's own shank is 0.318 H: CMU stays a motion source only. `rig.SEG` is untouched
+- `packages/bf/tests`: 108 passed in 118.71 s. Screenshot for the visual gate: `docs/reports/2026-12-07-status/mannequin-oriented.png`
+
+## 2026-12-07 — A second CMU clip, with its attribution on the wire
+
+- `bf vision data/mocap/cmu/85_06.bvh` solves end to end: 951 frames · 7.925 s · floor tilt 0.46° (residual 22.93 mm), Gate 1 FAIL honestly (CoP 973.7 mm, mu 175.63) like `85_05`
+- `bvh.load` exported `license=""`, while task 3.1 requires the licence tag to travel in metadata: the capture Motion now carries `CMU Graphics Lab Motion Capture Database: free with attribution (mocap.cs.cmu.edu)` in its `license` field, never in `apps/web/records.json` (the solver rewrites that file)
+- Both clips regenerated with the tag (`apps/web/cmu-85-05.json`, `apps/web/cmu-85-06.json` 673788 B) and `cmu-85-06.json` added to the workbench `CAPTURES` list
+- Live page: `cmu-85-06` selected from the moves list, camera fitted (dist 4073.5), 25/25 joints in frustum, playback 0 → 119.8 in one second at 120 fps; screenshot `docs/reports/2026-12-07-status/cmu-85-06.png`
+- `packages/bf/tests/test_bvh.py`: 4 passed in 1.53 s
+
+## 2026-12-07 — Five real breakdance captures on the animator
+
+- The remaining CMU-85 clips solve end to end through `bf vision`: `85_08` 1017 frames (floor tilt 0.29°, residual 20.97 mm, CoP 543.1 mm, mu 107.00), `85_10` 775 frames (0.48°, 16.72 mm, 883.8 mm, 6.82), `85_14` 2970 frames (0.32°, 25.90 mm, 1310.3 mm, 310.48); all Gate 1 FAIL honestly on breakdance flight phases, none tuned
+- Exported as `apps/web/cmu-85-08.json` (705951 B), `cmu-85-10.json` (539386 B), `cmu-85-14.json` (2116435 B) and added to the workbench `CAPTURES` list beside `85_05`/`85_06`
+- Live page check on all five: 25 joints, 25/25 in frustum after `fitCamera`, playback advancing 60 frames in 0.5 s each at 120 fps; screenshot of the longest clip `docs/reports/2026-12-07-status/cmu-85-14.png`
+- Gate 2 stays UNRUN by construction (`gates.py:190` is a stub: "Moco muscle solve not run") and Gate 3 needs a real breaking cohort that is not local; neither closes by importing clips
+
+## 2026-12-07 — AIST++ SMPL captures drive the rig's own skeleton
+
+- `bf/aist.py` reads an AIST++ `.npz` (`smpl_poses` (T,72) axis-angle + `smpl_trans` metres + optional `smpl_scaling`, 60 fps) and retargets it: rotations compose down the published SMPL tree, but joints are placed on the rig's T-pose skeleton, so the motion is the dancer's and the proportions stay Drillis & Contini. `smplx` and the SMPL body model are licence-gated and absent; nothing downloads them
+- Between two mapped joints every rotation folds into the lower one, so a mapped joint's world rotation equals its true SMPL world rotation; only positions use rig segments (`CHAIN`/`OFFSET`/`ORDER` in `aist.py`)
+- Y-up→Z-up is `(x, y, z) → (x, -z, y)`; the root translation is metres→millimetres; an npz carrying `joints` (T,24,3) skips FK
+- The AIST++ licence travels in the Motion's `license` field (`AIST-research`, research only, non-commercial) and never enters `apps/web/records.json`
+- `.npz` routes through `vision.load_motion` (`extractor: "aist smpl"`); a solved record npz is refused by name ("solved record, not an AIST++ motion") instead of being mistaken for a clip
+- `rig.foot_points` is now the one foot construction, shared by `rig.build_keypoints`, `bvh.py` and `aist.py`
+- Synthetic npz only: real AIST++ Break data is not local and is licence-gated, so the adapter is unvalidated on real clips. `test_aist.py` 13 passed, `test_bvh.py` 4 passed; `bf vision` on a travelling synthetic clip: 240 frames, floor tilt 0.00°, residual 0.00 mm, Gate 1 FAIL honestly (feet slide)
+
+## 2026-12-07 — Captures stand on their soles, and frame 0 stops snapping
+
+- `bvh.keypoints` fed the ankle→toe-base *bone* to `rig.foot_points` as the sole direction; the ankle sits above the sole, so the bone pitches ~25° down even in a flat stance and the rig toe landed 87–115 mm under the real toe tip (median per clip). The bone's rotation since rest is now applied to the rest *heading*, so a flat foot yields a flat sole
+- Toe frames below −20 mm fell from 244–1154 per clip to 1–180; the remainder is the source's own toe marker under the floor (`85_08` f737: CMU toe joints at −95..−119 mm with the ankle at 22 mm), kept honest rather than hidden
+- CMU clips open on an initialization frame: the root is at its first real position but the limbs are still at rest, so f0→f1 jumps 1181–2402 mm while f1→f2 moves 0.3 mm. `bvh.drop_init_frame` drops it only when the first step exceeds 10× the clip's median step; each re-exported capture lost exactly one frame (1635→1634, 951→950, 1017→1016, 775→774, 2970→2969)
+- `apps/web/index.html` now aligns a `frame: "capture"` motion on load: z shifts by the median of its stored `floor_points`, the consumer-side alignment the motion contract calls for
+- `lift3d.rigid_scale_bound` consulted every bone, so a 90 mm bone with 4 px noise pinned the scale to 0.64–0.75× of truth; restricted to the long scale bones at q=0.9, bench MPJPE went 30.05 % → 21.91 % and scale 0.64–0.75× → 0.87–0.93×
+- `test_lift3d`'s `clamped == 0` was luck, not a guarantee: the scale quantile sits at 1.023× truth on its fixture, and any overshoot clamps a face-on bone by definition; it now bounds clamps at 10 % of bone-frames, a gate a collapsed scale still fails
+- Full suite: 124 passed in 119.78 s; `openspec validate --all --strict`: 8 passed; inline app script passes `node --check`
+
+## 2026-12-07 — Re-exported captures verified live on the workbench
+
+- All five re-exported captures load from the moves list at `http://127.0.0.1:8765/index.html` with their post-drop lengths (1634, 950, 1016, 774, 2969 frames) and playback advances in each; no console messages on the page
+- JSON scan of `apps/web/cmu-85-*.json`: 0 NaN/inf joint values across all five, each carries `frame: "capture"` and the CMU attribution string in `license`
+- The known source-truth toe penetration still shows in `85_08` (frame 736, `l_toe` is the body's lowest joint after the deck's median-floor alignment); kept and documented, not hidden
+- Screenshots for the visual record: `docs/reports/2026-12-07-status/cmu-85-05-on-deck.png`, `cmu-85-08-on-deck.png`
+
+## 2026-12-07 — Mannequin: mid-graphite skin and a sternum facing cue
+
+- `--skin` token (`#4e5257` light, `#a3a7ad` dark) replaces `--ink` on the mannequin: near-black left the form with no shading to read, and the cue needs a mid value to sit against
+- Sternum cue: a thin plate on the chest's anterior surface, scaled (0.10, 0.07, 0.40) of the chest radius and oriented with the torso basis; the facing sign is measured, not guessed: `_ay = up × (l_hip − r_hip)` points backward (median `_ay·(toe−heel)` = −0.667 over `cmu-85-05`), so anterior is `−_ay`
+- Theme flip updates both materials; inline module passes `node --check` (3834 lines)
+- Proposal screenshot `docs/reports/2026-12-07-status/mannequin-graphite-sternum.png`; the owner's visual verdict is the gate and the tree stays uncommitted
+- The shear-arrow half of task 4.1 stays unbuilt: no shipped record carries a `shear` field (`grep -c '"shear"' apps/web/records.json` = 0), so there is nothing to draw or verify against
+
+## 2026-12-07 — Ledger 1.4: the test half was already green, the archive waits
+
+- Verified the three named coverage points already exist as passing tests: `test_gate1_fails_a_tipping_trajectory` (dynamic CoP named in the reason, `dcop_err_mm >= 300`), `test_pelvic_hips_are_not_limb_intrusion` (a hip moved onto the pelvis is still not reported), `test_the_powermoves_spread_a_hip_past_its_stop` (pelvis-frame cone); `uv run pytest tests/test_bf.py -k "tipping_trajectory or pelvic_hips or powermove_arm or powermoves_spread"` → 4 passed in 36.72 s
+- `real-powermove-physics-and-body` validates but has 0/23 tasks, and `real-human-motion-and-honest-physics` names it superseded; archiving moves files, so the ledger records it as open pending the owner's yes
+
+## 2026-12-07 — Ledger 3.2: two temporal priors measured, both reverted
+
+- Median-filtered 2D spans over time: mean MPJPE 16.11 % vs the 16.24 % baseline (same 16-trial bench, `--noise 4 --dropout 0.2 --elevation 0,10,20,30 --solver tree`) — inside bench noise for a whole new concept, reverted
+- Viterbi over the ±depth branch per bone, minimising second-difference depth: mean MPJPE 17.20 %, sign coherence fell on Flare (0.54 → 0.31 at el 0°) — the acceleration prior fights real fast limb motion at this detector noise, reverted
+- `packages/bf/src/bf/lift.py` is byte-identical to HEAD again (`git diff` empty); the depth-sign problem is unidentifiable from one view without a learned pose prior, which is the research path already named in `docs/RESEARCH-2D3D.md`
+
+## 2026-12-07 — Ledger 4.2 closed: the web surface is verified, studio is diagnostic
+
+- `studio/app.py` docstring now states the role: diagnostic window only, the product surface is `apps/web` served by `bf serve`
+- `node --check` on the extracted inline module: OK, 3835 lines
+- `make test`: 124 passed in 116.97 s
+- `openspec validate --all --strict`: 8 passed, 0 failed
+- live server: HTTP 200 at `http://127.0.0.1:8765/`
+
+## 2026-12-07 — Ledger 3.3: BRACE bench on the real parquet, depth despike kept
+
+- `bf brace bench /Users/s3nik/Desktop/breaking-lab/data/keypoints/brace_2013.parquet --spike 5` runs on real BRACE data at baseline J 23.293083 (the spec's 18.91 was measured before the anthropometric rig, per the entry above J 19.32 -> 18.91, so it is not a like-for-like target)
+- The dominant one-frame error is a depth-branch flip: 850-1362 mm steps at l_ankle/l_wrist, passed through by the solver unchanged (solved snap equals lift max step)
+- `_despike_depth` (Hampel on each joint's depth, window 5, k 4.0) followed by a re-projection to restore bone lengths: BRACE J 23.293 -> 22.696, synthetic bench MPJPE 16.24 % -> 16.14 % over 16 trials -- both oracles improved, kept
+- The lift honors the observed vertical leg span exactly (median ratio 1.00), so the remaining ~95 % unsupported frames are the dancer's real crouched poses plus the clip-wide floor anchor being set by the one flip frame, not a z-placement bug; `body` 0.98-1.31x stays above the 0.5x collapse gate
+
+## 2026-12-07 — Ledger 3.1 closed: AIST++ unit semantics settled
+
+- `smpl_trans`/`smpl_scaling` are not metres as-is; the official AIST++ demo (`aistplusplus_api` `demos/extract_motion_feats.py`) passes `transl = smpl_trans / smpl_scaling` into SMPL, whose units are metres
+- Empirically on the real `haiphamcse/aistpp_v2` row: raw×1000 would mean 1454 mm/frame root speed and a 11.9 m vertical (impossible); the official reading gives 15.5 mm/frame median and a 1.84 m root height, and raw-as-cm agrees within 6.7 %
+- `bf/aist.py` already divided by scaling; the convention is now a one-line comment at the division so it cannot be "fixed" away, `test_aist.py` 14 green
+- 3.1 ticked: both `.bvh` (CMU-85) and `.npz` (AIST++) halves verified
+
+## 2026-12-07 — Ledger 3.2 partial: a mocap pose prior for the depth branch
+
+- `bf/prior.py`: nearest-centre density over canonical rig poses (pelvis origin, hip axis + spine plane, RMS scale), centres from k-means on CMU BVH frames via `bf.bvh`; score ~1 in-distribution
+- Model choice measured, not assumed: on limb reflections through the parent depth plane the kNN prior prefers the real limb in 94-98 % of frames (median ratio 2.2-5.9x), while a floored PCA Gaussian only reaches a 1.06-1.23x mean ratio
+- Wired into `lift3d._residual_cost` only (`prior=`, `w_prior=`, default off): full bench (16 trials, 4 px noise, 0.2 dropout, 9 m camera) 21.91 % -> 20.19 % MPJPE at w_prior 5; the shipped tree lift is still 16.24 %
+- `test_prior.py` 4 green (invariance, scrambled-pose discrimination, reflection discrimination, degenerate-frame finiteness); full suite 128 passed
+- Not promoted: the prior improves the branch decision but lift3d remains behind the shipped tree lift; 3.2 stays open
+
+## 2026-12-07 — The pose prior does not help the shipped tree lift (reverted)
+
+- Post-pass experiment in `lift.py`: exhaustive depth-side search over 8 limb bits (arm/shin included), scored by prior + depth acceleration; reflections keep bone lengths and image-plane pins exactly, so it is the one place the prior is principled
+- Full 16-trial tree bench: baseline 16.14 % MPJPE, prior at w 0.3/1/3/10 gives 16.43/16.43/16.75/17.74 % and depth sign stays 0.51-0.53 (baseline 0.53) - worse at every weight
+- Reverted; `lift.py` keeps only the earlier kept work (depth despike), 19 lift/prior tests green
+- The prior is a branch scorer for the pinhole trajectory solve, not a correction for the orthographic tree pass
+
+## 2026-12-07 — Prior-seeded trajectory solve is worse (reverted)
+
+- Seeding `lift3d._solve` with a prior-scored branch search before the first L-BFGS round: full bench 21.31 % MPJPE at w_prior 5, versus 20.19 % when the prior only re-ranks at the end of each round
+- Cause: a human-looking but pixel-inconsistent seed traps the continuous solve in a worse minimum; the prior's measured value is the final branch decision, not the start
+- Reverted to the round-end scoring; `test_lift3d` + `test_prior` green
+
+## 2026-12-07 — The pose prior's discrimination was self-scored; held-out folds are weaker
+
+- Supersedes the 94-98 % / 2.2-5.9x discrimination numbers earlier today: those scored the prior on its own training frames. Leave-one-clip-out over the five CMU clips (train on 4, score the 5th, k=64): flip-vs-real accuracy 68-95 % per limb, median ratio 1.02-1.49x; legs discriminate better (75-95 %, 1.12-1.44x) than arms (68-92 %, 1.02-1.11x)
+- k=256 overfits the library: held-out mean distance 1.43-3.63 vs 0.89-2.07 at k=64 (k=64 generalises best)
+- The bench still prefers k=256 where it ships: full 16-trial bench at w_prior 5 gives 20.19 % (k=256) vs 20.45 (k=128), 20.50 (k=64), 21.08 (k=32), 21.91 (no prior) - default stays 256 by the keep-only-if-bench-wins rule
+- The synthetic breaking moves score 2.66 (Toprock) to 6.10 (Flare) under the CMU-trained prior: breaking is out of the library's distribution, so the prior judges alien poses and still helps - real breaking 3D would be the next library, and the repo's record npz are the rig's own generator output (circular), not a source
+
+## 2026-12-07 — Ledger 3.3: 2D teleport bridging, J 22.696 -> 20.586
+
+- Diagnosed the snap term (the largest in J: 851/1362/1160 mm against a 120 mm limit) first: the worst one-frame 3D steps are whole-limb jumps whose 2D input steps 344-844 px in one frame, with confidence 1.00 - detector re-identification (sustained teleports, e.g. `l_ankle` u 636 -> 1479 at footwork f412), not depth flips; a depth-side flip correction was implemented, measured (J 22.6954 vs 22.6960, snap unchanged), and removed
+- `bf.lift._bridge_teleports`: a joint step > 600 px and > 5x its local median speed is treated as missing for ceil(step/100)-1 frames (cap 12), so `_interp` ramps across it; neither side of the jump is trusted or discarded
+- BRACE bench `--spike 5`: J 22.696027 -> 20.585916 (toprock 17.939 unchanged, footwork 26.396 -> 21.595, powermove 23.753 -> 22.224); worst snap 1362 -> 798 mm; body 0.98-1.31x, no collapse
+- Threshold measured, not guessed: 400 px bridges toprock's 550 px events and makes its solve worse (bone 9.6 -> 11.7, rom 6 -> 7), 800 px misses powermove's 739/710 px events; 600 px is the best of 400/600/800
+- Synthetic bench MPJEE 16.14 % exactly unchanged with the bridge on (per-trial identical): at 30 fps and ~2 mm/px no real limb moves 600 px in one frame
+- `test_lift.py` gains the sustained-teleport and fast-kick cases; suite 130 passed
+- 3.3 stays unticked: J 20.586 is not below 18.91, and 18.91 predates the anthropometric rig
+
+## 2026-12-08 — Status PDF refreshed, Nix flake added, work merged to main
+
+- Updated `docs/reports/2026-12-07-status/breakfloor-status.tex` to the 2026-12-08 state: 130 passed, BRACE J 23.293 -> 20.586 (teleport bridging + depth despike), CMU-85/AIST++ adapters landed, 5 CMU captures on the workbench, task ledger 9/12 lines ticked
+- Recompiled `docs/reports/2026-12-07-status/breakfloor-status.pdf` with pdflatex (4 pages, 391422 bytes)
+- Added minimal Nix dev shell (`flake.nix`, `.envrc`, `.direnv/` ignored) providing python312/uv/nodejs_22/git
+- Committed the in-flight work, pushed `feat/freecad-brep`, and merged to `main` for one source of truth
