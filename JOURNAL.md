@@ -929,3 +929,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Combo: unsupported 50 -> 40, worst step 134.1 -> 131.8 mm, peak 1.324 -> 1.255 BW, trunk 2.9 -> 10.3 mm
 - Remaining Flare reasons: l_hip 150.7 deg vs 150 (the chord gate cannot tell flexion from abduction; the pelvis-frame cone is the spec'd fix) and l_heel 14 mm from the spine
 - `make test` 75 passed; `records.json` rebaked (8 records, 1489834 bytes, md5 d8e03cd658aa72a99b41928dadfb9fe2)
+
+## 2026-12-07 — Gate 1 checks the dynamic CoP
+
+- `cop_err` was a convex average of the contacts, inside their hull by construction (0.00-0.15 mm), so Gate 1 passed Six-step at 340.1 mm and Chair freeze at 209.7 mm of Newtonian dynamic CoP outside the support
+- Gate 1 now fails when `dcop_err_mm > 10` (`gates.MAX_DCOP_ERR_MM`), judged on sustained stance only: `solve.sustained_loaded` keeps frames loaded above 0.2 BW with a loaded neighbour, so a one-frame landing impact is not a stance, and a closed record's seam is treated as cyclic
+- `assist_pct > 0` now disqualifies a Gate 1 pass (physics assist), reported as `assist N% active (must be 0% for Gate 1)`
+- Toprock stays PASS at 9.6 mm (the control); Six-step and Chair freeze now FAIL naming the dynamic CoP; 77 tests passed (three new: tipping trajectory, impact vs stance, assisted solve)
+- `records.json` rebaked (8 records, 1455 KB, md5 828b7d9454461b9cabdbfe1b9eee45a9); openspec task 1.1 ticked

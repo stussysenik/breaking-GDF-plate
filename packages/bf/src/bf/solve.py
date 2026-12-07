@@ -151,6 +151,22 @@ def distribute(
     return cell_force, cop_req
 
 
+def sustained_loaded(force_z: np.ndarray, bodyweight_n: float, periodic: bool = False) -> np.ndarray:
+    """Frames loaded by more than a fifth of bodyweight with a loaded neighbour.
+
+    A single-frame spike is a landing impact, not a stance: the body is arriving,
+    not being held. Only sustained loading says where the reaction must act for
+    balance, so only those frames judge the dynamic CoP.
+    """
+    loaded = np.asarray(force_z, dtype=float) > 0.2 * bodyweight_n
+    prev = np.roll(loaded, 1)
+    nxt = np.roll(loaded, -1)
+    if not periodic:
+        prev[0] = False
+        nxt[-1] = False
+    return loaded & (prev | nxt)
+
+
 def hull_distance(point: np.ndarray, pts: np.ndarray) -> float:
     """Distance from a point to the convex hull of loaded cells; 0 when inside."""
     if len(pts) == 0:
@@ -311,6 +327,10 @@ def solve_keypoints(
         except Exception as exc:  # noqa: BLE001 - the check is optional by design
             cross_check = f"unavailable: {type(exc).__name__}"
 
+    # The gate judges stance, not impact: a one-frame loaded spike is excluded.
+    stance = sustained_loaded(total_fz, cfg.mass_kg * 9.81, periodic=loop)
+    dcop_stance = np.where(stance, dcop_err, 0.0)
+
     peak_bw, peak_label = gates.peak_cell_label(force, cfg.mass_kg)
     min_force = float(force.min()) if force.size else 0.0
     worst_friction = float(friction_req.max()) if frames else 0.0
@@ -326,8 +346,8 @@ def solve_keypoints(
         height_mm=cfg.height_mm,
         residual_pct=residual_pct,
         cop_err_mm=float(cop_err.max()) if frames else 0.0,
-        dcop_err_mm=float(dcop_err.max()) if frames else 0.0,
-        dcop_frame=int(np.argmax(dcop_err)) if frames else -1,
+        dcop_err_mm=float(dcop_stance.max()) if frames else 0.0,
+        dcop_frame=int(np.argmax(dcop_stance)) if frames else -1,
         peak_bw=peak_bw,
         peak_cell=peak_label,
         min_force_n=min_force,

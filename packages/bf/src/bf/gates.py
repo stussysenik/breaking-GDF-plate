@@ -6,6 +6,10 @@ import numpy as np
 
 MAX_RESIDUAL_PCT = 5.0
 MAX_COP_ERR_MM = 10.0
+# The dynamic CoP is where the net reaction must act for the motion to happen
+# at all. A contact-mean CoP is inside its own hull by construction and can
+# never catch a tipping body; this one can.
+MAX_DCOP_ERR_MM = 10.0
 MAX_CELL_BW = 5.0
 MAX_REACH_MM = 2.0
 MAX_JOINT_STEP_MM = 120.0
@@ -73,12 +77,21 @@ def gate1(
     surface_min_mm: float = 0.0,
     surface_joint: str = "",
     surface_frame: int = -1,
+    assist_pct: float = 0.0,
 ) -> dict:
     failures: list[str] = []
     if residual_pct > MAX_RESIDUAL_PCT:
         failures.append(f"Newton residual {residual_pct:.1f}% > {MAX_RESIDUAL_PCT:.0f}%")
-    if cop_err_mm > MAX_COP_ERR_MM:
-        failures.append(f"CoP error {cop_err_mm:.1f} mm > {MAX_COP_ERR_MM:.0f} mm")
+    # cop_err stays a discretisation diagnostic: it is a convex average of the
+    # contacts, so it is inside their hull whether or not the body can balance.
+    if dcop_err_mm > MAX_DCOP_ERR_MM:
+        where = f" on frame {dcop_frame}" if dcop_frame >= 0 else ""
+        failures.append(
+            f"dynamic CoP {dcop_err_mm:.1f} mm outside the support{where} "
+            f"> {MAX_DCOP_ERR_MM:.0f} mm"
+        )
+    if assist_pct > 0.0:
+        failures.append(f"assist {assist_pct:.1f}% active (must be 0% for Gate 1)")
     if peak_bw > MAX_CELL_BW:
         failures.append(f"{peak_cell} at {peak_bw:.2f} BW > {MAX_CELL_BW:.1f} BW")
     if reach_mm > MAX_REACH_MM:
@@ -166,10 +179,11 @@ def gate1(
             "trunk_joint": trunk_joint,
             "surface_min_mm": round(float(surface_min_mm), 1),
             "surface_joint": surface_joint,
+            "assist_pct": round(float(assist_pct), 2),
         },
         "reason": "; ".join(failures)
         if failures
-        else "Newton, CoP, cell limit, grip hold, hinge range",
+        else "Newton, dynamic CoP, cell limit, grip hold, hinge range",
     }
 
 

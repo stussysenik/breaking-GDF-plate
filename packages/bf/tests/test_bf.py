@@ -175,11 +175,45 @@ def test_single_cell_cop_is_exact():
     assert float(values[nearest]) > 0.5 * total
 
 
-def test_grounded_moves_pass_gate1():
-    for name in ("Toprock", "Six-step", "Chair freeze"):
-        rec, _rep = solve([get_move(name)])
+def test_gate1_fails_a_tipping_trajectory():
+    """A convex-average CoP is inside its own hull by construction.
+
+    Six-step and Chair freeze passed Gate 1 while their Newtonian dynamic CoP
+    sat 340.1 / 209.7 mm outside the support polygon. Toprock, at 9.6 mm, is
+    inside the 10 mm limit and is the control that keeps the gate from being a
+    rubber stamp in the other direction.
+    """
+    rec, _ = solve([get_move("Toprock")])
+    g = rec["gates"]["gate1"]
+    assert g["status"] == "PASS", g["reason"]
+    for name, least in (("Six-step", 340.0), ("Chair freeze", 209.0)):
+        rec, _ = solve([get_move(name)])
         g = rec["gates"]["gate1"]
-        assert g["status"] == "PASS", f"{name}: {g['reason']}"
+        assert g["status"] == "FAIL", name
+        assert "dynamic CoP" in g["reason"], g["reason"]
+        assert g["numbers"]["dcop_err_mm"] >= least, (name, g["numbers"]["dcop_err_mm"])
+
+
+def test_a_one_frame_impact_is_not_a_sustained_stance():
+    from bf.solve import sustained_loaded
+
+    bw = 490.5  # 50 kg
+    fz = np.array([0.0, 600.0, 0.0, 500.0, 520.0, 510.0, 0.0])
+    assert sustained_loaded(fz, bw).tolist() == [False, False, False, True, True, True, False]
+    # A stance that crosses the seam of a closed record is still sustained.
+    wrap = np.array([510.0, 0.0, 0.0, 520.0])
+    assert sustained_loaded(wrap, bw, periodic=True).tolist() == [True, False, False, True]
+    assert sustained_loaded(wrap, bw).tolist() == [False, False, False, False]
+
+
+def test_an_assisted_solve_cannot_pass_gate1():
+    g = gates.gate1(
+        residual_pct=0.0, cop_err_mm=0.0, peak_bw=0.1, peak_cell="T00/Q0", min_force_n=0.0,
+        reach_mm=0.0, joint_step_mm=0.0, max_friction_req=0.0, friction=1.2, frames=3,
+        unsupported_frames=0, cross_check="self", assist_pct=20.0,
+    )
+    assert g["status"] == "FAIL"
+    assert "assist 20.0% active" in g["reason"]
 
 
 def test_unrun_gates_are_never_pass():
