@@ -214,6 +214,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
    <textarea id="author" spellcheck="false" aria-label="Move keyframes JSON"></textarea>
    <div class="row" style="margin-top:6px"><button id="loadMove">Load current</button><button id="applyMove">Apply &amp; solve</button></div>
    <div class="row" style="margin-top:6px"><button id="exportMove">Export move</button><button id="exportRecord">Export record</button><button id="exportMotion">Export motion</button></div>
+   <div class="u" id="motionNote" style="margin-top:4px"></div>
    <div class="u" id="authorNote" style="margin-top:6px">manual keyframes · live solve via bf serve</div></div>
   <div class="block"><h2>Gates</h2><div id="gates"></div></div>
   <div class="block"><h2>Angular momentum · H₂</h2><div id="spark"></div>
@@ -773,6 +774,7 @@ function setCurve(name) {
   const targets = S.selSet && S.selSet.size ? [...S.selSet] : (S.sel >= 0 ? [S.sel] : []);
   if (!targets.length) { $('editnote').textContent = 'select a joint first'; return; }
   for (const j of targets) curveFor(j, name);
+  motionNote();
   $('editnote').textContent = `ease ${name} · ${targets.length} joint${targets.length === 1 ? '' : 's'}`;
 }
 /* Auto easing is C1 through the keys: a cubic Hermite whose tangents come from
@@ -2006,6 +2008,7 @@ function paint() {
   readouts(f, force, bwN, r);
   curvePanel();
   drawContacts();
+  motionNote();
 }
 
 /* -------------------------------------------------------------- readouts --- */
@@ -3258,10 +3261,13 @@ $('exportRecord').onclick = () => {
   downloadText(`${(S.rec.id || 'record').toLowerCase().replace(/[^a-z0-9]+/g,'-')}.record.json`, JSON.stringify(payload));
 };
 /* Animation without the physics: the same file `bf motion export` writes, so a
-   move authored or solved here plays anywhere and carries no fake verdicts. */
-$('exportMotion').onclick = () => {
-  if (!S.rec) return;
-  const r = S.rec, g = regionOf(r);
+   move authored or solved here plays anywhere and carries no fake verdicts.
+   Built in one place: Export motion writes it and the note beside it reads it,
+   so the summary cannot drift from the file. */
+function motionOf() {
+  const r = S.rec;
+  if (!r || !S.bundle) return null;
+  const g = regionOf(r);
   const a = g ? g.a : 0, b = g ? g.b : r.frames - 1;
   /* keypoints are sliced to the region, so edits and keys are rebased to the
      file's own frames too: an absolute marker would point outside the file */
@@ -3291,9 +3297,40 @@ $('exportMotion').onclick = () => {
   const cam = r.K ? {K: r.K, R: r.R, t: r.t}
     : (S.bundle.K ? {K: S.bundle.K, R: S.bundle.R, t: S.bundle.t} : null);
   if (cam) motion.camera = cam;
-  const suffix = g ? `-${a}-${b}` : '';
-  downloadText(`${(r.id || 'motion').toLowerCase().replace(/[^a-z0-9]+/g,'-')}${suffix}.motion.json`, JSON.stringify(motion));
+  return {motion, region: g ? {a, b} : null};
+}
+$('exportMotion').onclick = () => {
+  const out = motionOf();
+  if (!out) return;
+  const {motion, region: g} = out;
+  const suffix = g ? `-${g.a}-${g.b}` : '';
+  downloadText(`${(motion.id || 'motion').toLowerCase().replace(/[^a-z0-9]+/g,'-')}${suffix}.motion.json`, JSON.stringify(motion));
 };
+/* What the next Export motion carries, read off the same builder. The cache
+   signature is counts only: the note shows counts, so a moved joint needs no
+   redraw, and playback pays a handful of reads per frame. */
+function motionNote() {
+  const el = $('motionNote'), r = S.rec;
+  if (!el) return;
+  if (!r) { el.textContent = ''; return; }
+  const g = regionOf(r);
+  const sig = [r.id, g ? g.a : -1, g ? g.b : -1, r.frames, r.fps,
+    r._keys ? r._keys.size : 0, r._curves ? r._curves.size : 0,
+    r._edits ? r._edits.size : 0, (r.meta && r.meta.license) || ''].join('|');
+  if (sig === S._motionSig) return;
+  S._motionSig = sig;
+  const out = motionOf();
+  if (!out) { el.textContent = ''; return; }
+  const m = out.motion;
+  const cnt = (arr, word) => `${arr.length} ${word}${arr.length === 1 ? '' : 's'}`;
+  el.textContent = [
+    m.schema, `${m.frames} frames`, `${m.fps} fps`, `${m.joints.length} joints`,
+    m.meta.keys ? cnt(m.meta.keys, 'key') : 'no keys',
+    m.meta.curves ? cnt(Object.keys(m.meta.curves), 'curve') : 'no curves',
+    m.meta.edits ? cnt(m.meta.edits, 'edit') : 'no edits',
+    m.license ? `licence ${m.license}` : 'no licence',
+  ].join(' · ');
+}
 $('theme').onclick = () => {
   const dark = document.documentElement.dataset.theme !== 'dark';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';

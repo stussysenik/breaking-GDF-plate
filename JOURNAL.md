@@ -759,3 +759,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - a Keys panel draws every key pose as a small stick figure through the stage camera, one button per key labelled with its frame; clicking one seeks there through the same scrub input a user has
 - projection is the live camera's view and projection matrices, the body fitted and centred per thumbnail; the draw is cached on pose sums of squares, camera matrices and theme, so it repaints exactly when a key pose, the camera or the theme changes
 - verified in the running page: three keys at 0/24/48 gave three labelled thumbnails, all distinct, with the neck above the pelvis in canvas space (the projection is not flipped); raising l_hand 500 mm at key 24 changed only that thumbnail ([false,true,false] hash deltas), and undo restored all three hashes exactly; clicking the key-48 thumbnail set S.frame to 48
+
+## 2026-12-07 · export summary
+
+- Export motion was a blind write: the file's contents (schema, frames, keys, curves, edits, licence) could only be known after downloading it
+- the payload builder is now one function, `motionOf()`, used by both the export and a note beside the button, so the summary cannot drift from the file; the note is cached on counts only, so playback pays a handful of reads per frame
+- note shape: `motion-1 · 120 frames · 60 fps · 25 joints · no keys · no curves · no edits · no licence`, singular words when the count is one
+- verified in the running page by capturing the real export blob and comparing the note to a summary derived from the payload: exact match on the clean record, and exact match with region 10..49, keys at 5/10/30/49, a curve and an edit (40 frames · 3 keys · 1 curve · 1 edit, the frame-5 key excluded); cleanup restored the clean note
