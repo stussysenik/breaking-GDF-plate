@@ -89,13 +89,16 @@ flowchart LR
 | `bf serve` | workbench on loopback **with live solving** | `http://127.0.0.1:8765` |
 | `bf vision <motion.json>` | align imported camera motion to the deck and solve it | `data/records/vision-*.npz` |
 | `bf export-web <file>` | one record as browser JSON | `*.web.json` |
+| `bf motion export <record>` | a record's animation alone, as a motion file | `*.motion.json` |
+| `bf motion inspect <file>` | frames, fps, source, frame and licence | terminal |
+| `bf brace motion <parquet>` | lift a BRACE segment into a motion file (dev only) | `data/motions/*.motion.json` |
 | `bf studio` | the desktop workbench | window |
 
 `bf serve` is the whole difference between a video and an instrument. The page is static; `/solve` turns subject/floor/speed changes into physics. Bind is loopback by default.
 
 Without `bf serve`, the page works from any static server (`python3 -m http.server -d apps/web`): mass/speed derive from baked records; height/floor friction need the solver.
 
-`?record=path/to/record.web.json` loads a different file; dropping one on the stage does the same.
+`?record=path/to/record.web.json` loads a different file; dropping one on the stage does the same. A motion file (`bf motion export`, `bf brace motion`) plays too: it carries the rig and the animation, and the force channel is empty.
 
 ## Choose your body
 

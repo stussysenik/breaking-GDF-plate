@@ -323,3 +323,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Discarded in the same loop: judging contacts against the frame's lowest surface plus a 150 mm flight threshold. It manufactured contacts on hovering frames, friction on the powermove jumped to mu 11.6, J rose to 23.0, and `test_planted_contacts_stay_in_the_deck_frame` failed. Reverted, suite green
 - What the discard taught: on BRACE the feet wander ~400 mm in image height across a segment because the camera perspective turns depth motion into fake vertical motion, so absolute contact heights are not trustworthy in either direction. The support model needs the camera, not a bigger tolerance
 - Verified: 55 tests green; bench J 18.908310
+
+## 2026-12-07 — the motion file becomes a schema
+
+- The product's export is now named and versioned: `motion-1` in `bf.motion` (25 rig joints in millimetres, fps, stature, joints/bones/mass fractions, optional camera and floor points, provenance). `frame` says whether the millimetres are deck-solved or a raw capture, and `license` travels with the data because a BRACE-derived file is non-commercial
+- `bf motion export <record>` writes one from a solved record (73 KB for 120 frames), `bf motion inspect` reads it back, and `bf brace motion <parquet> --segment ...` lifts a BRACE segment into one tagged `S-Lab-1.0 (non-commercial)` (527 frames, 30 fps measured)
+- One reader, not two: `bf vision` now loads through `bf.motion`, so the legacy unversioned `frames` file and the schema'd file take the same path
+- The web player coerces a dropped motion file into a playable bundle with an empty force channel and the deck geometry derived from the workbench constants. Verified in node against both files: 1 record, 36 cells, 9 tiles, 527/120 frames, 9x4 zero force, 25 joints, 24 bones, 25 mass fractions
+- Verified: 61 tests green (6 new in `test_motion.py`); the page's module script passes `node --check`

@@ -1024,8 +1024,43 @@ addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add(
 addEventListener('dragleave', () => $('drop').classList.remove('on'));
 /* A single exported record is wrapped as a one-entry bundle so the same
    player handles both shapes. */
+/* A motion file is animation only: no forces, no verdicts. It plays in the
+   same player with an empty force channel, and the deck geometry the workbench
+   draws is derived from its constants. */
+const QUAD = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+function deckGeometry() {
+  const steps = [-300, 0, 300];
+  const tiles = [], cells = [];
+  for (const y of steps) for (const x of steps) {
+    tiles.push([x, y]);
+    for (const [sx, sy] of QUAD) cells.push([x + sx * 85, y + sy * 85]);
+  }
+  return {tiles, cells};
+}
+function motionBundle(m, label) {
+  const kp = m.keypoints || m.frames;
+  const {tiles, cells} = deckGeometry();
+  const zeroForce = kp.map(() => Array.from({length: 9}, () => [0, 0, 0, 0]));
+  return {
+    schema: m.schema, built: 'file', solver: 'motion',
+    joints: m.joints, bones: m.bones, mass_fraction: m.mass_fraction,
+    cells, tile_centres: tiles, deck_mm: 904, tile_pitch_mm: 300,
+    records: [{
+      id: label || m.id || 'motion', name: m.name || '', tags: ['motion'],
+      fps: m.fps, frames: kp.length, mass_kg: 70,
+      height_mm: m.subject_height_mm || 1750, cue: 0,
+      keypoints: kp, force: zeroForce,
+      gates: {gate1: {status: 'MOTION', numbers: {}}},
+      meta: m.meta || {},
+    }],
+  };
+}
 function coerce(data, label) {
   if (data.records) return data;
+  const motionShape = data.joints && data.bones && !data.force && (data.keypoints || data.frames);
+  if (String(data.schema || '').startsWith('motion-') || motionShape) {
+    return motionBundle(data, label);
+  }
   return {
     schema: data.schema, built: 'file', solver: (data.meta || {}).solver || 'unknown',
     joints: data.joints, bones: data.bones, cells: data.cells,

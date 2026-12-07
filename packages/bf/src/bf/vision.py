@@ -17,21 +17,23 @@ solver. `extract_available()` reports whether it is installed here, and `bf
 vision` refuses a video rather than pretending to have read one.
 
 Motion files carry frames of 25 rig joints in millimetres, the frame rate, the
-subject's measured stature, and optionally the camera the clip was shot with::
+subject's measured stature, and optionally the camera the clip was shot with.
+The canonical shape is `bf.motion`'s `motion-1`; the legacy unversioned file
+(``{"fps", "frames", "subject_height_mm"}``) is still read::
 
-    {"fps": 60, "subject_height_mm": 1860,
+    {"schema": "motion-1", "fps": 60, "subject_height_mm": 1860,
      "joints": ["pelvis", "spine", ...],          # optional, default rig order
-     "frames": [[[x, y, z] * 25], ...],
+     "keypoints": [[[x, y, z] * 25], ...],
      "camera": {"K": [[...]], "R": [[...]], "t": [...]}}   # optional
 """
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import numpy as np
 
+from . import motion as motion_file
 from . import rig
 from .solve import CAMERA_CENTRES_MM, camera_block
 
@@ -180,7 +182,7 @@ def scale_to_height(keypoints: np.ndarray, from_mm: float, to_mm: float) -> np.n
 
 
 def load_motion(path: str | Path) -> dict:
-    """Read a posed-joint file and check it against the 25-joint rig."""
+    """Read a motion file and check it against the 25-joint rig."""
     path = Path(path)
     if path.suffix.lower() in {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm"}:
         ok, reason = extract_available()
@@ -188,31 +190,14 @@ def load_motion(path: str | Path) -> dict:
             f"{path.name} is a video and this machine cannot pose it: {reason}"
             + ("" if ok else ". Nothing was guessed from the pixels.")
         )
-    data = json.loads(path.read_text())
-    for key in ("fps", "frames", "subject_height_mm"):
-        if key not in data:
-            raise ValueError(f"{path.name}: missing {key}")
-    kp = np.asarray(data["frames"], dtype=float)
-    names = list(data.get("joints") or rig.JOINTS)
-    if names != list(rig.JOINTS):
-        missing = [n for n in rig.JOINTS if n not in names]
-        if missing:
-            raise ValueError(f"{path.name}: missing joints {', '.join(missing)}")
-    if kp.ndim != 3 or kp.shape[1:] != (rig.N, 3):
-        raise ValueError(
-            f"{path.name}: frames must be (T,{rig.N},3), got {kp.shape}"
-        )
-    if len(kp) < 3:
-        raise ValueError(f"{path.name}: need at least 3 frames, got {len(kp)}")
-    if float(data["fps"]) <= 0:
-        raise ValueError(f"{path.name}: fps must be positive")
+    m = motion_file.read(path)
     return {
-        "keypoints": kp,
-        "fps": float(data["fps"]),
-        "subject_height_mm": float(data["subject_height_mm"]),
-        "camera": data.get("camera"),
-        "floor_points": data.get("floor_points"),
-        "source_name": data.get("source") or path.stem,
+        "keypoints": m.keypoints,
+        "fps": m.fps,
+        "subject_height_mm": m.subject_height_mm,
+        "camera": m.camera,
+        "floor_points": m.floor_points,
+        "source_name": path.stem if m.source == "unknown" else m.source,
     }
 
 

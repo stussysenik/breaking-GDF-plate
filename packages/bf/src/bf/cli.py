@@ -140,6 +140,35 @@ def cmd_web(args) -> int:
     return 0
 
 
+def cmd_motion(args) -> int:
+    """Inspect a motion file, or write one from a solved record."""
+    from . import motion as motion_file
+
+    if args.motion_cmd == "export":
+        rec = record.read_record(args.record)
+        m = motion_file.motion_from_record(rec, id=args.id)
+        out = Path(args.out) if args.out else Path(args.record).with_suffix(".motion.json")
+        m.write(out)
+        print(f"wrote {out} ({m.frames} frames, {out.stat().st_size / 1024.0:.0f} KB)")
+        return 0
+    try:
+        m = motion_file.read(args.file)
+    except (ValueError, OSError) as exc:  # noqa: BLE001 - report, never traceback
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        payload = m.payload()
+        payload["keypoints"] = f"<{m.frames}x{len(payload['joints'])}x3>"
+        print(json.dumps(payload, indent=2))
+    else:
+        print(f"{m.id} · {m.frames} frames · {m.duration_s:.2f} s · {m.fps:g} fps")
+        print(
+            f"source {m.source} · frame {m.frame} · height {m.subject_height_mm:.0f} mm"
+            f" · license {m.license or '-'}"
+        )
+    return 0
+
+
 def cmd_vision(args) -> int:
     """Align imported camera motion to the deck and solve it like any other trial."""
     from .vision import retarget
@@ -206,6 +235,30 @@ def cmd_brace(args) -> int:
         for s in segs[: args.limit]:
             print(s)
         print(f"{len(segs)} segments")
+        return 0
+    if args.brace_cmd == "motion":
+        from . import motion as motion_file
+        from .brace import to_bf
+        from .lift import lift
+
+        seg = next((s for s in segs if s.segment == args.segment), None) if args.segment else max(segs, key=lambda s: s.frames)
+        if seg is None:
+            print("no segment matched", file=sys.stderr)
+            return 2
+        res = lift(to_bf(seg)[0], height_mm=args.height, quantile=args.q, spike_window=args.spike)
+        m = motion_file.motion_from_keypoints(
+            res.keypoints,
+            fps=args.fps,
+            subject_height_mm=args.height,
+            id=seg.segment,
+            name=f"{seg.move} {seg.segment}",
+            source="brace",
+            license="S-Lab-1.0 (non-commercial)",
+            meta={"brace_move": seg.move, "note": "lifted from 2D BRACE keypoints; development oracle"},
+        )
+        out = Path(args.out) if args.out else ROOT / "data" / "motions" / f"{seg.segment}.motion.json"
+        m.write(out)
+        print(f"wrote {out} ({m.frames} frames, {m.fps:g} fps, license {m.license})")
         return 0
     chosen = select(segs) if not args.segment else [s for s in segs if s.segment == args.segment]
     if not chosen:
@@ -282,6 +335,18 @@ def build_parser() -> argparse.ArgumentParser:
     w.add_argument("--stride", type=int, default=1)
     w.set_defaults(func=cmd_web)
 
+    mo = sub.add_parser("motion", help="inspect a motion file or export one")
+    mosub = mo.add_subparsers(dest="motion_cmd", required=True)
+    moi = mosub.add_parser("inspect", help="summarise a motion file")
+    moi.add_argument("file")
+    moi.add_argument("--json", action="store_true")
+    moi.set_defaults(func=cmd_motion)
+    moe = mosub.add_parser("export", help="write a record's animation as a motion file")
+    moe.add_argument("record")
+    moe.add_argument("--out")
+    moe.add_argument("--id")
+    moe.set_defaults(func=cmd_motion)
+
     vv = sub.add_parser(
         "vision", help="align imported camera motion to the deck and solve it into a record"
     )
@@ -313,6 +378,16 @@ def build_parser() -> argparse.ArgumentParser:
     brb.add_argument("--mass", type=float, default=70.0)
     brb.add_argument("--height", type=float, default=1750.0)
     brb.set_defaults(func=cmd_brace)
+    brm = brsub.add_parser("motion", help="lift a segment into a motion file the web app plays")
+    brm.add_argument("parquet")
+    brm.add_argument("--segment")
+    brm.add_argument("--move")
+    brm.add_argument("--out")
+    brm.add_argument("--q", type=float, default=0.9)
+    brm.add_argument("--spike", type=int, default=5)
+    brm.add_argument("--fps", type=float, default=30.0)
+    brm.add_argument("--height", type=float, default=1750.0)
+    brm.set_defaults(func=cmd_brace)
 
     sv = sub.add_parser("serve", help="serve the web workbench with a live solve endpoint")
     sv.add_argument("--host", default="127.0.0.1")
