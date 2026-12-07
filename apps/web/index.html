@@ -25,6 +25,9 @@ main{height:calc(100% - 84px);display:grid;grid-template-columns:minmax(0,1fr) 3
 #stage canvas{display:block;width:100%;height:100%;cursor:grab}
 #stage canvas:active{cursor:grabbing}
 #hint{position:absolute;left:12px;top:10px;font-size:11px;color:var(--muted);pointer-events:none}
+#vignette{position:absolute;inset:0;pointer-events:none;
+ background:radial-gradient(ellipse 78% 72% at 50% 44%, transparent 58%,
+ color-mix(in oklab, var(--ink) 6%, transparent) 100%)}
 #drop{position:absolute;inset:0;display:none;place-items:center;background:var(--surface);
  color:var(--acc);border:2px dashed var(--acc);font-size:14px;z-index:5}
 #drop.on{display:grid}
@@ -133,6 +136,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
 <main>
  <section id="stage">
   <div id="hint">drag to orbit · wheel to zoom · shift-drag to pan · space play · ←/→ step · [ ] region</div>
+  <div id="vignette"></div>
   <div id="drop">Drop a record JSON</div>
  </section>
  <aside>
@@ -269,6 +273,48 @@ const shadow = new THREE.Mesh(
   new THREE.MeshBasicMaterial({color: 0x000000, transparent: true, opacity: .07, depthWrite: false}));
 shadow.position.z = .6;
 scene.add(shadow);
+
+/* The mat under the deck: woven tatami in the bench's own paper tones. Three
+   by three mats with the weave alternating, the way a real floor is laid, and
+   the cloth edging a mat is bound with. Redrawn when the theme flips. */
+const tatamiTex = new THREE.CanvasTexture(weave(document.createElement('canvas')));
+const tatami = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+  new THREE.MeshBasicMaterial({map: tatamiTex}));
+tatami.position.z = -1;
+scene.add(tatami);
+
+function weave(cv) {
+  const N = 1024, edge = 44, field = N - 2 * edge, panel = field / 3;
+  cv.width = cv.height = N;
+  const g = cv.getContext('2d');
+  g.fillStyle = css('--paper'); g.fillRect(0, 0, N, N);
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
+    const x = edge + i * panel, y = edge + j * panel, flat = (i + j) % 2 === 0;
+    g.save(); g.beginPath(); g.rect(x, y, panel, panel); g.clip();
+    g.strokeStyle = css('--hair');
+    for (let k = 4; k < panel; k += 7) {
+      g.globalAlpha = .55; g.lineWidth = 2;
+      g.beginPath();
+      if (flat) { g.moveTo(x, y + k); g.lineTo(x + panel, y + k); }
+      else { g.moveTo(x + k, y); g.lineTo(x + k, y + panel); }
+      g.stroke();
+      g.globalAlpha = .18; g.lineWidth = 1;
+      g.beginPath();
+      if (flat) { g.moveTo(x + k, y); g.lineTo(x + k, y + panel); }
+      else { g.moveTo(x, y + k); g.lineTo(x + panel, y + k); }
+      g.stroke();
+    }
+    g.restore();
+    g.globalAlpha = 1; g.strokeStyle = css('--line'); g.lineWidth = 1;
+    g.strokeRect(x + .5, y + .5, panel - 1, panel - 1);
+  }
+  /* the cloth edging a mat is bound with */
+  g.strokeStyle = css('--line'); g.lineWidth = 6;
+  g.strokeRect(edge / 2, edge / 2, N - edge, N - edge);
+  g.strokeStyle = css('--hair'); g.lineWidth = 1;
+  g.strokeRect(edge + .5, edge + .5, field - 1, field - 1);
+  return cv;
+}
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _dir = new THREE.Vector3(), _mid = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -535,6 +581,9 @@ function gripOf(r = S.rec) {
 
 function load(bundle) {
   S.bundle = bundle;
+  const span = bundle.deck_mm * 1.36;
+  tatami.geometry.dispose();
+  tatami.geometry = new THREE.PlaneGeometry(span, span);
   for (const r of bundle.records) if (!r._req) stamp(r);
   pick(bundle.records[0].id);
   $('msg').textContent = `${bundle.records.length} records · ${bundle.solver} · built ${bundle.built}`;
@@ -663,6 +712,12 @@ function paint() {
   for (const [x, y] of b.tile_centres) rect(x, y, b.tile_pitch_mm / 2, 0.5, cLine);
   seg([-half, 0, 0], [-half + 60, 0, 0], cHair);
   seg([0, -half, 0], [0, -half + 60, 0], cHair);
+  /* corner posts: an L at each corner, so the frame reads as a built thing */
+  const tick = Math.min(64, half * .16);
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    seg([sx * half, sy * half, 0], [sx * (half - tick), sy * half, 0], cInk);
+    seg([sx * half, sy * half, 0], [sx * half, sy * (half - tick), 0], cInk);
+  }
 
   /* cell pads + heat */
   let peakAll = 1;
@@ -1282,6 +1337,7 @@ $('theme').onclick = () => {
   $('theme').setAttribute('aria-pressed', String(dark));
   scene.background = color('--surface');
   skinMat.color.copy(color('--ink'));
+  weave(tatamiTex.image); tatamiTex.needsUpdate = true;
   paint();
 };
 for (const v of ['Track', 'Front', 'Side', 'Plan', 'Force', 'Cam']) {

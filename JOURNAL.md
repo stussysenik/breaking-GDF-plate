@@ -364,3 +364,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Space, ←/→ (shift ×10), Home/End, `[`/`]` and Escape are the whole transport, wired once at boot and inert while a slider or input has focus
 - Export motion honours the region: it writes only `b - a + 1` frames and records `meta.region: [a, b]`, so a trimmed file is still `motion-1` and still validates
 - Verified in the running page: band at 18.98 % / 11.58 % for [100,160], playback wrapped 159.5 → 104.5 inside the region, arrows clamped at both edges, export produced 11 frames whose keypoints are exactly the source slice, `node --check` green
+
+## 2026-12-07 — dojo floor: the mat the deck stands on
+
+- The deck now sits on a woven tatami mat drawn to a canvas texture: three by three mats with the weave alternating direction, cloth edging, panel seams, redrawn from the live palette whenever the theme flips
+- The mat is sized from the bundle (`deck_mm * 1.36`) at load, so it frames any record instead of assuming one deck
+- Corner posts: an L-tick at each deck corner so the frame reads as a built thing, not a floating rectangle
+- A stage vignette darkens the outer edge of the viewport only; the centre stays untouched so measurements keep their contrast
+- Verified in the running page: texture 1024×1024, light centre `251,250,247` with weave `238,236,230`, dark centre `21,23,26` with weave `32,34,38`, tatami plane 1229.44 mm wide at z = −1, `node --check` green
