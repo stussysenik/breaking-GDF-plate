@@ -274,6 +274,68 @@ def cmd_brace(args) -> int:
     return 0
 
 
+def cmd_liftbench(args) -> int:
+    """Score the lift against 3D it can be compared with, not against itself."""
+    import json
+
+    from .liftbench import CameraSpec, trial
+    from .moves import build_move_keypoints, get_move
+
+    if args.motion:
+        from . import motion as motion_file
+
+        m = motion_file.read(args.motion)
+        truths = [(m.id, m.keypoints, float(m.subject_height_mm))]
+    else:
+        names = [s.strip() for s in args.moves.split(",") if s.strip()]
+        truths = [
+            (name, build_move_keypoints(get_move(name), args.height)[0], args.height)
+            for name in names
+        ]
+
+    elevations = [float(v) for v in args.elevation.split(",") if v.strip()]
+    trials = []
+    for elevation in elevations:
+        cam = CameraSpec(
+            elevation_deg=elevation,
+            azimuth_deg=args.azimuth,
+            distance_mm=args.distance,
+            f_px=args.focal,
+            width=args.width,
+            height=args.height_px,
+        )
+        for name, kp, height_mm in truths:
+            trials.append(
+                trial(
+                    kp,
+                    name,
+                    cam,
+                    height_mm=height_mm,
+                    noise_px=args.noise,
+                    dropout=args.dropout,
+                    seed=args.seed,
+                    lift_kwargs={"quantile": args.q, "spike_window": args.spike},
+                )
+            )
+    if args.json:
+        payload = [
+            {
+                "move": t.name,
+                "camera": t.camera.__dict__,
+                "numbers": t.numbers,
+            }
+            for t in trials
+        ]
+        print(json.dumps(payload, indent=2))
+        return 0
+    print(f"{'move':<12} {'camera':<14} {'3D error':>18} {'depth':>12} {'coherence':>22}")
+    for t in trials:
+        print(t.line())
+    mean = float(np.mean([t.numbers["mpjpe_pct"] for t in trials]))
+    print(f"mean MPJPE {mean:.2f}% of stature over {len(trials)} trials")
+    return 0
+
+
 def cmd_studio(args) -> int:
     from .studio.app import run
 
@@ -389,6 +451,26 @@ def build_parser() -> argparse.ArgumentParser:
     brm.add_argument("--fps", type=float, default=30.0)
     brm.add_argument("--height", type=float, default=1750.0)
     brm.set_defaults(func=cmd_brace)
+
+    lb = sub.add_parser(
+        "liftbench", help="score the 2D->3D lift against known 3D at stated cameras"
+    )
+    lb.add_argument("--moves", default="Windmill,Flare,Airflare,Toprock")
+    lb.add_argument("--motion", help="motion-1 file to use as ground truth instead")
+    lb.add_argument("--elevation", default="0,10,20,30", help="comma-separated degrees")
+    lb.add_argument("--azimuth", type=float, default=0.0)
+    lb.add_argument("--distance", type=float, default=9000.0)
+    lb.add_argument("--focal", type=float, default=1400.0)
+    lb.add_argument("--width", type=int, default=1920)
+    lb.add_argument("--height-px", type=int, default=1080)
+    lb.add_argument("--noise", type=float, default=0.0, help="pixel noise sigma")
+    lb.add_argument("--dropout", type=float, default=0.0, help="per-joint dropout rate")
+    lb.add_argument("--seed", type=int, default=0)
+    lb.add_argument("--q", type=float, default=0.9)
+    lb.add_argument("--spike", type=int, default=0)
+    lb.add_argument("--height", type=float, default=1750.0)
+    lb.add_argument("--json", action="store_true")
+    lb.set_defaults(func=cmd_liftbench)
 
     sv = sub.add_parser("serve", help="serve the web workbench with a live solve endpoint")
     sv.add_argument("--host", default="127.0.0.1")
