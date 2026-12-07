@@ -617,3 +617,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `pickAt` now raycasts the joint spheres first and falls back to the limb capsules, so clicking near any joint grabs that joint
 - verified in the running page: clicking the projected pelvis now selects pelvis (was spine), and dragging it moved the pelvis, head and left ankle together by 94.0 mm; undo restored
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — take the ghost's pose
+
+- seeing the reference move was only half of matching it: the pose you wanted still had to be rebuilt joint by joint while the ghost sat behind it
+- "Take pose" copies the ghost record's skeleton at the current frame onto the editable one through `insertPose`, so it lands as one grouped, undoable edit that autosaves like any drag; the ghost frame clamps when the reference is shorter, and no ghost chosen says so instead of doing nothing
+- verified in the running page: with Six-step as ghost over the default record at frame 7, taking its pose left 0 mm error against the ghost's keypoints, the history held 25 joint entries, `bf.edits:<id>` was written, and one undo returned the original pose to 0 mm error
+- `node --check` on the extracted module script: CHECK_OK
