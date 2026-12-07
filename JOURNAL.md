@@ -283,3 +283,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Honest limits. BRACE is 2D, so the depth sign is a continuity choice, not a measurement. fps and mass are inputs, not read from the data. The rig's proportions are not a real human's: at the fitted scale (1.81 mm/px on the longest 2013 toprock) 336 bone-frames clamp because the observed span exceeds the rig's length. Gate 1 still FAILs on the lifted toprock, for snap and support, and those reasons are printed rather than smoothed over
 - The `brace` extra (`pandas`, `pyarrow`) is development-only: BRACE is S-Lab 1.0 non-commercial, so nothing derived from it ships in the product
 - Verified: 53 tests green (4 new in `packages/bf/tests/test_lift.py`)
+
+## 2026-12-07 — the loop gets a fixed number
+
+- `bf bench` is the `prepare.py` of this repo: it runs the fixed BRACE set (the longest toprock, footwork and powermove of a shard) through lift + solve and prints one score, the mean of Gate 1's own five named failures normalised by their limits (bone, hinge, snap, support, slip). The loop may edit the lift; it may not edit the bench
+- Baseline on `brace_2013` (q 0.9, no despike): **J 260.38**. Toprock bone 481 mm / snap 1007, footwork bone 236 / unsupported 929 of 1012, powermove bone 758 / unsupported 652 of 725. Every segment FAILs Gate 1
+- Despiking (Hampel 5) moves J to 259.63: it helps the toprock snap (1007 -> 880) and changes little else. The dominant term is bone consistency, not detector noise
+- The honest read: 2D reprojection is exact by construction, so bone error measures how far the observed 2D is from being consistent with the rig's proportions. That is the next lever, and it is a design question about the rig, not a tuning knob

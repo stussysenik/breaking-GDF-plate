@@ -215,13 +215,17 @@ def lift(
     height_mm: float = BASE_HEIGHT_MM,
     scale: float | None = None,
     iterations: int = 400,
+    quantile: float = 0.9,
+    spike_window: int = 0,
 ) -> LiftResult:
     """Lift (T,25,2) pixel observations into (T,25,3) millimetres."""
+    if spike_window:
+        points = despike(points, window=spike_window)
     points = _interp(np.asarray(points, dtype=np.float64))
     seen = ~np.isnan(points[:, :, 0])
     if not seen[:, IDX["pelvis"]].any():
         raise ValueError("pelvis is never observed")
-    s = float(scale) if scale else estimate_scale(points, height_mm)
+    s = float(scale) if scale else estimate_scale(points, height_mm, q=quantile)
 
     # Image -> world: u right is +X, v down is -Z. Centre on the median pelvis.
     pe = points[:, IDX["pelvis"]]

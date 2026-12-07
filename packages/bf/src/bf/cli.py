@@ -194,6 +194,32 @@ def cmd_serve(args) -> int:
     return serve(host=args.host, port=args.port, directory=root)
 
 
+def cmd_brace(args) -> int:
+    from .bench import row, run, score, select
+    from .brace import load
+
+    segs = load(args.parquet, move=args.move)
+    if not segs:
+        print("no segments", file=sys.stderr)
+        return 2
+    if args.brace_cmd == "list":
+        for s in segs[: args.limit]:
+            print(s)
+        print(f"{len(segs)} segments")
+        return 0
+    chosen = select(segs) if not args.segment else [s for s in segs if s.segment == args.segment]
+    if not chosen:
+        print("no segment matched", file=sys.stderr)
+        return 2
+    cfg = SolveConfig(mass_kg=args.mass, height_mm=args.height, fps=args.fps, cross_check=False)
+    trials = run(chosen, cfg, quantile=args.q, spike_window=args.spike)
+    for t in trials:
+        print(t.line())
+    print(f"J {score(trials):.6f}")
+    print(row("local", trials, "baseline", f"q {args.q} spike {args.spike}"))
+    return 0
+
+
 def cmd_studio(args) -> int:
     from .studio.app import run
 
@@ -269,6 +295,24 @@ def build_parser() -> argparse.ArgumentParser:
     vv.add_argument("--allow-fail", action="store_true")
     vv.add_argument("--no-cross-check", action="store_true")
     vv.set_defaults(func=cmd_vision)
+
+    br = sub.add_parser("brace", help="read BRACE reference motion (development oracle)")
+    brsub = br.add_subparsers(dest="brace_cmd", required=True)
+    brl = brsub.add_parser("list")
+    brl.add_argument("parquet")
+    brl.add_argument("--move")
+    brl.add_argument("--limit", type=int, default=20)
+    brl.set_defaults(func=cmd_brace)
+    brb = brsub.add_parser("bench", help="score the lift+solve on the fixed BRACE bench set")
+    brb.add_argument("parquet")
+    brb.add_argument("--move")
+    brb.add_argument("--segment")
+    brb.add_argument("--q", type=float, default=0.9, help="scale quantile (mm per px fit)")
+    brb.add_argument("--spike", type=int, default=0, help="Hampel window, 0 = off")
+    brb.add_argument("--fps", type=float, default=30.0)
+    brb.add_argument("--mass", type=float, default=70.0)
+    brb.add_argument("--height", type=float, default=1750.0)
+    brb.set_defaults(func=cmd_brace)
 
     sv = sub.add_parser("serve", help="serve the web workbench with a live solve endpoint")
     sv.add_argument("--host", default="127.0.0.1")
