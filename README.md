@@ -88,6 +88,7 @@ flowchart LR
 | `bf web` | solve every move plus the combo | `apps/web/records.json` |
 | `bf serve` | workbench on loopback **with live solving** | `http://127.0.0.1:8765` |
 | `bf vision <motion.json>` | align imported camera motion to the deck and solve it | `data/records/vision-*.npz` |
+| `bf liftbench` | score the 2D→3D lift against known 3D at stated cameras | terminal |
 | `bf export-web <file>` | one record as browser JSON | `*.web.json` |
 | `bf motion export <record>` | a record's animation alone, as a motion file | `*.motion.json` |
 | `bf motion inspect <file>` | frames, fps, source, frame and licence | terminal |
