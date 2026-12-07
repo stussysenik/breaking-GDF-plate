@@ -372,3 +372,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Corner posts: an L-tick at each deck corner so the frame reads as a built thing, not a floating rectangle
 - A stage vignette darkens the outer edge of the viewport only; the centre stays untouched so measurements keep their contrast
 - Verified in the running page: texture 1024×1024, light centre `251,250,247` with weave `238,236,230`, dark centre `21,23,26` with weave `32,34,38`, tatami plane 1229.44 mm wide at z = −1, `node --check` green
+
+## 2026-12-07 — keyframe nudge: the motion file becomes editable
+
+- Selecting a joint (list or body) reveals a nudge pad: millimetre step 1/5/10/50, six world-axis buttons, Undo, Revert, and a counter of edited keys
+- Keys `a`/`d` (x), `w`/`s` (y), `q`/`e` (z) nudge the selected joint at the current frame; Cmd/Ctrl+Z undoes one nudge exactly
+- Edits live on the record itself (`_edits`, `_hist`, `_orig`), so switching moves and returning keeps the work; Revert restores the pristine keypoints
+- Export bakes edits into the keypoints and records each one in `meta.edits` as `{frame, joint, d}`, filtered to the exported region
+- Verified in the running page: two `d` presses moved r_knee +20 x, `w` moved +10 y, two Cmd+Z popped back to +10 x, the button added +10 z, export carried `[{frame:100, joint:"r_knee", d:[10,0,10]}]`; with region [200,210] the edit was filtered out, with [100,110] it shipped and the exported keypoint equaled the edited source; revert removed exactly the outstanding deltas

@@ -151,7 +151,16 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
   <div class="block"><h2>Body · segment mass</h2>
    <div id="bodyparts" class="parts"></div>
    <div class="kv" id="seljoint" style="margin-top:6px"></div>
-   <div class="u" id="selnote">click a joint here or on the body · Dempster fraction of subject mass</div></div>
+   <div class="u" id="selnote">click a joint here or on the body · Dempster fraction of subject mass</div>
+   <div id="nudge" hidden style="margin-top:6px">
+    <div class="row">
+     <select id="nstep" aria-label="Nudge step in millimetres"><option>1</option><option>5</option><option selected>10</option><option>50</option></select>
+     <button data-n="-1,0,0" title="nudge −x (a)">x−</button><button data-n="1,0,0" title="nudge +x (d)">x+</button>
+     <button data-n="0,-1,0" title="nudge −y (s)">y−</button><button data-n="0,1,0" title="nudge +y (w)">y+</button>
+     <button data-n="0,0,-1" title="nudge −z (q)">z−</button><button data-n="0,0,1" title="nudge +z (e)">z+</button>
+    </div>
+    <div class="row" style="margin-top:4px"><button id="undoEdit">Undo</button><button id="revertEdit">Revert</button><span class="u" id="editnote"></span></div>
+   </div></div>
   <div class="block"><h2>Move library</h2><div id="moves" class="moves"></div>
    <div id="msg" class="u" style="margin-top:8px">loading records…</div></div>
   <div class="block"><h2>Combo</h2><div id="chips" class="chips"></div>
@@ -365,12 +374,58 @@ function selectJoint(i) {
   bodyPanel();
   paint();
 }
+
+/* ------------------------------------------------------- keyframe nudge --- */
+/* An edit is a millimetre delta on one joint at one frame, applied to the
+   loaded record and journalled so undo is exact. The record keeps its own
+   edits, so switching moves and coming back does not lose the work, and the
+   export bakes them and records what changed in meta. */
+function nudge(d) {
+  if (!S.rec || S.sel < 0) return;
+  const r = S.rec, f = Math.floor(S.frame), j = S.sel, s = +$('nstep').value;
+  if (!r._orig) r._orig = r.keypoints.map(row => row.map(p => p.slice()));
+  r._edits ||= new Map();
+  r._hist ||= [];
+  const key = `${f}:${j}`, before = r._edits.get(key) || [0, 0, 0];
+  const delta = d.map(v => v * s);
+  r._hist.push([f, j, delta]);
+  r._edits.set(key, before.map((v, i) => v + delta[i]));
+  const p = r.keypoints[f][j];
+  for (let i = 0; i < 3; i++) p[i] += delta[i];
+  paint();
+}
+function undoEdit() {
+  const r = S.rec;
+  if (!r || !r._hist || !r._hist.length) return;
+  const [f, j, delta] = r._hist.pop();
+  const p = r.keypoints[f][j];
+  for (let i = 0; i < 3; i++) p[i] -= delta[i];
+  const key = `${f}:${j}`, next = r._edits.get(key).map((v, i) => v - delta[i]);
+  if (next.every(v => Math.abs(v) < 1e-9)) r._edits.delete(key); else r._edits.set(key, next);
+  paint();
+}
+function revertEdits() {
+  const r = S.rec;
+  if (!r || !r._orig) return;
+  r.keypoints = r._orig;
+  r._orig = null; r._edits = new Map(); r._hist = [];
+  paint();
+}
+function editNote() {
+  const r = S.rec, n = r && r._edits ? r._edits.size : 0;
+  const at = n && S.sel >= 0 ? r._edits.get(`${Math.floor(S.frame)}:${S.sel}`) : null;
+  $('editnote').textContent = n
+    ? `${n} edited ${n === 1 ? 'key' : 'keys'}${at ? ' · this frame ' + at.map(v => (v > 0 ? '+' : '') + v.toFixed(0)).join(' ') : ''}`
+    : 'a/d · w/s · q/e nudge';
+}
 function selReadout(r, f) {
   const el = $('seljoint'), note = $('selnote');
   if (!el) return;
+  $('nudge').hidden = S.sel < 0;
   if (S.sel < 0) {
     el.innerHTML = '';
     note.textContent = 'click a joint here or on the body · Dempster fraction of subject mass';
+    editNote();
     return;
   }
   const i = S.sel, kp = r.keypoints, n = r.frames, p = kp[f][i];
@@ -392,6 +447,7 @@ function selReadout(r, f) {
     ['Trial peak', `${(vmax / 1000).toFixed(2)} m/s`],
   ].map(([k, val]) => `<span>${k}</span><span>${val}</span>`).join('');
   note.textContent = `frame ${f} · Z up · speed from the keypoints`;
+  editNote();
 }
 
 /* --------------------------------------------------------------- helpers --- */
@@ -801,6 +857,14 @@ function paint() {
     seg([q[0], q[1] - 70, q[2]], [q[0], q[1] + 70, q[2]], cAcc);
     seg([q[0], q[1], q[2] - 70], [q[0], q[1], q[2] + 70], cAcc);
     pt(q, cAcc);
+    /* an edited key shows where the nudge landed */
+    if (r._edits) for (const [k] of r._edits) {
+      const [f, j] = k.split(':').map(Number);
+      if (j !== S.sel) continue;
+      const e = r.keypoints[f][j];
+      seg([e[0] - 40, e[1], e[2]], [e[0] + 40, e[1], e[2]], cAcc);
+      seg([e[0], e[1] - 40, e[2]], [e[0], e[1] + 40, e[2]], cAcc);
+    }
   }
 
   /* COM and CoP */
@@ -1252,6 +1316,10 @@ $('reset').onclick = () => { S.frame = 0; S.trails = []; paint(); };
 $('loop').onclick = () => { S.looping = !S.looping;
   $('loop').setAttribute('aria-pressed', String(S.looping)); };
 $('region').onclick = clearRegion;
+for (const b of document.querySelectorAll('#nudge [data-n]'))
+  b.onclick = () => nudge(b.dataset.n.split(',').map(Number));
+$('undoEdit').onclick = undoEdit;
+$('revertEdit').onclick = revertEdits;
 $('peels').oninput = e => { S.peels = +e.target.value; $('peelsv').textContent = S.peels; paint(); };
 $('scrub').oninput = e => {
   S.playing = false; $('play').textContent = 'Play';
@@ -1316,6 +1384,12 @@ $('exportMotion').onclick = () => {
   const r = S.rec, g = regionOf(r);
   const a = g ? g.a : 0, b = g ? g.b : r.frames - 1;
   const kp = r.keypoints.slice(a, b + 1);
+  const edits = r._edits && r._edits.size
+    ? [...r._edits].map(([k, d]) => {
+        const [f, j] = k.split(':').map(Number);
+        return {frame: f, joint: S.bundle.joints[j], d: d.map(v => +v.toFixed(2))};
+      }).filter(e => e.frame >= a && e.frame <= b)
+    : [];
   const motion = {
     schema: 'motion-1', id: r.id, name: r.name || r.id,
     source: (r.meta && r.meta.source) || 'web', license: (r.meta && r.meta.license) || '',
@@ -1323,7 +1397,8 @@ $('exportMotion').onclick = () => {
     duration_s: +(kp.length / r.fps).toFixed(6),
     subject_height_mm: r.height_mm,
     joints: S.bundle.joints, bones: S.bundle.bones, mass_fraction: S.bundle.mass_fraction,
-    keypoints: kp, meta: {...(r.meta || {}), ...(g ? {region: [a, b]} : {})},
+    keypoints: kp, meta: {...(r.meta || {}), ...(g ? {region: [a, b]} : {}),
+                            ...(edits.length ? {edits} : {})},
   };
   const cam = r.K ? {K: r.K, R: r.R, t: r.t}
     : (S.bundle.K ? {K: S.bundle.K, R: S.bundle.R, t: S.bundle.t} : null);
@@ -1439,6 +1514,9 @@ addEventListener('keydown', e => {
     S.frame = Math.max(lo, Math.min(hi, f)); S.trails = []; paint();
   };
   const step = e.shiftKey ? 10 : 1;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault(); undoEdit(); return;
+  }
   switch (e.key) {
     case ' ': e.preventDefault(); $('play').click(); break;
     case 'ArrowLeft': e.preventDefault(); go(S.frame - step); break;
@@ -1448,6 +1526,13 @@ addEventListener('keydown', e => {
     case '[': markRegion('a'); break;
     case ']': markRegion('b'); break;
     case 'Escape': if (S.region) clearRegion(); break;
+    /* the nudge keys are world axes, so they read the same from any orbit */
+    case 'a': case 'd': case 'w': case 's': case 'q': case 'e': {
+      if (S.sel < 0 || e.metaKey || e.ctrlKey || e.altKey) break;
+      e.preventDefault();
+      nudge({a: [-1, 0, 0], d: [1, 0, 0], w: [0, 1, 0], s: [0, -1, 0], q: [0, 0, -1], e: [0, 0, 1]}[e.key]);
+      break;
+    }
   }
 });
 
