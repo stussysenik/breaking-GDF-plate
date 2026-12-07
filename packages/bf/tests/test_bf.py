@@ -239,6 +239,8 @@ def test_cyclic_moves_close_on_the_wrap():
     assert rig.SEAM_POSE_TOL_MM == SEAM_POSE_TOL_MM
     assert rig.SEAM_VEL_TOL_MM_S == SEAM_VEL_TOL_MM_S
     for move in MOVES:
+        if not move.loop:
+            continue  # a transition ends somewhere else on purpose
         kp, _ = build_move_keypoints(move, 1750.0, 60.0)
         pose_gap, vel_gap = rig.seam_gaps(kp, 60.0)
         assert pose_gap <= SEAM_POSE_TOL_MM, f"{move.name}: pose gap {pose_gap:.2f} mm"
@@ -254,6 +256,8 @@ def test_wrap_is_not_the_worst_frame_in_a_cyclic_move():
     at the wrap.
     """
     for move in MOVES:
+        if not move.loop:
+            continue
         kp, _ = build_move_keypoints(move, 1750.0, 60.0)
         cycle = kp[:-1]  # the last frame duplicates the first
         n = len(cycle)
@@ -979,6 +983,32 @@ def test_dcop_is_optional_and_conforms(tmp_path):
     bad = dict(rec)
     bad["dcop"] = dc[:, :1]
     assert any("dcop" in line for line in record.validate_record(bad))
+
+
+def test_blend_keeps_a_limb_out_of_its_root():
+    """The seam blend pushes a folding limb out, and leaves a sane path alone.
+
+    Rows are the authored track: pelvis xyz, tilt/yaw/roll, then four (x, y, z,
+    blend) targets. The hip root is (95, 0, -30) with no rotation.
+    """
+    from bf.moves import _blend_rows, _min_reach
+
+    floor = _min_reach("hip")
+    assert 100.0 < floor < 300.0
+
+    sane_a, sane_b = np.zeros(22), np.zeros(22)
+    sane_a[14:18] = (95.0, 300.0, 90.0, 1.0)
+    sane_b[14:18] = (95.0, 300.0, 500.0, 1.0)
+    mid = _blend_rows(sane_a, sane_b, 0.5)
+    assert np.allclose(mid[14:17], (95.0, 300.0, 295.0))
+
+    fold_a, fold_b = np.zeros(22), np.zeros(22)
+    fold_a[14:18] = (95.0, 300.0, 90.0, 1.0)
+    fold_b[14:18] = (95.0, -300.0, 90.0, 1.0)
+    mid = _blend_rows(fold_a, fold_b, 0.5)
+    reach = np.linalg.norm(mid[14:17] - np.array([95.0, 0.0, -30.0]))
+    assert reach == pytest.approx(floor, abs=1e-6), "the leg would fold past its stop"
+    assert mid[17] == pytest.approx(1.0), "the blend scalar stays linear"
 
 
 def test_mu_req_is_per_frame_and_conforms(tmp_path):

@@ -308,32 +308,29 @@ def foot_frame(
 ) -> np.ndarray:
     """Direction the toes point, given the shin and the body's side and up axes.
 
-    `side x shin` is the natural choice and is well conditioned while the shin
-    is upright, but a windmill swings the shank until it is nearly parallel to
-    the side axis. There the cross product collapses, its direction reverses,
-    and blending toward it by distance snapped the foot a hand's width in one
-    frame.
+    The foot is rigid on the shin, and toes point out the front of the leg, so
+    `pole` (the knee's bend direction) is the truth whenever it exists: it is
+    carried frame to frame and stays perpendicular to the leg. Projecting it
+    off the shin is the whole rule.
 
-    Both candidates are perpendicular to the shin, so each is weighted by how
-    much of it survives the projection (the sine of its angle to the shin)
-    squared. The collapsing term is then already at zero weight when its
-    direction turns. Both references are body axes, so a leg fixed in the body
-    frame keeps a fixed foot direction however the body spins.
-
-    `pole` is the knee's bend direction, which points out the front of the leg.
-    Where the two candidates turn antiparallel the weighted sum cancels and the
-    toes reverse in one frame. Each candidate is then weighted by its signed
-    agreement with the front of the leg: an opposing candidate subtracts, which
-    reinforces the leading one instead of reversing it, and the weight passes
-    through zero so nothing jumps.
+    The body axes are the fallback for a straight knee, where the pole lies
+    along the shin and carries no heading. `side x shin` is the natural choice
+    and is well conditioned while the shin is upright, but a windmill swings
+    the shank until it is nearly parallel to the side axis, where that cross
+    product collapses and its direction reverses. Each candidate is therefore
+    weighted by how much of it survives the projection (the sine of its angle
+    to the shin) squared, so a collapsing term is already at zero weight when
+    its direction turns. Both references are body axes, so a leg fixed in the
+    body frame keeps a fixed foot direction however the body spins.
     """
     a = np.cross(side_axis, shin)
     b = np.cross(up_axis, shin)
     if pole is not None:
         p = pole - shin * float(np.dot(pole, shin))
-        toes = a * float(np.dot(a, p)) + b * float(np.dot(b, p))
-    else:
-        toes = float(np.linalg.norm(a)) * a + float(np.linalg.norm(b)) * b
+        n = float(np.linalg.norm(p))
+        if n > 1e-6:
+            return p / n
+    toes = float(np.linalg.norm(a)) * a + float(np.linalg.norm(b)) * b
     n = float(np.linalg.norm(toes))
     if n > 1e-9:
         return toes / n

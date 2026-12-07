@@ -39,6 +39,7 @@
 - Six CAD models and eight A1 TechDraw pages, each clean and commented; model gate 35/35, page gate 36/36
 - FEM, modal, ASTM E74 and reference-plate gates remain unrun and are stated as such on the sheet
 - Open forks: direct shear vs ML-inferred shear (Rev B); photo card images are manufacturer photos, not to scale
+- Seam handoff: a pole carried across a combo seam never returned to the next move's own field (parallel transport preserves the angle, 97° off for the whole Chair block), so each block's standalone pole field is now slerped in over the same 24-frame window. Toes follow the knee pole directly (the body-axis blend is kept for a straight knee, where the pole carries no heading): every move's worst toe step is equal or lower, combo 226.3 → 144.8 mm. Combo reordered by the re-measured pair matrix (Toprock > Drop > Six-step > Airflare > Flare > Chair > Windmill): µ 1.025 @ f 661 (under the 1.2 floor), worst joint step 135.3 mm (gate 120), dynamic CoP 441 mm; 126 airborne frames are the Flare/Airflare air time (59/45 standalone) plus seam stretches, and the remaining gate reasons are the knee at 160.1° and an elbow 3 mm from the spine at seams
 
 ## Tasks
 - [x] 2026-11-29 — Put ground contacts in the deck frame: CoP 62.0 → 0.15 mm at 205 cm, plant path identical at 175 and 205
@@ -53,7 +54,8 @@
 - [ ] 2026-11-29 — Drive the plant position from the required CoP instead of the shoulder (measured: the dynamic CoP leaves the support polygon on 75/75 contact frames, worst 292 mm)
   - 2026-12-07: the dynamic CoP is now in the record (`dcop`, `dcop_err_mm`); worst frames outside the support polygon: Six-step 340.1, Windmill 270.8, Flare 255.6, Airflare 205.1, Chair 209.7, Toprock 9.6 mm. The plant still comes from the shoulder
 - [ ] 2026-11-29 — Run Gate 2: OpenSim Moco muscle solve on the passing moves
-- [ ] 2026-11-29 — Author a combo whose blend seams keep mu under the floor's 1.2 (currently 1.69)
+- [x] 2026-11-29 — Author a combo whose blend seams keep mu under the floor's 1.2 (currently 1.69)
+  - done 2026-12-07: the final order measures µ 1.025 at frame 661 (worst pair in the 49-pair matrix 1.03)
 - [x] 2026-11-29 — Decide whether the browser player gains a real re-solve or keeps the derived mass/speed transform (`bf serve` `/solve`, and the panel says which mode it is in)
 - [ ] 2026-11-29 — Author moves whose plants sit further apart so the CoP stays inside the loaded cells at every height (it does; keep it that way when authoring new moves)
 - [ ] 2026-11-29 — Author a longer combo that keeps the blend seam under the grip limit

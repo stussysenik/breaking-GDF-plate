@@ -48,6 +48,7 @@ def gate1(
     frames: int,
     unsupported_frames: int,
     cross_check: str,
+    pulled_frames: int = 0,
     rom_violations: int = 0,
     rom_detail: str = "",
     max_elbow_deg: float = 0.0,
@@ -91,6 +92,11 @@ def gate1(
     if unsupported_frames > 0:
         failures.append(
             f"{unsupported_frames} frames need support with no contact (non-ballistic flight)"
+        )
+    if pulled_frames > 0:
+        failures.append(
+            f"{pulled_frames} frames would need the deck to pull the body down "
+            "(descent faster than gravity)"
         )
     if min_force_n < -1.0:
         failures.append(f"tension {min_force_n:.1f} N: the floor cannot pull")
@@ -138,6 +144,7 @@ def gate1(
             "unmet_spin_torque_nm": round(float(unmet_spin_torque_nm), 2),
             "frames": int(frames),
             "unsupported_frames": int(unsupported_frames),
+            "pulled_frames": int(pulled_frames),
             "cross_check": cross_check,
             "rom_violations": int(rom_violations),
             "max_elbow_deg": round(float(max_elbow_deg), 1),

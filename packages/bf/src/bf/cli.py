@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from . import __version__, gates, record
-from .moves import MOVES, get_move
+from .moves import COMBO, MOVES, get_move
 from .solve import SolveConfig, solve, solve_keypoints
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -126,8 +126,9 @@ def cmd_web(args) -> int:
     for move in MOVES:
         rec, _rep = solve([move], SolveConfig(**cfg_kwargs))
         entries.append((move.name, list(move.tags), rec))
-    combo, _rep = solve(list(MOVES), SolveConfig(**cfg_kwargs))
-    entries.append(("Combo — all six", ["combo", f"{len(MOVES)} moves"], combo))
+    order = [get_move(name) for name in COMBO]
+    combo, _rep = solve(order, SolveConfig(**cfg_kwargs))
+    entries.append(("Combo", ["combo", f"{len(order)} moves"], combo))
 
     out = Path(args.out) if args.out else ROOT / "apps" / "web" / "records.json"
     export_bundle(entries, out, stride=args.stride)

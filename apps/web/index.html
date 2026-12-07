@@ -2458,6 +2458,7 @@ function panel() {
           ? `${n.spin_torque_nm.toFixed(0)} N\u00b7m \u00b7 grip ${(n.friction_torque_nm || 0).toFixed(0)}` : '—'],
         ['Tipping moment', n.tipping_torque_nm != null ? `${n.tipping_torque_nm.toFixed(0)} N\u00b7m` : '—'],
         ['Unsupported', n.unsupported_frames != null ? String(n.unsupported_frames) : '—'],
+        ['Deck pull', n.pulled_frames != null ? String(n.pulled_frames) : '—'],
         ['Cross-check', n.cross_check || '—'],
       ];
       for (const [a, b] of rows) html += `<span>${a}</span><span>${b}</span>`;

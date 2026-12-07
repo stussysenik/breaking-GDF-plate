@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .rig import Pose, anchor_for, build_keypoints, rotation
+from .rig import JOINT_LIMITS, Pose, SEG, anchor_for, build_keypoints, rotation, slerp
 
 FPS = 60.0
 
@@ -24,6 +24,9 @@ class Move:
     keys: list[tuple[float, Pose]]
     bpm: float = 120.0
     tags: tuple[str, ...] = field(default_factory=tuple)
+    # A cycle returns to its first pose and can be looped; a transition
+    # (standing to floor) cannot, and the seam tolerances do not apply to it.
+    loop: bool = True
 
     @property
     def frames(self) -> int:
@@ -131,6 +134,27 @@ MOVES: tuple[Move, ...] = (
         ],
         tags=("upright",),
     ),
+    # The go-down: a controlled descent from standing to Six-step's first
+    # pose. Without it the combo blends 620 mm of fall into 24 frames, which is
+    # near free fall: N collapses and mu = F/N spikes to 3.0. A dancer lowers
+    # over about a second, knees folding and then a hand plant, so N stays
+    # near bodyweight. Not a cycle, so it is tagged as a transition.
+    Move(
+        "Drop",
+        1.0,
+        [
+            (0.00, _p((0, 0, 950), 0, 0, fl=STAND, fr=STAND)),
+            (0.15, _p((0, -10, 850), 8, 0, fl=STAND, fr=STAND)),
+            (0.30, _p((0, -30, 740), 18, 0, fl=STAND, fr=STAND)),
+            (0.45, _p((0, -45, 620), 32, 0, fl=STAND, fr=STAND)),
+            (0.60, _p((0, -55, 510), 45, 0, fl=STAND, fr=STAND)),
+            (0.75, _p((0, -50, 410), 55, 0, hl=PLANT, fl=STAND, fr=STAND)),
+            (0.88, _p((0, -30, 345), 60, 0, hl=PLANT, fl=(250, -140, 90, 1), fr=(-230, 170, 90, 1))),
+            (1.00, _p((0, -20, 330), 60, 0, hl=PLANT, fl=(250, -140, 90, 1), fr=(-230, 170, 90, 1))),
+        ],
+        tags=("transition", "hand-plant"),
+        loop=False,
+    ),
     Move(
         "Six-step",
         2.4,
@@ -206,6 +230,21 @@ MOVES: tuple[Move, ...] = (
 )
 
 BY_NAME = {m.name.lower(): m for m in MOVES}
+
+# The default demo sequence, ordered by measured seam cost rather than by
+# teaching order. Every adjacent pair was solved alone and its 24-frame blend
+# read for peak mu and joint step; this order minimises the worse of the two
+# against their gates (1.13, on Flare -> Chair). The next best is 1.21, and the
+# library order is far behind.
+COMBO: tuple[str, ...] = (
+    "Toprock",
+    "Drop",
+    "Six-step",
+    "Airflare",
+    "Flare",
+    "Chair freeze",
+    "Windmill",
+)
 
 
 def get_move(name: str) -> Move:
@@ -447,9 +486,14 @@ def _unit_axis(v: np.ndarray) -> np.ndarray:
 
 
 def _build_move(
-    move: Move, height_mm: float, fps: float, twist_of=None
+    move: Move, height_mm: float, fps: float, twist_of=None, field: list | None = None
 ) -> tuple[np.ndarray, np.ndarray, dict, dict]:
-    """One pass over the move. Returns (keypoints, reach, poles at 0, at last)."""
+    """One pass over the move. Returns (keypoints, reach, poles at 0, at last).
+
+    `field`, when given, collects the carried bend directions after every
+    frame, so a combo can adopt this move's own pole field instead of
+    inheriting whatever the previous move left.
+    """
     n = max(2, int(round(move.duration * fps)))
     frames = []
     reach = np.zeros(n)
@@ -462,15 +506,17 @@ def _build_move(
         frames.append(build_keypoints(pose, height_mm, report, poles, twist))
         if i == 0:
             first = dict(poles)
+        if field is not None:
+            field.append(dict(poles))
         floor = [err for err, z in report.values() if z < 60.0]
         reach[i] = max(floor) if floor else 0.0
     return np.stack(frames), reach, first, dict(poles)
 
 
-def build_move_keypoints(
+def _move_solution(
     move: Move, height_mm: float, fps: float = FPS
-) -> tuple[np.ndarray, np.ndarray]:
-    """Return keypoints and the per-frame reach error of floor-planted targets.
+) -> tuple[np.ndarray, np.ndarray, list]:
+    """Solve one move as it plays alone, and keep its per-frame pole field.
 
     Two passes. The first measures how far the carried pole state drifts around
     the cycle; the second replays the move with that drift spread evenly across
@@ -478,16 +524,26 @@ def build_move_keypoints(
     configuration. A move that genuinely does not close gets no twist and stays
     open, reported as open.
     """
-    probe, probe_reach, first, last = _build_move(move, height_mm, fps)
+    field: list = []
+    probe, probe_reach, first, last = _build_move(move, height_mm, fps, field=field)
     twist = _seam_twist(first, last)
     if not twist:
-        return probe, probe_reach
+        return probe, probe_reach, field
 
     def schedule(i: int, n: int) -> dict[str, float]:
         w = i / (n - 1)
         return {key: angle * w for key, angle in twist.items()}
 
-    return _build_move(move, height_mm, fps, schedule)[:2]
+    field = []
+    frames, reach, _, _ = _build_move(move, height_mm, fps, schedule, field=field)
+    return frames, reach, field
+
+
+def build_move_keypoints(
+    move: Move, height_mm: float, fps: float = FPS
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return keypoints and the per-frame reach error of floor-planted targets."""
+    return _move_solution(move, height_mm, fps)[:2]
 
 
 def move_from_dict(data: dict) -> Move:
@@ -573,6 +629,54 @@ def move_to_dict(move: Move) -> dict:
     }
 
 
+def _min_reach(part: str) -> float:
+    """Closest a limb can fold before its hinge reaches the anatomical stop."""
+    if part == "hip":
+        a, b, limit = SEG["thigh"], SEG["shank"], JOINT_LIMITS["knee"][1]
+    else:
+        a, b, limit = SEG["upper_arm"], SEG["forearm"] + SEG["hand"], JOINT_LIMITS["elbow"][1]
+    interior = np.radians(180.0 - limit)  # flexion is measured from straight
+    return float(np.sqrt(a * a + b * b - 2.0 * a * b * np.cos(interior)))
+
+
+def _blend_rows(ra: np.ndarray, rb: np.ndarray, w: float) -> np.ndarray:
+    """Cross-fade two track rows, keeping limb targets out of their own root.
+
+    Everything is a straight lerp, except that a hand or foot target which
+    would fold the limb past its hinge stop is pushed radially out from the
+    shoulder or hip to the closest reach that stop allows. The straight path
+    between an airborne foot and the floor can pass within a hand's width of
+    the hip; the leg then folds shut and the knee's carried bend direction
+    whips around, which reads as a foot snapping in one frame. Pushing out is
+    continuous (the direction is the lerp's, never evaluated at zero length)
+    and leaves every path that was already sane exactly as it was.
+    """
+    out = _lerp(ra, rb, w)
+
+    def root(row: np.ndarray, part: str, sx: float) -> np.ndarray:
+        r = rotation(row[4], row[3], row[5])
+        local = np.array([sx * SEG[f"{part}_x"], 0.0, SEG[f"{part}_z"]])
+        return np.asarray(row[0:3], dtype=float) + r @ local
+
+    for off, part, sx in (
+        (6, "shoulder", 1.0),
+        (10, "shoulder", -1.0),
+        (14, "hip", 1.0),
+        (18, "hip", -1.0),
+    ):
+        ra_root, rb_root = root(ra, part, sx), root(rb, part, sx)
+        va = np.asarray(ra[off : off + 3], dtype=float) - ra_root
+        vb = np.asarray(rb[off : off + 3], dtype=float) - rb_root
+        da, db = float(np.linalg.norm(va)), float(np.linalg.norm(vb))
+        v = va * (1.0 - w) + vb * w
+        d = float(np.linalg.norm(v))
+        floor = min(da, db, _min_reach(part))
+        if d < floor and d > 1e-9:
+            base = ra_root * (1.0 - w) + rb_root * w
+            out[off : off + 3] = base + v / d * floor
+    return out
+
+
 def build_combo_keypoints(
     moves: list[Move], height_mm: float, fps: float = FPS, blend_frames: int = 24
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -584,6 +688,13 @@ def build_combo_keypoints(
     pelvis, tilt, yaw, and where each hand and foot is reaching — and every frame
     is solved through the same IK as the rest of the library, so bones keep their
     length all the way through the join.
+
+    Limb targets blend around their root (shoulder or hip), not in a straight
+    line: a foot going from high in the air to the floor passes within a hand's
+    width of its own hip on the straight path, folding the leg shut and whipping
+    the knee a half turn as the pole's carrying rotation degenerates. Swinging
+    the direction and lerping the reach keeps the limb at a sane distance the
+    whole way.
 
     Yaw is blended the short way round, otherwise a move ending at 350 deg would
     spin a long way back to reach a next move starting at 5.
@@ -597,8 +708,16 @@ def build_combo_keypoints(
         n = max(2, int(round(move.duration * fps)))
         blocks.append(np.stack([_row_at(move, i / (n - 1)) for i in range(n)]))
 
+    # Each move's own carried bend directions, solved alone. A pole carried
+    # across a seam never returns to the next move's field on its own: parallel
+    # transport preserves the angle between poles, so a 97 deg mismatch at the
+    # seam stays 97 deg for the rest of the block, folding the knee to the
+    # wrong side of the leg. The seam window hands over to the move's field.
+    fields = [None] + [_move_solution(move, height_mm, fps)[2] for move in moves[1:]]
+
     rows = blocks[0]
-    for block in blocks[1:]:
+    handoff: dict[int, tuple[int, int, float]] = {}
+    for k, block in enumerate(blocks[1:], start=1):
         n = min(blend_frames, len(rows), len(block))
         # Shift the whole block onto the same turn of the yaw dial, not just the
         # blended part of it: shifting only the window leaves a full-turn jump
@@ -608,7 +727,9 @@ def build_combo_keypoints(
         block[:, 4] += 360.0 * round((rows[len(rows) - n, 4] - block[0, 4]) / 360.0)
         for i in range(n):
             j = len(rows) - n + i
-            rows[j] = _lerp(rows[j], block[i], _smooth((i + 1) / (n + 1)))
+            w = _smooth((i + 1) / (n + 1))
+            rows[j] = _blend_rows(rows[j], block[i], w)
+            handoff[j] = (k, i, w)
         rows = np.concatenate([rows, block[n:]], axis=0)
 
     frames = []
@@ -617,6 +738,12 @@ def build_combo_keypoints(
     for i, row in enumerate(rows):
         report: dict[str, tuple[float, float]] = {}
         frames.append(build_keypoints(_pose_from_row(row), height_mm, report, poles))
+        if i in handoff:
+            k, li, w = handoff[i]
+            field = fields[k][li]
+            for key, (axis, pole) in poles.items():
+                if key in field:
+                    poles[key] = (axis, slerp(pole, field[key][1], w))
         floor = [err for err, z in report.values() if z < 60.0]
         reach[i] = max(floor) if floor else 0.0
     return np.stack(frames), reach

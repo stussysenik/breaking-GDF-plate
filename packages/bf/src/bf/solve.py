@@ -264,6 +264,7 @@ def solve_keypoints(
     force = np.zeros((frames, record.N_TILES, record.CELLS_PER_TILE))
     cop_err = np.zeros(frames)
     unsupported = 0
+    pulled = 0
     # Per frame: the smallest friction coefficient the contacts can meet the
     # motion with, the vertical-axis couple grip supplies, and whatever no
     # arrangement of forces at those points could supply.
@@ -288,7 +289,7 @@ def solve_keypoints(
         if cue < 0:
             cue = t
         if demand < -1.0:
-            unsupported += 1
+            pulled += 1
         fz = max(demand, 0.0)
         contact_xy = kp[t, idx, :2]
         cell_force, cop_req = distribute(fz, contact_xy, com[t, :2], tiles)
@@ -355,6 +356,7 @@ def solve_keypoints(
         unmet_spin_torque_nm=unmet_spin_nm,
         frames=frames,
         unsupported_frames=unsupported,
+        pulled_frames=pulled,
         cross_check=cross_check,
         rom_violations=rom["count"],
         rom_detail=(
@@ -426,6 +428,7 @@ def solve_keypoints(
             "created": date.today().isoformat(),
             "horizontal_peak_n": round(float(total_fh.max()), 2),
             "unsupported_frames": int(unsupported),
+            "pulled_frames": int(pulled),
             "loop": loop,
             "seam_pose_mm": round(seam_pose_mm, 4),
             "seam_vel_mm_s": round(seam_vel_mm_s, 2),
@@ -487,6 +490,7 @@ def solve_keypoints(
         "grip_spin_nm": round(grip_spin_nm, 2),
         "unmet_spin_nm": round(unmet_spin_nm, 2),
         "unsupported_frames": int(unsupported),
+        "pulled_frames": int(pulled),
         "loop": loop,
         "seam_pose_mm": round(seam_pose_mm, 4),
         "seam_vel_mm_s": round(seam_vel_mm_s, 2),
