@@ -882,8 +882,11 @@ function selReadout(r, f) {
     ['Trial peak', `${(vmax / 1000).toFixed(2)} m/s`],
   ].map(([k, val]) => `<span>${k}</span><span>${val}</span>`).join('');
   const sup = support(comOf(kp[f]), kp[f]);
+  let deep = [-1, 0];
+  kp[f].forEach((p, i) => { if (p[2] < deep[1]) deep = [i, p[2]]; });
   note.textContent = `frame ${f} · Z up · speed from the keypoints` +
-    (sup ? ` · base ${sup.margin >= 0 ? 'inside' : 'outside'} ${Math.abs(sup.margin).toFixed(0)} mm` : ' · airborne');
+    (sup ? ` · base ${sup.margin >= 0 ? 'inside' : 'outside'} ${Math.abs(sup.margin).toFixed(0)} mm` : ' · airborne') +
+    (deep[0] >= 0 ? ` · ${(-deep[1]).toFixed(0)} mm below deck at ${S.bundle.joints[deep[0]]}` : '');
   editNote();
 }
 
@@ -1818,6 +1821,15 @@ function paint() {
   for (const name of ['l_hand','r_hand','l_toe','r_toe','l_heel','r_heel']) {
     const p = kp[idx.get(name)];
     pt(p, p[2] < 14 ? cAcc : cHair);
+  }
+  /* Deck guard: a joint centre below the deck plane is a penetration the pose
+     cannot hide. It is marked, never clamped, so a drag cannot silently trade
+     a bone's length for a floor it does not cross. */
+  for (let i = 0; i < kp.length; i++) {
+    if (kp[i][2] < 0) {
+      seg([kp[i][0], kp[i][1], 0], [kp[i][0], kp[i][1], kp[i][2]], cAcc);
+      pt([kp[i][0], kp[i][1], 0], cAcc);
+    }
   }
 
   /* selected joint: its whole path as a rail, the current point on top */

@@ -715,3 +715,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - the COM math moved into `comOf()`, shared by the paint and the readout (same Dempster fractions, same order, same values)
 - verified in the running page: at frame 0 the drawn base is exactly the quadrilateral of r_heel/l_heel/l_toe/r_toe at z 0, every hull vertex is a joint, the deck point sits exactly at the COM xy (0, 0.6), and the drawn margin 50.6 mm matches the note's 51 mm; pushing the pelvis 1500 mm shifted the COM 145.5 mm, flipped the note to `outside 51 mm` and added the tie segment (4 → 5 deck segments); revert restored the pose
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 · deck guard on posing
+
+- drags could push a joint through the floor with no signal; the moving board records an elbow 113 mm under the deck as a real defect
+- every joint centre below the deck plane now draws a stem from the deck to the joint and a point at the deck, in the accent, and the joint panel names the worst one: `50 mm below deck at pelvis`
+- it marks, never clamps: silently trading a bone's length for a floor is exactly the defect the marker exists to expose
+- verified in the running page: at frame 0 nothing is under the deck; sinking the pelvis to z −50 drew the exact stem `[0,0,0] → [0,0,−50]` (its child joints followed and were marked too) and the note read `base inside 51 mm · 50 mm below deck at pelvis`; restoring z cleared every mark
+- `node --check` on the extracted module script: CHECK_OK
