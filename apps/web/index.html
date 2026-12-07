@@ -83,6 +83,10 @@ select{font:inherit;color:inherit;background:var(--surface);border:1px solid var
 .part .kg{color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
 .part.hi .kg{color:inherit}
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;min-height:22px}
+.poses{display:flex;flex-direction:column;gap:2px;margin-top:6px}
+.poserow{display:flex;align-items:center;gap:4px}
+.poserow .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.poserow.empty{opacity:.55}
 .chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);
  border-radius:3px;padding:2px 5px;font-size:11px;background:var(--surface)}
 .chip button{border:0;background:none;padding:0;min-height:0;color:var(--muted);cursor:pointer;font-size:12px;line-height:1}
@@ -170,6 +174,9 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
    </div>
    <div class="row" style="margin-top:4px"><button id="copyPose" title="copy the pose at this frame (⌘C)">Copy pose</button><button id="pastePose" title="paste the pose here (⌘V)">Paste</button><button id="mirrorPose" title="mirror left and right (m)">Mirror</button></div>
    <div class="row" style="margin-top:4px"><button id="keyPose" title="set or remove a pose key at this frame (k)">Key</button><button id="tweenPose" title="ease between adjacent keys">Tween</button></div></div>
+  <div class="block"><h2>Pose library</h2>
+   <div class="row"><input id="poseName" placeholder="pose name" aria-label="Pose name" style="flex:1;min-width:0"><button id="poseSave" title="save the pose at this frame">Save</button></div>
+   <div id="poses" class="poses"></div></div>
   <div class="block"><h2>Move library</h2><div id="moves" class="moves"></div>
    <div id="msg" class="u" style="margin-top:8px">loading records…</div></div>
   <div class="block"><h2>Combo</h2><div id="chips" class="chips"></div>
@@ -523,6 +530,54 @@ function mirrorPose() {
       const d = [2 * c - 2 * kp[j][0], 0, 0];
       if (Math.abs(d[0]) > 1e-9) deltas.push([j, d]);
     }
+  });
+  applyGroup(f, deltas);
+  paint();
+}
+/* A pose is worth keeping: one shelf for every record, saved by name and
+   inserted at any frame as a single grouped, undoable edit. */
+let poseShelf = [];
+function loadPoses() {
+  try { poseShelf = JSON.parse(editStore()?.getItem('bf.poses') || '[]'); } catch { poseShelf = []; }
+  renderPoses();
+}
+function savePoses() {
+  try { editStore()?.setItem('bf.poses', JSON.stringify(poseShelf)); } catch {}
+  renderPoses();
+}
+function renderPoses() {
+  const el = $('poses');
+  if (!el) return;
+  el.innerHTML = poseShelf.length
+    ? poseShelf.map((p, i) =>
+        `<div class="poserow"><span class="n" title="${p.name}">${p.name}</span>`
+        + `<button data-i="${i}" data-act="put">insert</button>`
+        + `<button data-i="${i}" data-act="del" aria-label="delete ${p.name}">×</button></div>`).join('')
+    : '<div class="poserow empty">no saved poses</div>';
+  for (const b of el.querySelectorAll('button')) b.onclick = () => {
+    const i = +b.dataset.i;
+    if (b.dataset.act === 'del') { poseShelf.splice(i, 1); savePoses(); return; }
+    insertPose(poseShelf[i]);
+  };
+}
+function savePose() {
+  const r = S.rec;
+  if (!r) return;
+  const name = ($('poseName').value || '').trim() || `pose ${poseShelf.length + 1}`;
+  poseShelf.push({name, joints: S.bundle.joints,
+    pose: r.keypoints[Math.floor(S.frame)].map(p => p.slice())});
+  $('poseName').value = '';
+  savePoses();
+}
+function insertPose(p) {
+  const r = S.rec;
+  if (!r || !p || !p.pose) return;
+  if (String(p.joints) !== String(S.bundle.joints)) return;
+  const f = Math.floor(S.frame), kp = r.keypoints[f], deltas = [];
+  p.pose.forEach((q, j) => {
+    if (!kp[j]) return;
+    const d = q.map((v, i) => v - kp[j][i]);
+    if (d.some(v => Math.abs(v) > 1e-9)) deltas.push([j, d]);
   });
   applyGroup(f, deltas);
   paint();
@@ -1796,6 +1851,8 @@ $('copyPose').onclick = copyPose;
 $('pastePose').onclick = pastePose;
 $('mirrorPose').onclick = mirrorPose;
 $('keyPose').onclick = toggleKey;
+$('poseSave').onclick = savePose;
+loadPoses();
 $('tweenPose').onclick = tweenKeys;
 $('peels').oninput = e => { S.peels = +e.target.value; $('peelsv').textContent = S.peels; paint(); };
 $('scrub').oninput = e => {

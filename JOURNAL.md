@@ -487,3 +487,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - group moves apply ancestors first, each joint clamping onto its parent's already-moved position, so every bone keeps its length whatever the selection order or overlap; one grouped history entry, undo exact
 - verified in the running page after a cache-bypassed reload: knee+ankle drag gave knee 56.4/60.6/25.3 mm and ankle 117.6/102.7/20.4 mm (follow plus clamp), all 24 bone lengths hold (max residual 5.7e-14 mm), 4 triples, undo exact; disjoint wrist+ankle with brush 1 gave 15 triples over frames 29–31, max residual 0.015 mm (source jitter), undo exact; a plain click on the head replaced the set
 - `node --check` on the extracted module script: CHECK_OK
+
+## 2026-12-07 — pose library across records
+
+- a good pose died with the clipboard: copy/paste only carried it to the next gesture in the same session
+- poses now save by name to one shelf in localStorage (`bf.poses`), shared by every record, with insert and delete per row; inserting applies the whole pose at the current frame as one grouped, undoable edit
+- the joint list travels with each pose and an insert is refused on a record with a different skeleton
+- verified in the running page after a cache-bypassed reload: saved a pose on one record, switched to Toprock through the move library, inserted at frame 12 with target error 0 mm across 25 joints, one grouped entry of 25 triples, undo exact (3.6e-15 mm), shelf back to 0 after deleting the probe
+- `node --check` on the extracted module script: CHECK_OK
