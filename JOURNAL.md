@@ -1504,3 +1504,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `App.vue`: `onKey` dispatches intents; Home/End honour region bounds; nudges need a selection like legacy
 - `stage.ts`: `selectedJoints()` exposes the selection for that guard
 - Headless 22/22; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.36: click selection
+
+- `selection.ts`: `pick` matches legacy `selectJoint` exactly; `isClick` ports the 5 px slop; `selectAt` ports the click path
+- `stage.ts`: pointer-down point recorded; shift pans instead of grabbing; grab keeps a multi-selection; pointer-up within the slop selects/toggles/clears
+- Headless 19/19; typecheck, build and build-storybook pass

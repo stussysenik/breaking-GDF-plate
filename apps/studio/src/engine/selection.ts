@@ -5,15 +5,34 @@ export type Selection = { targets: number[]; locks: number[] };
 
 export const emptySelection: Selection = { targets: [], locks: [] };
 
-// Plain pick replaces, shift-pick toggles (legacy `selectJoint(i, add)`).
+// Legacy `selectJoint(i, add)`: add toggles, a plain pick inside a
+// multi-selection keeps the set (it focuses), a second pick of the lone
+// target clears it, and anything else replaces the selection.
 export function pick(s: Selection, j: number, add = false): Selection {
   if (j < 0) return s;
-  const targets = !add
-    ? [j]
-    : s.targets.includes(j)
+  if (add) {
+    const targets = s.targets.includes(j)
       ? s.targets.filter((t) => t !== j)
       : [...s.targets, j].sort((a, b) => a - b);
-  return { ...s, targets };
+    return { ...s, targets };
+  }
+  if (s.targets.length === 1 && s.targets[0] === j) return { ...s, targets: [] };
+  if (s.targets.includes(j)) return s;
+  return { ...s, targets: [j] };
+}
+
+// Legacy's 5 px slop: a pointer that barely moved is a click, not a drag.
+export const CLICK_SLOP = 5;
+
+export function isClick(x0: number, y0: number, x: number, y: number): boolean {
+  return Math.hypot(x - x0, y - y0) <= CLICK_SLOP;
+}
+
+// Legacy `selectAt` on a click: a hit picks (toggling with the add
+// modifiers), empty space clears a plain selection.
+export function selectAt(s: Selection, j: number, add = false): Selection {
+  if (j >= 0) return pick(s, j, add);
+  return add ? s : { ...s, targets: [] };
 }
 
 export function isLocked(s: Selection, j: number): boolean {

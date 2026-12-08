@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Bundle, RecordItem, Rig } from "../../../../packages/contracts/src/index";
 import { createHistory, type HistoryEntry } from "./history";
 import { comOf } from "./balance";
-import { emptySelection, isLocked, pick, toggleLocks, type Selection } from "./selection";
+import { emptySelection, isClick, isLocked, pick, selectAt, toggleLocks, type Selection } from "./selection";
 import { smoothKeys } from "./smooth";
 import { plantRuns } from "./plant";
 import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, loopFrame, moveKey as moveKeyFrame, regionOf, repeatSpan as repeatSpanKeys, retimeKeys, shiftRegion, trimCheck } from "./frames";
@@ -270,6 +270,9 @@ export function createStage(): Stage {
   // you see instead of snapping somewhere else.
   let cam: Cam = camFrom([0, 0, 850], [0, -2200, 1400]);
   let orb: { x: number; y: number; pan: boolean } | null = null;
+  // Pointer-down position: legacy's 5 px slop decides click vs drag on up.
+  let downX = 0;
+  let downY = 0;
   function applyCam() {
     camera.position.set(...camPosition(cam));
     camera.up.set(0, 0, 1);
@@ -433,14 +436,18 @@ export function createStage(): Stage {
   }
   function onPointerDown(ev: PointerEvent) {
     const j = pickJoint(ev);
-    if (j < 0) {
-      // Legacy camera drag: empty space orbits, shift pans.
+    downX = ev.clientX;
+    downY = ev.clientY;
+    if (j < 0 || ev.shiftKey) {
+      // Legacy camera drag: empty space orbits, shift pans and never grabs a
+      // joint; a short pointer-up turns it into a click selection instead.
       orb = { x: ev.clientX, y: ev.clientY, pan: ev.shiftKey };
       renderer.domElement.setPointerCapture(ev.pointerId);
       return;
     }
-    // Shift extends the selection; a locked joint can be picked but not dragged.
-    selection = pick(selection, j, ev.shiftKey);
+    // A grab keeps a multi-selection; a joint outside it becomes the selection.
+    // A locked joint can be picked but not dragged.
+    if (!selection.targets.includes(j)) selection = pick(selection, j);
     show();
     if (isLocked(selection, j)) return;
     dragJ = j;
@@ -528,6 +535,12 @@ export function createStage(): Stage {
   function onPointerUp(ev: PointerEvent) {
     if (orb) {
       orb = null;
+      // Legacy click: with the pointer barely moved, select what is under it;
+      // empty space clears a plain selection, shift/meta/ctrl toggle instead.
+      if (isClick(downX, downY, ev.clientX, ev.clientY)) {
+        selection = selectAt(selection, pickJoint(ev), ev.shiftKey || ev.metaKey || ev.ctrlKey);
+        show();
+      }
       if (renderer.domElement.hasPointerCapture(ev.pointerId)) renderer.domElement.releasePointerCapture(ev.pointerId);
     }
     if (dragJ >= 0) {
