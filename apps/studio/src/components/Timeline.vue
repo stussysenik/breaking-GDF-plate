@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Mark } from "../engine/feedback";
-const props = defineProps<{ frame: number; total: number; keys: number[]; marks?: Mark[] }>();
+const props = defineProps<{ frame: number; total: number; keys: number[]; marks?: Mark[]; beats?: number[] }>();
 const emit = defineEmits<{ (e: "seek", frame: number): void; (e: "movekey", from: number, to: number): void }>();
 let dragging = false;
 // Legacy key drag on the marks strip: the tick under the pointer moves, the
@@ -40,6 +40,7 @@ function onUp() {
   >
     <div class="timeline-fill" :style="{ width: total > 1 ? ((frame/(total-1))*100)+'%' : '0%' }"></div>
     <div v-for="k in keys" :key="k" class="timeline-key" :data-f="k" title="drag to move this key" :style="{ left: total > 1 ? ((k/(total-1))*100)+'%' : '0%' }"></div>
+    <div v-for="b in (beats || [])" :key="'b'+b" :title="`frame ${b} · beat`" :style="{ position: 'absolute', left: total > 1 ? ((b/(total-1))*100)+'%' : '0%', bottom: '0', width: '1px', height: '100%', background: 'var(--line)', opacity: 0.7 }"></div>
     <div v-for="(m, idx) in (marks || [])" :key="'m'+idx" :title="`frame ${m.i} · ${m.kind === 'mu' ? 'mu_req > μ' : 'zero support (total force 0 N)'}`" :style="{ position: 'absolute', left: total > 1 ? ((m.i/(total-1))*100)+'%' : '0%', bottom: '0', width: '2px', height: m.kind === 'mu' ? '6px' : '4px', background: m.kind === 'mu' ? 'var(--color-accentWarm)' : 'var(--color-warn)', opacity: 0.9 }"></div>
     <div class="timeline-playhead" :style="{ left: total > 1 ? ((frame/(total-1))*100)+'%' : '0%' }"></div>
   </div>

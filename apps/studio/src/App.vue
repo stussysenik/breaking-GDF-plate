@@ -26,6 +26,7 @@ import { editsMatchJoints, clearRecordData, loadEdits, loadHistory, saveEdits, s
 import { authoredRecord, duplicateRecord, isAuthored, loadAuthored, mergeAuthored, mirrorRecord, saveAuthored, type MetaRecord } from "./engine/authored";
 import { buildCombo, type ComboPick } from "./engine/combo";
 import { mirrorPartners, mirrorPose as mirrorPoseRows } from "./engine/mirror";
+import { beatFrames, detectTempo, snapFrame } from "./engine/music";
 import { fileMeta, intake, isTextIntake } from "./engine/intake";
 import CopCanvas from "./components/CopCanvas.vue";
 import SupportPolygon from "./components/SupportPolygon.vue";
@@ -305,13 +306,67 @@ function step(dir: number) {
   actor.send({ type: "SCRUB_END" });
   syncTransport();
 }
+// Legacy snap: only scrubbing lands on the beat grid; key steps stay exact.
 function scrubTo(e: Event) {
   const v = Number((e.target as HTMLInputElement).value);
   stage.pause();
-  actor.send({ type: "SCRUB", frame: v });
-  stage.setFrame(v);
+  const f = snapToBeat.value ? snapFrame(v, beatGrid()) : v;
+  actor.send({ type: "SCRUB", frame: f });
+  stage.setFrame(f);
   actor.send({ type: "SCRUB_END" });
   syncTransport();
+}
+function scrubSeek(f: number) { seek(snapToBeat.value ? snapFrame(f, beatGrid()) : f); }
+
+// Music is rehearsal context, never part of the exported motion: the track
+// stays on this machine and the record stays pure animation interchange.
+type MusicTrack = { el: HTMLAudioElement; url: string; name: string; bpm: number; phase: number; dur: number };
+const music = ref<MusicTrack | null>(null);
+const snapToBeat = ref(false);
+const musicLabel = computed(() => (music.value ? `${music.value.name} · ${music.value.bpm ? Math.round(music.value.bpm) + " bpm" : "no tempo"}` : "no track"));
+function beatGrid(): number[] | null {
+  const m = music.value;
+  const r = selected.value;
+  if (!m?.bpm || !m.dur || !r) return null;
+  return beatFrames(m.bpm, m.phase, m.dur, total.value, r.fps ?? 30);
+}
+async function onMusicFile(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  clearMusic();
+  const el = new Audio(URL.createObjectURL(file));
+  el.loop = true;
+  music.value = { el, url: el.src, name: file.name, bpm: 0, phase: 0, dur: 0 };
+  try {
+    const ctx = new AudioContext();
+    const audio = await ctx.decodeAudioData(await file.arrayBuffer());
+    ctx.close();
+    const m = music.value;
+    if (!m || m.name !== file.name) return;
+    m.dur = audio.duration;
+    const tempo = detectTempo(audio.getChannelData(0), audio.sampleRate);
+    if (tempo) { m.bpm = tempo.bpm; m.phase = tempo.phase; }
+  } catch { /* an unreadable track still plays; it just has no grid */ }
+}
+function clearMusic() {
+  const m = music.value;
+  if (!m) return;
+  m.el.pause();
+  URL.revokeObjectURL(m.url);
+  music.value = null;
+}
+// Legacy musicSync: the stage is the master clock; a loop wrap or a scrub
+// moves it and the audio follows, resyncing only past the drift threshold.
+function musicSync() {
+  const m = music.value;
+  const r = selected.value;
+  if (!m || !r) return;
+  if (!playing.value) { if (!m.el.paused) m.el.pause(); return; }
+  const want = Math.max(0, frame.value / (r.fps ?? 30));
+  if (m.el.paused) { m.el.currentTime = want; m.el.play().catch(() => {}); return; }
+  if (Math.abs(m.el.currentTime - want) > 0.3) m.el.currentTime = want;
 }
 function addKey() {
   stage.toggleKeyframe();
@@ -748,6 +803,7 @@ onMounted(async () => {
     playing.value = stage.isPlaying();
     poseNow.value = stage.pose()?.map((q) => q.slice()) ?? null;
     locked.value = stage.lockedJoints();
+    musicSync();
     autosaveTick();
   }, 100);
   const saved = restoreSketch();
@@ -850,7 +906,11 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="step(1)">▶</button>
           <button class="cmd" @click="addKey">Add key</button>
           <button class="cmd" @click="evaluatePhysics">Evaluate</button>
-          <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" @seek="seek" @movekey="moveKey" />
+          <label class="cmd" style="cursor:pointer" title="Load a local track for rehearsal; it is never part of the export">Music<input type="file" accept="audio/*" style="display:none" @change="onMusicFile" /></label>
+          <span class="muted" :title="music?.name ?? ''">{{ musicLabel }}</span>
+          <button v-if="music" class="cmd" aria-label="clear the music track" @click="clearMusic">×</button>
+          <button class="cmd" :aria-pressed="snapToBeat" title="Scrubbing lands on the track's beat grid" @click="snapToBeat = !snapToBeat">Snap</button>
+          <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" @seek="scrubSeek" @movekey="moveKey" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
         </div>
       </section>
@@ -1091,7 +1151,7 @@ onBeforeUnmount(() => {
       <div class="block">
         <h2>Current frame · <span class="tabular">{{ frameIndex }}</span> / {{ Math.max(0, total - 1) }}</h2>
         <StatusStrip :force="(selected as any)?.force" :muReq="(selected as any)?.mu_req" :dcop="(selected as any)?.dcop" :frame="frameIndex" :massKg="selected?.mass_kg" :friction="frictionLimit" :gate="selected?.gates?.gate1?.status" />
-        <input type="range" min="0" :max="Math.max(0, total - 1)" :value="frame" style="width:100%;margin-top:8px" @input="seek(Number(($event.target as HTMLInputElement).value))" />
+        <input type="range" min="0" :max="Math.max(0, total - 1)" :value="frame" style="width:100%;margin-top:8px" @input="scrubTo" />
       </div>
       <div class="block">
         <ForceGrid :force="(selected as any)?.force" :frame="frameIndex" label="3x3 tile load at frame (N, real record)" />

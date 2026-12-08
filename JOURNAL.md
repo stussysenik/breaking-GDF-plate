@@ -1646,3 +1646,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   - `snapFrame` (nearest beat), `waveformPeaks` (min/max per column)
 - Music stays rehearsal context: the track lives on this machine, never in the exported motion
 - Verified: 17/17 headless checks (a synthetic 120 bpm click track detects 120 ± 2 bpm with phase 0, silence returns null, 16 beats over 8 s at 30 fps stepping 15 frames, a longer track loops to the same grid, snapping picks the nearest beat and no-ops without a grid, waveform columns keep each bucket's extremes)
+
+## 2026-12-08 — Studio 5.3: music runtime
+
+- `App.vue`: legacy's music block wired in
+  - `onMusicFile` loads a local track (object URL, looping element), decodes once for duration and tempo via `detectTempo`, `clearMusic` revokes it
+  - `musicSync` runs on the existing 100 ms poll: the stage is the master clock; a paused track seeks to `frame / fps` and plays, drift over 0.3 s resyncs
+  - `beatGrid()` is the track's beat grid in frames; the Snap toggle snaps only scrubbing (`scrubSeek`, the deck slider via `scrubTo`), key steps stay exact
+- `Timeline.vue`: a `beats` prop draws the grid as neutral hairlines; the physics `Mark` contract is untouched
+- Verified: browser probe PASS (click120.wav loads, detects 120 bpm, 4 beat marks at Toprock's 60 fps, raw scrub 17 vs snapped 30, clear drops grid and label), typecheck 0 errors, build passes
