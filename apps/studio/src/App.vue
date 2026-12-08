@@ -242,7 +242,10 @@ onBeforeUnmount(() => {
           <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose.</div>
           <div class="muted" style="margin-top:8px">State: <span class="tabular">{{ playing ? 'playing' : (evalState==='running' ? 'evaluatingPhysics' : 'idle/scrub') }}</span> (XState)</div>
           <div class="muted" style="margin-top:4px">Evaluate: <span class="tabular">{{ evalState }}</span> (record gates; no live solver wired)</div>
-          <div class="muted" style="margin-top:8px">Keys: <span class="tabular">{{ keyframes.join(', ') }}</span></div>
+          <div class="muted" style="margin-top:8px">Keys:</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+            <button v-for="k in keyframes" :key="k" class="cmd" @click="seek(k)">{{ k }}</button>
+          </div>
         </div>
       </aside>
     </main>
