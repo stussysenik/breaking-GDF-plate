@@ -1478,3 +1478,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `drag.ts`: `chainDeltas` is legacy's plain drag path, pure; the group branch clamps each selected joint onto its parent's already-moved position and accumulates into descendants
 - `pin.ts`: `pinDeltas` plants a locked joint that rode the chain, freezing its descendants and re-solving the two bones above; the dragged joint is exempt and the deepest lock wins
 - Headless 9/9 + 12/12; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.32: depth drag
+
+- `drag.ts`: `depthDelta` ports legacy's option-drag (view axis scaled by camera distance, 0.0016 per pixel)
+- `stage.ts`: `dragDepth` captured from `altKey` at pointer-down; the per-move vector comes from the depth helper instead of the screen plane
+- Headless 13/13; typecheck, build and build-storybook pass

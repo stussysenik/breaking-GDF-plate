@@ -11,7 +11,7 @@ import { cameraFor, VIEW_PRESETS, type ViewName } from "./views";
 import { tweenPose, type CurveName } from "./easing";
 import { ikPlan, ikSolve } from "./ik";
 import { mirrorDeltas } from "./symmetry";
-import { chainDeltas } from "./drag";
+import { chainDeltas, depthDelta } from "./drag";
 import { pinDeltas } from "./pin";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
@@ -391,6 +391,8 @@ export function createStage(): Stage {
   let dragGroup: number[] | null = null;
   let dragChain: number[] = [];
   let dragSnap: number[][] = [];
+  // Legacy option-drag: vertical travel maps onto the view axis.
+  let dragDepth = false;
   // Legacy S.sym: a drag also solves the mirrored joint in the same gesture.
   let symmetric = false;
   // Legacy parity: a set of targets plus locked joints, not one index.
@@ -421,6 +423,7 @@ export function createStage(): Stage {
     dragJ = j;
     // Capture the authored pose once; per-move clamps read lengths from it.
     dragSnap = working ? clonePose(working) : [];
+    dragDepth = ev.altKey;
     const plan = ikPlan(skeleton.map((b) => [b.a, b.b] as [number, number]), jointNames, j, selection.targets);
     dragIk = plan.ik;
     dragDesc = plan.desc;
@@ -441,9 +444,14 @@ export function createStage(): Stage {
     const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
     const dx = (ev.clientX - lastX) * wpp;
     const dy = -(ev.clientY - lastY) * wpp;
+    const rawDy = ev.clientY - lastY;
     lastX = ev.clientX;
     lastY = ev.clientY;
-    const t = [0, 1, 2].map((a) => right.getComponent(a) * dx + up.getComponent(a) * dy);
+    const view = new THREE.Vector3();
+    camera.getWorldDirection(view);
+    const t = dragDepth
+      ? depthDelta([view.x, view.y, view.z], dist, rawDy)
+      : [0, 1, 2].map((a) => right.getComponent(a) * dx + up.getComponent(a) * dy);
     const bones = skeleton.map((b) => [b.a, b.b] as [number, number]);
     let deltas: Map<number, number[]>;
     if (dragIk) {
@@ -469,6 +477,7 @@ export function createStage(): Stage {
       dragJ = -1;
       dragIk = null;
       dragDesc = [];
+      dragDepth = false;
       if (renderer.domElement.hasPointerCapture(ev.pointerId)) renderer.domElement.releasePointerCapture(ev.pointerId);
     }
   }

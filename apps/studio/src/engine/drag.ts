@@ -47,3 +47,11 @@ export function chainDeltas(
   for (const k of plan.chain) out.set(k, [...d]);
   return out;
 }
+
+// Legacy depth drag: the screen plane can never change what the camera looks
+// along, so option maps vertical travel onto the view axis, scaled by the
+// camera distance. Pure: the caller passes the unit view direction.
+export function depthDelta(view: readonly number[], dist: number, dy: number): [number, number, number] {
+  const s = dist * 0.0016 * -dy;
+  return [view[0] * s, view[1] * s, view[2] * s];
+}
