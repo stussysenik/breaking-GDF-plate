@@ -1655,3 +1655,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   - `beatGrid()` is the track's beat grid in frames; the Snap toggle snaps only scrubbing (`scrubSeek`, the deck slider via `scrubTo`), key steps stay exact
 - `Timeline.vue`: a `beats` prop draws the grid as neutral hairlines; the physics `Mark` contract is untouched
 - Verified: browser probe PASS (click120.wav loads, detects 120 bpm, 4 beat marks at Toprock's 60 fps, raw scrub 17 vs snapped 30, clear drops grid and label), typecheck 0 errors, build passes
+
+## 2026-12-08 — Studio 5.3: music waveform
+
+- `Waveform.vue`: legacy `drawWave` ported as a canvas strip under the transport
+  - frame f maps to time f / fps and reads the track modulo its length, because the element loops
+  - one column per pixel keeps each bucket's extremes; redraw keyed on peaks, duration, frames, fps, size and theme
+- `App.vue`: `onMusicFile` keeps `waveformPeaks` of channel 0 on the track; the strip renders only while a track is loaded
+- Verified: browser probe PASS (waveform paints 1408 opaque pixels for the click track, gone after clear), typecheck 0 errors, build passes

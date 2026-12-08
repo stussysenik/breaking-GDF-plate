@@ -26,13 +26,14 @@ import { editsMatchJoints, clearRecordData, loadEdits, loadHistory, saveEdits, s
 import { authoredRecord, duplicateRecord, isAuthored, loadAuthored, mergeAuthored, mirrorRecord, saveAuthored, type MetaRecord } from "./engine/authored";
 import { buildCombo, type ComboPick } from "./engine/combo";
 import { mirrorPartners, mirrorPose as mirrorPoseRows } from "./engine/mirror";
-import { beatFrames, detectTempo, snapFrame } from "./engine/music";
+import { beatFrames, detectTempo, snapFrame, waveformPeaks } from "./engine/music";
 import { fileMeta, intake, isTextIntake } from "./engine/intake";
 import CopCanvas from "./components/CopCanvas.vue";
 import SupportPolygon from "./components/SupportPolygon.vue";
 import ForceGrid from "./components/ForceGrid.vue";
 import StatusStrip from "./components/StatusStrip.vue";
 import PoseShelf from "./components/PoseShelf.vue";
+import Waveform from "./components/Waveform.vue";
 import Timeline from "./components/Timeline.vue";
 import FrameMarkers from "./components/FrameMarkers.vue";
 import MuReqChart from "./components/MuReqChart.vue";
@@ -320,7 +321,7 @@ function scrubSeek(f: number) { seek(snapToBeat.value ? snapFrame(f, beatGrid())
 
 // Music is rehearsal context, never part of the exported motion: the track
 // stays on this machine and the record stays pure animation interchange.
-type MusicTrack = { el: HTMLAudioElement; url: string; name: string; bpm: number; phase: number; dur: number };
+type MusicTrack = { el: HTMLAudioElement; url: string; name: string; bpm: number; phase: number; dur: number; peaks: Float32Array | null };
 const music = ref<MusicTrack | null>(null);
 const snapToBeat = ref(false);
 const musicLabel = computed(() => (music.value ? `${music.value.name} · ${music.value.bpm ? Math.round(music.value.bpm) + " bpm" : "no tempo"}` : "no track"));
@@ -338,7 +339,7 @@ async function onMusicFile(e: Event) {
   clearMusic();
   const el = new Audio(URL.createObjectURL(file));
   el.loop = true;
-  music.value = { el, url: el.src, name: file.name, bpm: 0, phase: 0, dur: 0 };
+  music.value = { el, url: el.src, name: file.name, bpm: 0, phase: 0, dur: 0, peaks: null };
   try {
     const ctx = new AudioContext();
     const audio = await ctx.decodeAudioData(await file.arrayBuffer());
@@ -346,6 +347,7 @@ async function onMusicFile(e: Event) {
     const m = music.value;
     if (!m || m.name !== file.name) return;
     m.dur = audio.duration;
+    m.peaks = waveformPeaks(audio.getChannelData(0));
     const tempo = detectTempo(audio.getChannelData(0), audio.sampleRate);
     if (tempo) { m.bpm = tempo.bpm; m.phase = tempo.phase; }
   } catch { /* an unreadable track still plays; it just has no grid */ }
@@ -913,6 +915,7 @@ onBeforeUnmount(() => {
           <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" @seek="scrubSeek" @movekey="moveKey" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
         </div>
+        <Waveform v-if="music" :peaks="music.peaks" :dur="music.dur" :frames="total" :fps="selected?.fps ?? 30" />
       </section>
 
       <aside class="inspector">
