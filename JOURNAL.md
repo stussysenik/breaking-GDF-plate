@@ -1588,3 +1588,13 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `parseAuthored` trusts only records with an id and finite `[x, y, z]` joint rows; `mergeAuthored` keeps local moves across a fresh bundle
 - `meta` is narrowed locally (`MetaRecord`) instead of loosening the `RecordItem` contract
 - Verified: headless 32/32 against the served bundle + rig; typecheck passes
+
+## 2026-12-08 — Studio 5.3: move actions in the library
+
+- `App.vue`: New move · Duplicate · Mirror move · Delete on the library, wired to `authoredRecord`/`duplicateRecord`/`mirrorRecord`
+- `applyBundle` merges the locally authored moves into every load, so a reload or a physics re-solve never erases them
+- Duplicate carries the current keys, curves and undo history to the new id; mirror swaps keys and easing by joint partner
+- Delete confirms first, drops the record's stored edits/history (`clearRecordData`), and reselects a remaining move
+- `mirror.ts`: `mirrorPartners` exported (l/r by name) so curves travel with a mirrored move
+- `edits.ts`: `clearRecordData(id)` removes the edit envelope and history for a deleted id
+- Verified: headless 43/43 on the pure modules; browser probe PASS (8 → 11 rows after new/dup/mirror, still 11 after reload, 8 after delete + reload, no page errors); typecheck and build pass

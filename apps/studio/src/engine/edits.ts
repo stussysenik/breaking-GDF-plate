@@ -151,3 +151,16 @@ export function saveHistory(id: string, joints: string[], entries: StoredHistory
     return false;
   }
 }
+
+// Deleting a move drops everything stored under its id: the edit envelope and
+// the undo history. A record the user deleted must not resurrect on reload.
+export function clearRecordData(id: string, store: Storage | null = defaultStore()): boolean {
+  if (!store) return false;
+  try {
+    store.removeItem(editKey(id));
+    store.removeItem(historyKey(id));
+    return true;
+  } catch {
+    return false;
+  }
+}

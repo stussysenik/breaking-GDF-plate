@@ -3,6 +3,7 @@
 // and a local list that survives a reload. Storage is injectable so this runs
 // headless, like edits.ts, poses.ts and workspace.ts.
 import type { Bundle, RecordItem, Rig } from "../../../../packages/contracts/src/index";
+import { mirrorPose } from "./mirror";
 
 export const AUTHORED_KEY = "breakfloor.authored";
 
@@ -117,6 +118,36 @@ export function duplicateRecord(records: RecordItem[], r: RecordItem): RecordIte
     ...(typeof license === "string" ? { license } : {}),
   };
   rec.gates = { gate1: { status: "MOTION", reason: "duplicate · no physics for this move", numbers: {} } };
+  return rec;
+}
+
+// The other side of the dance: every frame mirrored left/right into a new
+// record. The source is untouched, the licence travels (a mirror is still
+// derived), and the load is honestly zeroed because no physics ran on it.
+export function mirrorRecord(records: RecordItem[], r: RecordItem, joints: string[]): RecordItem {
+  const base = (r.name || r.id).replace(/ mirrored( \d+)?$/, "");
+  let id = `${base} mirrored`, n = 1;
+  while (records.some((x) => x.id === id)) id = `${base} mirrored ${++n}`;
+  const rec = JSON.parse(JSON.stringify(r)) as MetaRecord & { grip?: unknown; dcop?: unknown };
+  rec.id = id;
+  rec.name = id;
+  rec.tags = [...(r.tags ?? []), "authored"];
+  const license = rec.meta?.license;
+  rec.meta = {
+    source: "studio",
+    authored: true,
+    created: new Date().toISOString(),
+    moves: [id],
+    ...(typeof license === "string" ? { license } : {}),
+  };
+  const kp = (r.keypoints as number[][][] | undefined) ?? [];
+  rec.keypoints = kp.map((frame) => mirrorPose(frame, joints));
+  const zf = zeroForce(r);
+  rec.force = kp.map(() => zf.map((f) => f.slice()));
+  rec.mu_req = kp.map(() => 0);
+  delete rec.grip;
+  delete rec.dcop;
+  rec.gates = { gate1: { status: "MOTION", reason: "mirror · no physics for this move", numbers: {} } };
   return rec;
 }
 

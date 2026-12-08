@@ -21,7 +21,9 @@ import { recordIdentity, subjectFacts } from "./engine/subject";
 import { filterRecords, provenanceOf, regimeLabel, statusOf } from "./engine/library";
 import { shortcutFor } from "./engine/shortcuts";
 import { jointDelta } from "./engine/joints";
-import { editsMatchJoints, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
+import { editsMatchJoints, clearRecordData, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
+import { authoredRecord, duplicateRecord, isAuthored, loadAuthored, mergeAuthored, mirrorRecord, saveAuthored } from "./engine/authored";
+import { mirrorPartners, mirrorPose as mirrorPoseRows } from "./engine/mirror";
 import { fileMeta, intake, isTextIntake } from "./engine/intake";
 import CopCanvas from "./components/CopCanvas.vue";
 import SupportPolygon from "./components/SupportPolygon.vue";
@@ -161,6 +163,68 @@ function openRecord(r: RecordItem, to: View) {
   syncTransport();
   view.value = to;
 }
+// Authored moves live on this machine only: they ride in the in-memory bundle
+// and every change writes the whole authored set back to local storage.
+function saveLocalAuthored() {
+  if (!saveAuthored(bundle.value?.records ?? [])) evalNote.value = "authored moves not saved · storage unavailable or full";
+}
+function newMove() {
+  const b = bundle.value, base = selected.value ?? b?.records[0];
+  if (!b || !rig.value || !base) { evalNote.value = "new move needs a loaded bundle and rig"; return; }
+  const rec = authoredRecord(b.records, rig.value, base);
+  b.records.push(rec);
+  saveLocalAuthored();
+  openRecord(rec, "studio");
+  evalNote.value = "new move · key a pose, move it, tween";
+}
+function duplicateMove() {
+  const b = bundle.value, r = selected.value;
+  if (!b || !r) return;
+  keepEdits();
+  const rec = duplicateRecord(b.records, r);
+  b.records.push(rec);
+  // A copy branches from the current keys, like legacy's `_keys` copy, so the
+  // new record opens with the same authored keys and undo steps.
+  const joints = rig.value?.joints ?? [];
+  saveEdits(rec.id, joints, stage.exportKeys(), stage.exportCurves());
+  saveHistory(rec.id, joints, stage.exportHistory());
+  saveLocalAuthored();
+  openRecord(rec, "studio");
+  evalNote.value = `duplicated as ${rec.id}`;
+}
+function mirrorMove() {
+  const b = bundle.value, r = selected.value, joints = rig.value?.joints ?? [];
+  if (!b || !r) return;
+  if (!joints.length) { evalNote.value = "mirror needs a rig"; return; }
+  if (!(r.keypoints as unknown[] | undefined)?.length) { evalNote.value = "mirror: this move has no keypoints"; return; }
+  keepEdits();
+  const rec = mirrorRecord(b.records, r, joints);
+  b.records.push(rec);
+  // Keys and easing swap sides with the motion, so the mirrored move opens
+  // with its own mirrored keys instead of the source's.
+  const partners = mirrorPartners(joints);
+  saveEdits(
+    rec.id,
+    joints,
+    stage.exportKeys().map((k) => ({ frame: k.frame, pose: mirrorPoseRows(k.pose, joints) })),
+    stage.exportCurves().map(([j, c]) => [partners[j] ?? j, c]),
+  );
+  saveLocalAuthored();
+  openRecord(rec, "studio");
+  evalNote.value = `mirrored as ${rec.id}`;
+}
+function deleteMove(r: RecordItem) {
+  const b = bundle.value;
+  if (!b) return;
+  if (!window.confirm(`Delete ${r.name || r.id}? Its saved edits on this machine are removed too.`)) return;
+  const was = selected.value?.id === r.id;
+  b.records = b.records.filter((x) => x.id !== r.id);
+  clearRecordData(r.id);
+  saveLocalAuthored();
+  if (was && b.records.length) openRecord(b.records[0], view.value);
+  else if (!b.records.length) selectedId.value = "";
+  evalNote.value = `deleted ${r.id}`;
+}
 function playPause() {
   if (stage.isPlaying()) {
     stage.pause();
@@ -225,9 +289,12 @@ async function evaluatePhysics() {
 // edits stored under a colliding id. Startup and physics reloads keep them.
 function applyBundle(b: Bundle, id?: string, restore = true) {
   keepEdits();
-  bundle.value = b;
-  selectedId.value = id ?? b.records[0]?.id ?? "";
-  stage.load(b, selectedId.value);
+  // Authored moves are not in the served file: keep the ones made on this
+  // machine across every load, or a reload would erase the user's work.
+  const merged = mergeAuthored(b, loadAuthored());
+  bundle.value = merged;
+  selectedId.value = id ?? merged.records[0]?.id ?? "";
+  stage.load(merged, selectedId.value);
   if (restore) restoreEdits(selectedId.value);
   syncTransport();
 }
@@ -786,6 +853,12 @@ onBeforeUnmount(() => {
             <button class="navbtn" :aria-current="libFilter==='down'" @click="libFilter='down'">Downward / inverted</button>
           </div>
         </div>
+        <div class="filters" style="margin:0 0 8px">
+          <button class="cmd" @click="newMove">New move</button>
+          <button class="cmd" @click="duplicateMove">Duplicate</button>
+          <button class="cmd" @click="mirrorMove">Mirror move</button>
+          <span class="muted">authored moves stay on this machine</span>
+        </div>
         <div v-if="err" class="err">Load error: {{ err }} (run <code>make dev</code> / <code>bf serve</code>)</div>
         <div class="rows">
           <div v-for="r in filtered" :key="r.id" class="row">
@@ -793,9 +866,11 @@ onBeforeUnmount(() => {
             <span class="rname">{{ r.name || r.id }}</span>
             <span class="muted">{{ regime(r) }}</span>
             <span class="muted">{{ provenance(r) }}</span>
+            <span v-if="isAuthored(r)" class="muted">authored</span>
             <span class="spacer"></span>
             <button class="cmd" @click="openRecord(r,'studio')">Studio</button>
             <button class="cmd" @click="openRecord(r,'diagnostics')">Diagnostics</button>
+            <button class="cmd" @click="deleteMove(r)">Delete</button>
           </div>
           <div v-if="!filtered.length" class="muted">no moves</div>
         </div>
