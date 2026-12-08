@@ -1541,3 +1541,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `facts.ts`: split into `deckFacts` + `loadFacts`, removing 5.40's duplicate geometry
 - `App.vue`: hardware block renders geometry + subject; diagnostics renders identity + loads
 - Headless 25/25 + 25/25; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.42: view routing
+
+- `routing.ts`: `normalizeView`, `viewFromHash`, `viewPreset` ported from legacy `showView`
+- `App.vue`: hash follows the view, deck enters in plan, deep links and back/forward work
+- Headless 17/17; typecheck, build and build-storybook pass

@@ -12,6 +12,7 @@ import { loadPoses, poseDeltas, savePoses, type SavedPose } from "./engine/poses
 import { copyPose, pastePose, type PoseClip } from "./engine/clipboard";
 import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/workspace";
 import { VIEW_PRESETS, type ViewName } from "./engine/views";
+import { viewFromHash, viewPreset } from "./engine/routing";
 import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
 import { deckFacts, loadFacts } from "./engine/facts";
@@ -505,6 +506,9 @@ onMounted(async () => {
   if (stageEl.value) {
     stage.mount(stageEl.value);
   }
+  // A deep link wins over the default view before anything renders.
+  view.value = viewFromHash(location.hash, views) as View;
+  window.addEventListener("hashchange", onHash);
   await Effect.runPromise(
     Effect.match(loadBundle(), {
       onFailure: (e) => { err.value = e.message; },
@@ -563,6 +567,10 @@ function onKey(e: KeyboardEvent) {
 
 // One WebGL stage, moved between view containers; never reloaded, so keyframes survive navigation.
 watch(view, async (v) => {
+  // Legacy showView: the hash follows the view and the deck enters in plan.
+  if (location.hash !== "#" + v) location.hash = "#" + v;
+  const preset = viewPreset(v);
+  if (preset) stage.setView(preset);
   await nextTick();
   const el = v === "studio" ? stageEl.value : v === "deck" ? deckEl.value : null;
   if (!el) return;
@@ -570,9 +578,12 @@ watch(view, async (v) => {
   stage.setFrame(frame.value);
   stage.resize();
 });
+// Back/forward and hand-edited hashes navigate like the nav buttons.
+function onHash() { view.value = viewFromHash(location.hash, views) as View; }
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKey);
+  window.removeEventListener("hashchange", onHash);
   window.clearInterval(poll);
   stage.destroy();
   actor.stop();
