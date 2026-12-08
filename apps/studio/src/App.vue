@@ -229,7 +229,17 @@ onMounted(async () => {
     total.value = stage.getTotal();
     playing.value = stage.isPlaying();
   }, 100);
+  window.addEventListener("keydown", onKey);
 });
+
+function onKey(e: KeyboardEvent) {
+  const t = e.target as HTMLElement | null;
+  if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+  if (e.code === "Space") { e.preventDefault(); playPause(); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
+  else if (e.key === "k" || e.key === "K") addKey();
+}
 
 watch(view, (v) => {
   if (v === "studio" && stageEl.value) {
@@ -242,6 +252,7 @@ watch(view, (v) => {
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onKey);
   window.clearInterval(poll);
   stage.destroy();
   actor.stop();
@@ -326,7 +337,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="block">
           <h2>Keyframe authoring</h2>
-          <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose.</div>
+          <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose. Keys: Space play · ←/→ step · K add key.</div>
           <div class="muted" style="margin-top:8px">State: <span class="tabular">{{ playing ? 'playing' : (evalState==='running' ? 'evaluatingPhysics' : 'idle/scrub') }}</span> (XState)</div>
           <div class="muted" style="margin-top:4px">Evaluate: <span class="tabular">{{ evalState }}</span> <span v-if="evalNote">· {{ evalNote }}</span></div>
           <div class="muted" style="margin-top:8px">Keys:</div>
