@@ -1,0 +1,16 @@
+{
+  "format": "breakfloor.recipe",
+  "version": 1,
+  "name": "Body roll",
+  "fps": 60,
+  "frames": 60,
+  "tags": ["authored", "recipe", "toprock"],
+  "notes": "A top-rock body roll: pelvis forward and down, the roll travelling up through spine, chest, neck and head, then back. Named joints only; the rest carries forward from the loaded figure.",
+  "keys": [
+    { "frame": 0, "pose": { "pelvis": [0, 0, 1032], "spine": [0, 0, 1284], "chest": [0, 0, 1364], "neck": [0, 0, 1627], "head": [0, 0, 1740] } },
+    { "frame": 12, "pose": { "pelvis": [0, 25, 1020], "spine": [0, 15, 1278], "chest": [0, 5, 1360], "neck": [0, -8, 1622], "head": [0, -18, 1734] } },
+    { "frame": 24, "pose": { "pelvis": [0, 50, 1008], "spine": [0, 30, 1272], "chest": [0, 10, 1356], "neck": [0, -16, 1617], "head": [0, -36, 1728] } },
+    { "frame": 36, "pose": { "pelvis": [0, 25, 1020], "spine": [0, 15, 1278], "chest": [0, 5, 1360], "neck": [0, -8, 1622], "head": [0, -18, 1734] } },
+    { "frame": 48, "pose": { "pelvis": [0, 0, 1032], "spine": [0, 0, 1284], "chest": [0, 0, 1364], "neck": [0, 0, 1627], "head": [0, 0, 1740] } }
+  ]
+}

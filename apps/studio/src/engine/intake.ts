@@ -1,8 +1,10 @@
 import type { Bundle, RecordItem } from "../../../../packages/contracts/src/index";
 import { parseSketch, type Sketch } from "./sketch";
+import { parseRecipe, RECIPE_FORMAT, type Recipe } from "./recipe";
 
 export type IntakeKind =
   | "sketch"
+  | "recipe"
   | "bundle"
   | "record"
   | "bvh"
@@ -19,6 +21,7 @@ export type Intake = {
   provenance: string;
   note: string;
   sketch?: Sketch;
+  recipe?: Recipe;
   bundle?: Bundle;
 };
 
@@ -77,6 +80,18 @@ export function intake(name: string, text?: string, size?: number): Intake {
           }
         : { kind: "json-invalid", label: "invalid sketch", provenance: "Authored keyframes", note: `Sketch envelope rejected: ${r.error}. Nothing loaded.` };
     }
+    if ((parsed as { format?: string })?.format === RECIPE_FORMAT) {
+      const r = parseRecipe(text);
+      return r.ok
+        ? {
+            kind: "recipe",
+            label: "breakfloor recipe",
+            provenance: "Authored movement",
+            note: `Recipe "${r.recipe.name}" with ${r.recipe.keys.length} keys. Keys only; no physics was run.`,
+            recipe: r.recipe,
+          }
+        : { kind: "json-invalid", label: "invalid recipe", provenance: "Authored movement", note: `Recipe rejected: ${r.error}. Nothing loaded.` };
+    }
     const b = asBundle(parsed);
     if (b) {
       const n = b.records.length;
@@ -111,7 +126,7 @@ export function intake(name: string, text?: string, size?: number): Intake {
 export type FileInfo = { name: string; size: number; type?: string };
 
 export function liftNote(kind: IntakeKind): string {
-  if (kind === "sketch") return "keys only (no physics)";
+  if (kind === "sketch" || kind === "recipe") return "keys only (no physics)";
   if (kind === "bundle" || kind === "record") return "loaded as records (no re-solve)";
   if (kind === "bvh") return "not converted here (bf/mocap pipeline)";
   if (kind === "2d-data" || kind === "2d-video") return "Not run (no fake 3D)";

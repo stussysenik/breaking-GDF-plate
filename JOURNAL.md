@@ -1706,3 +1706,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   dots captured at pointer-down so the path cannot move under the gesture.
 - `t` and the Trail dots checkbox toggle it; browser probe PASS (canvas
   changes on toggle, no page errors), typecheck + build pass.
+
+## 2026-12-09 — Studio recipe system
+
+- `apps/studio/src/engine/recipe.ts`: `breakfloor.recipe` v1, a movement layer in plain JSON with joint names, not indices. Keys may name only the joints they move; the rest carry forward from the loaded figure and key to key, and frames between keys interpolate linearly. Parsed strictly (format, version, name, whole frames, finite triples, no duplicate frames); unknown joints refuse with the rig's list.
+- `recipeRecord` lands a recipe as a real authored record (licence/fps/height from the recipe where given), keys-only with a MOTION gate and honestly zero force; `recordToRecipe` exports authored keys back out.
+- Built-ins ship in `apps/studio/recipes/` (`arm-wave.json`, `body-roll.json`) and list in the Library next to a recipe file input; the Import view recognizes recipe JSON; the studio exports the selected move as a recipe.
+- Loaded recipe frames become the new record's authored keys, so the timeline shows them and re-export returns the same movement.
+- Verified: `recipe_check.ts` 35/35, shipped recipes parse onto the live 25-joint rig, typecheck + build pass, browser probe PASS (built-in load, next-key at 8, export 6 keys x 25 joints, file import).

@@ -28,6 +28,7 @@ import { buildCombo, type ComboPick } from "./engine/combo";
 import { mirrorPartners, mirrorPose as mirrorPoseRows } from "./engine/mirror";
 import { beatFrames, detectTempo, snapFrame, waveformPeaks } from "./engine/music";
 import { fileMeta, intake, isTextIntake } from "./engine/intake";
+import { parseRecipe, recipeRecord, recordToRecipe, type Recipe } from "./engine/recipe";
 import CopCanvas from "./components/CopCanvas.vue";
 import SupportPolygon from "./components/SupportPolygon.vue";
 import ForceGrid from "./components/ForceGrid.vue";
@@ -501,6 +502,9 @@ async function handleFile(f: File) {
     keyframes.value = stage.keyframes();
     importNote.value = `Sketch: ${n} keys imported from ${r.sketch.name ?? r.sketch.record ?? f.name}. Keys only; no physics was run.`;
     syncTransport();
+  } else if (r.recipe) {
+    loadRecipe(r.recipe);
+    importNote.value = `Recipe "${r.recipe.name}" loaded as a new authored move. Keys only; no physics was run.`;
   } else if (r.bundle) {
     applyBundle(r.bundle, undefined, false);
     importedBundle.value = true;
@@ -613,6 +617,45 @@ function setPeels(n: number) {
 function toggleOrig() {
   showOrig.value = !showOrig.value;
   stage.setShowOrig(showOrig.value);
+}
+// Recipes: movements as plain JSON with joint names. Built-ins ship in
+// apps/studio/recipes; any recipe file loads through the same parser.
+const builtinRecipes = (Object.values(import.meta.glob("../recipes/*.json", { eager: true, query: "?raw", import: "default" })) as string[])
+  .map((text) => parseRecipe(text))
+  .flatMap((r) => (r.ok ? [r.recipe] : []));
+function loadRecipe(recipe: Recipe) {
+  const b = bundle.value, base = selected.value ?? b?.records[0];
+  if (!b || !rig.value || !base) { evalNote.value = "recipe needs a loaded bundle and rig"; return; }
+  const res = recipeRecord(recipe, rig.value, base, b.records);
+  if (!res.ok) { evalNote.value = `recipe refused: ${res.error}`; return; }
+  b.records.push(res.record);
+  saveLocalAuthored();
+  // The recipe's key frames become the new record's authored keys, so the
+  // timeline shows them and a re-export returns the same movement.
+  const joints = rig.value.joints;
+  const kp = res.record.keypoints as number[][][];
+  saveEdits(res.record.id, joints, recipe.keys.map((k) => ({ frame: k.frame, pose: kp[k.frame] })), []);
+  openRecord(res.record, "studio");
+  evalNote.value = `recipe loaded · ${recipe.name}`;
+}
+async function onRecipeFile(e: Event) {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (!f) return;
+  const r = parseRecipe(await f.text());
+  if (!r.ok) { evalNote.value = `recipe refused: ${r.error}`; return; }
+  loadRecipe(r.recipe);
+}
+function exportRecipe() {
+  const r = selected.value;
+  if (!r) { evalNote.value = "recipe: nothing selected"; return; }
+  const rec = recordToRecipe(r, rig.value?.joints ?? [], stage.exportKeys());
+  const url = URL.createObjectURL(new Blob([JSON.stringify(rec, null, 2)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `recipe-${(r.name || r.id).replace(/[^a-z0-9-]+/gi, "_")}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  evalNote.value = `recipe exported · ${rec.keys.length} keys`;
 }
 function takeGhost() {
   const p = stage.ghostPose();
@@ -1118,6 +1161,7 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="undo">Undo</button>
             <button class="cmd" @click="redo">Redo</button>
             <button class="cmd" @click="exportSketch">Export sketch</button>
+            <button class="cmd" title="This move as a portable recipe (named joints, authored keys), loadable on any rig" @click="exportRecipe">Export recipe</button>
             <button class="cmd" title="The served record with the authored keys baked in, as an Import-compatible JSON" @click="exportRecord">Export record</button>
             <label class="cmd" style="cursor:pointer">Import sketch<input type="file" accept="application/json,.json" style="display:none" @change="onSketchFile" /></label>
             <button class="cmd" title="Shift every key at or after this frame one frame right" @click="insertFrame">Insert frame</button>
@@ -1180,6 +1224,11 @@ onBeforeUnmount(() => {
             <button class="cmd" :aria-label="`remove ${id}`" @click="removeCombo(i)">×</button>
           </span>
           <span class="muted">{{ comboNote }}</span>
+        </div>
+        <div class="filters" style="margin:0 0 8px">
+          <span class="muted">Recipes</span>
+          <button v-for="rec in builtinRecipes" :key="rec.name" class="cmd" :title="rec.notes ?? ''" @click="loadRecipe(rec)">{{ rec.name }}</button>
+          <label class="cmd" style="cursor:pointer">Load recipe file<input type="file" accept="application/json,.json" style="display:none" @change="onRecipeFile" /></label>
         </div>
         <div v-if="err" class="err">Load error: {{ err }} (run <code>make dev</code> / <code>bf serve</code>)</div>
         <div class="rows">
