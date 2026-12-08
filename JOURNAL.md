@@ -1472,3 +1472,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `symmetry.ts`: `mirrorDeltas` is legacy's gesture-level symmetry, pure over a snapshot pose; it always renormalizes the mirrored joint onto its parent's bone length, which the headless rows now pin as the real invariant
 - `stage.ts`: the drag builds a delta map for both the IK and plain paths, mirrors it when symmetry is on, then applies; `App.vue` gained the Sym toggle
 - Headless 11/11; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.31: chain drag + lock pinning
+
+- `drag.ts`: `chainDeltas` is legacy's plain drag path, pure; the group branch clamps each selected joint onto its parent's already-moved position and accumulates into descendants
+- `pin.ts`: `pinDeltas` plants a locked joint that rode the chain, freezing its descendants and re-solving the two bones above; the dragged joint is exempt and the deepest lock wins
+- Headless 9/9 + 12/12; typecheck, build and build-storybook pass

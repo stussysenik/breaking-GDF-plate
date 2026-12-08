@@ -3,7 +3,6 @@ import type { Bundle, RecordItem, Rig } from "../../../../packages/contracts/src
 import { createHistory, type HistoryEntry } from "./history";
 import { comOf } from "./balance";
 import { emptySelection, isLocked, pick, toggleLocks, type Selection } from "./selection";
-import { keepBoneLength } from "./pose";
 import { smoothKeys } from "./smooth";
 import { plantRuns } from "./plant";
 import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, loopFrame, moveKey as moveKeyFrame, regionOf, repeatSpan as repeatSpanKeys, retimeKeys, shiftRegion, trimCheck } from "./frames";
@@ -12,6 +11,8 @@ import { cameraFor, VIEW_PRESETS, type ViewName } from "./views";
 import { tweenPose, type CurveName } from "./easing";
 import { ikPlan, ikSolve } from "./ik";
 import { mirrorDeltas } from "./symmetry";
+import { chainDeltas } from "./drag";
+import { pinDeltas } from "./pin";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; curves?: [number, CurveName][] };
@@ -387,12 +388,14 @@ export function createStage(): Stage {
   // with its end, planned once at pointer-down like legacy's jdrag.
   let dragIk: { g: number; p: number } | null = null;
   let dragDesc: number[] = [];
+  let dragGroup: number[] | null = null;
+  let dragChain: number[] = [];
+  let dragSnap: number[][] = [];
   // Legacy S.sym: a drag also solves the mirrored joint in the same gesture.
   let symmetric = false;
   // Legacy parity: a set of targets plus locked joints, not one index.
   let selection: Selection = emptySelection;
   const selNow = () => selection.targets[selection.targets.length - 1] ?? -1;
-  let dragWant = 0;
   const parentOf = (j: number) => skeleton.find((x) => x.b === j)?.a ?? -1;
   let lastX = 0;
   let lastY = 0;
@@ -416,14 +419,13 @@ export function createStage(): Stage {
     show();
     if (isLocked(selection, j)) return;
     dragJ = j;
-    // Capture the authored bone length once; the drag may change direction only.
-    const parent = parentOf(j);
-    dragWant = parent >= 0 && working?.[parent] && working?.[j]
-      ? Math.hypot(working[j][0] - working[parent][0], working[j][1] - working[parent][1], working[j][2] - working[parent][2])
-      : 0;
+    // Capture the authored pose once; per-move clamps read lengths from it.
+    dragSnap = working ? clonePose(working) : [];
     const plan = ikPlan(skeleton.map((b) => [b.a, b.b] as [number, number]), jointNames, j, selection.targets);
     dragIk = plan.ik;
     dragDesc = plan.desc;
+    dragGroup = plan.group;
+    dragChain = plan.chain;
     checkpoint(`drag ${jointNames[j] ?? j}`);
     lastX = ev.clientX;
     lastY = ev.clientY;
@@ -442,18 +444,19 @@ export function createStage(): Stage {
     lastX = ev.clientX;
     lastY = ev.clientY;
     const t = [0, 1, 2].map((a) => right.getComponent(a) * dx + up.getComponent(a) * dy);
+    const bones = skeleton.map((b) => [b.a, b.b] as [number, number]);
     let deltas: Map<number, number[]>;
     if (dragIk) {
       // Legacy IK drag: the foot or hand follows the pointer and the knee or
       // elbow bends to keep both bone lengths; the end's descendants ride.
       deltas = ikSolve(working, dragJ, dragIk, t, dragDesc);
     } else {
-      let want = p.map((v, a) => (v || 0) + t[a]);
-      const parent = parentOf(dragJ);
-      if (parent >= 0 && working[parent]) want = keepBoneLength(want, working[parent], dragWant);
-      deltas = new Map([[dragJ, want.map((v, a) => v - p[a])]]);
+      // Legacy chain drag: the chain moves rigidly, or a group sequentially.
+      deltas = chainDeltas(working, dragSnap, bones, { group: dragGroup, chain: dragChain }, dragJ, t);
     }
-    if (symmetric) deltas = mirrorDeltas(working, deltas, skeleton.map((b) => [b.a, b.b] as [number, number]), jointNames);
+    if (symmetric) deltas = mirrorDeltas(working, deltas, bones, jointNames);
+    // Legacy pinning: a locked joint that moved with the chain plants.
+    if (selection.locks.length) deltas = pinDeltas(working, deltas, selection.locks, dragJ, bones);
     for (const [jj, d] of deltas) {
       const q = working[jj];
       if (q) for (let a = 0; a < 3; a++) q[a] = (q[a] || 0) + d[a];
