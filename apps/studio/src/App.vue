@@ -25,6 +25,10 @@ const total = ref(0);
 const playing = ref(false);
 const evalState = ref<"idle"|"running"|"done">("idle");
 const evalNote = ref<string>("");
+const importName = ref("");
+const importKind = ref("");
+const importProv = ref("");
+const importNote = ref("No file loaded.");
 const stageEl = ref<HTMLElement | null>(null);
 const joint = ref(9);
 const joints = ["pelvis","chest","neck","head","L shoulder","L elbow","L hand","R shoulder","R elbow","R hand","L hip","L knee","L foot","R hip","R knee","R foot"];
@@ -141,6 +145,17 @@ async function evaluatePhysics() {
       onSuccess: (r) => { evalState.value = "done"; evalNote.value = r.note; actor.send({ type: "PHYSICS_DONE" }); },
     }),
   );
+}
+function onImportFile(e: Event) {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (!f) return;
+  const ext = (f.name.split(".").pop() || "").toLowerCase();
+  importName.value = f.name;
+  if (["mp4","mov","webm","m4v","avi"].includes(ext)) { importKind.value = "2D video"; importProv.value = "2D lift (unverified)"; importNote.value = "No 3D lift executed. Honest: import only."; }
+  else if (["json","csv"].includes(ext)) { importKind.value = "2D keypoints/data"; importProv.value = "2D lift (unverified)"; importNote.value = "No 3D lift executed. Honest: import only."; }
+  else if (ext === "bvh") { importKind.value = "3D mocap (BVH)"; importProv.value = "CMU/3D mocap source"; importNote.value = "BVH detected. Load via existing bf/mocap pipeline; no fake conversion here."; }
+  else if (ext === "npz") { importKind.value = "3D/array (NPZ)"; importProv.value = "record source file"; importNote.value = "NPZ detected. Load via bf pipeline; no fake conversion here."; }
+  else { importKind.value = "unknown"; importProv.value = "unknown"; importNote.value = "No automatic import/lift run."; }
 }
 function nudge(axis: 0|1|2, delta: number) {
   actor.send({ type: "EDIT_KEYFRAME" });
@@ -369,7 +384,14 @@ onBeforeUnmount(() => {
     <main v-else-if="view === 'import'" class="page">
       <div class="block">
         <h2>2D → 3D import</h2>
-        <div class="muted">Real file intake only. No fake lift. 2D sources stay labeled 2D lift (unverified) until solved/validated.</div>
+        <div class="muted" style="margin-bottom:10px">Real file intake only. No fake lift. 2D sources stay labeled 2D lift (unverified) until solved/validated.</div>
+        <input type="file" accept="video/*,.json,.csv,.npz,.bvh" @change="onImportFile" />
+        <div class="kv" style="margin-top:10px">
+          <span>File</span><span>{{ importName || '—' }}</span>
+          <span>Kind</span><span>{{ importKind || '—' }}</span>
+          <span>Provenance</span><span>{{ importProv || '—' }}</span>
+        </div>
+        <div class="muted" style="margin-top:8px">{{ importNote }}</div>
       </div>
     </main>
 
