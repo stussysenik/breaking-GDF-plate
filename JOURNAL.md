@@ -1293,3 +1293,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - The stage draws them as warm lines with a tip dot at one fixed 0.15 mm/N, from `force[frame]` and `shear[frame]`, so length and tilt are the record's real numbers and frames compare. No world mapping is invented; this is deck frame only, which is why it does not unblock 3.5
 - Headless 12/12 on the pure part; typecheck, build and build-storybook pass
 - Honest limit: no record on disk carries `shear`, so the tilted arrow is proven synthetically only. Until the solve stores shear every arrow is vertical, which is exactly what the record says
+
+## 2026-12-08 — Python core 1.4 (test half): the dcop boundary
+
+- `packages/bf/tests/test_bf.py`: `test_the_dcop_limit_is_the_boundary_itself` pins both sides of the 10 mm dynamic-CoP limit. Exactly `MAX_DCOP_ERR_MM` passes (the check is `>`), +0.1 mm fails and the reason names the limit and the frame
+- The constant is read from `gates.py`, not typed into the test, so the limit keeps one home and the test moves with it
+- The other 1.4 asks were already covered: `test_gate1_fails_a_tipping_trajectory` (dcop failures, with Toprock as the passing control), `test_pelvic_hips_are_not_limb_intrusion` (hip clearance exclusion), hip abduction/flexion tests (pelvis-frame reporting)
+- `python -m pytest packages/bf/tests`: 131 passed in 128.97 s
+- 1.4 stays open for its archive half only: archiving `openspec/changes/real-powermove-physics-and-body` needs the owner's yes

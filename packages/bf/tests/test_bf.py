@@ -218,6 +218,26 @@ def test_an_assisted_solve_cannot_pass_gate1():
     assert "assist 20.0% active" in g["reason"]
 
 
+def test_the_dcop_limit_is_the_boundary_itself():
+    """The 10 mm limit is inclusive: exactly at it passes, past it fails.
+
+    Reads the constant from gates.py so the test moves with the one home the
+    limit has, and pins both sides of the boundary rather than a comfortable
+    margin that would pass under a looser or tighter limit alike.
+    """
+    limit = gates.MAX_DCOP_ERR_MM
+    base = dict(
+        residual_pct=0.0, cop_err_mm=0.0, peak_bw=0.1, peak_cell="T00/Q0", min_force_n=0.0,
+        reach_mm=0.0, joint_step_mm=0.0, max_friction_req=0.0, friction=1.2, frames=3,
+        unsupported_frames=0, cross_check="self",
+    )
+    assert gates.gate1(**base, dcop_err_mm=limit)["status"] == "PASS"
+    g = gates.gate1(**base, dcop_err_mm=limit + 0.1, dcop_frame=7)
+    assert g["status"] == "FAIL"
+    assert f"{limit:.0f} mm" in g["reason"], g["reason"]
+    assert "frame 7" in g["reason"], g["reason"]
+
+
 def test_unrun_gates_are_never_pass():
     g = gates.verdicts(
         residual_pct=0, cop_err_mm=0, peak_bw=0.1, peak_cell="T00/Q0",
