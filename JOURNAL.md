@@ -1453,3 +1453,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `joints.ts`: `jointDelta(current, want)` is legacy japply's arithmetic; it refuses non-finite input and returns null when nothing would change, so a no-op never pushes an undo step
 - `App.vue`: x/y/z number inputs follow the selected joint and frame; Apply is one checkpointed edit
 - Headless 12/12; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.28: two-bone IK core
+
+- `ik.ts`: `twoBoneIk` is a faithful port of `bf.rig.two_bone_ik`, plus the legacy topology helpers and the ankle/wrist reach-joint set
+- The cross-check is the Python itself, not a reimplementation: 205/205 agree within 1e-9 on mid, end and residual, and bone lengths stay exact
+- The one disagreement is a Python defect: a pole parallel to the bone axis makes `rig.two_bone_ik` divide by zero (RuntimeWarning, NaN); the TS chain falls back to a perpendicular and stays finite
+- Headless all-pass; typecheck, build and build-storybook pass
