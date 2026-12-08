@@ -1578,3 +1578,13 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `clearFigure()` disposes the previous rebuild's geometries/materials in `show()` (the figure is rebuilt every frame)
 - Verified: structure check 13/13 (groups, 12 rib tubes, paired forearm/shin bones, one pick mesh per joint, finite positions); typecheck and build pass
 - Not claimed: the owner visual verdict on the render is still open (5.2)
+
+## 2026-12-08 — Studio 5.3: authored moves
+
+- `authored.ts` (new): legacy's `bf.authored` ported pure and injectable-storage, like `edits.ts` and `poses.ts`
+- `buildNeutral` lays a standing pose along the skeleton's own bone lengths (`REST_DIR`), then drops the lowest point to the deck
+- `authoredRecord` is a blank 120-frame stage with zero load and a `MOTION` gate (`authored · no physics for this move`) — it never claims numbers it does not have
+- `duplicateRecord` deep-copies the motion and licence, renames `… copy N`, and marks the physics as not re-run
+- `parseAuthored` trusts only records with an id and finite `[x, y, z]` joint rows; `mergeAuthored` keeps local moves across a fresh bundle
+- `meta` is narrowed locally (`MetaRecord`) instead of loosening the `RecordItem` contract
+- Verified: headless 32/32 against the served bundle + rig; typecheck passes
