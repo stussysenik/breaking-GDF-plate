@@ -9,6 +9,7 @@ import { loadBundle, loadRig } from "./engine/load";
 import { solveRecord } from "./engine/evaluate";
 import { autosaveSketch, clearAutosave, parseSketch, restoreSketch, sketchRigError, type Sketch } from "./engine/sketch";
 import { loadPoses, poseDeltas, savePoses, type SavedPose } from "./engine/poses";
+import { clearVersions, deleteVersion, loadVersions, pushVersion, versionName, type Version } from "./engine/versions";
 import { copyPose, pastePose, type PoseClip } from "./engine/clipboard";
 import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/workspace";
 import { VIEW_PRESETS, type ViewName } from "./engine/views";
@@ -160,6 +161,7 @@ function openRecord(r: RecordItem, to: View) {
   selectedId.value = r.id;
   if (bundle.value) stage.load(bundle.value, r.id);
   restoreEdits(r.id);
+  refreshVersions();
   syncTransport();
   view.value = to;
 }
@@ -220,9 +222,10 @@ function deleteMove(r: RecordItem) {
   const was = selected.value?.id === r.id;
   b.records = b.records.filter((x) => x.id !== r.id);
   clearRecordData(r.id);
+  clearVersions(r.id);
   saveLocalAuthored();
   if (was && b.records.length) openRecord(b.records[0], view.value);
-  else if (!b.records.length) selectedId.value = "";
+  else if (!b.records.length) { selectedId.value = ""; versions.value = []; }
   evalNote.value = `deleted ${r.id}`;
 }
 function playPause() {
@@ -296,6 +299,7 @@ function applyBundle(b: Bundle, id?: string, restore = true) {
   selectedId.value = id ?? merged.records[0]?.id ?? "";
   stage.load(merged, selectedId.value);
   if (restore) restoreEdits(selectedId.value);
+  refreshVersions();
   syncTransport();
 }
 async function handleFile(f: File) {
@@ -397,6 +401,53 @@ function insertPose(i: number) {
 function removePose(i: number) {
   poseShelf.value = poseShelf.value.filter((_, k) => k !== i);
   savePoses(poseShelf.value);
+}
+// Versions are per record: a named snapshot of the base keypoints plus the
+// authored keys and curves, restorable while the stage is still the same length.
+const versions = ref<Version[]>([]);
+const versionNameInput = ref("");
+function refreshVersions() {
+  versions.value = selected.value ? loadVersions(selected.value.id) : [];
+}
+function snapshotVersion() {
+  const r = selected.value;
+  if (!r) return;
+  const snap: Version = {
+    name: versionName(versionNameInput.value, versions.value.length),
+    at: new Date().toISOString(),
+    frames: stage.getTotal(),
+    keypoints: ((r.keypoints as number[][][] | undefined) ?? []).map((row) => row.map((p) => p.slice())),
+    keys: stage.exportKeys(),
+    curves: stage.exportCurves(),
+  };
+  const kept = pushVersion(r.id, snap);
+  if (!kept) { evalNote.value = "version store full"; return; }
+  versions.value = kept;
+  versionNameInput.value = "";
+  evalNote.value = `version saved · ${snap.name} · ${kept.length} kept`;
+}
+function restoreVersion(i: number) {
+  const r = selected.value, snap = versions.value[i], b = bundle.value;
+  if (!r || !snap || !b) return;
+  const total = stage.getTotal();
+  if (snap.frames !== total) { evalNote.value = `version is ${snap.frames} frames, stage is ${total} · resize first`; return; }
+  if (!window.confirm(`Restore "${snap.name}"? This replaces the pose and clears undo.`)) return;
+  (r as { keypoints?: number[][][] }).keypoints = snap.keypoints.map((row) => row.map((p) => p.slice()));
+  stage.load(b, r.id);
+  stage.importKeys(snap.keys, snap.curves);
+  stage.clearHistory();
+  // The restored state is the record's new authored state: persist it and
+  // drop the old undo trail so a reload cannot walk back past the restore.
+  const joints = rig.value?.joints ?? [];
+  saveEdits(r.id, joints, stage.exportKeys(), stage.exportCurves());
+  saveHistory(r.id, joints, []);
+  syncTransport();
+  evalNote.value = `restored ${snap.name} · undo cleared`;
+}
+function removeVersion(i: number) {
+  const r = selected.value;
+  if (!r) return;
+  versions.value = deleteVersion(r.id, i);
 }
 // Legacy poseClip: copy the working pose, paste it back as one grouped edit.
 const clip = ref<PoseClip | null>(null);
@@ -521,7 +572,7 @@ function onWorkspaceFile(e: Event) {
     const n = restoreWorkspace(r.workspace);
     poseShelf.value = loadPoses();
     if (selectedId.value) restoreEdits(selectedId.value);
-    evalNote.value = `workspace: ${n.edits} records · ${n.history} histories · ${n.poses} poses${n.sketch ? " · sketch" : ""}`;
+    evalNote.value = `workspace: ${n.edits} records · ${n.history} histories · ${n.versions} version sets · ${n.poses} poses${n.sketch ? " · sketch" : ""}`;
     syncTransport();
   });
 }
@@ -838,6 +889,20 @@ onBeforeUnmount(() => {
           <div style="margin-top:12px; max-width:340px">
             <div class="muted" style="margin-bottom:6px">Saved poses · insert at the current frame as one undoable edit</div>
             <PoseShelf :poses="poseShelf" @save="savePose" @insert="insertPose" @remove="removePose" />
+          </div>
+          <div style="margin-top:12px; max-width:340px">
+            <div class="muted" style="margin-bottom:6px">Versions · snapshot this move's keys, restore one later</div>
+            <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
+              <input v-model="versionNameInput" placeholder="version name" aria-label="Version name" style="flex:1;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @keydown.enter="snapshotVersion" />
+              <button class="cmd" @click="snapshotVersion">Save version</button>
+            </div>
+            <div v-if="!versions.length" class="muted">no versions saved</div>
+            <div v-for="(v, i) in versions" :key="i" class="versrow" style="display:flex;gap:6px;align-items:center;margin-top:4px">
+              <span style="flex:1" :title="v.at">{{ v.name }}</span>
+              <span class="muted tabular">{{ v.frames }}f</span>
+              <button class="cmd" @click="restoreVersion(i)">Restore</button>
+              <button class="cmd" :aria-label="`delete ${v.name}`" @click="removeVersion(i)">×</button>
+            </div>
           </div>
         </div>
       </aside>

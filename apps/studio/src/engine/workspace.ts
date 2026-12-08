@@ -15,12 +15,14 @@ import {
 } from "./edits";
 import { isSavedPose, loadPoses, savePoses, type SavedPose } from "./poses";
 import { autosaveSketch, parseSketch, restoreSketch, type Sketch } from "./sketch";
+import { loadVersions, parseVersions, saveVersions, VERSION_PREFIX, type Version } from "./versions";
 
 export type Workspace = {
   app: "breakfloor.workspace";
   version: 1;
   edits: Record<string, StoredEdit>;
   history: Record<string, StoredHistory>;
+  versions: Record<string, Version[]>;
   poses: SavedPose[];
   sketch: Sketch | null;
 };
@@ -44,6 +46,7 @@ function collectIds(store: Storage | null, prefix: string): string[] {
 export function collectWorkspace(store: Storage | null = defaultStore()): Workspace {
   const edits: Record<string, StoredEdit> = {};
   const history: Record<string, StoredHistory> = {};
+  const versions: Record<string, Version[]> = {};
   for (const id of collectIds(store, EDIT_PREFIX)) {
     const e = loadEdits(id, store);
     if (e) edits[id] = e;
@@ -52,11 +55,16 @@ export function collectWorkspace(store: Storage | null = defaultStore()): Worksp
     const h = loadHistory(id, store);
     if (h) history[id] = h;
   }
+  for (const id of collectIds(store, VERSION_PREFIX)) {
+    const v = loadVersions(id, store);
+    if (v.length) versions[id] = v;
+  }
   return {
     app: WORKSPACE_APP,
     version: WORKSPACE_VERSION,
     edits,
     history,
+    versions,
     poses: loadPoses(store),
     sketch: restoreSketch(store),
   };
@@ -81,6 +89,8 @@ export function parseWorkspace(text: string): { ok: true; workspace: Workspace }
   if (w.version !== WORKSPACE_VERSION) return { ok: false, error: `unsupported workspace version ${String(w.version)}` };
   if (!w.edits || typeof w.edits !== "object" || Array.isArray(w.edits)) return { ok: false, error: "bad edits" };
   if (!w.history || typeof w.history !== "object" || Array.isArray(w.history)) return { ok: false, error: "bad history" };
+  // Backups made before versions existed stay restorable: absent means none.
+  if (w.versions !== undefined && (!w.versions || typeof w.versions !== "object" || Array.isArray(w.versions))) return { ok: false, error: "bad versions" };
   if (!Array.isArray(w.poses)) return { ok: false, error: "bad poses" };
   if (w.sketch !== null && w.sketch !== undefined) {
     const s = parseSketch(JSON.stringify(w.sketch));
@@ -96,6 +106,11 @@ export function parseWorkspace(text: string): { ok: true; workspace: Workspace }
     const v = parseStoredHistory(h);
     if (id && v) history[id] = v;
   }
+  const versions: Record<string, Version[]> = {};
+  for (const [id, arr] of Object.entries(w.versions ?? {})) {
+    const v = parseVersions(arr);
+    if (id && v.length) versions[id] = v;
+  }
   return {
     ok: true,
     workspace: {
@@ -103,6 +118,7 @@ export function parseWorkspace(text: string): { ok: true; workspace: Workspace }
       version: WORKSPACE_VERSION,
       edits,
       history,
+      versions,
       poses: w.poses.filter(isSavedPose),
       sketch: w.sketch ?? null,
     },
@@ -111,17 +127,21 @@ export function parseWorkspace(text: string): { ok: true; workspace: Workspace }
 
 // Restore overwrites the keys named in the backup and leaves every other key
 // alone: a backup is a snapshot of a workspace, not a wipe of this one.
-export function restoreWorkspace(w: Workspace, store: Storage | null = defaultStore()): { edits: number; history: number; poses: number; sketch: boolean } {
+export function restoreWorkspace(w: Workspace, store: Storage | null = defaultStore()): { edits: number; history: number; versions: number; poses: number; sketch: boolean } {
   let edits = 0;
   let history = 0;
+  let versions = 0;
   for (const [id, e] of Object.entries(w.edits)) {
     if (saveEdits(id, e.joints, e.keys, e.curves ?? [], store)) edits++;
   }
   for (const [id, h] of Object.entries(w.history)) {
     if (saveHistory(id, h.joints, h.entries, store)) history++;
   }
+  for (const [id, arr] of Object.entries(w.versions ?? {})) {
+    if (saveVersions(id, arr, store)) versions++;
+  }
   const poses = w.poses.filter(isSavedPose);
   const posesOk = savePoses(poses, store);
   const sketch = !!w.sketch && autosaveSketch(w.sketch, store);
-  return { edits, history, poses: posesOk ? poses.length : 0, sketch };
+  return { edits, history, versions, poses: posesOk ? poses.length : 0, sketch };
 }

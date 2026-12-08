@@ -67,6 +67,7 @@ export type Stage = {
   redo: () => string | null;
   exportHistory: () => HistorySnapshot[];
   importHistory: (entries: HistorySnapshot[]) => number;
+  clearHistory: () => void;
   selected: () => number;
   selectJoint: (j: number) => void;
   toggleJoint: (j: number) => void;
@@ -1085,6 +1086,7 @@ export function createStage(): Stage {
       })));
       return entries.length;
     },
+    clearHistory: () => history.clear(),
     selected: () => selNow(),
     selectJoint: (j) => { selection = pick(selection, j); show(); },
     toggleJoint: (j) => { selection = pick(selection, j, true); show(); },

@@ -1598,3 +1598,13 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `mirror.ts`: `mirrorPartners` exported (l/r by name) so curves travel with a mirrored move
 - `edits.ts`: `clearRecordData(id)` removes the edit envelope and history for a deleted id
 - Verified: headless 43/43 on the pure modules; browser probe PASS (8 → 11 rows after new/dup/mirror, still 11 after reload, 8 after delete + reload, no page errors); typecheck and build pass
+
+## 2026-12-08 — Studio 5.3: per-record versions
+
+- `apps/studio/src/engine/versions.ts`: snapshot store per record (`breakfloor.versions:<id>`), newest 8 kept, quota drops the oldest, malformed snapshots dropped one by one, injectable storage
+- A version holds frames, keypoints, keys and curves; restore is refused when the stage length differs, then replaces the keypoints, re-imports keys/curves and clears undo
+- `App.vue`: version list on the studio aside (name input, Save version, Restore, ×), refreshed on every record open and merged load
+- `stage.ts`: `clearHistory()` exposes history.clear() for the restore
+- `workspace.ts`: versions join the backup envelope; a pre-versions backup still parses (absent = none)
+- `deleteMove` also clears the record's versions
+- Verified: 29/29 headless checks on versions + workspace round trip, browser probe PASS (save v1/v2, restore v1 puts the key back, both survive reload, delete persists), typecheck 0 errors, build passes
