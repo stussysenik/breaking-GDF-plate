@@ -1301,3 +1301,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - The other 1.4 asks were already covered: `test_gate1_fails_a_tipping_trajectory` (dcop failures, with Toprock as the passing control), `test_pelvic_hips_are_not_limb_intrusion` (hip clearance exclusion), hip abduction/flexion tests (pelvis-frame reporting)
 - `python -m pytest packages/bf/tests`: 131 passed in 128.97 s
 - 1.4 stays open for its archive half only: archiving `openspec/changes/real-powermove-physics-and-body` needs the owner's yes
+
+## 2026-12-08 — Studio 5.6: CoP and COM floor markers
+
+- `apps/studio/src/engine/stage.ts`: `cellCentre(t, c, pitch, offset)` and `copPoint(force, pitch, offset)` are pure exports. Cell order is bf's own `QUADRANTS` (record.py), and the 300/85 defaults are `record.py`'s `TILE_PITCH_MM`/`CELL_OFFSET_MM`, so the studio and the solver agree by construction
+- Static CoP cross is drawn only from the frame's contact forces (convex mean, a diagnostic, never a balance claim); dynamic CoP diamond from the record's `dcop` field with a tie line to the COM shadow (mass-weighted via `balance.comOf` and the rig's Dempster fractions). Legacy colours kept: run green, accent rust
+- Headless 12/12 on the pure part: quadrant order, tile offset, parameterised pitch/offset, single cell lands on its centre, force-weighted mean, no load and ≤1 N → null, tiles past 9 ignored
+- typecheck, build and build-storybook pass

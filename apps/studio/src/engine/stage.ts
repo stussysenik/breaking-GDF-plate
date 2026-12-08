@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Bundle, RecordItem, Rig } from "../../../../packages/contracts/src/index";
 import { createHistory, type HistoryEntry } from "./history";
+import { comOf } from "./balance";
 import { keepBoneLength } from "./pose";
 import { smoothKeys } from "./smooth";
 import { plantRuns } from "./plant";
@@ -173,6 +174,32 @@ export function ghostKeys(keys: Iterable<number>, frame: number): number[] {
 // in: T00 is (-pitch, -pitch), T04 the centre, T08 (+pitch, +pitch).
 export const tileCentre = (t: number, pitch = 300): [number, number] => [((t % 3) - 1) * pitch, (Math.floor(t / 3) - 1) * pitch];
 
+// Cell c of a tile is offset by one quadrant, in bf's own order
+// (record.QUADRANTS): c0 (+x,+y), c1 (-x,+y), c2 (-x,-y), c3 (+x,-y).
+const QUADRANTS: [number, number][] = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+export function cellCentre(t: number, c: number, pitch = 300, offset = 85): [number, number] {
+  const [x, y] = tileCentre(t, pitch);
+  const [qx, qy] = QUADRANTS[c] ?? [0, 0];
+  return [x + qx * offset, y + qy * offset];
+}
+
+// Contact-weighted CoP of one frame. It is a convex mean of the loaded cells,
+// so it is inside their hull whether or not the body can balance: a
+// discretisation diagnostic only (bf gates.py says the same). Null when the
+// frame carries no load, mirroring the legacy deck's `ft > 1` cutoff.
+export function copPoint(force: number[][], pitch = 300, offset = 85): [number, number] | null {
+  let fx = 0, fy = 0, ft = 0;
+  force.forEach((tile, t) => {
+    if (t >= 9) return;
+    for (let c = 0; c < 4; c++) {
+      const f = +(tile?.[c] ?? 0) || 0;
+      const [x, y] = cellCentre(t, c, pitch, offset);
+      fx += x * f; fy += y * f; ft += f;
+    }
+  });
+  return ft > 1 ? [fx / ft, fy / ft] : null;
+}
+
 export type DeckVector = { t: number; fx: number; fy: number; fz: number };
 
 // Per-tile reaction from the record's own fields, in the deck frame: Fz is the
@@ -210,11 +237,12 @@ export function createStage(): Stage {
   const deck = new THREE.Group();
   const figure = new THREE.Group();
   const ghost = new THREE.Group();
-  const vectors = new THREE.Group();
-  scene.add(deck, vectors, ghost, figure);
+  const marks = new THREE.Group();
+  scene.add(deck, marks, ghost, figure);
 
   let bundle: Bundle | null = null;
   let rec: RecordItem | null = null;
+  let massFrac: number[] | undefined;
   let frame = 0;
   let playing = false;
   let raf = 0;
@@ -373,20 +401,45 @@ export function createStage(): Stage {
   const ARROW_MM_PER_N = 0.15;
   const arrowMat = new THREE.LineBasicMaterial({ color: 0xda1e28 });
   const tipMat = new THREE.MeshBasicMaterial({ color: 0xda1e28 });
-  function drawVectors() {
-    vectors.clear();
+  // Legacy deck colours: the static CoP cross is the run green, the dynamic
+  // CoP diamond the accent rust, so the two never read as one marker.
+  const copMat = new THREE.LineBasicMaterial({ color: 0x0a7f5a });
+  const dcopMat = new THREE.LineBasicMaterial({ color: 0xa6402c });
+  function lines(segs: [number, number, number][][], mat: THREE.LineBasicMaterial) {
+    for (const s of segs) {
+      const geo = new THREE.BufferGeometry().setFromPoints(s.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+      marks.add(new THREE.Line(geo, mat));
+    }
+  }
+  function drawOverlay() {
+    marks.clear();
     const series = rec as unknown as { force?: number[][][]; shear?: number[][][][] } | null;
     const force = series?.force?.[frame];
-    if (!force) return;
     const pitch = bundle?.tile_pitch_mm ?? 300;
+    const off = bundle?.cell_offset_mm ?? 85;
     for (const v of deckVectors({ force, shear: series?.shear?.[frame] })) {
       const [x, y] = tileCentre(v.t, pitch);
       const tip = new THREE.Vector3(x + v.fx * ARROW_MM_PER_N, y + v.fy * ARROW_MM_PER_N, v.fz * ARROW_MM_PER_N);
       const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, y, 0), tip]);
-      vectors.add(new THREE.Line(geo, arrowMat));
+      marks.add(new THREE.Line(geo, arrowMat));
       const dot = new THREE.Mesh(new THREE.SphereGeometry(7, 8, 8), tipMat);
       dot.position.copy(tip);
-      vectors.add(dot);
+      marks.add(dot);
+    }
+    // Static CoP: a cross on the deck, from the frame's own contact forces.
+    const cop = force ? copPoint(force, pitch, off) : null;
+    if (cop) {
+      const [x, y] = cop;
+      lines([[[x - 55, y, 6], [x + 55, y, 6]], [[x, y - 55, 6], [x, y + 55, 6]], [[x, y, 0], [x, y, 70]]], copMat);
+    }
+    // Dynamic CoP is a record field (the net reaction once inertia and spin
+    // are accounted for), drawn as a diamond tied to the COM shadow.
+    const d = rec?.dcop?.[frame];
+    const com = working && massFrac ? comOf(working, massFrac) : null;
+    if (d && d[0] != null) {
+      const [x, y] = d;
+      const tie: [number, number, number][][] = com ? [[[com[0], com[1], 2], [x, y, 2]]] : [];
+      lines([[[x - 45, y, 6], [x, y + 45, 6]], [[x, y + 45, 6], [x + 45, y, 6]], [[x + 45, y, 6], [x, y - 45, 6]], [[x, y - 45, 6], [x - 45, y, 6]], [[x, y, 0], [x, y, 70]], ...tie], dcopMat);
     }
   }
   function show() {
@@ -404,7 +457,7 @@ export function createStage(): Stage {
       const p = keys.get(k);
       if (p) drawFigure(ghost, p, 0x0f62fe, 0.12);
     }
-    drawVectors();
+    drawOverlay();
     render();
   }
   function getTotal() { return (rec?.keypoints as unknown[] | undefined)?.length ?? rec?.frames ?? 0; }
@@ -452,6 +505,7 @@ export function createStage(): Stage {
     },
     setRig(r) {
       jointNames = r.joints;
+      massFrac = r.mass_fraction;
       skeleton = buildSkeleton(r);
       rigBaseMm = r.base_height_mm ?? 0;
       refreshScale();
