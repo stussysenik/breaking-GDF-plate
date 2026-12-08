@@ -169,6 +169,32 @@ export function ghostKeys(keys: Iterable<number>, frame: number): number[] {
   return hi < 0 ? [lo] : [lo, hi];
 }
 
+// Tile t is row-major on the 3x3 deck, the same order the force grid is read
+// in: T00 is (-pitch, -pitch), T04 the centre, T08 (+pitch, +pitch).
+export const tileCentre = (t: number, pitch = 300): [number, number] => [((t % 3) - 1) * pitch, (Math.floor(t / 3) - 1) * pitch];
+
+export type DeckVector = { t: number; fx: number; fy: number; fz: number };
+
+// Per-tile reaction from the record's own fields, in the deck frame: Fz is the
+// tile's normal load (sum of its 4 cells), (Fx, Fy) its horizontal shear when
+// the solve stored one. No world mapping is invented here, and the caller
+// scales with one fixed mm/N so arrows compare across frames and moves.
+export function deckVectors(opts: { force?: number[][]; shear?: number[][][] }): DeckVector[] {
+  const out: DeckVector[] = [];
+  (opts.force || []).forEach((tile, t) => {
+    if (t >= 9) return;
+    let fx = 0, fy = 0, fz = 0;
+    for (let c = 0; c < 4; c++) {
+      const s = opts.shear?.[t]?.[c];
+      if (s) { fx += +s[0] || 0; fy += +s[1] || 0; }
+      fz += +(tile?.[c] ?? 0) || 0;
+    }
+    if (!(Math.hypot(fx, fy, fz) > 5)) return;
+    out.push({ t, fx, fy, fz });
+  });
+  return out;
+}
+
 export function createStage(): Stage {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   const scene = new THREE.Scene();
@@ -184,7 +210,8 @@ export function createStage(): Stage {
   const deck = new THREE.Group();
   const figure = new THREE.Group();
   const ghost = new THREE.Group();
-  scene.add(deck, ghost, figure);
+  const vectors = new THREE.Group();
+  scene.add(deck, vectors, ghost, figure);
 
   let bundle: Bundle | null = null;
   let rec: RecordItem | null = null;
@@ -340,6 +367,28 @@ export function createStage(): Stage {
   }
 
   function render() { renderer.render(scene, camera); }
+
+  // One fixed scale for every arrow, so length and tilt are the record's real
+  // numbers and frames compare; warm marks the current reaction.
+  const ARROW_MM_PER_N = 0.15;
+  const arrowMat = new THREE.LineBasicMaterial({ color: 0xda1e28 });
+  const tipMat = new THREE.MeshBasicMaterial({ color: 0xda1e28 });
+  function drawVectors() {
+    vectors.clear();
+    const series = rec as unknown as { force?: number[][][]; shear?: number[][][][] } | null;
+    const force = series?.force?.[frame];
+    if (!force) return;
+    const pitch = bundle?.tile_pitch_mm ?? 300;
+    for (const v of deckVectors({ force, shear: series?.shear?.[frame] })) {
+      const [x, y] = tileCentre(v.t, pitch);
+      const tip = new THREE.Vector3(x + v.fx * ARROW_MM_PER_N, y + v.fy * ARROW_MM_PER_N, v.fz * ARROW_MM_PER_N);
+      const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, y, 0), tip]);
+      vectors.add(new THREE.Line(geo, arrowMat));
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(7, 8, 8), tipMat);
+      dot.position.copy(tip);
+      vectors.add(dot);
+    }
+  }
   function show() {
     figure.clear();
     drawFigure(figure, working ?? recordPose(frame), 0x1b1c1e, 1);
@@ -355,6 +404,7 @@ export function createStage(): Stage {
       const p = keys.get(k);
       if (p) drawFigure(ghost, p, 0x0f62fe, 0.12);
     }
+    drawVectors();
     render();
   }
   function getTotal() { return (rec?.keypoints as unknown[] | undefined)?.length ?? rec?.frames ?? 0; }

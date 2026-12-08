@@ -1286,3 +1286,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `PoseShelf.vue` sits in the authoring panel: name input, Save pose, per-entry Insert and delete, honest empty state. Insert applies only joints that actually moved
 - Headless 8/8: empty store, round-trip, garbage JSON, invalid entries filtered, deltas only for moved joints, identical pose → none, rig mismatch refused, base missing a joint refused
 - `pnpm --filter @breakfloor/studio typecheck`, `build`, `build-storybook` pass; ledger item 5.4 added and ticked, 5.3 stays open for the rest of the parity
+
+## 2026-12-08 — Studio 5.5: deck-frame force vectors
+
+- `apps/studio/src/engine/stage.ts`: `tileCentre(t, pitch)` and `deckVectors({force, shear})` are pure exports. Tile order is row-major like the web deck (T00 = -pitch,-pitch · T04 centre · T08 +pitch,+pitch), Fz is the tile's 4-cell normal sum, Fx/Fy the 4-cell shear sum only when the record has shear
+- The stage draws them as warm lines with a tip dot at one fixed 0.15 mm/N, from `force[frame]` and `shear[frame]`, so length and tilt are the record's real numbers and frames compare. No world mapping is invented; this is deck frame only, which is why it does not unblock 3.5
+- Headless 12/12 on the pure part; typecheck, build and build-storybook pass
+- Honest limit: no record on disk carries `shear`, so the tilted arrow is proven synthetically only. Until the solve stores shear every arrow is vertical, which is exactly what the record says
