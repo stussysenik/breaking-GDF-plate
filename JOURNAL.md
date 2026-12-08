@@ -1687,3 +1687,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   first recording, exactly legacy's `musicTracks()`.
 - Verified: browser probe PASS (full pass 1.41 MB over f 0–119 auto-stop,
   early stop 0.08 MB, region clip f 10–20), typecheck 0 errors, build passes
+
+## 2026-12-08 — Studio 5.3 closed
+
+- Audited every legacy function in `apps/web/index.html` against the studio: all
+  map to a module or view now (pose/IK, deck, markers, import/rig, music).
+- The move-template JSON panel is legacy-internal; the studio's authored-move
+  workflow and Import-compatible export supersede it.
+- Ticked 5.3 with that evidence; `openspec validate --strict` passes.
