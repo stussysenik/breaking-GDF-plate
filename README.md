@@ -261,3 +261,7 @@ support, free flight, CoP on a single cell, determinism, web export, gate
 semantics, measured loop-seam closure in pose and velocity, that the wrap is
 not the worst frame of a record, that an open move stays open, and that the snap
 limit scales with the body so one motion gets one verdict at 150/175/205 cm.
+
+## Note:
+1. It started finally moving like breakdance on December 8th, 2026!
+- the fix was to use 3D data, and yeah 2D -> 3D is pretty scary non-sense... unless there's high quality stuff
