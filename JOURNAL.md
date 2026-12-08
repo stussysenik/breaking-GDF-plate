@@ -1421,3 +1421,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `stage.ts`: `moveKey` checkpoints once, refills the map from the pure result, and seeks to the new frame
 - `Timeline.vue`: the key tick under the pointer drags; anywhere else still scrubs; one emit on release so the drag is a single undo step
 - Headless 13/13; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.23: step between keys
+
+- `frames.ts`: `stepKey(keys, f, dir)` is the legacy key walk on a sorted copy; strictly past the frame, null at the end
+- `App.vue`: ◀ key / key ▶ beside the key chips, routed through `seek` so the transport actor and stage stay in sync
+- Headless 12/12; typecheck, build and build-storybook pass

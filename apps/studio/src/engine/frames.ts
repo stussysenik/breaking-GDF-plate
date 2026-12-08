@@ -54,6 +54,13 @@ export function moveKey(keys: Frames, from: number, to: number, last: number): F
   return build([...keys].map(([k, p]) => [k === from ? to : k, p] as [number, number[][]]));
 }
 
+// Legacy stepKey: the neighbouring key in one direction, strictly past the
+// current frame, or null at the end of the keys.
+export function stepKey(keys: number[], f: number, dir: 1 | -1): number | null {
+  const sorted = [...keys].sort((a, b) => a - b);
+  return dir > 0 ? sorted.find((k) => k > f) ?? null : [...sorted].reverse().find((k) => k < f) ?? null;
+}
+
 // Trimming is refused when a key would fall outside the new length; the
 // caller reports the blocking frame instead of silently dropping authoring.
 export function trimCheck(keys: Frames, n: number): { ok: true } | { ok: false; last: number } {

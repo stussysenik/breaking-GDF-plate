@@ -13,6 +13,7 @@ import { copyPose, pastePose, type PoseClip } from "./engine/clipboard";
 import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/workspace";
 import { VIEW_PRESETS, type ViewName } from "./engine/views";
 import { bakeKeys } from "./engine/bake";
+import { stepKey } from "./engine/frames";
 import { editsMatchJoints, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
 import { intake, isTextIntake } from "./engine/intake";
 import CopCanvas from "./components/CopCanvas.vue";
@@ -207,6 +208,11 @@ function seek(frameNum: number) {
   stage.setFrame(frameNum);
   actor.send({ type: "SCRUB_END" });
   syncTransport();
+}
+// Legacy stepKey: jump to the next or previous authored key, no-op at the end.
+function stepToKey(dir: 1 | -1) {
+  const k = stepKey(keyframes.value, frame.value, dir);
+  if (k !== null) seek(k);
 }
 async function evaluatePhysics() {
   actor.send({ type: "EVALUATE_PHYSICS" });
@@ -639,6 +645,8 @@ onBeforeUnmount(() => {
               <button class="cmd" @click="seek(k)">{{ k }}</button>
               <button class="cmd keydel" :aria-label="`Delete key ${k}`" @click="deleteKey(k)">×</button>
             </span>
+            <button class="cmd" @click="stepToKey(-1)">◀ key</button>
+            <button class="cmd" @click="stepToKey(1)">key ▶</button>
             <button v-if="keyframes.length > 1" class="cmd" @click="clearKeys">Clear keys</button>
           </div>
           <div style="display:flex;gap:12px;align-items:center;margin-top:10px">
