@@ -1368,3 +1368,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `stage.ts` `setView` applies the pose to the live camera and re-renders; the buttons live in the Deck views block
 - The plan preset keeps the legacy 89° pitch, so it is near-vertical, not exactly vertical; the check asserts that honestly
 - Headless 9/9; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.15: export record
+
+- `apps/studio/src/engine/bake.ts`: `bakeKeys` merges the authored keys into the record's keypoints and returns an Import-compatible envelope, so an export always round-trips
+- Skips by frame number: keys beyond the record, negative frames and poses whose joint count differs from the record's are listed, never remapped; the source record is never mutated
+- `App.vue`: Export record button with an honest note of what was baked and skipped
+- Headless 11/11; typecheck, build and build-storybook pass

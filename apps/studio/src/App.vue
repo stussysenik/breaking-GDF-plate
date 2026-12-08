@@ -11,6 +11,7 @@ import { autosaveSketch, clearAutosave, parseSketch, restoreSketch, type Sketch 
 import { loadPoses, poseDeltas, savePoses, type SavedPose } from "./engine/poses";
 import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/workspace";
 import { VIEW_PRESETS, type ViewName } from "./engine/views";
+import { bakeKeys } from "./engine/bake";
 import { editsMatchJoints, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
 import { intake, isTextIntake } from "./engine/intake";
 import CopCanvas from "./components/CopCanvas.vue";
@@ -282,6 +283,21 @@ function mirrorPose() { stage.mirrorPose(); syncTransport(); }
 function mirrorAll() { evalNote.value = stage.mirrorAll(); syncTransport(); }
 const viewNames = Object.keys(VIEW_PRESETS) as ViewName[];
 function setView(n: ViewName) { stage.setView(n); }
+// The export envelope is what Import accepts, so the authored motion leaves
+// the studio as a record that can come back in.
+function exportRecord() {
+  const r = selected.value;
+  if (!r) { evalNote.value = "record: nothing selected"; return; }
+  const keys = new Map(stage.exportKeys().map((k) => [k.frame, k.pose] as [number, number[][]]));
+  const b = bakeKeys(r, keys);
+  const url = URL.createObjectURL(new Blob([b.text], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `record-${r.id.replace(/[^a-z0-9-]+/gi, "_")}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  evalNote.value = `record: ${b.baked} keys baked${b.skipped.length ? ` · skipped ${b.skipped.join(", ")}` : ""}`;
+}
 function copyKey() { stage.copyKey(); }
 function pasteKey() { if (stage.pasteKey()) { keyframes.value = stage.keyframes(); syncTransport(); } }
 function deleteKey(k: number) { if (stage.deleteKey(k)) syncTransport(); }
@@ -598,6 +614,7 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="undo">Undo</button>
             <button class="cmd" @click="redo">Redo</button>
             <button class="cmd" @click="exportSketch">Export sketch</button>
+            <button class="cmd" title="The served record with the authored keys baked in, as an Import-compatible JSON" @click="exportRecord">Export record</button>
             <label class="cmd" style="cursor:pointer">Import sketch<input type="file" accept="application/json,.json" style="display:none" @change="onSketchFile" /></label>
             <button class="cmd" title="Shift every key at or after this frame one frame right" @click="insertFrame">Insert frame</button>
             <button class="cmd" title="Drop this frame's key and shift later keys left" @click="cutFrame">Cut frame</button>
