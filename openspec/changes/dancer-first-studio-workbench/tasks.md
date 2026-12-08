@@ -6,6 +6,8 @@
   - evidence: `apps/studio/vite.config.ts`; token + Timeline/ForceGrid/CopCanvas/FrameMarkers/MuReqChart stories
 - [x] 1.3 Hono/Bun gateway on `8788` proxying `bf serve` (`/health`, `/api/records/*`, `/api/solve`, `/records.json`)
   - evidence: `curl :8788/health` → `{"ok":true,"service":"breakfloor-api-gateway","bf":"http://127.0.0.1:8765"}`; `/api/solve` returns the real bf error listing known moves
+- [x] 1.4 Joint contract from the solver: bf `/rig` serves `rig.JOINTS`/`BONES`/`MASS_FRACTION`, gateway proxies `/api/rig`, and the studio renders the full 25-joint skeleton instead of a local 16-joint copy
+  - evidence: commit `1e934da`; `curl :8765/rig` → 25 joints; studio `loadRig` headless run → `joints 25 bones 24 mass 25`; `buildSkeleton` on the live payload → `bones 24 of 24 bad 0`
 
 ## 2. Dancer Keyframe Authoring & Playback
 
