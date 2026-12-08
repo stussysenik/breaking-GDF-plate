@@ -28,5 +28,16 @@ export function bakeKeys(record: RecordItem, keys: Map<number, number[][]>): Bak
     out[f] = pose.map((q) => q.slice());
     baked++;
   }
-  return { text: JSON.stringify({ records: [{ ...record, keypoints: out }] }), baked, skipped };
+  const outRec: RecordItem = { ...record, keypoints: out };
+  // Baked keys change the motion, so the record's physics-derived fields no
+  // longer describe it. They are dropped and the gate says why, exactly like
+  // legacy's duplicateMove marks an unsolved move; no number is kept that was
+  // computed for a different motion.
+  if (baked) {
+    delete outRec.force;
+    delete outRec.dcop;
+    delete outRec.mu_req;
+    outRec.gates = { gate1: { status: "MOTION", reason: "authored keys baked; physics not re-run" } };
+  }
+  return { text: JSON.stringify({ records: [outRec] }), baked, skipped };
 }

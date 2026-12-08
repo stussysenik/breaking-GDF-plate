@@ -1381,3 +1381,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `sketch.ts` `sketchRigError`: a sketch is applied into the live rig, so its joint list (when present) and every key's row count must match the rig; refusal names the counts or the key, and nothing is remapped by index
 - `App.vue` `onSketchFile` refuses with that reason instead of importing
 - Headless 8/8; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.17: export honesty
+
+- `bake.ts`: when a key is baked, `force`/`dcop`/`mu_req` are deleted and `gates.gate1` becomes `MOTION · authored keys baked; physics not re-run`; the same convention legacy's `duplicateMove` uses for an unsolved move
+- Unbaked and all-skipped exports keep the source physics untouched
+- Headless 14/14; typecheck, build and build-storybook pass
