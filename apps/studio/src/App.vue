@@ -437,6 +437,12 @@ function toggleLock() {
   lockNote.value = stage.toggleLocks();
   locked.value = stage.lockedJoints();
 }
+// Legacy setCurve: the selected joints' tween curve; smooth is the default.
+const CURVES = ["smooth", "linear", "in", "out", "auto"] as const;
+const curveNote = ref("");
+function setCurve(c: (typeof CURVES)[number]) {
+  curveNote.value = stage.setCurve(c);
+}
 
 let poll = 0;
 onMounted(async () => {
@@ -561,6 +567,11 @@ onBeforeUnmount(() => {
             <div style="display:flex;gap:6px;align-items:center">
               <button class="cmd" :aria-pressed="locked.includes(joint)" @click="toggleLock">{{ locked.includes(joint) ? 'Unlock' : 'Lock' }}</button>
               <span class="muted">{{ lockNote || (locked.length ? `locked: ${locked.join(', ')}` : 'no locks') }}</span>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <span class="muted">Ease</span>
+              <button v-for="c in CURVES" :key="c" class="cmd" :aria-pressed="(stage.curveOf(joint) ?? 'smooth') === c" @click="setCurve(c)">{{ c }}</button>
+              <span class="muted">{{ curveNote }}</span>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <button class="cmd" @click="nudge(0,-10)">X-</button><button class="cmd" @click="nudge(0,10)">X+</button>

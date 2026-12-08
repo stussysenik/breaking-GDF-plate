@@ -10,8 +10,40 @@ export const EASES: Record<EaseName, (t: number) => number> = {
   out: (t) => 1 - (1 - t) * (1 - t),
 };
 
+export type CurveName = EaseName | "auto";
+export type CurveMap = ReadonlyMap<number, CurveName>;
+
 export function easeAt(name: EaseName | undefined, t: number): number {
   return (EASES[name ?? "smooth"] ?? EASES.smooth)(t);
+}
+
+// One in-between frame between keys a@fa and b@fb, joint by joint, the way the
+// workbench tweens: a joint's own curve decides, "auto" is a C1 Hermite whose
+// tangents come from the neighbouring keys, and everything else is its ease.
+export function tweenPose(
+  a: number[][],
+  b: number[][],
+  prev: number[][] | null,
+  next: number[][] | null,
+  fa: number,
+  fb: number,
+  prevFrame: number,
+  nextFrame: number,
+  frame: number,
+  curves?: CurveMap,
+): number[][] {
+  const t = (frame - fa) / (fb - fa);
+  const h = fb - fa;
+  return a.map((pa, j) => {
+    const pb = b[j] ?? pa;
+    if (curves?.get(j) === "auto") {
+      const ma = prev ? slope(prev[j] ?? pa, pb, prevFrame, fb) : slope(pa, pb, fa, fb);
+      const mb = next ? slope(pa, next[j] ?? pb, fa, nextFrame) : slope(pa, pb, fa, fb);
+      return hermiteAt(pa, pb, ma, mb, h, t);
+    }
+    const e = easeAt(curves?.get(j) as EaseName | undefined, t);
+    return pa.map((v, ax) => v + (pb[ax] - v) * e);
+  });
 }
 
 // Cubic Hermite basis: positions pa/pb with tangents ma/mb over span h at t.

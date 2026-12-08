@@ -1393,3 +1393,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/engine/easing.ts`: the legacy workbench's easing functions (smoothstep default, linear, in, out) plus its cubic Hermite basis and Catmull-Rom slope, as pure math
 - `stage.ts` `poseAt`: between keys the pose is now smoothstep instead of linear, matching legacy's default; the per-joint curve storage is not ported yet
 - Headless 16/16; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.19: per-joint easing
+
+- `easing.ts` `tweenPose`: the legacy tween loop as one pure function — each joint's own curve decides, `auto` is the C1 Hermite with Catmull-Rom tangents from the neighbouring keys (one-sided at the ends)
+- `stage.ts`: `curves` map lives beside the keys, is part of every undo snapshot, clears on record load, and `setCurve`/`curveOf` expose it; persisted history stays keys-only by design, so a reload hydrates curves empty
+- `App.vue`: Ease buttons (smooth, linear, in, out, auto) for the selected joint
+- Headless 10/10; typecheck, build and build-storybook pass

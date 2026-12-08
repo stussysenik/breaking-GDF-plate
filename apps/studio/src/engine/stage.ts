@@ -9,7 +9,7 @@ import { plantRuns } from "./plant";
 import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, repeatSpan as repeatSpanKeys, retimeKeys, trimCheck } from "./frames";
 import { mirrorKeys, mirrorPose } from "./mirror";
 import { cameraFor, VIEW_PRESETS, type ViewName } from "./views";
-import { EASES } from "./easing";
+import { tweenPose, type CurveName } from "./easing";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[] };
@@ -59,6 +59,8 @@ export type Stage = {
   toggleJoint: (j: number) => void;
   toggleLocks: () => string;
   lockedJoints: () => number[];
+  setCurve: (name: CurveName | null) => string;
+  curveOf: (j: number) => CurveName | undefined;
   smoothSelected: () => string;
   plantSelected: () => string;
   destroy: () => void;
@@ -269,6 +271,8 @@ export function createStage(): Stage {
   let last = 0;
   let host: HTMLElement | null = null;
   const keys = new Map<number, number[][]>();
+  // Per-joint tween curve, legacy's `_curves`: absent means smooth.
+  const curves = new Map<number, CurveName>();
   let skeleton: Bone[] = [];
   let jointNames: string[] = [];
   let rigBaseMm = 0;
@@ -325,11 +329,10 @@ export function createStage(): Stage {
     for (const k of sorted) { if (k <= i) lo = k; if (k >= i && hi < 0) hi = k; }
     if (lo < 0 || hi < 0 || lo === hi) return recordPose(i);
     const a = keys.get(lo)!, b = keys.get(hi)!;
-    const t = (i - lo) / (hi - lo);
-    // Legacy's default is smoothstep per joint; a linear tween stalls at the
-    // keys, the eased one carries velocity through them.
-    const e = EASES.smooth(t);
-    return a.map((p, j) => p.map((v, ax) => v + ((b[j]?.[ax] ?? v) - v) * e));
+    const at = sorted.indexOf(lo);
+    const prev = at > 0 ? keys.get(sorted[at - 1]) ?? null : null;
+    const next = at + 2 < sorted.length ? keys.get(sorted[at + 2]) ?? null : null;
+    return tweenPose(a, b, prev, next, lo, hi, sorted[at - 1] ?? lo, sorted[at + 2] ?? hi, i, curves);
   }
   function refreshWorking() { working = poseAt(frame); }
   function replaceKeys(next: Map<number, number[][]>) {
@@ -340,12 +343,12 @@ export function createStage(): Stage {
   // Undo is snapshot-based: keys and the working pose are small (25 joints), so a
   // full copy per edit is cheaper than tracking deltas. One checkpoint per drag
   // gesture; rapid same-label edits coalesce so a slider drag is one step.
-  type EditState = { keys: Map<number, number[][]>; working: number[][] | null; frame: number };
+  type EditState = { keys: Map<number, number[][]>; curves: Map<number, CurveName>; working: number[][] | null; frame: number };
   const history = createHistory<EditState>({ now: () => performance.now() });
   function editState(): EditState {
     const k = new Map<number, number[][]>();
     keys.forEach((p, f) => k.set(f, p.map((q) => q.slice())));
-    return { keys: k, working: working ? clonePose(working) : null, frame };
+    return { keys: k, curves: new Map(curves), working: working ? clonePose(working) : null, frame };
   }
   function checkpoint(label: string, coalesce = false) {
     history.checkpoint(editState(), label, coalesce);
@@ -353,6 +356,8 @@ export function createStage(): Stage {
   function restoreHistory(e: HistoryEntry<EditState>) {
     keys.clear();
     e.state.keys.forEach((p, f) => keys.set(f, p.map((q) => q.slice())));
+    curves.clear();
+    e.state.curves.forEach((c, j) => curves.set(j, c));
     frame = e.state.frame;
     refreshLoop();
     working = e.state.working ? clonePose(e.state.working) : null;
@@ -545,7 +550,7 @@ export function createStage(): Stage {
       refreshScale();
       show();
     },
-    load(b, id) { bundle = b; rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null; frame = 0; last = 0; totalOverride = null; keys.clear(); refreshScale(); drawDeck(); refreshWorking(); if (working) keys.set(0, clonePose(working)); show(); },
+    load(b, id) { bundle = b; rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null; frame = 0; last = 0; totalOverride = null; keys.clear(); curves.clear(); refreshScale(); drawDeck(); refreshWorking(); if (working) keys.set(0, clonePose(working)); show(); },
     setFrame(i) { frame = Math.max(0, Math.min(Math.max(0, getTotal() - 1), i)); refreshWorking(); show(); },
     play() { if (playing || getTotal() < 2) return; playing = true; last = 0; raf = requestAnimationFrame(tick); },
     pause() { playing = false; if (raf) cancelAnimationFrame(raf); raf = 0; },
@@ -737,7 +742,7 @@ export function createStage(): Stage {
       if (!entries.length) return 0;
       history.hydrate(entries.map((e) => ({
         label: e.label,
-        state: { keys: new Map(e.keys.map((k) => [k.frame, k.pose.map((q) => q.slice())])), working: null, frame: e.frame },
+        state: { keys: new Map(e.keys.map((k) => [k.frame, k.pose.map((q) => q.slice())])), curves: new Map(), working: null, frame: e.frame },
       })));
       return entries.length;
     },
@@ -753,6 +758,20 @@ export function createStage(): Stage {
       return `${on ? "locked" : "unlocked"} ${n} joint${n === 1 ? "" : "s"}`;
     },
     lockedJoints: () => selection.locks.slice(),
+    // Legacy curveFor: smooth is the default and clears the entry.
+    setCurve: (name) => {
+      if (!selection.targets.length) return "select a joint first";
+      checkpoint("ease");
+      for (const j of selection.targets) {
+        if (name === null || name === "smooth") curves.delete(j);
+        else curves.set(j, name);
+      }
+      refreshWorking();
+      show();
+      const n = selection.targets.length;
+      return `ease ${name ?? "smooth"} · ${n} joint${n === 1 ? "" : "s"}`;
+    },
+    curveOf: (j) => curves.get(j),
     smoothSelected: () => {
       const sel = selNow();
       if (sel < 0) return "select a joint first";
