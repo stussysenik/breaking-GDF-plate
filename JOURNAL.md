@@ -1331,3 +1331,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `stage.ts`: `exportHistory`/`importHistory` (`HistorySnapshot`); the working pose is re-derived from the frame on the first restore instead of stored twice
 - `App.vue`: `keepEdits` saves keys and history, `restoreEdits` restores keys then hydrates history, both refused by name on a rig mismatch
 - Headless 6/6 (history) + 15/15 (history store); typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.10: workspace backup and restore
+
+- `apps/studio/src/engine/workspace.ts`: one envelope `breakfloor.workspace` v1 over per-record edits, their undo histories, the pose shelf and the autosaved sketch. Injectable storage, like every other store
+- Ids come from the storage keys; each entry is re-parsed by the same parser its store uses on read (`parseStoredEdit`/`parseStoredHistory` now exported), so a backup can never write something a reload would reject
+- `parseWorkspace` validates the whole file before `restoreWorkspace` writes anything; restore overwrites only the keys named in the backup and leaves unrelated keys alone
+- `App.vue`: Backup downloads the envelope, Restore backup applies it and then re-reads the pose shelf and the current record
+- `poses.ts` `savePoses` now returns false without storage instead of reporting a write that never happened
+- Headless 21/21; typecheck, build and build-storybook pass

@@ -22,8 +22,9 @@ export function loadPoses(store: Storage | null = typeof localStorage === "undef
 }
 
 export function savePoses(items: SavedPose[], store: Storage | null = typeof localStorage === "undefined" ? null : localStorage): boolean {
+  if (!store) return false;
   try {
-    store?.setItem(POSES_KEY, JSON.stringify(items));
+    store.setItem(POSES_KEY, JSON.stringify(items));
     return true;
   } catch {
     return false;

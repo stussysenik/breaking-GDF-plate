@@ -9,6 +9,7 @@ import { loadBundle, loadRig } from "./engine/load";
 import { solveRecord } from "./engine/evaluate";
 import { autosaveSketch, clearAutosave, parseSketch, restoreSketch, type Sketch } from "./engine/sketch";
 import { loadPoses, poseDeltas, savePoses, type SavedPose } from "./engine/poses";
+import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/workspace";
 import { editsMatchJoints, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
 import { intake, isTextIntake } from "./engine/intake";
 import CopCanvas from "./components/CopCanvas.vue";
@@ -365,6 +366,29 @@ function exportSketch() {
   a.click();
   URL.revokeObjectURL(url);
 }
+function backupWorkspace() {
+  const url = URL.createObjectURL(new Blob([exportWorkspace()], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `breakfloor-workspace-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+// The backup is applied only after the whole envelope validates; the current
+// record then re-reads what was just written instead of waiting for a reload.
+function onWorkspaceFile(e: Event) {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (!f) return;
+  f.text().then((text) => {
+    const r = parseWorkspace(text);
+    if (!r.ok) { evalNote.value = `workspace: ${r.error}`; return; }
+    const n = restoreWorkspace(r.workspace);
+    poseShelf.value = loadPoses();
+    if (selectedId.value) restoreEdits(selectedId.value);
+    evalNote.value = `workspace: ${n.edits} records · ${n.history} histories · ${n.poses} poses${n.sketch ? " · sketch" : ""}`;
+    syncTransport();
+  });
+}
 function setJoint(axis: 0|1|2, value: number) {
   actor.send({ type: "EDIT_KEYFRAME" });
   stage.setJoint(joint.value, axis, value);
@@ -561,6 +585,8 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="redo">Redo</button>
             <button class="cmd" @click="exportSketch">Export sketch</button>
             <label class="cmd" style="cursor:pointer">Import sketch<input type="file" accept="application/json,.json" style="display:none" @change="onSketchFile" /></label>
+            <button class="cmd" title="Every record's edits, undo history, poses and autosaved sketch as one JSON file" @click="backupWorkspace">Backup</button>
+            <label class="cmd" style="cursor:pointer">Restore backup<input type="file" accept="application/json,.json" style="display:none" @change="onWorkspaceFile" /></label>
           </div>
           <div style="margin-top:12px; max-width:340px">
             <div class="muted" style="margin-bottom:6px">Saved poses · insert at the current frame as one undoable edit</div>

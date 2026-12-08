@@ -29,15 +29,17 @@ const defaultStore = (): Storage | null => (typeof localStorage === "undefined" 
 // null, which the caller treats as "nothing stored", never as an empty edit.
 // A key whose pose does not have one triple per stored joint is malformed too:
 // it was authored on another rig.
+export function parseStoredEdit(v: unknown): StoredEdit | null {
+  if (!isEnvelope(v)) return null;
+  const joints = v.joints;
+  const keys = v.keys.filter((k): k is KeyEdit => isKeyEdit(k) && k.pose.length === joints.length);
+  return keys.length ? { joints, keys } : null;
+}
+
 export function loadEdits(id: string, store: Storage | null = defaultStore()): StoredEdit | null {
   try {
     const raw = store?.getItem(editKey(id));
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    if (!isEnvelope(parsed)) return null;
-    const joints = parsed.joints;
-    const keys = parsed.keys.filter((k): k is KeyEdit => isKeyEdit(k) && k.pose.length === joints.length);
-    return keys.length ? { joints, keys } : null;
+    return raw ? parseStoredEdit(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
@@ -87,17 +89,19 @@ const isHistoryEnvelope = (v: unknown): v is { joints: string[]; entries: unknow
   return !!e && typeof e === "object" && Array.isArray(e.joints) && e.joints.every((j) => typeof j === "string") && Array.isArray(e.entries);
 };
 
+export function parseStoredHistory(v: unknown): StoredHistory | null {
+  if (!isHistoryEnvelope(v)) return null;
+  const joints = v.joints;
+  const entries = v.entries
+    .filter((e): e is StoredHistoryEntry => isHistoryEntry(e, joints.length))
+    .slice(-MAX_HISTORY_ENTRIES);
+  return entries.length ? { joints, entries } : null;
+}
+
 export function loadHistory(id: string, store: Storage | null = defaultStore()): StoredHistory | null {
   try {
     const raw = store?.getItem(historyKey(id));
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    if (!isHistoryEnvelope(parsed)) return null;
-    const joints = parsed.joints;
-    const entries = parsed.entries
-      .filter((e): e is StoredHistoryEntry => isHistoryEntry(e, joints.length))
-      .slice(-MAX_HISTORY_ENTRIES);
-    return entries.length ? { joints, entries } : null;
+    return raw ? parseStoredHistory(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
