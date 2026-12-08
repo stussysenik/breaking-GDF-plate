@@ -1,9 +1,9 @@
 // Legacy deck facts (apps/web/index.html `deckFacts`): the bundle's plate
 // geometry with legacy's defaults, plus the record's peak/friction numbers
-// formatted to three places or honestly said to be absent. Pure so the
-// panels render exactly what the helpers return, and split by meaning so
-// each fact has one home: geometry in the hardware block, loads in
-// diagnostics.
+// formatted to three places or honestly said to be absent, plus the legacy
+// rig camera rows. Pure so the panels render exactly what the helpers
+// return, and split by meaning so each fact has one home: geometry in the
+// hardware block, loads in diagnostics, cameras in the rig view.
 import type { Bundle, RecordItem } from "../../../../packages/contracts/src/index";
 
 type G1 = Record<string, number | string>;
@@ -29,6 +29,23 @@ export function loadFacts(r: RecordItem | null | undefined): [string, string][] 
       ? `${Number(g1.friction_req).toFixed(3)} / mu ${g1.friction ?? "—"}`
       : "not in record"],
   ];
+}
+
+// Legacy renderRig camera rows (apps/web/index.html:4055-4061), with one
+// correction: the served payload keeps K and t on the record (solve.py), not
+// the bundle, so the honest missing-noun is the record. The rest of legacy's
+// rig facts panel duplicates the hardware block and is not repeated here.
+type CameraRecord = { K?: number[][][]; t?: number[][] };
+
+export function cameraFacts(r: RecordItem | null | undefined): [string, string][] {
+  const c = (r || {}) as RecordItem & CameraRecord;
+  const K = c.K || [];
+  const t = c.t || [];
+  if (!K.length) return [["Cameras", "not in record (honest: missing)"]];
+  return K.flatMap((k, i): [string, string][] => [
+    [`Cam ${i} K[0][0]`, `${k?.[0]?.[0] ?? "—"}`],
+    [`Cam ${i} t`, (t[i] || []).map((v) => Number(v).toFixed(0)).join(", ") || "—"],
+  ]);
 }
 
 // The whole legacy panel, in its order; the UI renders the parts.

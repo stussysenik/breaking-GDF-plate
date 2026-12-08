@@ -16,7 +16,7 @@ import { viewFromHash, viewPreset } from "./engine/routing";
 import { keyPath, plotScale, plotX, plotY } from "./engine/curvePlot";
 import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
-import { deckFacts, loadFacts } from "./engine/facts";
+import { cameraFacts, deckFacts, loadFacts } from "./engine/facts";
 import { recordIdentity, subjectFacts } from "./engine/subject";
 import { filterRecords, provenanceOf, regimeLabel, statusOf } from "./engine/library";
 import { shortcutFor } from "./engine/shortcuts";
@@ -919,6 +919,9 @@ onBeforeUnmount(() => {
           <span>Bones</span><span class="tabular">{{ rig?.bones?.length ?? '—' }}</span>
           <span>Base height</span><span class="tabular">{{ rig?.base_height_mm ?? '—' }} mm</span>
           <span>Mass fractions</span><span class="tabular">{{ rig?.mass_fraction?.length ?? '—' }}</span>
+          <template v-for="[k, v] in cameraFacts(selected)" :key="k">
+            <span>{{ k }}</span><span class="tabular">{{ v }}</span>
+          </template>
         </div>
         <div class="muted" style="margin-top:8px">Joint order (index = keypoint row) · served mass vs declared render radius:</div>
         <div class="rigtable">

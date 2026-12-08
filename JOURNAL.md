@@ -1553,3 +1553,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `curvePlot.ts`: `plotScale`, `plotX`, `plotY`, `keyPath` ported from legacy `curvePanel`
 - `App.vue`: the plot renders under the Ease row from authored keys only (no dense-curve claim)
 - Headless 21/21; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.44: rig camera rows
+
+- `facts.ts`: `cameraFacts` ported from legacy `renderRig`; K/t read from the record where the solver actually puts them
+- `App.vue`: the Rig view shows the camera rows
+- Headless 14/14; facts check still 25/25; typecheck, build and build-storybook pass
