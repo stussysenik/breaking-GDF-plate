@@ -1565,3 +1565,8 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `intake.ts`: `fileMeta` ports legacy's import panel rows; `liftNote` says what happens per kind honestly
 - `App.vue`: one `importMeta` table replaces the three inline rows
 - Headless 22/22; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.46: library empty state
+
+- `App.vue`: the library list says `no moves` when the filter matches nothing (legacy `apps/web/index.html:3784`)
+- Typecheck, build and build-storybook pass

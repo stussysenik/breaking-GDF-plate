@@ -797,6 +797,7 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="openRecord(r,'studio')">Studio</button>
             <button class="cmd" @click="openRecord(r,'diagnostics')">Diagnostics</button>
           </div>
+          <div v-if="!filtered.length" class="muted">no moves</div>
         </div>
       </div>
     </main>
