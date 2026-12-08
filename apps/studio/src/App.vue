@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { createActor } from "xstate";
+import { Effect } from "effect";
 import { createStage } from "./engine/stage";
 import { transportMachine } from "./machines/transport";
+import { loadBundle } from "./engine/load";
 import type { Bundle, RecordItem } from "../../../packages/contracts/src/index";
 
 const views = ["studio", "library", "deck", "diagnostics", "import", "rig"] as const;
@@ -97,16 +99,17 @@ onMounted(async () => {
   if (stageEl.value) {
     stage.mount(stageEl.value);
   }
-  try {
-    const res = await fetch("/records.json");
-    if (!res.ok) throw new Error(`records.json ${res.status}`);
-    bundle.value = (await res.json()) as Bundle;
-    selectedId.value = bundle.value.records[0]?.id ?? "";
-    if (bundle.value) stage.load(bundle.value, selectedId.value);
-    syncTransport();
-  } catch (e) {
-    err.value = e instanceof Error ? e.message : String(e);
-  }
+  await Effect.runPromise(
+    Effect.match(loadBundle(), {
+      onFailure: (e) => { err.value = e.message; },
+      onSuccess: (b) => {
+        bundle.value = b;
+        selectedId.value = b.records[0]?.id ?? "";
+        stage.load(b, selectedId.value);
+        syncTransport();
+      },
+    }),
+  );
   poll = window.setInterval(() => {
     frame.value = stage.getFrame();
     total.value = stage.getTotal();
