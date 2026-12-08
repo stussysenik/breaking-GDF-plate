@@ -1528,3 +1528,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `library.ts`: `statusOf` and `provenanceOf` ported verbatim from legacy's `renderLibrary`
 - `App.vue`: the id-prefix provenance heuristic is deleted; the dot honours the validated/MOTION fallback
 - Headless 37/37; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.40: deck facts
+
+- `facts.ts`: `recordFacts` ports legacy's seven deck/peak/friction rows
+- `App.vue`: the diagnostics panel renders them; the duplicated raw number rows are gone
+- Headless 21/21; typecheck, build and build-storybook pass

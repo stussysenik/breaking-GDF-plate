@@ -14,6 +14,7 @@ import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/work
 import { VIEW_PRESETS, type ViewName } from "./engine/views";
 import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
+import { recordFacts } from "./engine/facts";
 import { filterRecords, provenanceOf, regimeLabel, statusOf } from "./engine/library";
 import { shortcutFor } from "./engine/shortcuts";
 import { jointDelta } from "./engine/joints";
@@ -816,6 +817,9 @@ onBeforeUnmount(() => {
         <div class="kv">
           <span>Record</span><span>{{ selected?.id ?? '—' }}</span>
           <span>Provenance</span><span>{{ provenance(selected) }}</span>
+          <template v-for="[k, v] in recordFacts(bundle, selected)" :key="k">
+            <span>{{ k }}</span><span class="tabular">{{ v }}</span>
+          </template>
           <span>Gate 1</span><span>{{ selected?.gates?.gate1?.status ?? 'not recorded' }}</span>
           <span>Gate 1 reason</span><span>{{ selected?.gates?.gate1?.reason ?? '—' }}</span>
           <span>Gate 2</span><span>{{ selected?.gates?.gate2?.status ?? 'not recorded' }}</span>
@@ -824,8 +828,6 @@ onBeforeUnmount(() => {
           <span>dcop_err_mm</span><span class="tabular">{{ (selected?.gates?.gate1?.numbers as any)?.dcop_err_mm ?? '—' }}</span>
           <span>ROM violations</span><span class="tabular">{{ (selected?.gates?.gate1?.numbers as any)?.rom_violations ?? '—' }}</span>
           <span>Unsupported frames (count)</span><span class="tabular">{{ (selected?.gates?.gate1?.numbers as any)?.unsupported_frames ?? '—' }}</span>
-          <span>Peak BW</span><span class="tabular">{{ (selected?.gates?.gate1?.numbers as any)?.peak_bw ?? '—' }}</span>
-          <span>Friction req / μ</span><span class="tabular">{{ (selected?.gates?.gate1?.numbers as any)?.friction_req ?? '—' }} / {{ (selected?.gates?.gate1?.numbers as any)?.friction ?? '—' }}</span>
           <span>Cross-check</span><span>{{ (selected?.gates?.gate1?.numbers as any)?.cross_check ?? '—' }}</span>
         </div>
         <div class="muted" style="margin-top:10px">Honest: per-frame support flags and world-force vector mapping are not stored in record.</div>
