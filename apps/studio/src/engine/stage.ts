@@ -38,13 +38,13 @@ const JOINT_R: Record<string, number> = {
   l_hip: 26, l_knee: 20, l_ankle: 14, l_heel: 10, l_toe: 10,
   r_hip: 26, r_knee: 20, r_ankle: 14, r_heel: 10, r_toe: 10,
 };
-type Bone = { a: number; b: number; r: number };
+type Bone = { a: number; b: number };
 
 // Pure mapping from the solver rig contract to renderable bone edges.
 export function buildSkeleton(rig: Rig): Bone[] {
   const idx = new Map(rig.joints.map((n, i) => [n, i]));
   return rig.bones
-    .map(([a, b]) => ({ a: idx.get(a) ?? -1, b: idx.get(b) ?? -1, r: JOINT_R[b] ?? 16 }))
+    .map(([a, b]) => ({ a: idx.get(a) ?? -1, b: idx.get(b) ?? -1 }))
     .filter((x) => x.a >= 0 && x.b >= 0);
 }
 
@@ -75,6 +75,13 @@ export function createStage(): Stage {
   const keys = new Map<number, number[][]>();
   let skeleton: Bone[] = [];
   let jointNames: string[] = [];
+  let rigBaseMm = 0;
+  // Mesh radii follow the subject's solved height, never a fixed 1.75 m body.
+  let bodyScale = 1;
+  const jointRadius = (i: number) => (JOINT_R[jointNames[i] ?? ""] ?? 16) * bodyScale;
+  function refreshScale() {
+    bodyScale = rec?.height_mm && rigBaseMm ? rec.height_mm / rigBaseMm : 1;
+  }
   let tween = false;
   let working: number[][] | null = null;
   let clip: number[][] | null = null;
@@ -125,13 +132,14 @@ export function createStage(): Stage {
   }
   function refreshWorking() { working = poseAt(frame); }
 
-  function limb(a: number[], b: number[], radius: number, color: number, opacity: number) {
+  function limb(a: number[], b: number[], rA: number, rB: number, color: number, opacity: number) {
     const va = new THREE.Vector3(a[0], a[1], a[2]);
     const vb = new THREE.Vector3(b[0], b[1], b[2]);
     const v = new THREE.Vector3().subVectors(vb, va);
     const len = v.length();
     if (len < 0.001) return null;
-    const geo = new THREE.CylinderGeometry(radius * 0.72, radius, len, 8, 1);
+    // +Y maps to a->b, so the top cap is the b end: taper proximal thick to distal thin.
+    const geo = new THREE.CylinderGeometry(rB, rA, len, 10, 1);
     const mat = new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.55, metalness: 0.05 });
     const mesh = new THREE.Mesh(geo, mat);
     const mid = new THREE.Vector3().addVectors(va, vb).multiplyScalar(0.5);
@@ -144,10 +152,10 @@ export function createStage(): Stage {
     target.clear();
     const pts = pose;
     if (!pts) return;
-    for (const { a, b, r } of skeleton) {
+    for (const { a, b } of skeleton) {
       const pa = pts[a], pb = pts[b];
       if (!pa || !pb) continue;
-      const m = limb(pa, pb, r, color, opacity);
+      const m = limb(pa, pb, jointRadius(a), jointRadius(b), color, opacity);
       if (m) target.add(m);
     }
     // torso/hip volume
@@ -156,7 +164,7 @@ export function createStage(): Stage {
     if (hip && chest) {
       const mid = [(hip[0]+chest[0])/2,(hip[1]+chest[1])/2,(hip[2]+chest[2])/2];
       const torso = new THREE.Mesh(
-        new THREE.SphereGeometry(70, 12, 10),
+        new THREE.SphereGeometry(70 * bodyScale, 12, 10),
         new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.6, metalness: 0.03 }),
       );
       torso.scale.set(0.85, 0.55, 1.15);
@@ -166,7 +174,7 @@ export function createStage(): Stage {
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
       if (!p) continue;
-      const jr = JOINT_R[jointNames[i] ?? ""] ?? 16;
+      const jr = jointRadius(i);
       const joint = new THREE.Mesh(
         new THREE.SphereGeometry(jr, 10, 10),
         new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.45, metalness: 0.04 }),
@@ -276,9 +284,11 @@ export function createStage(): Stage {
     setRig(r) {
       jointNames = r.joints;
       skeleton = buildSkeleton(r);
+      rigBaseMm = r.base_height_mm ?? 0;
+      refreshScale();
       show();
     },
-    load(b, id) { bundle = b; rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null; frame = 0; last = 0; keys.clear(); drawDeck(); refreshWorking(); if (working) keys.set(0, clonePose(working)); show(); },
+    load(b, id) { bundle = b; rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null; frame = 0; last = 0; keys.clear(); refreshScale(); drawDeck(); refreshWorking(); if (working) keys.set(0, clonePose(working)); show(); },
     setFrame(i) { frame = Math.max(0, Math.min(Math.max(0, getTotal() - 1), i)); refreshWorking(); show(); },
     play() { if (playing || getTotal() < 2) return; playing = true; last = 0; raf = requestAnimationFrame(tick); },
     pause() { playing = false; if (raf) cancelAnimationFrame(raf); raf = 0; },

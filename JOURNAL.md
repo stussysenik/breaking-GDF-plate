@@ -1180,3 +1180,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - The Deck view's WebGL placeholder is gone: the single stage instance is now mounted into whichever view container is active (`stageEl` in Studio, `deckEl` in Deck) after `nextTick`, with play/step controls wired to the shared transport
 - Returning to Studio no longer calls `stage.load()`, which used to clear keyframes on navigation; the stage keeps pose, keys and frame
 - Verified headlessly: `pnpm --filter @breakfloor/studio typecheck`, `build` (vite) and `build-storybook` all pass; the live look remains an owner visual gate
+
+## 2026-12-08 — Figure proportions in the render layer
+
+- Limb taper was inverted: the cylinder's full radius sat on the distal joint, so a thigh was thinner at the hip than at the knee. `limb()` now takes both end radii (`CylinderGeometry(rB, rA, …)`, +Y maps a→b) and draws proximal thick → distal thin from the solver rig's joint names
+- Mesh radii and the torso volume now scale with the record's `height_mm` against `bf`'s `BASE_HEIGHT_MM` (1750), so a 1.55 m and a 2.05 m subject get proportionally sized meshes instead of a fixed 1.75 m body; `rig.py` is untouched
+- Verified headlessly: typecheck, vite build, Storybook build; `buildSkeleton` on the live `/rig` payload → 24 of 24 bones mapped, 0 bad, base 1750 mm. The rendered look is an owner visual gate
