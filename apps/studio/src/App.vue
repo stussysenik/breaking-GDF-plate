@@ -1,23 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
-
-type Gate = { status?: string; reason?: string; numbers?: Record<string, unknown> };
-type RecordItem = {
-  id: string;
-  name?: string;
-  tags?: string[];
-  frames?: number;
-  fps?: number;
-  mass_kg?: number;
-  height_mm?: number;
-  license?: string;
-  gates?: { gate1?: Gate; gate2?: Gate; gate3?: Gate };
-  keypoints?: unknown[];
-  force?: unknown[];
-  dcop?: unknown[];
-  mu_req?: number[];
-};
-type Bundle = { source?: string; deck_mm?: number; tile_pitch_mm?: number; cell_offset_mm?: number; channel_order?: string[]; records: RecordItem[] };
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { createActor } from "xstate";
+import { createStage } from "./engine/stage";
+import { transportMachine } from "./machines/transport";
+import type { Bundle, RecordItem } from "../../../packages/contracts/src/index";
 
 const views = ["studio", "library", "deck", "diagnostics", "import", "rig"] as const;
 type View = (typeof views)[number];
@@ -27,10 +13,19 @@ const selectedId = ref<string>("");
 const libFilter = ref<"all" | "up" | "down">("all");
 const err = ref<string>("");
 const theme = ref<"light" | "dark">("light");
-function toggleTheme() {
-  theme.value = theme.value === "light" ? "dark" : "light";
-  document.documentElement.dataset.theme = theme.value;
-}
+const frame = ref(0);
+const total = ref(0);
+const playing = ref(false);
+const stageEl = ref<HTMLElement | null>(null);
+
+const stage = createStage();
+const actor = createActor(transportMachine);
+actor.subscribe((snap) => {
+  playing.value = snap.matches("playing");
+  frame.value = snap.context.frame;
+  total.value = snap.context.total;
+});
+actor.start();
 
 const records = computed(() => bundle.value?.records ?? []);
 const selected = computed(() => records.value.find((r) => r.id === selectedId.value) ?? records.value[0] ?? null);
@@ -56,20 +51,83 @@ function regime(r: RecordItem): string {
   const name = (r.name || r.id).toLowerCase();
   return /windmill|flare|airflare|freeze|chair|baby|1990|halo|headspin/.test(name) ? "downward / inverted" : "upward groove";
 }
+function toggleTheme() {
+  theme.value = theme.value === "light" ? "dark" : "light";
+  document.documentElement.dataset.theme = theme.value;
+}
+function syncTransport() {
+  total.value = stage.getTotal();
+  frame.value = stage.getFrame();
+}
 function openRecord(r: RecordItem, to: View) {
   selectedId.value = r.id;
+  if (bundle.value) stage.load(bundle.value, r.id);
+  syncTransport();
   view.value = to;
 }
+function playPause() {
+  if (stage.isPlaying()) {
+    stage.pause();
+    actor.send({ type: "PAUSE" });
+  } else {
+    stage.play();
+    actor.send({ type: "PLAY" });
+  }
+  syncTransport();
+}
+function step(dir: number) {
+  stage.pause();
+  actor.send({ type: "PAUSE" });
+  stage.setFrame(stage.getFrame() + dir);
+  actor.send({ type: "SCRUB", frame: stage.getFrame() });
+  actor.send({ type: "SCRUB_END" });
+  syncTransport();
+}
+function scrubTo(e: Event) {
+  const v = Number((e.target as HTMLInputElement).value);
+  stage.pause();
+  actor.send({ type: "SCRUB", frame: v });
+  stage.setFrame(v);
+  actor.send({ type: "SCRUB_END" });
+  syncTransport();
+}
 
+let poll = 0;
 onMounted(async () => {
+  if (stageEl.value) {
+    stage.mount(stageEl.value);
+  }
   try {
     const res = await fetch("/records.json");
     if (!res.ok) throw new Error(`records.json ${res.status}`);
     bundle.value = (await res.json()) as Bundle;
     selectedId.value = bundle.value.records[0]?.id ?? "";
+    if (bundle.value) stage.load(bundle.value, selectedId.value);
+    syncTransport();
   } catch (e) {
     err.value = e instanceof Error ? e.message : String(e);
   }
+  poll = window.setInterval(() => {
+    frame.value = stage.getFrame();
+    total.value = stage.getTotal();
+    playing.value = stage.isPlaying();
+  }, 100);
+});
+
+watch(view, (v) => {
+  if (v === "studio" && stageEl.value) {
+    // remount into the studio container
+    stage.mount(stageEl.value);
+    if (bundle.value) stage.load(bundle.value, selectedId.value);
+    stage.setFrame(frame.value);
+    stage.resize();
+  }
+});
+
+onBeforeUnmount(() => {
+  window.clearInterval(poll);
+  stage.destroy();
+  actor.stop();
 });
 </script>
 
@@ -98,28 +156,19 @@ onMounted(async () => {
       </div>
     </header>
 
-    <main v-if="view === 'studio'" class="studio">
+    <main v-show="view === 'studio'" class="studio">
       <section class="stage block">
         <div class="block-head">
           <h2>Studio · Upward-Facing Groove / Keyframe Authoring</h2>
           <span class="muted">human-proportioned figure · onion-skin ghost · 3x3 force deck</span>
         </div>
-        <div class="stage-box">
-          <div class="stage-placeholder">
-            <div class="big">3D Stage (Three.js engine module)</div>
-            <div class="muted">Port target: <code>apps/studio/src/engine/</code> keeps rAF/timeline; Vue owns chrome/state.</div>
-            <div class="muted">Legacy workbench: <code>apps/web/index.html</code> (served by <code>bf serve</code>).</div>
-          </div>
-        </div>
+        <div ref="stageEl" class="stage-box"></div>
         <div class="transport">
-          <button class="cmd">◀</button>
-          <button class="cmd">Play</button>
-          <button class="cmd">▶</button>
-          <button class="cmd">Add key</button>
-          <div class="scrub" aria-label="Timeline">
-            <div class="scrub-fill" :style="{ width: '18%' }"></div>
-          </div>
-          <span class="muted tabular">frame 0 / {{ selected?.frames ?? 0 }}</span>
+          <button class="cmd" @click="step(-1)">◀</button>
+          <button class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
+          <button class="cmd" @click="step(1)">▶</button>
+          <input class="scrub-range" type="range" min="0" :max="Math.max(0, total - 1)" :value="frame" @input="scrubTo" />
+          <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
         </div>
       </section>
 
@@ -146,11 +195,12 @@ onMounted(async () => {
         <div class="block">
           <h2>Keyframe authoring</h2>
           <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose.</div>
+          <div class="muted" style="margin-top:8px">State: <span class="tabular">{{ playing ? 'playing' : 'idle/scrub' }}</span> (XState)</div>
         </div>
       </aside>
     </main>
 
-    <main v-else-if="view === 'library'" class="page">
+    <main v-if="view === 'library'" class="page">
       <div class="block">
         <div class="block-head">
           <h2>Library · Moves &amp; Provenance</h2>
@@ -213,7 +263,7 @@ onMounted(async () => {
       </div>
     </main>
 
-    <main v-else class="page">
+    <main v-else-if="view === 'rig'" class="page">
       <div class="block">
         <h2>CAD / hardware rig inspection</h2>
         <div class="muted">No CAD/mesh/photo assets bundled. Shows declared deck/camera constants only (honest).</div>
