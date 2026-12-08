@@ -60,6 +60,12 @@ const peakTiles = computed(() => {
 });
 const hasDcop = computed(() => !!((selected.value as any)?.dcop?.length));
 const hasForce = computed(() => !!((selected.value as any)?.force?.length));
+const frameTiles = computed(() => {
+  const r = selected.value as any;
+  const fr = r?.force?.[Math.max(0, Math.min((r?.force?.length||1)-1, frame.value))];
+  if (!fr) return Array(9).fill(null);
+  return fr.slice(0,9).map((tile: number[]) => Math.round((tile||[]).reduce((a:number,v:number)=>a+(+v||0),0)));
+});
 const filtered = computed(() =>
   records.value.filter((r) => {
     if (libFilter.value === "all") return true;
@@ -272,14 +278,14 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div class="block">
-          <h2>Tile load · N / BW (3x3)</h2>
+          <h2>Tile load · N (3x3, current frame)</h2>
           <div class="tiles">
-            <div v-for="(v, t) in peakTiles" :key="t" class="tile">
+            <div v-for="(v, t) in frameTiles" :key="t" class="tile">
               <div class="k">T0{{ t }}</div>
-              <div class="v tabular">{{ hasForce ? v + ' N' : '—' }}</div>
+              <div class="v tabular">{{ v == null ? '—' : v + ' N' }}</div>
             </div>
           </div>
-          <div class="muted" style="margin-top:8px">Peak channel-sum from record force grid (real). No invented forces.</div>
+          <div class="muted" style="margin-top:8px">Per-frame channel-sum from record force grid (real). No invented forces.</div>
         </div>
         <div class="block">
           <h2>Keyframe authoring</h2>
