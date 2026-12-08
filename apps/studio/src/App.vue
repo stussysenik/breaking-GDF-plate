@@ -288,6 +288,9 @@ function setLoop(e: Event) { loop.value = (e.target as HTMLInputElement).checked
 function setTween(e: Event) { tween.value = (e.target as HTMLInputElement).checked; stage.setTween(tween.value); }
 function resetPose() { stage.resetPose(); syncTransport(); }
 function mirrorPose() { stage.mirrorPose(); syncTransport(); }
+// Legacy S.sym toggle: drag one side, solve the other in the same gesture.
+const sym = ref(false);
+function toggleSym() { sym.value = !sym.value; stage.setSym(sym.value); }
 function mirrorAll() { evalNote.value = stage.mirrorAll(); syncTransport(); }
 const viewNames = Object.keys(VIEW_PRESETS) as ViewName[];
 function setView(n: ViewName) { stage.setView(n); }
@@ -693,6 +696,7 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="resetPose">Reset pose</button>
             <button class="cmd" @click="mirrorPose">Mirror</button>
             <button class="cmd" title="Mirror every key: l/r swap by name, x negated" @click="mirrorAll">Mirror all keys</button>
+            <button class="cmd" :aria-pressed="sym" title="A drag also solves the mirrored joint in the same gesture" @click="toggleSym">Sym {{ sym ? 'on' : 'off' }}</button>
             <button class="cmd" title="Savitzky–Golay over the key range, bone lengths kept" @click="smoothPose">Smooth</button>
             <button class="cmd" title="Snap each sliding contact run to its mean position" @click="plantPose">Plant</button>
             <button class="cmd" @click="copyKey">Copy key</button>

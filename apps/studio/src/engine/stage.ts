@@ -11,6 +11,7 @@ import { mirrorKeys, mirrorPose } from "./mirror";
 import { cameraFor, VIEW_PRESETS, type ViewName } from "./views";
 import { tweenPose, type CurveName } from "./easing";
 import { ikPlan, ikSolve } from "./ik";
+import { mirrorDeltas } from "./symmetry";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; curves?: [number, CurveName][] };
@@ -51,6 +52,8 @@ export type Stage = {
   resetPose: () => void;
   mirrorPose: () => void;
   mirrorAll: () => string;
+  setSym: (on: boolean) => void;
+  isSym: () => boolean;
   copyKey: () => boolean;
   pasteKey: () => boolean;
   exportKeys: () => { frame: number; pose: number[][] }[];
@@ -384,6 +387,8 @@ export function createStage(): Stage {
   // with its end, planned once at pointer-down like legacy's jdrag.
   let dragIk: { g: number; p: number } | null = null;
   let dragDesc: number[] = [];
+  // Legacy S.sym: a drag also solves the mirrored joint in the same gesture.
+  let symmetric = false;
   // Legacy parity: a set of targets plus locked joints, not one index.
   let selection: Selection = emptySelection;
   const selNow = () => selection.targets[selection.targets.length - 1] ?? -1;
@@ -436,18 +441,22 @@ export function createStage(): Stage {
     const dy = -(ev.clientY - lastY) * wpp;
     lastX = ev.clientX;
     lastY = ev.clientY;
+    const t = [0, 1, 2].map((a) => right.getComponent(a) * dx + up.getComponent(a) * dy);
+    let deltas: Map<number, number[]>;
     if (dragIk) {
       // Legacy IK drag: the foot or hand follows the pointer and the knee or
       // elbow bends to keep both bone lengths; the end's descendants ride.
-      const t = [0, 1, 2].map((a) => right.getComponent(a) * dx + up.getComponent(a) * dy);
-      for (const [jj, d] of ikSolve(working, dragJ, dragIk, t, dragDesc)) {
-        const q = working[jj];
-        if (q) for (let a = 0; a < 3; a++) q[a] = (q[a] || 0) + d[a];
-      }
+      deltas = ikSolve(working, dragJ, dragIk, t, dragDesc);
     } else {
-      for (let a = 0; a < 3; a++) p[a] = (p[a] || 0) + right.getComponent(a) * dx + up.getComponent(a) * dy;
+      let want = p.map((v, a) => (v || 0) + t[a]);
       const parent = parentOf(dragJ);
-      if (parent >= 0 && working[parent]) working[dragJ] = keepBoneLength(p, working[parent], dragWant);
+      if (parent >= 0 && working[parent]) want = keepBoneLength(want, working[parent], dragWant);
+      deltas = new Map([[dragJ, want.map((v, a) => v - p[a])]]);
+    }
+    if (symmetric) deltas = mirrorDeltas(working, deltas, skeleton.map((b) => [b.a, b.b] as [number, number]), jointNames);
+    for (const [jj, d] of deltas) {
+      const q = working[jj];
+      if (q) for (let a = 0; a < 3; a++) q[a] = (q[a] || 0) + d[a];
     }
     if (keys.has(frame)) keys.set(frame, clonePose(working));
     show();
@@ -741,6 +750,8 @@ export function createStage(): Stage {
       refreshWorking(); show();
       return `mirrored ${keys.size} keys`;
     },
+    setSym: (on) => { symmetric = on; },
+    isSym: () => symmetric,
     copyKey: () => {
       if (!working) return false;
       clip = clonePose(working);

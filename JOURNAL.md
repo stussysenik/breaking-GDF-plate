@@ -1466,3 +1466,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `ik.ts`: `ikPlan` carries legacy's jdrag decision (reach joint, multi-select group sorted ancestors-first, chain union) and `ikSolve` carries its per-frame math
 - `stage.ts`: pointer-down plans the drag, pointer-move applies the solve for ankle/wrist, pointer-up resets it; other joints keep the bone-length clamp
 - Headless 15/15; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.30: symmetric drag
+
+- `symmetry.ts`: `mirrorDeltas` is legacy's gesture-level symmetry, pure over a snapshot pose; it always renormalizes the mirrored joint onto its parent's bone length, which the headless rows now pin as the real invariant
+- `stage.ts`: the drag builds a delta map for both the IK and plain paths, mirrors it when symmetry is on, then applies; `App.vue` gained the Sym toggle
+- Headless 11/11; typecheck, build and build-storybook pass
