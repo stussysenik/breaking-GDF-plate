@@ -61,6 +61,16 @@ const peakTiles = computed(() => {
 });
 const hasDcop = computed(() => !!((selected.value as any)?.dcop?.length));
 const hasForce = computed(() => !!((selected.value as any)?.force?.length));
+const frameIndex = computed(() => Math.max(0, Math.min(frame.value, Math.max(0, total.value - 1))));
+const frameDcop = computed<[number, number] | null>(() => {
+  const d = (selected.value as any)?.dcop as [number, number][] | undefined;
+  return d?.[frameIndex.value] ?? null;
+});
+const frameMu = computed<number | null>(() => {
+  const m = (selected.value as any)?.mu_req as number[] | undefined;
+  return m?.[frameIndex.value] ?? null;
+});
+const frameMuLimit = computed(() => Number((selected.value as any)?.gates?.gate1?.numbers?.friction ?? 1.2));
 const frameTiles = computed(() => {
   const r = selected.value as any;
   const fr = r?.force?.[Math.max(0, Math.min((r?.force?.length||1)-1, frame.value))];
@@ -418,6 +428,16 @@ onBeforeUnmount(() => {
           </div>
           <CopCanvas :dcop="(selected as any)?.dcop" :deckMm="bundle?.deck_mm" />
         </div>
+      </div>
+      <div class="block">
+        <h2>Current frame · <span class="tabular">{{ frameIndex }}</span> / {{ Math.max(0, total - 1) }}</h2>
+        <input type="range" min="0" :max="Math.max(0, total - 1)" :value="frame" style="width:100%" @input="seek(Number(($event.target as HTMLInputElement).value))" />
+        <div class="kv" style="margin-top:8px">
+          <span>dcop (mm)</span><span class="tabular">{{ frameDcop ? frameDcop.map((v: number) => v.toFixed(1)).join(', ') : 'not in record' }}</span>
+          <span>mu_req / μ</span><span class="tabular">{{ frameMu == null ? '—' : frameMu.toFixed(3) }} / {{ frameMuLimit }}</span>
+          <span>Tiles T00..T08 (N)</span><span class="tabular">{{ frameTiles.map((v: number | null) => v == null ? '—' : v).join(' · ') }}</span>
+        </div>
+        <div class="muted" style="margin-top:8px">Values read at the scrubbed frame from the record series; no interpolation, no invented channels.</div>
       </div>
       <div class="block">
         <ForceGrid :force="(selected as any)?.force" label="3x3 peak tile load (N, real record)" />
