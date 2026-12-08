@@ -10,6 +10,7 @@ import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, loopFrame, mo
 import { mirrorKeys, mirrorPose } from "./mirror";
 import { cameraFor, VIEW_PRESETS, type ViewName } from "./views";
 import { tweenPose, type CurveName } from "./easing";
+import { ikPlan, ikSolve } from "./ik";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; curves?: [number, CurveName][] };
@@ -379,6 +380,10 @@ export function createStage(): Stage {
   }
 
   let dragJ = -1;
+  // IK drag state: the reach joint's solve ({g, p}) and the joints riding
+  // with its end, planned once at pointer-down like legacy's jdrag.
+  let dragIk: { g: number; p: number } | null = null;
+  let dragDesc: number[] = [];
   // Legacy parity: a set of targets plus locked joints, not one index.
   let selection: Selection = emptySelection;
   const selNow = () => selection.targets[selection.targets.length - 1] ?? -1;
@@ -411,6 +416,9 @@ export function createStage(): Stage {
     dragWant = parent >= 0 && working?.[parent] && working?.[j]
       ? Math.hypot(working[j][0] - working[parent][0], working[j][1] - working[parent][1], working[j][2] - working[parent][2])
       : 0;
+    const plan = ikPlan(skeleton.map((b) => [b.a, b.b] as [number, number]), jointNames, j, selection.targets);
+    dragIk = plan.ik;
+    dragDesc = plan.desc;
     checkpoint(`drag ${jointNames[j] ?? j}`);
     lastX = ev.clientX;
     lastY = ev.clientY;
@@ -428,15 +436,27 @@ export function createStage(): Stage {
     const dy = -(ev.clientY - lastY) * wpp;
     lastX = ev.clientX;
     lastY = ev.clientY;
-    for (let a = 0; a < 3; a++) p[a] = (p[a] || 0) + right.getComponent(a) * dx + up.getComponent(a) * dy;
-    const parent = parentOf(dragJ);
-    if (parent >= 0 && working[parent]) working[dragJ] = keepBoneLength(p, working[parent], dragWant);
+    if (dragIk) {
+      // Legacy IK drag: the foot or hand follows the pointer and the knee or
+      // elbow bends to keep both bone lengths; the end's descendants ride.
+      const t = [0, 1, 2].map((a) => right.getComponent(a) * dx + up.getComponent(a) * dy);
+      for (const [jj, d] of ikSolve(working, dragJ, dragIk, t, dragDesc)) {
+        const q = working[jj];
+        if (q) for (let a = 0; a < 3; a++) q[a] = (q[a] || 0) + d[a];
+      }
+    } else {
+      for (let a = 0; a < 3; a++) p[a] = (p[a] || 0) + right.getComponent(a) * dx + up.getComponent(a) * dy;
+      const parent = parentOf(dragJ);
+      if (parent >= 0 && working[parent]) working[dragJ] = keepBoneLength(p, working[parent], dragWant);
+    }
     if (keys.has(frame)) keys.set(frame, clonePose(working));
     show();
   }
   function onPointerUp(ev: PointerEvent) {
     if (dragJ >= 0) {
       dragJ = -1;
+      dragIk = null;
+      dragDesc = [];
       if (renderer.domElement.hasPointerCapture(ev.pointerId)) renderer.domElement.releasePointerCapture(ev.pointerId);
     }
   }

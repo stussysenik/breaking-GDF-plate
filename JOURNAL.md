@@ -1460,3 +1460,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - The cross-check is the Python itself, not a reimplementation: 205/205 agree within 1e-9 on mid, end and residual, and bone lengths stay exact
 - The one disagreement is a Python defect: a pole parallel to the bone axis makes `rig.two_bone_ik` divide by zero (RuntimeWarning, NaN); the TS chain falls back to a perpendicular and stays finite
 - Headless all-pass; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.29: IK drag wiring
+
+- `ik.ts`: `ikPlan` carries legacy's jdrag decision (reach joint, multi-select group sorted ancestors-first, chain union) and `ikSolve` carries its per-frame math
+- `stage.ts`: pointer-down plans the drag, pointer-move applies the solve for ankle/wrist, pointer-up resets it; other joints keep the bone-length clamp
+- Headless 15/15; typecheck, build and build-storybook pass

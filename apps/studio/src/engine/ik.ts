@@ -83,3 +83,44 @@ export function twoBoneIk(
   const end: Vec3 = [root[0] + dir[0] * dd, root[1] + dir[1] * dd, root[2] + dir[2] * dd];
   return { mid, end, residual: Math.max(0, dist - reach) };
 }
+
+// Legacy drag plan: a lone reach joint (ankle/wrist) solves IK with its
+// grandparent as root and its parent as the bending middle joint; a
+// multi-joint selection instead moves the chain sequentially, ancestors
+// first, so each step clamps onto its parent's already-moved position.
+export function ikPlan(bones: readonly (readonly [number, number])[], joints: readonly string[], j: number, selected: readonly number[]) {
+  const parent = parentOf(bones, j);
+  const grand = parentOf(bones, parent);
+  const desc = descendantsOf(bones, j);
+  const group = selected.length > 1 && selected.includes(j)
+    ? [...selected].sort((a, b) => depthOf(bones, a) - depthOf(bones, b))
+    : null;
+  const ik = !group && grand >= 0 && IK_JOINTS.has(joints[j] ?? "") ? { g: grand, p: parent } : null;
+  const chain = group
+    ? [...new Set(group.flatMap((jj) => [jj, ...descendantsOf(bones, jj)]))]
+    : [j, ...desc, ...(ik ? [parent] : [])];
+  return { parent, grand, desc, group, ik, chain: [...new Set(chain)] };
+}
+
+// Legacy IK drag step: plant the foot or hand at pointer target B + t and
+// bend the knee or elbow so both bones keep their length; the end's
+// descendants ride with it. Returns per-joint deltas, never mutating `snap`.
+export function ikSolve(
+  snap: readonly (readonly number[])[],
+  j: number,
+  ik: { g: number; p: number },
+  t: readonly number[],
+  desc: readonly number[],
+): Map<number, Vec3> {
+  const out = new Map<number, Vec3>();
+  const G = snap[ik.g], P = snap[ik.p], B = snap[j];
+  if (!G || !P || !B) return out;
+  const l1 = Math.hypot(P[0] - G[0], P[1] - G[1], P[2] - G[2]);
+  const l2 = Math.hypot(B[0] - P[0], B[1] - P[1], B[2] - P[2]);
+  const { mid, end } = twoBoneIk(G, [B[0] + t[0], B[1] + t[1], B[2] + t[2]], l1, l2, [P[0] - G[0], P[1] - G[1], P[2] - G[2]]);
+  out.set(ik.p, [mid[0] - P[0], mid[1] - P[1], mid[2] - P[2]]);
+  const dA: Vec3 = [end[0] - B[0], end[1] - B[1], end[2] - B[2]];
+  out.set(j, dA);
+  for (const jj of desc) out.set(jj, dA);
+  return out;
+}
