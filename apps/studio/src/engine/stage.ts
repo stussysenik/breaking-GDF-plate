@@ -9,6 +9,7 @@ import { plantRuns } from "./plant";
 import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, repeatSpan as repeatSpanKeys, retimeKeys, trimCheck } from "./frames";
 import { mirrorKeys, mirrorPose } from "./mirror";
 import { cameraFor, VIEW_PRESETS, type ViewName } from "./views";
+import { EASES } from "./easing";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[] };
@@ -325,7 +326,10 @@ export function createStage(): Stage {
     if (lo < 0 || hi < 0 || lo === hi) return recordPose(i);
     const a = keys.get(lo)!, b = keys.get(hi)!;
     const t = (i - lo) / (hi - lo);
-    return a.map((p, j) => p.map((v, ax) => v + ((b[j]?.[ax] ?? v) - v) * t));
+    // Legacy's default is smoothstep per joint; a linear tween stalls at the
+    // keys, the eased one carries velocity through them.
+    const e = EASES.smooth(t);
+    return a.map((p, j) => p.map((v, ax) => v + ((b[j]?.[ax] ?? v) - v) * e));
   }
   function refreshWorking() { working = poseAt(frame); }
   function replaceKeys(next: Map<number, number[][]>) {

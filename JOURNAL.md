@@ -1387,3 +1387,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `bake.ts`: when a key is baked, `force`/`dcop`/`mu_req` are deleted and `gates.gate1` becomes `MOTION · authored keys baked; physics not re-run`; the same convention legacy's `duplicateMove` uses for an unsolved move
 - Unbaked and all-skipped exports keep the source physics untouched
 - Headless 14/14; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.18: eased tween
+
+- `apps/studio/src/engine/easing.ts`: the legacy workbench's easing functions (smoothstep default, linear, in, out) plus its cubic Hermite basis and Catmull-Rom slope, as pure math
+- `stage.ts` `poseAt`: between keys the pose is now smoothstep instead of linear, matching legacy's default; the per-joint curve storage is not ported yet
+- Headless 16/16; typecheck, build and build-storybook pass
