@@ -169,6 +169,14 @@ function onImportFile(e: Event) {
   else if (ext === "npz") { importKind.value = "3D/array (NPZ)"; importProv.value = "record source file"; importNote.value = "NPZ detected. Load via bf pipeline; no fake conversion here."; }
   else { importKind.value = "unknown"; importProv.value = "unknown"; importNote.value = "No automatic import/lift run."; }
 }
+const timelineMarks = computed(() => {
+  const r = selected.value as any;
+  const out: { i: number; kind: "mu" | "zero" }[] = [];
+  const mu = Number(r?.gates?.gate1?.numbers?.friction ?? 1.2);
+  (r?.mu_req || []).forEach((v: number, i: number) => { if ((+v || 0) > mu) out.push({ i, kind: "mu" }); });
+  (r?.force || []).forEach((fr: number[][], i: number) => { let s = 0; for (const tile of fr) for (const c of (tile || [])) s += (+c || 0); if (s === 0) out.push({ i, kind: "zero" }); });
+  return out;
+});
 const tween = ref(false);
 function setTween(e: Event) { tween.value = (e.target as HTMLInputElement).checked; stage.setTween(tween.value); }
 function resetPose() { stage.resetPose(); syncTransport(); }
@@ -260,7 +268,7 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="step(1)">▶</button>
           <button class="cmd" @click="addKey">Add key</button>
           <button class="cmd" @click="evaluatePhysics">Evaluate</button>
-          <Timeline :frame="frame" :total="total" :keys="keyframes" @seek="seek" />
+          <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" @seek="seek" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
         </div>
       </section>
