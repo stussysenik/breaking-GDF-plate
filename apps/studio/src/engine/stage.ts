@@ -1,8 +1,9 @@
 import * as THREE from "three";
-import type { Bundle, RecordItem } from "../../../../packages/contracts/src/index";
+import type { Bundle, RecordItem, Rig } from "../../../../packages/contracts/src/index";
 
 export type Stage = {
   mount: (el: HTMLElement) => void;
+  setRig: (rig: Rig) => void;
   load: (bundle: Bundle, id?: string) => void;
   setFrame: (i: number) => void;
   play: () => void;
@@ -28,13 +29,23 @@ export type Stage = {
   destroy: () => void;
 };
 
-const BONES: [number, number, number][] = [
-  [0, 1, 44], [1, 2, 38], [2, 3, 28],
-  [1, 4, 30], [4, 5, 26], [5, 6, 18],
-  [1, 7, 30], [7, 8, 26], [8, 9, 18],
-  [0, 10, 34], [10, 11, 30], [11, 12, 20],
-  [0, 13, 34], [13, 14, 30], [14, 15, 20],
-];
+// Render radii in mm, keyed by the solver's joint names; the bone edges come from bf /rig.
+const JOINT_R: Record<string, number> = {
+  pelvis: 34, spine: 26, chest: 32, neck: 14, head: 26,
+  l_clavicle: 12, l_shoulder: 22, l_elbow: 18, l_wrist: 14, l_hand: 12,
+  r_clavicle: 12, r_shoulder: 22, r_elbow: 18, r_wrist: 14, r_hand: 12,
+  l_hip: 26, l_knee: 20, l_ankle: 14, l_heel: 10, l_toe: 10,
+  r_hip: 26, r_knee: 20, r_ankle: 14, r_heel: 10, r_toe: 10,
+};
+type Bone = { a: number; b: number; r: number };
+
+// Pure mapping from the solver rig contract to renderable bone edges.
+export function buildSkeleton(rig: Rig): Bone[] {
+  const idx = new Map(rig.joints.map((n, i) => [n, i]));
+  return rig.bones
+    .map(([a, b]) => ({ a: idx.get(a) ?? -1, b: idx.get(b) ?? -1, r: JOINT_R[b] ?? 16 }))
+    .filter((x) => x.a >= 0 && x.b >= 0);
+}
 
 export function createStage(): Stage {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -61,6 +72,8 @@ export function createStage(): Stage {
   let last = 0;
   let host: HTMLElement | null = null;
   const keys = new Map<number, number[][]>();
+  let skeleton: Bone[] = [];
+  let jointNames: string[] = [];
   let tween = false;
   let working: number[][] | null = null;
   let clip: number[][] | null = null;
@@ -68,8 +81,6 @@ export function createStage(): Stage {
   function refreshLoop() {
     if (loopRange) loopRange = keys.size >= 2 ? [Math.min(...keys.keys()), Math.max(...keys.keys())] : null;
   }
-  // Skeleton is 0 pelvis, 1 chest, 2 neck, 3 head, then L arm 4-6, R arm 7-9, L leg 10-12, R leg 13-15.
-  const LR: [number, number][] = [[4, 7], [5, 8], [6, 9], [10, 13], [11, 14], [12, 15]];
 
   function drawDeck() {
     deck.clear();
@@ -132,14 +143,15 @@ export function createStage(): Stage {
     target.clear();
     const pts = pose;
     if (!pts) return;
-    for (const [a, b, r] of BONES) {
+    for (const { a, b, r } of skeleton) {
       const pa = pts[a], pb = pts[b];
       if (!pa || !pb) continue;
       const m = limb(pa, pb, r, color, opacity);
       if (m) target.add(m);
     }
     // torso/hip volume
-    const hip = pts[0], chest = pts[1];
+    const pi = jointNames.indexOf("pelvis"), ci = jointNames.indexOf("chest");
+    const hip = pts[pi >= 0 ? pi : 0], chest = pts[ci >= 0 ? ci : 1];
     if (hip && chest) {
       const mid = [(hip[0]+chest[0])/2,(hip[1]+chest[1])/2,(hip[2]+chest[2])/2];
       const torso = new THREE.Mesh(
@@ -153,7 +165,7 @@ export function createStage(): Stage {
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
       if (!p) continue;
-      const jr = i === 3 ? 26 : i === 1 ? 30 : i === 0 ? 34 : 18;
+      const jr = JOINT_R[jointNames[i] ?? ""] ?? 16;
       const joint = new THREE.Mesh(
         new THREE.SphereGeometry(jr, 10, 10),
         new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.45, metalness: 0.04 }),
@@ -260,6 +272,11 @@ export function createStage(): Stage {
       renderer.domElement.addEventListener("pointercancel", onPointerUp);
       window.addEventListener("resize", resize);
     },
+    setRig(r) {
+      jointNames = r.joints;
+      skeleton = buildSkeleton(r);
+      show();
+    },
     load(b, id) { bundle = b; rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null; frame = 0; last = 0; keys.clear(); drawDeck(); refreshWorking(); if (working) keys.set(0, clonePose(working)); show(); },
     setFrame(i) { frame = Math.max(0, Math.min(Math.max(0, getTotal() - 1), i)); refreshWorking(); show(); },
     play() { if (playing || getTotal() < 2) return; playing = true; last = 0; raf = requestAnimationFrame(tick); },
@@ -293,7 +310,13 @@ export function createStage(): Stage {
     mirrorPose: () => {
       if (!working) return;
       const out = working.map((q) => q.slice());
-      for (const [a, b] of LR) { const t = out[a]; out[a] = out[b]; out[b] = t; }
+      // Swap by name, not by index, so the mirror survives rig contract changes.
+      const idx = new Map(jointNames.map((n, i) => [n, i]));
+      const pair = (n: string) => (n.startsWith("l_") ? "r_" + n.slice(2) : n.startsWith("r_") ? "l_" + n.slice(2) : n);
+      for (let i = 0; i < out.length; i++) {
+        const j = idx.get(pair(jointNames[i] ?? ""));
+        if (j != null && j > i) { const t = out[i]; out[i] = out[j]; out[j] = t; }
+      }
       for (const q of out) q[0] = -(q[0] || 0);
       working = out;
       if (keys.has(frame)) keys.set(frame, clonePose(working));

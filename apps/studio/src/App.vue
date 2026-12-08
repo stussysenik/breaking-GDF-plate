@@ -254,7 +254,7 @@ onMounted(async () => {
   await Effect.runPromise(
     Effect.match(loadRig(), {
       onFailure: (e) => { rigErr.value = e.message; },
-      onSuccess: (r) => { rig.value = r; rigErr.value = ""; },
+      onSuccess: (r) => { rig.value = r; rigErr.value = ""; stage.setRig(r); },
     }),
   );
   poll = window.setInterval(() => {
@@ -324,6 +324,7 @@ onBeforeUnmount(() => {
           <span class="muted">human-proportioned figure · onion-skin ghost · 3x3 force deck</span>
         </div>
         <div ref="stageEl" class="stage-box"></div>
+        <div v-if="rigErr" class="err">Rig contract unavailable: {{ rigErr }} (figure draws joints without bones)</div>
         <div class="transport">
           <button class="cmd" @click="step(-1)">◀</button>
           <button class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
