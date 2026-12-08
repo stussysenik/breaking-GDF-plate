@@ -10,6 +10,7 @@ import { solveRecord } from "./engine/evaluate";
 import { autosaveSketch, clearAutosave, parseSketch, restoreSketch, type Sketch } from "./engine/sketch";
 import { loadPoses, poseDeltas, savePoses, type SavedPose } from "./engine/poses";
 import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/workspace";
+import { VIEW_PRESETS, type ViewName } from "./engine/views";
 import { editsMatchJoints, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
 import { intake, isTextIntake } from "./engine/intake";
 import CopCanvas from "./components/CopCanvas.vue";
@@ -279,6 +280,8 @@ function setTween(e: Event) { tween.value = (e.target as HTMLInputElement).check
 function resetPose() { stage.resetPose(); syncTransport(); }
 function mirrorPose() { stage.mirrorPose(); syncTransport(); }
 function mirrorAll() { evalNote.value = stage.mirrorAll(); syncTransport(); }
+const viewNames = Object.keys(VIEW_PRESETS) as ViewName[];
+function setView(n: ViewName) { stage.setView(n); }
 function copyKey() { stage.copyKey(); }
 function pasteKey() { if (stage.pasteKey()) { keyframes.value = stage.keyframes(); syncTransport(); } }
 function deleteKey(k: number) { if (stage.deleteKey(k)) syncTransport(); }
@@ -664,6 +667,9 @@ onBeforeUnmount(() => {
               <button class="cmd" @click="step(-1)">←</button>
               <button class="cmd" @click="step(1)">→</button>
               <span class="muted tabular" style="align-self:center">{{ frameIndex }} / {{ Math.max(0, total - 1) }}</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+              <button v-for="n in viewNames" :key="n" class="cmd" @click="setView(n)">{{ n }}</button>
             </div>
           </div>
           <CopCanvas :dcop="(selected as any)?.dcop" :deckMm="bundle?.deck_mm" />

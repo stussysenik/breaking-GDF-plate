@@ -8,6 +8,7 @@ import { smoothKeys } from "./smooth";
 import { plantRuns } from "./plant";
 import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, repeatSpan as repeatSpanKeys, retimeKeys, trimCheck } from "./frames";
 import { mirrorKeys, mirrorPose } from "./mirror";
+import { cameraFor, VIEW_PRESETS, type ViewName } from "./views";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[] };
@@ -20,6 +21,7 @@ export type Stage = {
   play: () => void;
   pause: () => void;
   resize: () => void;
+  setView: (name: ViewName) => void;
   getFrame: () => number;
   getTotal: () => number;
   isPlaying: () => boolean;
@@ -544,6 +546,13 @@ export function createStage(): Stage {
     play() { if (playing || getTotal() < 2) return; playing = true; last = 0; raf = requestAnimationFrame(tick); },
     pause() { playing = false; if (raf) cancelAnimationFrame(raf); raf = 0; },
     resize,
+    setView: (name) => {
+      const p = cameraFor(VIEW_PRESETS[name]);
+      camera.position.set(...p.position);
+      camera.up.set(...p.up);
+      camera.lookAt(...p.target);
+      show();
+    },
     getFrame: () => frame,
     getTotal,
     isPlaying: () => playing,

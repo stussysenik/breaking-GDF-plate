@@ -1361,3 +1361,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `stage.ts`: `mirrorPose` delegates to the module; `mirrorAll` mirrors every key as one checkpointed gesture
 - `App.vue`: Mirror all keys button
 - Headless 7/7; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.14: camera presets
+
+- `apps/studio/src/engine/views.ts`: the legacy workbench's yaw/pitch/distance presets as data plus a pure `cameraFor` (spherical → position, +z up, target copied)
+- `stage.ts` `setView` applies the pose to the live camera and re-renders; the buttons live in the Deck views block
+- The plan preset keeps the legacy 89° pitch, so it is near-vertical, not exactly vertical; the check asserts that honestly
+- Headless 9/9; typecheck, build and build-storybook pass
