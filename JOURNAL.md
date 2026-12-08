@@ -1375,3 +1375,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Skips by frame number: keys beyond the record, negative frames and poses whose joint count differs from the record's are listed, never remapped; the source record is never mutated
 - `App.vue`: Export record button with an honest note of what was baked and skipped
 - Headless 11/11; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.16: sketch rig check
+
+- `sketch.ts` `sketchRigError`: a sketch is applied into the live rig, so its joint list (when present) and every key's row count must match the rig; refusal names the counts or the key, and nothing is remapped by index
+- `App.vue` `onSketchFile` refuses with that reason instead of importing
+- Headless 8/8; typecheck, build and build-storybook pass

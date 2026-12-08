@@ -7,7 +7,7 @@ import { deriveMarks } from "./engine/feedback";
 import { transportMachine } from "./machines/transport";
 import { loadBundle, loadRig } from "./engine/load";
 import { solveRecord } from "./engine/evaluate";
-import { autosaveSketch, clearAutosave, parseSketch, restoreSketch, type Sketch } from "./engine/sketch";
+import { autosaveSketch, clearAutosave, parseSketch, restoreSketch, sketchRigError, type Sketch } from "./engine/sketch";
 import { loadPoses, poseDeltas, savePoses, type SavedPose } from "./engine/poses";
 import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/workspace";
 import { VIEW_PRESETS, type ViewName } from "./engine/views";
@@ -343,6 +343,8 @@ function onSketchFile(e: Event) {
   f.text().then((text) => {
     const r = parseSketch(text);
     if (!r.ok) { evalNote.value = `sketch: ${r.error}`; return; }
+    const rigErrMsg = sketchRigError(r.sketch, rig.value?.joints);
+    if (rigErrMsg) { evalNote.value = `sketch: ${rigErrMsg}`; return; }
     const n = stage.importKeys(r.sketch.keys);
     keyframes.value = stage.keyframes();
     evalNote.value = `sketch: ${n} keys from ${r.sketch.name ?? r.sketch.record ?? "file"}`;

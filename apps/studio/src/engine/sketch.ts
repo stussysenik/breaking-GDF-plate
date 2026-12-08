@@ -11,6 +11,21 @@ export type Sketch = {
 };
 
 // Validates the exported sketch envelope before any keyframe is applied.
+// A sketch is applied into the live rig, so it must be authored on it: the
+// joint names (when the file carries them) and every key's row count are
+// checked. With no rig loaded there is nothing to check against.
+export function sketchRigError(sketch: Sketch, joints: string[] | undefined): string | null {
+  if (!joints || !joints.length) return null;
+  if (sketch.joints) {
+    if (sketch.joints.length !== joints.length) return `sketch was authored on ${sketch.joints.length} joints, this rig has ${joints.length}`;
+    if (sketch.joints.some((n, i) => n !== joints[i])) return "sketch joint order differs from this rig";
+  }
+  for (const k of sketch.keys) {
+    if (k.pose.length !== joints.length) return `key ${k.frame} has ${k.pose.length} joints, this rig has ${joints.length}`;
+  }
+  return null;
+}
+
 export function parseSketch(text: string): { ok: true; sketch: Sketch } | { ok: false; error: string } {
   let raw: unknown;
   try {
