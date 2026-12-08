@@ -9,7 +9,7 @@ import { loadBundle, loadRig } from "./engine/load";
 import { solveRecord } from "./engine/evaluate";
 import { autosaveSketch, clearAutosave, parseSketch, restoreSketch, type Sketch } from "./engine/sketch";
 import { loadPoses, poseDeltas, savePoses, type SavedPose } from "./engine/poses";
-import { editsMatchJoints, loadEdits, saveEdits } from "./engine/edits";
+import { editsMatchJoints, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
 import { intake, isTextIntake } from "./engine/intake";
 import CopCanvas from "./components/CopCanvas.vue";
 import SupportPolygon from "./components/SupportPolygon.vue";
@@ -133,11 +133,14 @@ function syncTransport() {
   frame.value = stage.getFrame();
   keyframes.value = stage.keyframes();
 }
-// Switching records must not discard authored keys: the record you leave is
-// saved under its id and the one you enter gets its own back, rig-checked.
+// Switching records must not discard authored keys or the undo steps that
+// produced them: both are saved under the record's id and restored rig-checked.
 function keepEdits() {
   const id = selected.value?.id;
-  if (id) saveEdits(id, rig.value?.joints ?? [], stage.exportKeys());
+  if (!id) return;
+  const joints = rig.value?.joints ?? [];
+  saveEdits(id, joints, stage.exportKeys());
+  saveHistory(id, joints, stage.exportHistory());
 }
 function restoreEdits(id: string) {
   const stored = loadEdits(id);
@@ -147,7 +150,9 @@ function restoreEdits(id: string) {
     return;
   }
   stage.importKeys(stored.keys);
-  evalNote.value = `restored ${stored.keys.length} keys for ${id}`;
+  const hist = loadHistory(id);
+  const n = hist && editsMatchJoints(hist, rig.value?.joints ?? []) ? stage.importHistory(hist.entries) : 0;
+  evalNote.value = `restored ${stored.keys.length} keys${n ? ` · ${n} undo steps` : ""} for ${id}`;
 }
 function openRecord(r: RecordItem, to: View) {
   keepEdits();

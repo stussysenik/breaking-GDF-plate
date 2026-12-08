@@ -57,6 +57,69 @@ export function saveEdits(id: string, joints: string[], keys: KeyEdit[], store: 
 
 // A stored pose is joint-ordered: restoring it onto another rig would silently
 // relabel limbs, so a mismatch is refused by name, never remapped by index.
-export function editsMatchJoints(e: StoredEdit, joints: string[]): boolean {
+export function editsMatchJoints(e: { joints: string[] }, joints: string[]): boolean {
   return e.joints.length === joints.length && e.joints.every((j, i) => j === joints[i]);
+}
+
+// Undo history persistence: a reload should not erase the ability to undo the
+// edit made just before it. Entries are keys-only snapshots (the working pose
+// is re-derived on hydrate), capped by count and by bytes so one record cannot
+// fill the localStorage quota.
+export type StoredHistoryEntry = { label: string; frame: number; keys: KeyEdit[] };
+export type StoredHistory = { joints: string[]; entries: StoredHistoryEntry[] };
+
+export const HISTORY_PREFIX = "breakfloor.history:";
+export const historyKey = (id: string): string => `${HISTORY_PREFIX}${id}`;
+export const MAX_HISTORY_ENTRIES = 10;
+export const MAX_HISTORY_BYTES = 100_000;
+
+const isHistoryEntry = (v: unknown, jointCount: number): v is StoredHistoryEntry => {
+  const e = v as StoredHistoryEntry;
+  return (
+    !!e && typeof e === "object" && typeof e.label === "string" &&
+    Number.isInteger(e.frame) && e.frame >= 0 &&
+    Array.isArray(e.keys) && e.keys.every((k) => isKeyEdit(k) && k.pose.length === jointCount)
+  );
+};
+
+const isHistoryEnvelope = (v: unknown): v is { joints: string[]; entries: unknown[] } => {
+  const e = v as { joints: unknown; entries: unknown };
+  return !!e && typeof e === "object" && Array.isArray(e.joints) && e.joints.every((j) => typeof j === "string") && Array.isArray(e.entries);
+};
+
+export function loadHistory(id: string, store: Storage | null = defaultStore()): StoredHistory | null {
+  try {
+    const raw = store?.getItem(historyKey(id));
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isHistoryEnvelope(parsed)) return null;
+    const joints = parsed.joints;
+    const entries = parsed.entries
+      .filter((e): e is StoredHistoryEntry => isHistoryEntry(e, joints.length))
+      .slice(-MAX_HISTORY_ENTRIES);
+    return entries.length ? { joints, entries } : null;
+  } catch {
+    return null;
+  }
+}
+
+// Newest entries win the byte budget; the oldest undo steps are the ones a
+// reload can afford to lose.
+export function saveHistory(id: string, joints: string[], entries: StoredHistoryEntry[], store: Storage | null = defaultStore()): boolean {
+  if (!store) return false;
+  try {
+    const kept: StoredHistoryEntry[] = [];
+    let bytes = 0;
+    for (const e of entries.slice(-MAX_HISTORY_ENTRIES).reverse()) {
+      const n = JSON.stringify(e).length;
+      if (kept.length && bytes + n > MAX_HISTORY_BYTES) break;
+      kept.unshift(e);
+      bytes += n;
+    }
+    if (!kept.length) store.removeItem(historyKey(id));
+    else store.setItem(historyKey(id), JSON.stringify({ joints, entries: kept }));
+    return true;
+  } catch {
+    return false;
+  }
 }

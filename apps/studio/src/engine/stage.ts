@@ -7,6 +7,9 @@ import { keepBoneLength } from "./pose";
 import { smoothKeys } from "./smooth";
 import { plantRuns } from "./plant";
 
+// Keys-only undo snapshot, the serializable form of the stage's EditState.
+export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[] };
+
 export type Stage = {
   mount: (el: HTMLElement) => void;
   setRig: (rig: Rig) => void;
@@ -38,6 +41,8 @@ export type Stage = {
   importKeys: (items: { frame: number; pose: number[][] }[]) => number;
   undo: () => string | null;
   redo: () => string | null;
+  exportHistory: () => HistorySnapshot[];
+  importHistory: (entries: HistorySnapshot[]) => number;
   selected: () => number;
   selectJoint: (j: number) => void;
   toggleJoint: (j: number) => void;
@@ -647,6 +652,21 @@ export function createStage(): Stage {
       if (!e) return null;
       restoreHistory(e);
       return e.label;
+    },
+    // A reload keeps the undo steps, keys-only: the working pose is derived
+    // from the frame on the first restore, so it is not stored twice.
+    exportHistory: () => history.snapshot().map((e) => ({
+      label: e.label,
+      frame: e.state.frame,
+      keys: [...e.state.keys.entries()].sort((a, b) => a[0] - b[0]).map(([f, p]) => ({ frame: f, pose: clonePose(p) })),
+    })),
+    importHistory: (entries) => {
+      if (!entries.length) return 0;
+      history.hydrate(entries.map((e) => ({
+        label: e.label,
+        state: { keys: new Map(e.keys.map((k) => [k.frame, k.pose.map((q) => q.slice())])), working: null, frame: e.frame },
+      })));
+      return entries.length;
     },
     selected: () => selNow(),
     selectJoint: (j) => { selection = pick(selection, j); show(); },

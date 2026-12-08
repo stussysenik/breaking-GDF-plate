@@ -41,6 +41,15 @@ export function createHistory<T>(opts: { max?: number; windowMs?: number; now?: 
     canUndo: () => undoStack.length > 0,
     canRedo: () => redoStack.length > 0,
     depth: () => [undoStack.length, redoStack.length] as const,
+    // A reload keeps the undo steps but not the redo ones: a redo entry points
+    // forward to states that were never saved, so hydrating it would lie.
+    snapshot: () => undoStack.map((e) => ({ label: e.label, state: e.state })),
+    hydrate: (entries: HistoryEntry<T>[]) => {
+      undoStack.length = 0;
+      undoStack.push(...entries);
+      redoStack.length = 0;
+      last = { label: "", at: 0 };
+    },
     clear: () => { undoStack.length = 0; redoStack.length = 0; last = { label: "", at: 0 }; },
   };
 }

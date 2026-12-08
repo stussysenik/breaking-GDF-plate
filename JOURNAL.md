@@ -1323,3 +1323,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `stage.ts`: the single `sel` index became a `Selection`; shift-click extends, every selected joint highlights, and a locked joint refuses drag (`onPointerDown`), nudge and slider sets
 - `App.vue`: the inspector joint select drives the stage selection, a Lock button toggles the whole selection with a note, and the poll keeps the locked list current
 - Headless 13/13; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.9: undo history survives a reload
+
+- `history.ts`: `snapshot()` exports the undo stack, `hydrate()` replaces it. Hydrate drops the redo stack because a redo entry points forward to states that were never saved
+- `edits.ts`: `loadHistory`/`saveHistory` under `breakfloor.history:<id>`, keys-only entries validated against the stored joint count, capped at 10 entries and 100 KB (newest steps win the budget)
+- `stage.ts`: `exportHistory`/`importHistory` (`HistorySnapshot`); the working pose is re-derived from the frame on the first restore instead of stored twice
+- `App.vue`: `keepEdits` saves keys and history, `restoreEdits` restores keys then hydrates history, both refused by name on a rig mismatch
+- Headless 6/6 (history) + 15/15 (history store); typecheck, build and build-storybook pass
