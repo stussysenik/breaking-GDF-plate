@@ -1166,3 +1166,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Keyframe authoring: tween between stored keys, reset pose (`ecc6598`), mirror across X with L/R joint relabel, copy/paste key (`d932b55`)
 - Timeline shows derived per-frame issue ticks (mu_req > mu, zero-support) from the real record series (`549e46e`); Toprock has 0 of each, so the marks stay empty rather than invented
 - Verified headlessly: `pnpm --filter @breakfloor/studio typecheck` passes; `solveRecord("Toprock", 70, 175)` returns `Toprock · 120 frames · Gate 1 PASS`
+
+## 2026-12-08 — Studio: OpenSpec change, timeline drag, joint editing, rig contract
+
+- New OpenSpec change `dancer-first-studio-workbench` (proposal + `studio-workbench` spec + tasks ledger) records the studio migration; `openspec validate --all --strict` → 9 passed, 0 failed
+- Timeline drag-scrub via pointer capture (`ee08fd6`), deck per-frame inspector (dcop, μ_req/μ, 9 tile loads at the scrubbed frame, `91c6b58`), loop over the key range (`b6a15f1`), direct joint dragging in the 3D canvas with camera-plane motion (`9750b8f`), and per-axis joint sliders with live mm readout (`1e2d33a`)
+- Joint contract now comes from the solver: bf `/rig` serves `rig.JOINTS`/`BONES`/`MASS_FRACTION`, the gateway proxies `/api/rig`, and the studio draws all 25 joints from it (`1e934da`, `e63fda1`); the old local 16-joint skeleton is gone and mirror swaps by joint name
+- Verified headlessly: studio typecheck, Storybook 11 build, live `curl :8765/rig` and `:8788/api/rig`, headless `loadRig` (25 joints/24 bones/25 mass), `buildSkeleton` (24 of 24 bones mapped, 0 bad)
+- Storybook 11 dropped `--ci/--smoke-test`; `storybook build` is the smoke test, and `storybook-static/` is now gitignored
