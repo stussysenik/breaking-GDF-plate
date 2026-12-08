@@ -1261,3 +1261,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Honest limit: no record on disk carries `shear` yet, so the arrow path was exercised by extracting the shipped block verbatim from the HTML and running it against synthetic record-shaped data (5/5: mean-free sums, exact tilt tip, |v| == 5 skipped, NaN cell treated as 0); the dcop formatting was checked against all 24 gates in `apps/web/records.json` (8 dcop failure lines, header data present each time)
 - `node --check` on the extracted module (4295 lines) OK · `make test` 130 passed in 123.50 s · `openspec validate --all --strict` 9 passed · live `bf serve` HTTP 200 serving the edited page
 - This commit stages only the four hunks above: `apps/web/index.html` already held 539 uncommitted lines of earlier workbench-view work, which stays in the working tree untouched
+
+## 2026-12-08 — Studio 4.1: human-proportioned figure
+
+- `apps/studio/src/engine/stage.ts`: the dancer is now a pure exported `buildFigure(pose, skeleton, jointNames, bodyScale, color, opacity)`; `drawFigure` is a thin wrapper, so the WebGL stage keeps its API and the figure can be checked without a GPU
+- Bones are tapered lathe volumes with elliptical end caps (proximal radius to distal, rounded ends) instead of 10-segment capped cylinders
+- Shoulder girdle: a yoke volume across the two shoulders; ribcage at the chest and pelvis at the pelvis joint, each oriented along the spine and sized from the measured shoulder/hip span (fallbacks 140/90 mm only when a joint is absent)
+- Render-only: `rig.py` proportions, joints and physics untouched; every joint sphere stays pickable (`userData.j`, 25/25)
+- Headless proof, 10/10: 52 children (24 bones + girdle + 2 masses + 25 joints) · arm volume 302.4 = 270 + 2 caps · proximal 22 vs distal 18 mm · caps at −16.2/286.2 · girdle 381.6 = 360 + 2 caps · ribcage rx 151.2 = 360 × 0.42 · pelvis rx 99 = 180 × 0.55 · ghost 0.16 transparent · no NaN vertices
+- `pnpm --filter @breakfloor/studio typecheck` and `build` pass; the visual verdict stays the owner's (studio ledger 5.2)

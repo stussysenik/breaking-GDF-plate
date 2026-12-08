@@ -43,7 +43,8 @@
 
 ## 4. Human-Proportioned Figure
 
-- [ ] 4.1 Clavicle/shoulder-girdle structure and tapered, rounded human-proportioned meshes over the physics rig
+- [x] 4.1 Clavicle/shoulder-girdle structure and tapered, rounded human-proportioned meshes over the physics rig
+  - evidence: `apps/studio/src/engine/stage.ts` `buildFigure` (exported, pure, WebGL-free); headless bun check 10/10 (52 children, lathe taper 22→18 mm, rounded caps, girdle spans the shoulders, ribcage/pelvis sized from the real spans); `pnpm --filter @breakfloor/studio typecheck` + `build` pass
 - [ ] 4.2 Clean keyframe ghosts and minimal, Tufte-clean force/status indicators
 
 ## 5. Verification & Migration

@@ -60,6 +60,101 @@ export function buildSkeleton(rig: Rig): Bone[] {
     .filter((x) => x.a >= 0 && x.b >= 0);
 }
 
+function meshMat(color: number, opacity: number): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.55, metalness: 0.05 });
+}
+
+// One bone as a tapered, rounded volume: the lathe profile runs the proximal
+// radius into the distal one and closes each end with an elliptical cap, so a
+// limb reads as a muscle instead of a capped cylinder.
+function limbGeometry(rA: number, rB: number, len: number): THREE.LatheGeometry {
+  const cap = Math.max(4, Math.min(rA, rB) * 0.9);
+  const pts: THREE.Vector2[] = [];
+  const capSteps = 4, sideSteps = 5;
+  for (let i = 0; i <= capSteps; i++) {
+    const t = (i / capSteps) * (Math.PI / 2);
+    pts.push(new THREE.Vector2(rA * Math.sin(t), -cap * Math.cos(t)));
+  }
+  for (let i = 1; i <= sideSteps; i++) {
+    const u = i / sideSteps;
+    pts.push(new THREE.Vector2(rA + (rB - rA) * u, len * u));
+  }
+  for (let i = 1; i <= capSteps; i++) {
+    const t = (i / capSteps) * (Math.PI / 2);
+    pts.push(new THREE.Vector2(rB * Math.cos(t), len + cap * Math.sin(t)));
+  }
+  return new THREE.LatheGeometry(pts, 14);
+}
+
+function limbMesh(a: number[], b: number[], rA: number, rB: number, color: number, opacity: number): THREE.Mesh | null {
+  const va = new THREE.Vector3(a[0], a[1], a[2]);
+  const v = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const len = v.length();
+  if (len < 0.001) return null;
+  const mesh = new THREE.Mesh(limbGeometry(rA, rB, len), meshMat(color, opacity));
+  mesh.position.copy(va);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize());
+  return mesh;
+}
+
+// The visible dancer over the physics rig: one tapered volume per bone, a
+// shoulder-girdle yoke between the shoulders, and ribcage/pelvis masses sized
+// from the real joint spans. Render-only; rig proportions stay in rig.py.
+export function buildFigure(
+  pose: number[][], skeleton: Bone[], jointNames: string[], bodyScale: number, color: number, opacity = 1,
+): THREE.Group {
+  const group = new THREE.Group();
+  const radius = (i: number) => (JOINT_R[jointNames[i] ?? ""] ?? 16) * bodyScale;
+  const at = (name: string) => {
+    const i = jointNames.indexOf(name);
+    return i >= 0 ? pose[i] ?? null : null;
+  };
+  const span = (a: number[] | null, b: number[] | null) =>
+    a && b ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) : 0;
+
+  for (const { a, b } of skeleton) {
+    if (!pose[a] || !pose[b]) continue;
+    const m = limbMesh(pose[a], pose[b], radius(a), radius(b), color, opacity);
+    if (m) { m.name = `bone:${jointNames[a]}-${jointNames[b]}`; group.add(m); }
+  }
+
+  const lS = at("l_shoulder"), rS = at("r_shoulder"), chest = at("chest"), neck = at("neck");
+  const pelvis = at("pelvis"), lH = at("l_hip"), rH = at("r_hip");
+  const shoulders = span(lS, rS) || 140 * bodyScale;
+  const hips = span(lH, rH) || 90 * bodyScale;
+
+  if (lS && rS) {
+    const clav = (JOINT_R.l_clavicle ?? 12) * bodyScale;
+    const yoke = limbMesh(lS, rS, clav, clav, color, opacity * 0.85);
+    if (yoke) { yoke.name = "girdle"; group.add(yoke); }
+  }
+
+  const mass = (name: string, centre: number[] | null, toward: number[] | null, rx: number, ry: number, rz: number) => {
+    if (!centre) return;
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), meshMat(color, opacity));
+    m.position.set(centre[0], centre[1], centre[2]);
+    const axis = toward
+      ? new THREE.Vector3(toward[0] - centre[0], toward[1] - centre[1], toward[2] - centre[2])
+      : new THREE.Vector3(0, 1, 0);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.lengthSq() > 1e-6 ? axis.normalize() : new THREE.Vector3(0, 1, 0));
+    m.scale.set(rx, ry, rz);
+    m.name = name;
+    group.add(m);
+  };
+  mass("ribcage", chest, neck, shoulders * 0.42, shoulders * 0.3, shoulders * 0.3);
+  mass("pelvis", pelvis, chest, hips * 0.55, hips * 0.38, hips * 0.38);
+
+  for (let i = 0; i < pose.length; i++) {
+    const p = pose[i];
+    if (!p) continue;
+    const joint = new THREE.Mesh(new THREE.SphereGeometry(radius(i), 12, 10), meshMat(color, opacity));
+    joint.position.set(p[0], p[1], p[2]);
+    joint.userData.j = i;
+    group.add(joint);
+  }
+  return group;
+}
+
 export function createStage(): Stage {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   const scene = new THREE.Scene();
@@ -167,57 +262,10 @@ export function createStage(): Stage {
     show();
   }
 
-  function limb(a: number[], b: number[], rA: number, rB: number, color: number, opacity: number) {
-    const va = new THREE.Vector3(a[0], a[1], a[2]);
-    const vb = new THREE.Vector3(b[0], b[1], b[2]);
-    const v = new THREE.Vector3().subVectors(vb, va);
-    const len = v.length();
-    if (len < 0.001) return null;
-    // +Y maps to a->b, so the top cap is the b end: taper proximal thick to distal thin.
-    const geo = new THREE.CylinderGeometry(rB, rA, len, 10, 1);
-    const mat = new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.55, metalness: 0.05 });
-    const mesh = new THREE.Mesh(geo, mat);
-    const mid = new THREE.Vector3().addVectors(va, vb).multiplyScalar(0.5);
-    mesh.position.copy(mid);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize());
-    return mesh;
-  }
-
   function drawFigure(target: THREE.Group, pose: number[][] | null, color: number, opacity = 1) {
     target.clear();
-    const pts = pose;
-    if (!pts) return;
-    for (const { a, b } of skeleton) {
-      const pa = pts[a], pb = pts[b];
-      if (!pa || !pb) continue;
-      const m = limb(pa, pb, jointRadius(a), jointRadius(b), color, opacity);
-      if (m) target.add(m);
-    }
-    // torso/hip volume
-    const pi = jointNames.indexOf("pelvis"), ci = jointNames.indexOf("chest");
-    const hip = pts[pi >= 0 ? pi : 0], chest = pts[ci >= 0 ? ci : 1];
-    if (hip && chest) {
-      const mid = [(hip[0]+chest[0])/2,(hip[1]+chest[1])/2,(hip[2]+chest[2])/2];
-      const torso = new THREE.Mesh(
-        new THREE.SphereGeometry(70 * bodyScale, 12, 10),
-        new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.6, metalness: 0.03 }),
-      );
-      torso.scale.set(0.85, 0.55, 1.15);
-      torso.position.set(mid[0], mid[1], mid[2]);
-      target.add(torso);
-    }
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i];
-      if (!p) continue;
-      const jr = jointRadius(i);
-      const joint = new THREE.Mesh(
-        new THREE.SphereGeometry(jr, 10, 10),
-        new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.45, metalness: 0.04 }),
-      );
-      joint.position.set(p[0], p[1], p[2]);
-      joint.userData.j = i;
-      target.add(joint);
-    }
+    if (!pose) return;
+    target.add(buildFigure(pose, skeleton, jointNames, bodyScale, color, opacity));
   }
 
   let dragJ = -1;
