@@ -1427,3 +1427,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `frames.ts`: `stepKey(keys, f, dir)` is the legacy key walk on a sorted copy; strictly past the frame, null at the end
 - `App.vue`: ◀ key / key ▶ beside the key chips, routed through `seek` so the transport actor and stage stay in sync
 - Headless 12/12; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.24: region for Repeat
+
+- `frames.ts`: `regionOf(a, b, last)` normalizes the two handles; anything not a whole non-negative frame clears the region
+- `stage.ts`: the region lives beside the loop range and `repeatSpan` prefers it, so a phrase repeats without re-keying its ends
+- `App.vue`: A=frame / B=frame / Clear region beside Repeat
+- Legacy `snap` was checked and parked: it quantizes to music beat frames, and the studio has no music track yet
+- Headless 11/11; typecheck, build and build-storybook pass

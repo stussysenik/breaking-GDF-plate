@@ -363,6 +363,22 @@ function clearKeys() { if (stage.clearKeys()) syncTransport(); }
 function insertFrame() { evalNote.value = stage.insertFrame(); syncTransport(); }
 function cutFrame() { evalNote.value = stage.cutFrame(); syncTransport(); }
 function repeatSpan() { evalNote.value = stage.repeatSpan(); syncTransport(); }
+// Legacy region: two handles set on the scrub, normalized by the stage.
+const regionA = ref<number | null>(null);
+const regionB = ref<number | null>(null);
+const regionNote = ref("no region");
+function setRegion(which: "a" | "b") {
+  if (which === "a") regionA.value = frame.value;
+  else regionB.value = frame.value;
+  regionNote.value = regionA.value === null || regionB.value === null
+    ? `region · ${regionA.value ?? "–"}–${regionB.value ?? "–"} (set both handles)`
+    : stage.setRegion(regionA.value, regionB.value);
+}
+function clearRegion() {
+  regionA.value = regionB.value = null;
+  stage.clearRegion();
+  regionNote.value = "no region";
+}
 function retime() { evalNote.value = stage.retime(retimeFactor.value); syncTransport(); }
 function resizeStage() { evalNote.value = stage.setLength(frameCount.value); syncTransport(); }
 function onSketchFile(e: Event) {
@@ -667,6 +683,10 @@ onBeforeUnmount(() => {
             <button class="cmd" title="Shift every key at or after this frame one frame right" @click="insertFrame">Insert frame</button>
             <button class="cmd" title="Drop this frame's key and shift later keys left" @click="cutFrame">Cut frame</button>
             <button class="cmd" title="Copy the loop region (or the whole key range) right after itself" @click="repeatSpan">Repeat</button>
+            <button class="cmd" title="Region A at the current frame" @click="setRegion('a')">A=frame</button>
+            <button class="cmd" title="Region B at the current frame" @click="setRegion('b')">B=frame</button>
+            <button class="cmd" title="Drop the region; Repeat falls back to the loop or key range" @click="clearRegion">Clear region</button>
+            <span class="muted tabular">{{ regionNote }}</span>
             <input v-model.number="retimeFactor" type="number" min="0.1" max="10" step="0.05" aria-label="Retime factor" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" />
             <button class="cmd" title="Rescale the authored timing by the factor" @click="retime">Retime</button>
             <input v-model.number="frameCount" type="number" min="2" max="600" step="1" aria-label="Stage length in frames" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" />

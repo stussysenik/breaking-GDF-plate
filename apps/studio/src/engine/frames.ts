@@ -61,6 +61,14 @@ export function stepKey(keys: number[], f: number, dir: 1 | -1): number | null {
   return dir > 0 ? sorted.find((k) => k > f) ?? null : [...sorted].reverse().find((k) => k < f) ?? null;
 }
 
+// Legacy regionOf: a two-handle selection normalized to a sorted, in-range
+// span. Either handle unset (negative) or a non-integer clears it.
+export function regionOf(a: number, b: number, last: number): { a: number; b: number } | null {
+  if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0) return null;
+  const lo = Math.min(a, b), hi = Math.max(a, b);
+  return { a: Math.min(lo, last), b: Math.min(hi, last) };
+}
+
 // Trimming is refused when a key would fall outside the new length; the
 // caller reports the blocking frame instead of silently dropping authoring.
 export function trimCheck(keys: Frames, n: number): { ok: true } | { ok: false; last: number } {

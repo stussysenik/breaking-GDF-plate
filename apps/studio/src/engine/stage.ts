@@ -6,7 +6,7 @@ import { emptySelection, isLocked, pick, toggleLocks, type Selection } from "./s
 import { keepBoneLength } from "./pose";
 import { smoothKeys } from "./smooth";
 import { plantRuns } from "./plant";
-import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, moveKey as moveKeyFrame, repeatSpan as repeatSpanKeys, retimeKeys, trimCheck } from "./frames";
+import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, moveKey as moveKeyFrame, regionOf, repeatSpan as repeatSpanKeys, retimeKeys, trimCheck } from "./frames";
 import { mirrorKeys, mirrorPose } from "./mirror";
 import { cameraFor, VIEW_PRESETS, type ViewName } from "./views";
 import { tweenPose, type CurveName } from "./easing";
@@ -34,6 +34,9 @@ export type Stage = {
   insertFrame: () => string;
   cutFrame: () => string;
   repeatSpan: () => string;
+  setRegion: (a: number, b: number) => string;
+  clearRegion: () => void;
+  region: () => { a: number; b: number } | null;
   retime: (factor: number) => string;
   setLength: (n: number) => string;
   nudgeJoint: (joint: number, axis: 0 | 1 | 2, delta: number) => void;
@@ -288,6 +291,9 @@ export function createStage(): Stage {
   let working: number[][] | null = null;
   let clip: number[][] | null = null;
   let loopRange: [number, number] | null = null;
+  // The user-set region (legacy `S.region`): Repeat prefers it over the loop
+  // range, so a phrase can be repeated without re-keying its ends.
+  let region: { a: number; b: number } | null = null;
   // Timeline edits change the length even though the record is read-only.
   let totalOverride: number | null = null;
   function refreshLoop() {
@@ -626,13 +632,20 @@ export function createStage(): Stage {
     },
     repeatSpan: () => {
       if (!keys.size) return "no keys to repeat";
-      const [a, b] = loopRange ?? [Math.min(...keys.keys()), Math.max(...keys.keys())];
+      const [a, b] = region ? [region.a, region.b] : loopRange ?? [Math.min(...keys.keys()), Math.max(...keys.keys())];
       checkpoint("repeat span");
       replaceKeys(repeatSpanKeys(keys, a, b));
       totalOverride = getTotal() + (b - a + 1);
       refreshLoop(); refreshWorking(); show();
       return `repeated ${a}–${b}`;
     },
+    setRegion: (a, b) => {
+      const r = regionOf(a, b, getTotal() - 1);
+      region = r;
+      return r ? `region ${r.a}–${r.b}` : "region cleared · handles need whole frames";
+    },
+    clearRegion: () => { region = null; },
+    region: () => (region ? { ...region } : null),
     retime: (factor) => {
       const t = getTotal();
       const r = retimeKeys(keys, factor, t);
