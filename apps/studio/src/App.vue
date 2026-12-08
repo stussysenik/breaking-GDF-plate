@@ -5,7 +5,7 @@ import { Effect } from "effect";
 import { createStage } from "./engine/stage";
 import { transportMachine } from "./machines/transport";
 import { loadBundle } from "./engine/load";
-import { evaluateRecord } from "./engine/evaluate";
+import { solveRecord } from "./engine/evaluate";
 import CopCanvas from "./components/CopCanvas.vue";
 import ForceGrid from "./components/ForceGrid.vue";
 import Timeline from "./components/Timeline.vue";
@@ -147,9 +147,14 @@ async function evaluatePhysics() {
   evalState.value = "running";
   evalNote.value = "checking...";
   await Effect.runPromise(
-    Effect.match(evaluateRecord(selected.value?.id ?? ""), {
+    Effect.match(solveRecord(selected.value?.name ?? selected.value?.id ?? "", selected.value?.mass_kg, selected.value?.height_mm), {
       onFailure: (e) => { evalState.value = "done"; evalNote.value = e.message; actor.send({ type: "PHYSICS_DONE" }); },
-      onSuccess: (r) => { evalState.value = "done"; evalNote.value = r.note; actor.send({ type: "PHYSICS_DONE" }); },
+      onSuccess: (r) => {
+        evalState.value = "done";
+        evalNote.value = r.note;
+        if (r.bundle) { stage.load(r.bundle as Bundle); syncTransport(); }
+        actor.send({ type: "PHYSICS_DONE" });
+      },
     }),
   );
 }
