@@ -290,6 +290,8 @@ function resetPose() { stage.resetPose(); syncTransport(); }
 function mirrorPose() { stage.mirrorPose(); syncTransport(); }
 // Legacy S.sym toggle: drag one side, solve the other in the same gesture.
 const sym = ref(false);
+// Legacy brush radius: a drag eases into neighbouring authored keys.
+const brush = ref(0);
 function toggleSym() { sym.value = !sym.value; stage.setSym(sym.value); }
 function mirrorAll() { evalNote.value = stage.mirrorAll(); syncTransport(); }
 const viewNames = Object.keys(VIEW_PRESETS) as ViewName[];
@@ -658,6 +660,11 @@ onBeforeUnmount(() => {
               <span class="muted">{{ jointNote }}</span>
             </div>
             <div class="muted">Nudge joint 10mm (local edit, XState edit/commit). No solver run.</div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <span class="muted">Brush</span>
+              <input v-model.number="brush" type="number" min="0" max="30" step="1" aria-label="Brush falloff in frames" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @input="stage.setBrush(brush)" />
+              <span class="muted">frames of falloff on neighbouring keys</span>
+            </div>
           </div>
         </div>
         <div class="block">

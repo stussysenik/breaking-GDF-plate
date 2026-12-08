@@ -1484,3 +1484,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `drag.ts`: `depthDelta` ports legacy's option-drag (view axis scaled by camera distance, 0.0016 per pixel)
 - `stage.ts`: `dragDepth` captured from `altKey` at pointer-down; the per-move vector comes from the depth helper instead of the screen plane
 - Headless 13/13; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.33: brush falloff
+
+- `brush.ts`: `brushWeights` + `brushSpan` port legacy's smoothstep falloff, pure and clamped to the record
+- `stage.ts`: the per-pose pipeline (IK/chain → mirror → pin) is now one closure; the main drag runs it once and each brushed neighbour key runs it with the weighted pointer delta from its own starting pose
+- Brush spreads only onto authored keys: the studio pose is sparse, unlike legacy's dense keypoints
+- Headless 15/15; typecheck, build and build-storybook pass

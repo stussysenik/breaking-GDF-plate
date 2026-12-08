@@ -12,6 +12,7 @@ import { tweenPose, type CurveName } from "./easing";
 import { ikPlan, ikSolve } from "./ik";
 import { mirrorDeltas } from "./symmetry";
 import { chainDeltas, depthDelta } from "./drag";
+import { brushSpan } from "./brush";
 import { pinDeltas } from "./pin";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
@@ -54,6 +55,7 @@ export type Stage = {
   mirrorPose: () => void;
   mirrorAll: () => string;
   setSym: (on: boolean) => void;
+  setBrush: (n: number) => void;
   isSym: () => boolean;
   copyKey: () => boolean;
   pasteKey: () => boolean;
@@ -393,6 +395,10 @@ export function createStage(): Stage {
   let dragSnap: number[][] = [];
   // Legacy option-drag: vertical travel maps onto the view axis.
   let dragDepth = false;
+  // Legacy brush: radius in frames, and the neighbour keys captured at
+  // pointer-down with their starting poses so each frame solves from itself.
+  let brush = 0;
+  let dragKeys: { f: number; w: number; snap: number[][] }[] = [];
   // Legacy S.sym: a drag also solves the mirrored joint in the same gesture.
   let symmetric = false;
   // Legacy parity: a set of targets plus locked joints, not one index.
@@ -429,6 +435,10 @@ export function createStage(): Stage {
     dragDesc = plan.desc;
     dragGroup = plan.group;
     dragChain = plan.chain;
+    // Brush only spreads onto authored keys: the studio pose is sparse.
+    dragKeys = brushSpan(frame, getTotal() - 1, brush)
+      .filter(({ f }) => f !== frame && keys.has(f))
+      .map(({ f, w }) => ({ f, w, snap: clonePose(keys.get(f)!) }));
     checkpoint(`drag ${jointNames[j] ?? j}`);
     lastX = ev.clientX;
     lastY = ev.clientY;
@@ -453,23 +463,34 @@ export function createStage(): Stage {
       ? depthDelta([view.x, view.y, view.z], dist, rawDy)
       : [0, 1, 2].map((a) => right.getComponent(a) * dx + up.getComponent(a) * dy);
     const bones = skeleton.map((b) => [b.a, b.b] as [number, number]);
-    let deltas: Map<number, number[]>;
-    if (dragIk) {
-      // Legacy IK drag: the foot or hand follows the pointer and the knee or
-      // elbow bends to keep both bone lengths; the end's descendants ride.
-      deltas = ikSolve(working, dragJ, dragIk, t, dragDesc);
-    } else {
-      // Legacy chain drag: the chain moves rigidly, or a group sequentially.
-      deltas = chainDeltas(working, dragSnap, bones, { group: dragGroup, chain: dragChain }, dragJ, t);
-    }
-    if (symmetric) deltas = mirrorDeltas(working, deltas, bones, jointNames);
-    // Legacy pinning: a locked joint that moved with the chain plants.
-    if (selection.locks.length) deltas = pinDeltas(working, deltas, selection.locks, dragJ, bones);
-    for (const [jj, d] of deltas) {
-      const q = working[jj];
-      if (q) for (let a = 0; a < 3; a++) q[a] = (q[a] || 0) + d[a];
-    }
+    // One pipeline per pose: IK or chain, then mirror, then pin. The main drag
+    // and every brushed neighbour frame run exactly this.
+    const solve = (pose: number[][], snap: number[][], tt: number[]) => {
+      let d = dragIk
+        // Legacy IK drag: the foot or hand follows the pointer and the knee or
+        // elbow bends to keep both bone lengths; the end's descendants ride.
+        ? ikSolve(pose, dragJ, dragIk, tt, dragDesc)
+        // Legacy chain drag: the chain moves rigidly, or a group sequentially.
+        : chainDeltas(pose, snap, bones, { group: dragGroup, chain: dragChain }, dragJ, tt);
+      if (symmetric) d = mirrorDeltas(pose, d, bones, jointNames);
+      // Legacy pinning: a locked joint that moved with the chain plants.
+      if (selection.locks.length) d = pinDeltas(pose, d, selection.locks, dragJ, bones);
+      return d;
+    };
+    const apply = (pose: number[][], d: Map<number, number[]>) => {
+      for (const [jj, dd] of d) {
+        const q = pose[jj];
+        if (q) for (let a = 0; a < 3; a++) q[a] = (q[a] || 0) + dd[a];
+      }
+    };
+    apply(working, solve(working, dragSnap, t));
     if (keys.has(frame)) keys.set(frame, clonePose(working));
+    // Legacy brush: neighbouring authored keys ease toward the same drag.
+    for (const bk of dragKeys) {
+      const pose = keys.get(bk.f);
+      if (!pose) continue;
+      apply(pose, solve(pose, bk.snap, t.map((v) => v * bk.w)));
+    }
     show();
   }
   function onPointerUp(ev: PointerEvent) {
@@ -478,6 +499,7 @@ export function createStage(): Stage {
       dragIk = null;
       dragDesc = [];
       dragDepth = false;
+      dragKeys = [];
       if (renderer.domElement.hasPointerCapture(ev.pointerId)) renderer.domElement.releasePointerCapture(ev.pointerId);
     }
   }
@@ -763,6 +785,7 @@ export function createStage(): Stage {
       return `mirrored ${keys.size} keys`;
     },
     setSym: (on) => { symmetric = on; },
+    setBrush: (n) => { brush = Math.max(0, Math.min(30, Math.floor(n) || 0)); },
     isSym: () => symmetric,
     copyKey: () => {
       if (!working) return false;
