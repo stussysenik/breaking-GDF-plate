@@ -17,6 +17,8 @@ export type Stage = {
   pose: () => number[][] | null;
   setTween: (on: boolean) => void;
   isTween: () => boolean;
+  setLoop: (on: boolean) => void;
+  isLoop: () => boolean;
   resetPose: () => void;
   mirrorPose: () => void;
   copyKey: () => boolean;
@@ -62,6 +64,10 @@ export function createStage(): Stage {
   let tween = false;
   let working: number[][] | null = null;
   let clip: number[][] | null = null;
+  let loopRange: [number, number] | null = null;
+  function refreshLoop() {
+    if (loopRange) loopRange = keys.size >= 2 ? [Math.min(...keys.keys()), Math.max(...keys.keys())] : null;
+  }
   // Skeleton is 0 pelvis, 1 chest, 2 neck, 3 head, then L arm 4-6, R arm 7-9, L leg 10-12, R leg 13-15.
   const LR: [number, number][] = [[4, 7], [5, 8], [6, 9], [10, 13], [11, 14], [12, 15]];
 
@@ -220,7 +226,8 @@ export function createStage(): Stage {
     if (dt >= 1000 / fps && dragJ < 0) {
       last = ts;
       const total = getTotal();
-      frame = total > 1 ? (frame + 1) % total : 0;
+      if (loopRange && frame >= loopRange[1]) frame = loopRange[0];
+      else frame = total > 1 ? (frame + 1) % total : 0;
       refreshWorking();
       show();
     }
@@ -265,6 +272,7 @@ export function createStage(): Stage {
     toggleKeyframe: () => {
       if (keys.has(frame)) keys.delete(frame);
       else if (working) keys.set(frame, clonePose(working));
+      refreshLoop();
       refreshWorking();
       show();
     },
@@ -277,6 +285,10 @@ export function createStage(): Stage {
     pose: () => working,
     setTween: (on: boolean) => { tween = on; refreshWorking(); show(); },
     isTween: () => tween,
+    setLoop: (on: boolean) => {
+      loopRange = on && keys.size >= 2 ? [Math.min(...keys.keys()), Math.max(...keys.keys())] : null;
+    },
+    isLoop: () => !!loopRange,
     resetPose: () => { refreshWorking(); show(); },
     mirrorPose: () => {
       if (!working) return;
@@ -296,6 +308,7 @@ export function createStage(): Stage {
       if (!clip) return false;
       working = clonePose(clip);
       keys.set(frame, clonePose(working));
+      refreshLoop();
       show();
       return true;
     },
@@ -304,6 +317,7 @@ export function createStage(): Stage {
       if (!items.length) return 0;
       keys.clear();
       for (const k of items) keys.set(k.frame, k.pose.map((q) => q.slice()));
+      refreshLoop();
       frame = Math.min(...keys.keys());
       refreshWorking();
       show();

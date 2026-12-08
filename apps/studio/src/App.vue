@@ -189,6 +189,8 @@ const timelineMarks = computed(() => {
   return out;
 });
 const tween = ref(false);
+const loop = ref(false);
+function setLoop(e: Event) { loop.value = (e.target as HTMLInputElement).checked; stage.setLoop(loop.value); }
 function setTween(e: Event) { tween.value = (e.target as HTMLInputElement).checked; stage.setTween(tween.value); }
 function resetPose() { stage.resetPose(); syncTransport(); }
 function mirrorPose() { stage.mirrorPose(); syncTransport(); }
@@ -369,6 +371,7 @@ onBeforeUnmount(() => {
           </div>
           <div style="display:flex;gap:12px;align-items:center;margin-top:10px">
             <label class="muted"><input type="checkbox" :checked="tween" @change="setTween" /> Tween between keys</label>
+            <label class="muted"><input type="checkbox" :checked="loop" @change="setLoop" /> Loop keys</label>
             <button class="cmd" @click="resetPose">Reset pose</button>
             <button class="cmd" @click="mirrorPose">Mirror</button>
             <button class="cmd" @click="copyKey">Copy key</button>
