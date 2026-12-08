@@ -224,6 +224,7 @@ function deleteMove(r: RecordItem) {
   b.records = b.records.filter((x) => x.id !== r.id);
   clearRecordData(r.id);
   clearVersions(r.id);
+  if (ghostId.value === r.id) setGhostMove("");
   saveLocalAuthored();
   if (was && b.records.length) openRecord(b.records[0], view.value);
   else if (!b.records.length) { selectedId.value = ""; versions.value = []; }
@@ -447,6 +448,34 @@ function insertPose(i: number) {
 function removePose(i: number) {
   poseShelf.value = poseShelf.value.filter((_, k) => k !== i);
   savePoses(poseShelf.value);
+}
+// Ghost overlays, legacy's ghost controls: another move wired at this frame,
+// onion peels around the playhead, and this record's pose before edits.
+const ghostId = ref("");
+const peels = ref(0);
+const showOrig = ref(false);
+function setGhostMove(id: string) {
+  ghostId.value = id;
+  stage.setGhostMove(id || null);
+}
+function setPeels(n: number) {
+  peels.value = Math.max(0, Math.min(8, Math.round(n)));
+  stage.setPeels(peels.value);
+}
+function toggleOrig() {
+  showOrig.value = !showOrig.value;
+  stage.setShowOrig(showOrig.value);
+}
+function takeGhost() {
+  const p = stage.ghostPose();
+  const base = stage.pose();
+  const joints = rig.value?.joints;
+  if (!p || !base || !joints) { evalNote.value = "no ghost move chosen"; return; }
+  const r = poseDeltas(base, { name: "ghost", joints, pose: p }, joints);
+  if (!r.ok) { evalNote.value = `take refused: ${r.reason}`; return; }
+  const n = stage.applyPose(r.deltas);
+  syncTransport();
+  evalNote.value = `took ghost · ${n} joint${n === 1 ? "" : "s"}`;
 }
 // Versions are per record: a named snapshot of the base keypoints plus the
 // authored keys and curves, restorable while the stage is still the same length.
@@ -901,6 +930,19 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="stepToKey(-1)">◀ key</button>
             <button class="cmd" @click="stepToKey(1)">key ▶</button>
             <button v-if="keyframes.length > 1" class="cmd" @click="clearKeys">Clear keys</button>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
+            <span class="muted">Ghost</span>
+            <select :value="ghostId" aria-label="Reference ghost move" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @change="setGhostMove(($event.target as HTMLSelectElement).value)">
+              <option value="">none</option>
+              <option v-for="r in (bundle?.records ?? []).filter((x) => x.id !== selectedId)" :key="r.id" :value="r.id">{{ r.name || r.id }}</option>
+            </select>
+            <button class="cmd" @click="takeGhost">Take pose</button>
+            <button class="cmd" :aria-pressed="showOrig" title="Show this record's pose before your edits" @click="toggleOrig">Orig {{ showOrig ? 'on' : 'off' }}</button>
+            <label class="muted">Peels
+              <input type="range" min="0" max="8" step="1" :value="peels" style="width:90px;vertical-align:middle" @input="setPeels(Number(($event.target as HTMLInputElement).value))" />
+              <span class="tabular">{{ peels }}</span>
+            </label>
           </div>
           <div style="display:flex;gap:12px;align-items:center;margin-top:10px">
             <label class="muted"><input type="checkbox" :checked="tween" @change="setTween" /> Tween between keys</label>

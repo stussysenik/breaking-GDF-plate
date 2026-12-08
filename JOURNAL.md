@@ -1618,3 +1618,15 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `App.vue`: `+ Combo` per library row, chip queue with remove, Build combo / Clear combo; the open record's live keys win over its stored envelope
 - Rebuilding the same picks replaces the record by id and clears its stale edits, history and versions
 - Verified: 23/23 headless checks, browser probe PASS (built `Combo · Toprock → Drop`, rebuild replaces, survives reload), typecheck 0 errors, build passes
+
+## 2026-12-08 — Studio 5.3: ghost overlays
+
+- `stage.ts`: reference overlays from the legacy ghost controls, drawn beside the live body in `show()`
+  - onion peels (0-8): the frames around the playhead, faded by distance, skipped out of range
+  - ghost move: another record wired at this frame, amber so it never reads as a neighbour
+  - orig: this record's own pose before edits, grey
+- API: `setGhostMove`, `setPeels` (clamped 0-8), `setShowOrig`, `ghostPose`; all are view state, no history entry
+- `App.vue`: ghost select (excludes the open record), Take pose, Orig toggle, Peels slider in the studio aside
+- Take pose is one grouped edit: `poseDeltas` from the live pose to the ghost's frame pose, applied via `applyPose`, so undo returns the whole pose in one step
+- Deleting the ghost record clears the select
+- Verified: browser probe PASS (select excludes the open record, take changes the pose and undo restores it, orig and peels toggle), typecheck 0 errors, build passes

@@ -48,6 +48,10 @@ export type Stage = {
   setJoint: (joint: number, axis: 0 | 1 | 2, value: number) => void;
   applyPose: (entries: [number, number[]][]) => number;
   pose: () => number[][] | null;
+  setGhostMove: (id: string | null) => void;
+  setPeels: (n: number) => void;
+  setShowOrig: (on: boolean) => void;
+  ghostPose: () => number[][] | null;
   setTween: (on: boolean) => void;
   isTween: () => boolean;
   setLoop: (on: boolean) => void;
@@ -491,6 +495,22 @@ export function createStage(): Stage {
   let region: { a: number; b: number } | null = null;
   // Timeline edits change the length even though the record is read-only.
   let totalOverride: number | null = null;
+  // Reference overlays (legacy's ghost controls): another move wired at this
+  // frame, the frames around the playhead, and the record before edits.
+  let ghostId: string | null = null;
+  let peels = 0;
+  let showOrig = false;
+  function ghostRecord(): RecordItem | null {
+    if (!ghostId || !bundle) return null;
+    const g = bundle.records.find((r) => r.id === ghostId);
+    return g && g !== rec ? g : null;
+  }
+  function ghostPose(): number[][] | null {
+    const g = ghostRecord();
+    const k = g?.keypoints as number[][][] | undefined;
+    if (!k?.length) return null;
+    return k[Math.min(Math.round(frame), k.length - 1)] ?? null;
+  }
   function refreshLoop() {
     if (loopRange) loopRange = keys.size >= 2 ? [Math.min(...keys.keys()), Math.max(...keys.keys())] : null;
   }
@@ -800,6 +820,25 @@ export function createStage(): Stage {
       const p = keys.get(k);
       if (p) drawFigure(ghost, p, 0x0f62fe, 0.12);
     }
+    // Onion peels: the frames around the playhead, faded by distance.
+    for (let k = 1; k <= peels; k++) {
+      const o = 0.12 * (1 - k / (peels + 1));
+      for (const d of [-k, k]) {
+        const n = Math.round(frame) + d;
+        if (n < 0 || n >= getTotal()) continue;
+        const p = poseAt(n);
+        if (p) drawFigure(ghost, p, 0x0f62fe, o);
+      }
+    }
+    // Reference ghost move: another record's pose at this frame, in amber so
+    // it never reads as a neighbour of this record.
+    const gp = ghostPose();
+    if (gp) drawFigure(ghost, gp, 0xd97706, 0.14);
+    // Orig: this record's own pose before edits, grey beside the live body.
+    if (showOrig) {
+      const op = recordPose(Math.round(frame));
+      if (op) drawFigure(ghost, op, 0x6b7280, 0.18);
+    }
     drawOverlay();
     render();
   }
@@ -1001,6 +1040,10 @@ export function createStage(): Stage {
       return n;
     },
     pose: () => working,
+    setGhostMove: (id) => { ghostId = id; show(); },
+    setPeels: (n) => { peels = Math.max(0, Math.min(8, Math.round(n))); show(); },
+    setShowOrig: (on) => { showOrig = on; show(); },
+    ghostPose: () => ghostPose(),
     setTween: (on: boolean) => { tween = on; refreshWorking(); show(); },
     isTween: () => tween,
     setLoop: (on: boolean) => {
