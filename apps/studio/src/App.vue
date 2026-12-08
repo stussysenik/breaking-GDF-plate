@@ -6,6 +6,7 @@ import { createStage } from "./engine/stage";
 import { transportMachine } from "./machines/transport";
 import { loadBundle } from "./engine/load";
 import { solveRecord } from "./engine/evaluate";
+import { parseSketch } from "./engine/sketch";
 import CopCanvas from "./components/CopCanvas.vue";
 import ForceGrid from "./components/ForceGrid.vue";
 import Timeline from "./components/Timeline.vue";
@@ -183,6 +184,18 @@ function resetPose() { stage.resetPose(); syncTransport(); }
 function mirrorPose() { stage.mirrorPose(); syncTransport(); }
 function copyKey() { stage.copyKey(); }
 function pasteKey() { if (stage.pasteKey()) { keyframes.value = stage.keyframes(); syncTransport(); } }
+function onSketchFile(e: Event) {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (!f) return;
+  f.text().then((text) => {
+    const r = parseSketch(text);
+    if (!r.ok) { evalNote.value = `sketch: ${r.error}`; return; }
+    const n = stage.importKeys(r.sketch.keys);
+    keyframes.value = stage.keyframes();
+    evalNote.value = `sketch: ${n} keys from ${r.sketch.name ?? r.sketch.record ?? "file"}`;
+    syncTransport();
+  });
+}
 function exportSketch() {
   const payload = {
     kind: "breakfloor.sketch",
@@ -351,6 +364,7 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="copyKey">Copy key</button>
             <button class="cmd" @click="pasteKey">Paste key</button>
             <button class="cmd" @click="exportSketch">Export sketch</button>
+            <label class="cmd" style="cursor:pointer">Import sketch<input type="file" accept="application/json,.json" style="display:none" @change="onSketchFile" /></label>
           </div>
         </div>
       </aside>

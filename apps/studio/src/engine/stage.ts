@@ -22,6 +22,7 @@ export type Stage = {
   copyKey: () => boolean;
   pasteKey: () => boolean;
   exportKeys: () => { frame: number; pose: number[][] }[];
+  importKeys: (items: { frame: number; pose: number[][] }[]) => number;
   destroy: () => void;
 };
 
@@ -248,6 +249,15 @@ export function createStage(): Stage {
       return true;
     },
     exportKeys: () => [...keys.entries()].sort((a, b) => a[0] - b[0]).map(([f, p]) => ({ frame: f, pose: clonePose(p) })),
+    importKeys: (items) => {
+      if (!items.length) return 0;
+      keys.clear();
+      for (const k of items) keys.set(k.frame, k.pose.map((q) => q.slice()));
+      frame = Math.min(...keys.keys());
+      refreshWorking();
+      show();
+      return keys.size;
+    },
     destroy() { this.pause(); window.removeEventListener("resize", resize); renderer.dispose(); host = null; },
   };
 }
