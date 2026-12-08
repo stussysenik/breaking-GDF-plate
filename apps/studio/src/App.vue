@@ -240,6 +240,7 @@ function copyKey() { stage.copyKey(); }
 function pasteKey() { if (stage.pasteKey()) { keyframes.value = stage.keyframes(); syncTransport(); } }
 function deleteKey(k: number) { if (stage.deleteKey(k)) syncTransport(); }
 function smoothPose() { evalNote.value = stage.smoothSelected(); keyframes.value = stage.keyframes(); syncTransport(); }
+function plantPose() { evalNote.value = stage.plantSelected(); keyframes.value = stage.keyframes(); syncTransport(); }
 function undo() { const l = stage.undo(); if (l) { evalNote.value = `undo: ${l}`; keyframes.value = stage.keyframes(); syncTransport(); } }
 function redo() { const l = stage.redo(); if (l) { evalNote.value = `redo: ${l}`; keyframes.value = stage.keyframes(); syncTransport(); } }
 function clearKeys() { if (stage.clearKeys()) syncTransport(); }
@@ -480,6 +481,7 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="resetPose">Reset pose</button>
             <button class="cmd" @click="mirrorPose">Mirror</button>
             <button class="cmd" title="Savitzky–Golay over the key range, bone lengths kept" @click="smoothPose">Smooth</button>
+            <button class="cmd" title="Snap each sliding contact run to its mean position" @click="plantPose">Plant</button>
             <button class="cmd" @click="copyKey">Copy key</button>
             <button class="cmd" @click="pasteKey">Paste key</button>
             <button class="cmd" @click="undo">Undo</button>

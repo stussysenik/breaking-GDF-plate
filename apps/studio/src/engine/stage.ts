@@ -3,6 +3,7 @@ import type { Bundle, RecordItem, Rig } from "../../../../packages/contracts/src
 import { createHistory, type HistoryEntry } from "./history";
 import { keepBoneLength } from "./pose";
 import { smoothKeys } from "./smooth";
+import { plantRuns } from "./plant";
 
 export type Stage = {
   mount: (el: HTMLElement) => void;
@@ -37,6 +38,7 @@ export type Stage = {
   selected: () => number;
   selectJoint: (j: number) => void;
   smoothSelected: () => string;
+  plantSelected: () => string;
   destroy: () => void;
 };
 
@@ -463,6 +465,31 @@ export function createStage(): Stage {
       refreshWorking();
       show();
       return `smoothed ${jointNames[sel] ?? sel} · ${r.moved} points`;
+    },
+    plantSelected: () => {
+      if (sel < 0) return "select a joint first";
+      const lo = loopRange ? loopRange[0] : 0;
+      const hi = loopRange ? loopRange[1] : getTotal() - 1;
+      if (hi <= lo) return "no frame range to plant";
+      // Contact is physical (z <= 12mm) and read from the current evaluated motion;
+      // only key poses are editable, so each key inside a sliding run takes its delta.
+      const r = plantRuns({
+        range: [lo, hi],
+        z: (f) => poseAt(f)?.[sel]?.[2] ?? Infinity,
+        pos: (f) => poseAt(f)?.[sel] ?? [0, 0, 0],
+        keys: [...keys.keys()],
+      });
+      if (!r.runs) return "no sliding contact to plant";
+      if (!r.keyDeltas.length) return `${r.runs} contact run${r.runs === 1 ? "" : "s"} · no keys inside`;
+      checkpoint("plant");
+      for (const { frame: f, delta } of r.keyDeltas) {
+        const p = keys.get(f);
+        if (!p?.[sel]) continue;
+        for (let a = 0; a < 3; a++) p[sel][a] += delta[a];
+      }
+      refreshWorking();
+      show();
+      return `planted ${r.runs} contact run${r.runs === 1 ? "" : "s"} · ${r.keyDeltas.length} keys`;
     },
     destroy() {
       this.pause();

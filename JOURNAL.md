@@ -1240,3 +1240,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `App.vue`: Smooth button beside Mirror; the result message (joint name, moved points) lands in the edit note
 - Verified headlessly: 13-case bun run (empty, short, no joint, flat no-op, jitter reduced everywhere 5 → 3.10, interior 1.19, both bone lengths kept vs input, descendant follows, input not mutated, 7-key minimum, clamped ends finite, rootless joint) → 13/13 passed; the first fixture jittered along the bone, where the length re-placement correctly yields no change, so the fixture moved to a perpendicular jitter instead of weakening the module
 - typecheck exit 0, vite build, Storybook build pass
+
+## 2026-12-08 — Plant contact runs
+
+- `apps/studio/src/engine/plant.ts` (new): faithful port of the legacy Plant pass — a contact run is a maximal span of frames with the selected joint at z ≤ 12 mm, it is "skating" when any consecutive pair drifts more than 2 mm in xy, and a skating run is snapped to its mean position; the pure function returns per-key deltas plus a run count
+- `stage.ts`: `plantSelected()` evaluates the current motion over the loop range (or the whole record), applies the deltas to the key poses as one checkpointed, undoable gesture, and reports runs/keys; App.vue gained the Plant button
+- Verified headlessly: 10-case bun run (two runs, static run skipped, keyless run contributes nothing, out-of-range key excluded, exact mean deltas 12.5/-7.5, no contact, z == 12 threshold, drift 2 vs 2.01, key-at-mean epsilon) → 10/10 passed; the first fixture merged adjacent contact spans because I left no non-contact gap, fixed in the fixture not the module
+- typecheck exit 0, vite build 213ms, Storybook build pass
