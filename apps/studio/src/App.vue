@@ -169,6 +169,9 @@ function onImportFile(e: Event) {
   else if (ext === "npz") { importKind.value = "3D/array (NPZ)"; importProv.value = "record source file"; importNote.value = "NPZ detected. Load via bf pipeline; no fake conversion here."; }
   else { importKind.value = "unknown"; importProv.value = "unknown"; importNote.value = "No automatic import/lift run."; }
 }
+const tween = ref(false);
+function setTween(e: Event) { tween.value = (e.target as HTMLInputElement).checked; stage.setTween(tween.value); }
+function resetPose() { stage.resetPose(); syncTransport(); }
 function nudge(axis: 0|1|2, delta: number) {
   actor.send({ type: "EDIT_KEYFRAME" });
   stage.nudgeJoint(joint.value, axis, delta);
@@ -300,6 +303,10 @@ onBeforeUnmount(() => {
           <div class="muted" style="margin-top:8px">Keys:</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
             <button v-for="k in keyframes" :key="k" class="cmd" @click="seek(k)">{{ k }}</button>
+          </div>
+          <div style="display:flex;gap:12px;align-items:center;margin-top:10px">
+            <label class="muted"><input type="checkbox" :checked="tween" @change="setTween" /> Tween between keys</label>
+            <button class="cmd" @click="resetPose">Reset pose</button>
           </div>
         </div>
       </aside>

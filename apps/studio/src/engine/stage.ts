@@ -15,6 +15,9 @@ export type Stage = {
   toggleKeyframe: () => void;
   nudgeJoint: (joint: number, axis: 0 | 1 | 2, delta: number) => void;
   pose: () => number[][] | null;
+  setTween: (on: boolean) => void;
+  isTween: () => boolean;
+  resetPose: () => void;
   destroy: () => void;
 };
 
@@ -50,7 +53,9 @@ export function createStage(): Stage {
   let raf = 0;
   let last = 0;
   let host: HTMLElement | null = null;
-  const keys = new Set<number>();
+  const keys = new Map<number, number[][]>();
+  let tween = false;
+  let working: number[][] | null = null;
 
   function drawDeck() {
     deck.clear();
@@ -73,12 +78,26 @@ export function createStage(): Stage {
     deck.add(plate);
   }
 
-  function kp(frameIndex: number): number[][] | null {
+  function recordPose(frameIndex: number): number[][] | null {
     const k = rec?.keypoints as number[][][] | undefined;
     if (!k || !k.length) return null;
     const i = Math.max(0, Math.min(k.length - 1, frameIndex));
     return k[i] ?? null;
   }
+  function clonePose(p: number[][]): number[][] { return p.map((q) => q.slice()); }
+  function poseAt(i: number): number[][] | null {
+    const exact = keys.get(i);
+    if (exact) return clonePose(exact);
+    if (!tween || keys.size < 2) return recordPose(i);
+    const sorted = [...keys.keys()].sort((a, b) => a - b);
+    let lo = -1, hi = -1;
+    for (const k of sorted) { if (k <= i) lo = k; if (k >= i && hi < 0) hi = k; }
+    if (lo < 0 || hi < 0 || lo === hi) return recordPose(i);
+    const a = keys.get(lo)!, b = keys.get(hi)!;
+    const t = (i - lo) / (hi - lo);
+    return a.map((p, j) => p.map((v, ax) => v + ((b[j]?.[ax] ?? v) - v) * t));
+  }
+  function refreshWorking() { working = poseAt(frame); }
 
   function limb(a: number[], b: number[], radius: number, color: number, opacity: number) {
     const va = new THREE.Vector3(a[0], a[1], a[2]);
@@ -95,9 +114,9 @@ export function createStage(): Stage {
     return mesh;
   }
 
-  function drawFigure(target: THREE.Group, frameIndex: number, color: number, opacity = 1) {
+  function drawFigure(target: THREE.Group, pose: number[][] | null, color: number, opacity = 1) {
     target.clear();
-    const pts = kp(frameIndex);
+    const pts = pose;
     if (!pts) return;
     for (const [a, b, r] of BONES) {
       const pa = pts[a], pb = pts[b];
@@ -132,9 +151,9 @@ export function createStage(): Stage {
 
   function render() { renderer.render(scene, camera); }
   function show() {
-    drawFigure(figure, frame, 0x1b1c1e, 1);
+    drawFigure(figure, working ?? recordPose(frame), 0x1b1c1e, 1);
     const ghostFrame = Math.max(0, frame - Math.max(1, Math.floor((rec?.fps ?? 30) / 5)));
-    drawFigure(ghost, ghostFrame, 0x0f62fe, 0.16);
+    drawFigure(ghost, recordPose(ghostFrame), 0x0f62fe, 0.16);
     render();
   }
   function getTotal() { return (rec?.keypoints as unknown[] | undefined)?.length ?? rec?.frames ?? 0; }
@@ -147,6 +166,7 @@ export function createStage(): Stage {
       last = ts;
       const total = getTotal();
       frame = total > 1 ? (frame + 1) % total : 0;
+      refreshWorking();
       show();
     }
     raf = requestAnimationFrame(tick);
@@ -174,23 +194,31 @@ export function createStage(): Stage {
       show();
       window.addEventListener("resize", resize);
     },
-    load(b, id) { bundle = b; rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null; frame = 0; last = 0; keys.clear(); keys.add(0); drawDeck(); show(); },
-    setFrame(i) { frame = Math.max(0, Math.min(Math.max(0, getTotal() - 1), i)); show(); },
+    load(b, id) { bundle = b; rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null; frame = 0; last = 0; keys.clear(); drawDeck(); refreshWorking(); if (working) keys.set(0, clonePose(working)); show(); },
+    setFrame(i) { frame = Math.max(0, Math.min(Math.max(0, getTotal() - 1), i)); refreshWorking(); show(); },
     play() { if (playing || getTotal() < 2) return; playing = true; last = 0; raf = requestAnimationFrame(tick); },
     pause() { playing = false; if (raf) cancelAnimationFrame(raf); raf = 0; },
     resize,
     getFrame: () => frame,
     getTotal,
     isPlaying: () => playing,
-    keyframes: () => [...keys].sort((a,b)=>a-b),
-    toggleKeyframe: () => { if (keys.has(frame)) keys.delete(frame); else keys.add(frame); },
-    nudgeJoint: (joint: number, axis: 0|1|2, delta: number) => {
-      const pts = kp(frame);
-      if (!pts || !pts[joint]) return;
-      pts[joint][axis] = (pts[joint][axis] || 0) + delta;
+    keyframes: () => [...keys.keys()].sort((a,b)=>a-b),
+    toggleKeyframe: () => {
+      if (keys.has(frame)) keys.delete(frame);
+      else if (working) keys.set(frame, clonePose(working));
+      refreshWorking();
       show();
     },
-    pose: () => kp(frame),
+    nudgeJoint: (joint: number, axis: 0|1|2, delta: number) => {
+      if (!working || !working[joint]) return;
+      working[joint][axis] = (working[joint][axis] || 0) + delta;
+      if (keys.has(frame)) keys.set(frame, clonePose(working));
+      show();
+    },
+    pose: () => working,
+    setTween: (on: boolean) => { tween = on; refreshWorking(); show(); },
+    isTween: () => tween,
+    resetPose: () => { refreshWorking(); show(); },
     destroy() { this.pause(); window.removeEventListener("resize", resize); renderer.dispose(); host = null; },
   };
 }
