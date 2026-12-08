@@ -1186,3 +1186,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Limb taper was inverted: the cylinder's full radius sat on the distal joint, so a thigh was thinner at the hip than at the knee. `limb()` now takes both end radii (`CylinderGeometry(rB, rA, …)`, +Y maps a→b) and draws proximal thick → distal thin from the solver rig's joint names
 - Mesh radii and the torso volume now scale with the record's `height_mm` against `bf`'s `BASE_HEIGHT_MM` (1750), so a 1.55 m and a 2.05 m subject get proportionally sized meshes instead of a fixed 1.75 m body; `rig.py` is untouched
 - Verified headlessly: typecheck, vite build, Storybook build; `buildSkeleton` on the live `/rig` payload → 24 of 24 bones mapped, 0 bad, base 1750 mm. The rendered look is an owner visual gate
+
+## 2026-12-08 — Session autosave for authored keys
+
+- Authored keys now autosave to `localStorage` under `breakfloor.sketch.autosave` in the same validated `breakfloor.sketch` envelope; the 100 ms poll compares `stage.exportKeys()` text, so drag/nudge/slider/paste/import/add/delete all persist without per-mutation hooks
+- A pending autosave from a previous session offers Restore/Discard and is never overwritten before the choice; storage failures (quota) and the headless no-store case degrade silently
+- Verified headlessly: 7-case bun run (round-trip, corrupt JSON, wrong kind, negative frame, clear, no store, quota error) → 7/7 passed; typecheck, vite build, Storybook build pass

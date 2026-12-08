@@ -6,7 +6,7 @@ import { createStage } from "./engine/stage";
 import { transportMachine } from "./machines/transport";
 import { loadBundle, loadRig } from "./engine/load";
 import { solveRecord } from "./engine/evaluate";
-import { parseSketch } from "./engine/sketch";
+import { autosaveSketch, clearAutosave, parseSketch, restoreSketch, type Sketch } from "./engine/sketch";
 import CopCanvas from "./components/CopCanvas.vue";
 import ForceGrid from "./components/ForceGrid.vue";
 import Timeline from "./components/Timeline.vue";
@@ -37,6 +37,7 @@ const stageEl = ref<HTMLElement | null>(null);
 const deckEl = ref<HTMLElement | null>(null);
 const joint = ref(9);
 const poseNow = ref<number[][] | null>(null);
+const savedSketch = ref<Sketch | null>(null);
 const joints = computed(() => rig.value?.joints ?? []);
 
 const keyframes = ref<number[]>([0]);
@@ -212,17 +213,45 @@ function onSketchFile(e: Event) {
     syncTransport();
   });
 }
-function exportSketch() {
-  const payload = {
+function sketchPayload(): Sketch {
+  return {
     kind: "breakfloor.sketch",
     version: 1,
     record: selected.value?.id ?? null,
     name: selected.value?.name ?? null,
     fps: selected.value?.fps ?? null,
-    joints,
+    joints: rig.value?.joints,
     keys: stage.exportKeys(),
     note: "Authored keyframes only; no physics solve. Joint order matches `joints`.",
   };
+}
+// Autosave is driven by the 100 ms poll: exportKeys() is the signature, so every
+// mutation (drag, nudge, slider, paste, import, add/delete) lands without hooks.
+let lastSaved = "";
+function autosaveTick() {
+  if (savedSketch.value) return; // a pending restore owns the slot; never overwrite it
+  const payload = sketchPayload();
+  const text = JSON.stringify(payload);
+  if (text === lastSaved) return;
+  lastSaved = text;
+  autosaveSketch(payload);
+}
+function restoreSaved() {
+  const saved = savedSketch.value;
+  if (!saved) return;
+  const n = stage.importKeys(saved.keys);
+  keyframes.value = stage.keyframes();
+  savedSketch.value = null;
+  syncTransport();
+  evalNote.value = `restored ${n} keys from autosave`;
+}
+function discardSaved() {
+  clearAutosave();
+  savedSketch.value = null;
+  lastSaved = "";
+}
+function exportSketch() {
+  const payload = sketchPayload();
   const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
   const a = document.createElement("a");
   a.href = url;
@@ -270,7 +299,12 @@ onMounted(async () => {
     total.value = stage.getTotal();
     playing.value = stage.isPlaying();
     poseNow.value = stage.pose()?.map((q) => q.slice()) ?? null;
+    autosaveTick();
   }, 100);
+  const saved = restoreSketch();
+  if (saved && saved.keys.length && (!saved.record || saved.record === selectedId.value)) {
+    savedSketch.value = saved;
+  }
   window.addEventListener("keydown", onKey);
 });
 
@@ -388,6 +422,11 @@ onBeforeUnmount(() => {
           <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose. Keys: Space play · ←/→ step · K add key · drag a joint in 3D to pose.</div>
           <div class="muted" style="margin-top:8px">State: <span class="tabular">{{ playing ? 'playing' : (evalState==='running' ? 'evaluatingPhysics' : 'idle/scrub') }}</span> (XState)</div>
           <div class="muted" style="margin-top:4px">Evaluate: <span class="tabular">{{ evalState }}</span> <span v-if="evalNote">· {{ evalNote }}</span></div>
+          <div v-if="savedSketch" style="display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap">
+            <span class="muted">Autosaved: <span class="tabular">{{ savedSketch.keys.length }}</span> keys ({{ savedSketch.name || savedSketch.record || 'untitled' }})</span>
+            <button class="cmd" @click="restoreSaved">Restore</button>
+            <button class="cmd" @click="discardSaved">Discard</button>
+          </div>
           <div class="muted" style="margin-top:8px">Keys:</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
             <button v-for="k in keyframes" :key="k" class="cmd" @click="seek(k)">{{ k }}</button>
