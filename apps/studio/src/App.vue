@@ -239,6 +239,8 @@ function mirrorPose() { stage.mirrorPose(); syncTransport(); }
 function copyKey() { stage.copyKey(); }
 function pasteKey() { if (stage.pasteKey()) { keyframes.value = stage.keyframes(); syncTransport(); } }
 function deleteKey(k: number) { if (stage.deleteKey(k)) syncTransport(); }
+function undo() { const l = stage.undo(); if (l) { evalNote.value = `undo: ${l}`; keyframes.value = stage.keyframes(); syncTransport(); } }
+function redo() { const l = stage.redo(); if (l) { evalNote.value = `redo: ${l}`; keyframes.value = stage.keyframes(); syncTransport(); } }
 function clearKeys() { if (stage.clearKeys()) syncTransport(); }
 function onSketchFile(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0];
@@ -349,6 +351,8 @@ function onKey(e: KeyboardEvent) {
   else if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
   else if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
   else if (e.key === "k" || e.key === "K") addKey();
+  else if ((e.metaKey || e.ctrlKey) && (e.key === "z" || e.key === "Z")) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
+  else if ((e.metaKey || e.ctrlKey) && (e.key === "y" || e.key === "Y")) { e.preventDefault(); redo(); }
 }
 
 // One WebGL stage, moved between view containers; never reloaded, so keyframes survive navigation.
@@ -476,6 +480,8 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="mirrorPose">Mirror</button>
             <button class="cmd" @click="copyKey">Copy key</button>
             <button class="cmd" @click="pasteKey">Paste key</button>
+            <button class="cmd" @click="undo">Undo</button>
+            <button class="cmd" @click="redo">Redo</button>
             <button class="cmd" @click="exportSketch">Export sketch</button>
             <label class="cmd" style="cursor:pointer">Import sketch<input type="file" accept="application/json,.json" style="display:none" @change="onSketchFile" /></label>
           </div>

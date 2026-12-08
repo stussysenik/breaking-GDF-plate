@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Bundle, RecordItem, Rig } from "../../../../packages/contracts/src/index";
+import { createHistory, type HistoryEntry } from "./history";
 
 export type Stage = {
   mount: (el: HTMLElement) => void;
@@ -29,6 +30,8 @@ export type Stage = {
   pasteKey: () => boolean;
   exportKeys: () => { frame: number; pose: number[][] }[];
   importKeys: (items: { frame: number; pose: number[][] }[]) => number;
+  undo: () => string | null;
+  redo: () => string | null;
   destroy: () => void;
 };
 
@@ -134,6 +137,29 @@ export function createStage(): Stage {
   }
   function refreshWorking() { working = poseAt(frame); }
 
+  // Undo is snapshot-based: keys and the working pose are small (25 joints), so a
+  // full copy per edit is cheaper than tracking deltas. One checkpoint per drag
+  // gesture; rapid same-label edits coalesce so a slider drag is one step.
+  type EditState = { keys: Map<number, number[][]>; working: number[][] | null; frame: number };
+  const history = createHistory<EditState>({ now: () => performance.now() });
+  function editState(): EditState {
+    const k = new Map<number, number[][]>();
+    keys.forEach((p, f) => k.set(f, p.map((q) => q.slice())));
+    return { keys: k, working: working ? clonePose(working) : null, frame };
+  }
+  function checkpoint(label: string, coalesce = false) {
+    history.checkpoint(editState(), label, coalesce);
+  }
+  function restoreHistory(e: HistoryEntry<EditState>) {
+    keys.clear();
+    e.state.keys.forEach((p, f) => keys.set(f, p.map((q) => q.slice())));
+    frame = e.state.frame;
+    refreshLoop();
+    working = e.state.working ? clonePose(e.state.working) : null;
+    if (!working) refreshWorking();
+    show();
+  }
+
   function limb(a: number[], b: number[], rA: number, rB: number, color: number, opacity: number) {
     const va = new THREE.Vector3(a[0], a[1], a[2]);
     const vb = new THREE.Vector3(b[0], b[1], b[2]);
@@ -206,6 +232,7 @@ export function createStage(): Stage {
     const j = pickJoint(ev);
     if (j < 0) return;
     dragJ = j;
+    checkpoint(`drag ${jointNames[j] ?? j}`);
     lastX = ev.clientX;
     lastY = ev.clientY;
     renderer.domElement.setPointerCapture(ev.pointerId);
@@ -300,6 +327,7 @@ export function createStage(): Stage {
     isPlaying: () => playing,
     keyframes: () => [...keys.keys()].sort((a,b)=>a-b),
     toggleKeyframe: () => {
+      checkpoint(keys.has(frame) ? "delete key" : "add key");
       if (keys.has(frame)) keys.delete(frame);
       else if (working) keys.set(frame, clonePose(working));
       refreshLoop();
@@ -307,7 +335,9 @@ export function createStage(): Stage {
       show();
     },
     deleteKey: (i) => {
-      if (!keys.delete(i)) return false;
+      if (!keys.has(i)) return false;
+      checkpoint("delete key");
+      keys.delete(i);
       refreshLoop();
       refreshWorking();
       show();
@@ -315,6 +345,8 @@ export function createStage(): Stage {
     },
     clearKeys: () => {
       const n = keys.size;
+      if (!n) return 0;
+      checkpoint("clear keys");
       keys.clear();
       refreshLoop();
       refreshWorking();
@@ -323,12 +355,14 @@ export function createStage(): Stage {
     },
     nudgeJoint: (joint: number, axis: 0|1|2, delta: number) => {
       if (!working || !working[joint]) return;
+      checkpoint(`nudge ${jointNames[joint] ?? joint}`, true);
       working[joint][axis] = (working[joint][axis] || 0) + delta;
       if (keys.has(frame)) keys.set(frame, clonePose(working));
       show();
     },
     setJoint: (joint: number, axis: 0|1|2, value: number) => {
       if (!working || !working[joint] || !Number.isFinite(value)) return;
+      checkpoint(`set ${jointNames[joint] ?? joint}`, true);
       working[joint][axis] = value;
       if (keys.has(frame)) keys.set(frame, clonePose(working));
       show();
@@ -343,6 +377,7 @@ export function createStage(): Stage {
     resetPose: () => { refreshWorking(); show(); },
     mirrorPose: () => {
       if (!working) return;
+      checkpoint("mirror pose");
       const out = working.map((q) => q.slice());
       // Swap by name, not by index, so the mirror survives rig contract changes.
       const idx = new Map(jointNames.map((n, i) => [n, i]));
@@ -363,6 +398,7 @@ export function createStage(): Stage {
     },
     pasteKey: () => {
       if (!clip) return false;
+      checkpoint("paste key");
       working = clonePose(clip);
       keys.set(frame, clonePose(working));
       refreshLoop();
@@ -372,6 +408,7 @@ export function createStage(): Stage {
     exportKeys: () => [...keys.entries()].sort((a, b) => a[0] - b[0]).map(([f, p]) => ({ frame: f, pose: clonePose(p) })),
     importKeys: (items) => {
       if (!items.length) return 0;
+      checkpoint("import keys");
       keys.clear();
       for (const k of items) keys.set(k.frame, k.pose.map((q) => q.slice()));
       refreshLoop();
@@ -379,6 +416,18 @@ export function createStage(): Stage {
       refreshWorking();
       show();
       return keys.size;
+    },
+    undo: () => {
+      const e = history.undo(editState());
+      if (!e) return null;
+      restoreHistory(e);
+      return e.label;
+    },
+    redo: () => {
+      const e = history.redo(editState());
+      if (!e) return null;
+      restoreHistory(e);
+      return e.label;
     },
     destroy() {
       this.pause();

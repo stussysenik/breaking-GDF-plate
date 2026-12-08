@@ -1219,3 +1219,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - The Import view gained a drop zone and metadata table (File, Kind, Provenance); an imported bundle replaces the session library on the stage and offers Open in Studio plus Restore session library, so the swap is reversible
 - Single records are wrapped as a one-entry bundle exactly like the legacy player; junk entries inside a `records` array are filtered and an all-junk file loads nothing
 - Verified headlessly: 18-case bun run (valid/invalid sketch, bundle, single record, record array, junk filtering, BVH by content, CSV, video, NPZ size, corrupt/unknown/unread JSON, unknown ext, text ext set, no 3D claim for 2D) → 18/18 passed; typecheck, vite build, Storybook build pass
+
+## 2026-12-08 — Undoable pose editing
+
+- `apps/studio/src/engine/history.ts` (new) is a generic snapshot history: capped stack (60), same-label edits inside 600 ms coalesce so a slider drag is one undo step, a fresh edit clears redo
+- `stage.ts` checkpoints before every edit (joint drag, nudge, set, add/delete/clear key, mirror, paste, sketch import) and restores keys + working pose + frame on undo/redo; the first inline version was replaced by the shared module in the same change
+- `App.vue` gained Undo/Redo buttons next to Paste key and Cmd/Ctrl+Z, Shift+Z and Y shortcuts
+- Verified headlessly: 13-case bun run (empty stacks, LIFO, coalescing window, label split, cap, redo clearing, undo/redo round trip, clear) → 13/13 passed; typecheck, vite build, Storybook build pass
