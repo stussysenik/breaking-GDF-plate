@@ -15,6 +15,7 @@ import { canPose, chainDeltas, depthDelta } from "./drag";
 import { camFrom, camPosition, orbit, pan, zoom, type Cam } from "./camera";
 import { brushSpan } from "./brush";
 import { pinDeltas } from "./pin";
+import { nearestDot, trailFrames, trailSpan, type Dot } from "./trails";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; curves?: [number, CurveName][] };
@@ -54,6 +55,8 @@ export type Stage = {
   setGhostMove: (id: string | null) => void;
   setPeels: (n: number) => void;
   setShowOrig: (on: boolean) => void;
+  setTrail: (on: boolean) => void;
+  isTrail: () => boolean;
   ghostPose: () => number[][] | null;
   setTween: (on: boolean) => void;
   isTween: () => boolean;
@@ -505,6 +508,9 @@ export function createStage(): Stage {
   // frame, the frames around the playhead, and the record before edits.
   let ghostId: string | null = null;
   let peels = 0;
+  // Motion trail: dots along the interpolation between the neighbouring keys,
+  // for the selected (or dragged) joints, so the next key is trackable in 3D.
+  let trail = true;
   let showOrig = false;
   function ghostRecord(): RecordItem | null {
     if (!ghostId || !bundle) return null;
@@ -564,6 +570,20 @@ export function createStage(): Stage {
     return tweenPose(a, b, prev, next, lo, hi, sorted[at - 1] ?? lo, sorted[at + 2] ?? hi, i, curves);
   }
   function refreshWorking() { working = poseAt(frame); }
+  // Dots along the span between the neighbouring keys, sampled from the same
+  // interpolation playback uses, so a curve bends the trail too.
+  function trailDots(joints: number[]): Dot[] {
+    if (!trail || !joints.length || keys.size < 2) return [];
+    const span = trailSpan([...keys.keys()], Math.round(frame));
+    if (!span) return [];
+    const out: Dot[] = [];
+    for (const f of trailFrames(span[0], span[1])) {
+      const p = poseAt(f);
+      if (!p) continue;
+      for (const j of joints) if (p[j]) out.push({ f, p: p[j] });
+    }
+    return out;
+  }
   function replaceKeys(next: Map<number, number[][]>) {
     keys.clear();
     next.forEach((p, f) => keys.set(f, p));
@@ -607,6 +627,9 @@ export function createStage(): Stage {
   let dragGroup: number[] | null = null;
   let dragChain: number[] = [];
   let dragSnap: number[][] = [];
+  // Trail dots captured at pointer-down: the drag snaps to where the path was,
+  // not to a path that keeps shrinking as the key under the playhead is edited.
+  let dragDots: Dot[] = [];
   // Legacy option-drag: vertical travel maps onto the view axis.
   let dragDepth = false;
   // Legacy brush: radius in frames, and the neighbour keys captured at
@@ -651,6 +674,7 @@ export function createStage(): Stage {
     show();
     if (isLocked(selection, j)) return;
     dragJ = j;
+    dragDots = trailDots([j]);
     // Capture the authored pose once; per-move clamps read lengths from it.
     dragSnap = working ? clonePose(working) : [];
     dragDepth = ev.altKey;
@@ -692,9 +716,16 @@ export function createStage(): Stage {
     lastY = ev.clientY;
     const view = new THREE.Vector3();
     camera.getWorldDirection(view);
-    const t = dragDepth
+    let t = dragDepth
       ? depthDelta([view.x, view.y, view.z], dist, rawDy)
       : [0, 1, 2].map((a) => right.getComponent(a) * dx + up.getComponent(a) * dy);
+    // Snap the dragged joint onto the trail: the delta is reaimed at the dot
+    // and the chain/IK solve below still owns every bone length.
+    const cur = working[dragJ];
+    if (dragDots.length && cur) {
+      const hit = nearestDot(dragDots, [cur[0] + t[0], cur[1] + t[1], cur[2] + t[2]], 12);
+      if (hit) t = [hit.p[0] - cur[0], hit.p[1] - cur[1], hit.p[2] - cur[2]];
+    }
     const bones = skeleton.map((b) => [b.a, b.b] as [number, number]);
     // One pipeline per pose: IK or chain, then mirror, then pin. The main drag
     // and every brushed neighbour frame run exactly this.
@@ -747,6 +778,7 @@ export function createStage(): Stage {
       dragJ = -1;
       dragIk = null;
       dragDesc = [];
+      dragDots = [];
       dragDepth = false;
       dragKeys = [];
       if (renderer.domElement.hasPointerCapture(ev.pointerId)) renderer.domElement.releasePointerCapture(ev.pointerId);
@@ -844,6 +876,14 @@ export function createStage(): Stage {
     if (showOrig) {
       const op = recordPose(Math.round(frame));
       if (op) drawFigure(ghost, op, 0x6b7280, 0.18);
+    }
+    // Trail dots: where the selected joints travel between the neighbouring
+    // keys. Constant screen size, so they stay readable at any zoom.
+    const dots = trailDots(selection.targets.length ? selection.targets : dragJ >= 0 ? [dragJ] : []);
+    if (dots.length) {
+      const geo = new THREE.BufferGeometry().setFromPoints(dots.map((d) => new THREE.Vector3(d.p[0], d.p[1], d.p[2])));
+      const mat = new THREE.PointsMaterial({ color: 0x0f62fe, size: 5, sizeAttenuation: false, transparent: true, opacity: 0.9 });
+      ghost.add(new THREE.Points(geo, mat));
     }
     drawOverlay();
     render();
@@ -1081,6 +1121,8 @@ export function createStage(): Stage {
     setGhostMove: (id) => { ghostId = id; show(); },
     setPeels: (n) => { peels = Math.max(0, Math.min(8, Math.round(n))); show(); },
     setShowOrig: (on) => { showOrig = on; show(); },
+    setTrail: (on) => { trail = on; show(); },
+    isTrail: () => trail,
     ghostPose: () => ghostPose(),
     setTween: (on: boolean) => { tween = on; refreshWorking(); show(); },
     isTween: () => tween,

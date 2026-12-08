@@ -1695,3 +1695,14 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - The move-template JSON panel is legacy-internal; the studio's authored-move
   workflow and Import-compatible export supersede it.
 - Ticked 5.3 with that evidence; `openspec validate --strict` passes.
+
+## 2026-12-09 — Studio trail dots
+
+- `apps/studio/src/engine/trails.ts`: `trailFrames`/`trailSpan`/`nearestDot`,
+  pure and checked 13/13; dots sample the same `tweenPose` playback uses, so
+  curves bend them.
+- Stage draws the trail for selected (or dragged) joints between the
+  neighbouring keys as constant-size points; a drag snaps within 12 mm onto
+  dots captured at pointer-down so the path cannot move under the gesture.
+- `t` and the Trail dots checkbox toggle it; browser probe PASS (canvas
+  changes on toggle, no page errors), typecheck + build pass.

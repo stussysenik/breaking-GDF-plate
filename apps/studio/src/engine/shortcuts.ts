@@ -12,6 +12,7 @@ export type Intent =
   | { type: "mirror" }
   | { type: "sym" }
   | { type: "lock" }
+  | { type: "trail" }
   | { type: "stepKey"; dir: -1 | 1 }
   | { type: "nudge"; axis: 0 | 1 | 2; delta: number }
   | { type: "undo" }
@@ -48,5 +49,6 @@ export function shortcutFor(key: string, mods: Mods): Intent | null {
   if (lower === "m") return { type: "mirror" };
   if (lower === "y") return { type: "sym" };
   if (lower === "l") return { type: "lock" };
+  if (lower === "t") return { type: "trail" };
   return null;
 }

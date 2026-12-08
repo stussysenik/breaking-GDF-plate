@@ -597,6 +597,11 @@ function removePose(i: number) {
 const ghostId = ref("");
 const peels = ref(0);
 const showOrig = ref(false);
+const trail = ref(true);
+function toggleTrail() {
+  trail.value = !trail.value;
+  stage.setTrail(trail.value);
+}
 function setGhostMove(id: string) {
   ghostId.value = id;
   stage.setGhostMove(id || null);
@@ -916,6 +921,7 @@ function onKey(e: KeyboardEvent) {
   else if (it.type === "mirror") mirrorPose();
   else if (it.type === "sym") toggleSym();
   else if (it.type === "lock") toggleLock();
+  else if (it.type === "trail") toggleTrail();
 }
 
 // One WebGL stage, moved between view containers; never reloaded, so keyframes survive navigation.
@@ -1100,6 +1106,7 @@ onBeforeUnmount(() => {
           <div style="display:flex;gap:12px;align-items:center;margin-top:10px">
             <label class="muted"><input type="checkbox" :checked="tween" @change="setTween" /> Tween between keys</label>
             <label class="muted"><input type="checkbox" :checked="loop" @change="setLoop" /> Loop keys</label>
+            <label class="muted" title="Dots of the interpolated path between neighbouring keys; a drag snaps onto them (t)"><input type="checkbox" :checked="trail" @change="toggleTrail" /> Trail dots</label>
             <button class="cmd" @click="resetPose">Reset pose</button>
             <button class="cmd" @click="mirrorPose">Mirror</button>
             <button class="cmd" title="Mirror every key: l/r swap by name, x negated" @click="mirrorAll">Mirror all keys</button>
