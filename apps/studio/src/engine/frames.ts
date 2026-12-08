@@ -80,6 +80,14 @@ export function loopFrame(frame: number, total: number, range: [number, number] 
   return frame + 1;
 }
 
+// Legacy region shift on a timeline edit at f: an insert moves handles at or
+// after f, a cut moves handles strictly after it, so the region keeps
+// covering the same authored frames.
+export function shiftRegion(region: { a: number; b: number }, f: number, d: number): { a: number; b: number } {
+  const move = (k: number) => (d > 0 ? (k >= f ? k + d : k) : k > f ? k + d : k);
+  return { a: move(region.a), b: move(region.b) };
+}
+
 // Trimming is refused when a key would fall outside the new length; the
 // caller reports the blocking frame instead of silently dropping authoring.
 export function trimCheck(keys: Frames, n: number): { ok: true } | { ok: false; last: number } {

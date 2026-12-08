@@ -1441,3 +1441,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `frames.ts`: `loopFrame(frame, total, range)` carries legacy's playback bounds; the wrap rules are pure and testable
 - `stage.ts`: `tick` uses the region first, then the loop range, then the whole stage; `plantSelected` reads the same bounds
 - Headless 11/11; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.26: region rides timeline edits
+
+- `frames.ts`: `shiftRegion(region, f, d)` is legacy's handle shift — insert moves handles at or after the frame, cut moves only those strictly after it
+- `stage.ts`: `insertFrame` and `cutFrame` shift the region after transforming the keys
+- Headless 13/13; typecheck, build and build-storybook pass

@@ -6,7 +6,7 @@ import { emptySelection, isLocked, pick, toggleLocks, type Selection } from "./s
 import { keepBoneLength } from "./pose";
 import { smoothKeys } from "./smooth";
 import { plantRuns } from "./plant";
-import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, loopFrame, moveKey as moveKeyFrame, regionOf, repeatSpan as repeatSpanKeys, retimeKeys, trimCheck } from "./frames";
+import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, loopFrame, moveKey as moveKeyFrame, regionOf, repeatSpan as repeatSpanKeys, retimeKeys, shiftRegion, trimCheck } from "./frames";
 import { mirrorKeys, mirrorPose } from "./mirror";
 import { cameraFor, VIEW_PRESETS, type ViewName } from "./views";
 import { tweenPose, type CurveName } from "./easing";
@@ -615,6 +615,7 @@ export function createStage(): Stage {
     insertFrame: () => {
       checkpoint("insert frame");
       replaceKeys(insertFrameKeys(keys, frame));
+      if (region) region = shiftRegion(region, frame, 1);
       totalOverride = getTotal() + 1;
       refreshLoop(); refreshWorking(); show();
       return `inserted at ${frame} · ${getTotal()} frames`;
@@ -624,6 +625,7 @@ export function createStage(): Stage {
       if (getTotal() <= 2) return "the stage needs at least 2 frames";
       checkpoint("cut frame");
       replaceKeys(cutFrameKeys(keys, f));
+      if (region) region = shiftRegion(region, f, -1);
       totalOverride = getTotal() - 1;
       frame = Math.min(frame, getTotal() - 1);
       refreshLoop(); refreshWorking(); show();
