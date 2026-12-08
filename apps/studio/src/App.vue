@@ -46,6 +46,7 @@ const deckEl = ref<HTMLElement | null>(null);
 const joint = ref(9);
 const locked = ref<number[]>([]);
 const lockNote = ref("");
+const retimeFactor = ref(1);
 const poseNow = ref<number[][] | null>(null);
 const savedSketch = ref<Sketch | null>(null);
 const dropActive = ref(false);
@@ -308,6 +309,11 @@ function plantPose() { evalNote.value = stage.plantSelected(); keyframes.value =
 function undo() { const l = stage.undo(); if (l) { evalNote.value = `undo: ${l}`; keyframes.value = stage.keyframes(); syncTransport(); } }
 function redo() { const l = stage.redo(); if (l) { evalNote.value = `redo: ${l}`; keyframes.value = stage.keyframes(); syncTransport(); } }
 function clearKeys() { if (stage.clearKeys()) syncTransport(); }
+// Timeline edits change the stage length, so the transport is re-synced after.
+function insertFrame() { evalNote.value = stage.insertFrame(); syncTransport(); }
+function cutFrame() { evalNote.value = stage.cutFrame(); syncTransport(); }
+function repeatSpan() { evalNote.value = stage.repeatSpan(); syncTransport(); }
+function retime() { evalNote.value = stage.retime(retimeFactor.value); syncTransport(); }
 function onSketchFile(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0];
   if (!f) return;
@@ -585,6 +591,11 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="redo">Redo</button>
             <button class="cmd" @click="exportSketch">Export sketch</button>
             <label class="cmd" style="cursor:pointer">Import sketch<input type="file" accept="application/json,.json" style="display:none" @change="onSketchFile" /></label>
+            <button class="cmd" title="Shift every key at or after this frame one frame right" @click="insertFrame">Insert frame</button>
+            <button class="cmd" title="Drop this frame's key and shift later keys left" @click="cutFrame">Cut frame</button>
+            <button class="cmd" title="Copy the loop region (or the whole key range) right after itself" @click="repeatSpan">Repeat</button>
+            <input v-model.number="retimeFactor" type="number" min="0.1" max="10" step="0.05" aria-label="Retime factor" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" />
+            <button class="cmd" title="Rescale the authored timing by the factor" @click="retime">Retime</button>
             <button class="cmd" title="Every record's edits, undo history, poses and autosaved sketch as one JSON file" @click="backupWorkspace">Backup</button>
             <label class="cmd" style="cursor:pointer">Restore backup<input type="file" accept="application/json,.json" style="display:none" @change="onWorkspaceFile" /></label>
           </div>

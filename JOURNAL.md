@@ -1340,3 +1340,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `App.vue`: Backup downloads the envelope, Restore backup applies it and then re-reads the pose shelf and the current record
 - `poses.ts` `savePoses` now returns false without storage instead of reporting a write that never happened
 - Headless 21/21; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.11: timeline editing
+
+- `apps/studio/src/engine/frames.ts`: pure `insertFrame`, `cutFrame`, `repeatSpan`, `retimeKeys` over the sparse key map; poses are copied, entries rebuilt sorted
+- `stage.ts`: `totalOverride` lets the read-only record's length change; each action takes one history checkpoint and returns a note; `load()` resets the override
+- `App.vue`: Insert frame / Cut frame / Repeat / Retime buttons with a factor input, transport re-synced after each
+- Headless 13/13; typecheck, build and build-storybook pass

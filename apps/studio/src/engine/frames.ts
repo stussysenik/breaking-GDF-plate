@@ -1,0 +1,46 @@
+// Timeline editing on the sparse key map, legacy parity with insertFrame /
+// cutFrame / repeatSpan / retime. The record itself is read-only in the studio,
+// so these transform the authored keys and the stage's length override.
+export type Frames = Map<number, number[][]>;
+
+const copyPose = (p: number[][]): number[][] => p.map((q) => q.slice());
+
+// A Map is insertion-ordered; rebuilding sorted keeps every downstream
+// assumption (first/last key, export order) true by construction.
+function build(entries: [number, number[][]][]): Frames {
+  return new Map(entries.sort((a, b) => a[0] - b[0]).map(([f, p]) => [f, copyPose(p)]));
+}
+
+export function insertFrame(keys: Frames, f: number): Frames {
+  return build([...keys].map(([k, p]) => [k >= f ? k + 1 : k, p] as [number, number[][]]));
+}
+
+export function cutFrame(keys: Frames, f: number): Frames {
+  return build([...keys].filter(([k]) => k !== f).map(([k, p]) => [k > f ? k - 1 : k, p] as [number, number[][]]));
+}
+
+// The span is copied right after itself and everything later shifts: the
+// phrase plays twice, keys included.
+export function repeatSpan(keys: Frames, a: number, b: number): Frames {
+  if (b < a) return build([...keys]);
+  const len = b - a + 1;
+  const out: [number, number[][]][] = [];
+  for (const [k, p] of keys) out.push([k > b ? k + len : k, p]);
+  for (const [k, p] of keys) if (k >= a && k <= b) out.push([k + len, p]);
+  return build(out);
+}
+
+// Legacy resamples by linear ratio so the last frame stays last; keys ride the
+// same mapping and a collision keeps the later key, exactly like the Map.set
+// loop it replaces.
+export function retimeKeys(keys: Frames, factor: number, total: number): { keys: Frames; total: number } {
+  const s = Math.max(0.1, Math.min(10, factor));
+  const n = Math.max(2, Math.min(600, Math.round((total - 1) / s) + 1));
+  if (n === total) return { keys: build([...keys]), total };
+  const ratio = total > 1 ? (total - 1) / (n - 1) : 1;
+  const mapped = new Map<number, number[][]>();
+  for (const [f, p] of [...keys].sort((x, y) => x[0] - y[0])) {
+    mapped.set(Math.min(n - 1, Math.max(0, Math.round(f / ratio))), p);
+  }
+  return { keys: build([...mapped]), total: n };
+}

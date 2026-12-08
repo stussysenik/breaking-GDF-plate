@@ -6,6 +6,7 @@ import { emptySelection, isLocked, pick, toggleLocks, type Selection } from "./s
 import { keepBoneLength } from "./pose";
 import { smoothKeys } from "./smooth";
 import { plantRuns } from "./plant";
+import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, repeatSpan as repeatSpanKeys, retimeKeys } from "./frames";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[] };
@@ -25,6 +26,10 @@ export type Stage = {
   toggleKeyframe: () => void;
   deleteKey: (i: number) => boolean;
   clearKeys: () => number;
+  insertFrame: () => string;
+  cutFrame: () => string;
+  repeatSpan: () => string;
+  retime: (factor: number) => string;
   nudgeJoint: (joint: number, axis: 0 | 1 | 2, delta: number) => void;
   setJoint: (joint: number, axis: 0 | 1 | 2, value: number) => void;
   applyPose: (entries: [number, number[]][]) => number;
@@ -271,6 +276,8 @@ export function createStage(): Stage {
   let working: number[][] | null = null;
   let clip: number[][] | null = null;
   let loopRange: [number, number] | null = null;
+  // Timeline edits change the length even though the record is read-only.
+  let totalOverride: number | null = null;
   function refreshLoop() {
     if (loopRange) loopRange = keys.size >= 2 ? [Math.min(...keys.keys()), Math.max(...keys.keys())] : null;
   }
@@ -316,6 +323,10 @@ export function createStage(): Stage {
     return a.map((p, j) => p.map((v, ax) => v + ((b[j]?.[ax] ?? v) - v) * t));
   }
   function refreshWorking() { working = poseAt(frame); }
+  function replaceKeys(next: Map<number, number[][]>) {
+    keys.clear();
+    next.forEach((p, f) => keys.set(f, p));
+  }
 
   // Undo is snapshot-based: keys and the working pose are small (25 joints), so a
   // full copy per edit is cheaper than tracking deltas. One checkpoint per drag
@@ -474,7 +485,7 @@ export function createStage(): Stage {
     drawOverlay();
     render();
   }
-  function getTotal() { return (rec?.keypoints as unknown[] | undefined)?.length ?? rec?.frames ?? 0; }
+  function getTotal() { return totalOverride ?? (rec?.keypoints as unknown[] | undefined)?.length ?? rec?.frames ?? 0; }
   function tick(ts: number) {
     if (!playing) return;
     const fps = rec?.fps ?? 30;
@@ -525,7 +536,7 @@ export function createStage(): Stage {
       refreshScale();
       show();
     },
-    load(b, id) { bundle = b; rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null; frame = 0; last = 0; keys.clear(); refreshScale(); drawDeck(); refreshWorking(); if (working) keys.set(0, clonePose(working)); show(); },
+    load(b, id) { bundle = b; rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null; frame = 0; last = 0; totalOverride = null; keys.clear(); refreshScale(); drawDeck(); refreshWorking(); if (working) keys.set(0, clonePose(working)); show(); },
     setFrame(i) { frame = Math.max(0, Math.min(Math.max(0, getTotal() - 1), i)); refreshWorking(); show(); },
     play() { if (playing || getTotal() < 2) return; playing = true; last = 0; raf = requestAnimationFrame(tick); },
     pause() { playing = false; if (raf) cancelAnimationFrame(raf); raf = 0; },
@@ -560,6 +571,43 @@ export function createStage(): Stage {
       refreshWorking();
       show();
       return n;
+    },
+    insertFrame: () => {
+      checkpoint("insert frame");
+      replaceKeys(insertFrameKeys(keys, frame));
+      totalOverride = getTotal() + 1;
+      refreshLoop(); refreshWorking(); show();
+      return `inserted at ${frame} · ${getTotal()} frames`;
+    },
+    cutFrame: () => {
+      const f = frame;
+      if (getTotal() <= 2) return "the stage needs at least 2 frames";
+      checkpoint("cut frame");
+      replaceKeys(cutFrameKeys(keys, f));
+      totalOverride = getTotal() - 1;
+      frame = Math.min(frame, getTotal() - 1);
+      refreshLoop(); refreshWorking(); show();
+      return `cut ${f} · ${getTotal()} frames`;
+    },
+    repeatSpan: () => {
+      if (!keys.size) return "no keys to repeat";
+      const [a, b] = loopRange ?? [Math.min(...keys.keys()), Math.max(...keys.keys())];
+      checkpoint("repeat span");
+      replaceKeys(repeatSpanKeys(keys, a, b));
+      totalOverride = getTotal() + (b - a + 1);
+      refreshLoop(); refreshWorking(); show();
+      return `repeated ${a}–${b}`;
+    },
+    retime: (factor) => {
+      const t = getTotal();
+      const r = retimeKeys(keys, factor, t);
+      if (r.total === t) return "retime is a no-op at this factor";
+      checkpoint("retime");
+      replaceKeys(r.keys);
+      totalOverride = r.total;
+      frame = Math.min(frame, r.total - 1);
+      refreshLoop(); refreshWorking(); show();
+      return `retimed · ${r.total} frames`;
     },
     nudgeJoint: (joint: number, axis: 0|1|2, delta: number) => {
       if (!working || !working[joint] || isLocked(selection, joint)) return;
