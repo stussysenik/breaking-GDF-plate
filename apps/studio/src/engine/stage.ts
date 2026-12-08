@@ -6,7 +6,7 @@ import { emptySelection, isLocked, pick, toggleLocks, type Selection } from "./s
 import { keepBoneLength } from "./pose";
 import { smoothKeys } from "./smooth";
 import { plantRuns } from "./plant";
-import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, moveKey as moveKeyFrame, regionOf, repeatSpan as repeatSpanKeys, retimeKeys, trimCheck } from "./frames";
+import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, loopFrame, moveKey as moveKeyFrame, regionOf, repeatSpan as repeatSpanKeys, retimeKeys, trimCheck } from "./frames";
 import { mirrorKeys, mirrorPose } from "./mirror";
 import { cameraFor, VIEW_PRESETS, type ViewName } from "./views";
 import { tweenPose, type CurveName } from "./easing";
@@ -516,8 +516,7 @@ export function createStage(): Stage {
     if (dt >= 1000 / fps && dragJ < 0) {
       last = ts;
       const total = getTotal();
-      if (loopRange && frame >= loopRange[1]) frame = loopRange[0];
-      else frame = total > 1 ? (frame + 1) % total : 0;
+      frame = loopFrame(frame, total, region ? [region.a, region.b] : loopRange);
       refreshWorking();
       show();
     }
@@ -824,8 +823,8 @@ export function createStage(): Stage {
     plantSelected: () => {
       const sel = selNow();
       if (sel < 0) return "select a joint first";
-      const lo = loopRange ? loopRange[0] : 0;
-      const hi = loopRange ? loopRange[1] : getTotal() - 1;
+      const lo = region ? region.a : loopRange ? loopRange[0] : 0;
+      const hi = region ? region.b : loopRange ? loopRange[1] : getTotal() - 1;
       if (hi <= lo) return "no frame range to plant";
       // Contact is physical (z <= 12mm) and read from the current evaluated motion;
       // only key poses are editable, so each key inside a sliding run takes its delta.

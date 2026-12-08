@@ -1435,3 +1435,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `App.vue`: A=frame / B=frame / Clear region beside Repeat
 - Legacy `snap` was checked and parked: it quantizes to music beat frames, and the studio has no music track yet
 - Headless 11/11; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.25: region bounds playback
+
+- `frames.ts`: `loopFrame(frame, total, range)` carries legacy's playback bounds; the wrap rules are pure and testable
+- `stage.ts`: `tick` uses the region first, then the loop range, then the whole stage; `plantSelected` reads the same bounds
+- Headless 11/11; typecheck, build and build-storybook pass

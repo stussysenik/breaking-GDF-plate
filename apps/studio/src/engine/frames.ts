@@ -69,6 +69,17 @@ export function regionOf(a: number, b: number, last: number): { a: number; b: nu
   return { a: Math.min(lo, last), b: Math.min(hi, last) };
 }
 
+// Legacy playback bounds: with a range (the region, else the loop range) the
+// playhead is clamped into it and wraps at its end; without one the whole
+// stage cycles. Pure so the wrap rules run headless.
+export function loopFrame(frame: number, total: number, range: [number, number] | null): number {
+  if (!range) return total > 1 ? (frame + 1) % total : 0;
+  const [lo, hi] = range;
+  if (frame < lo) return lo;
+  if (frame >= hi) return lo;
+  return frame + 1;
+}
+
 // Trimming is refused when a key would fall outside the new length; the
 // caller reports the blocking frame instead of silently dropping authoring.
 export function trimCheck(keys: Frames, n: number): { ok: true } | { ok: false; last: number } {
