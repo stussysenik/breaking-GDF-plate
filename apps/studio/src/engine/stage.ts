@@ -11,15 +11,17 @@ export type Stage = {
   getFrame: () => number;
   getTotal: () => number;
   isPlaying: () => boolean;
+  keyframes: () => number[];
+  toggleKeyframe: () => void;
   destroy: () => void;
 };
 
-const BONES: [number, number][] = [
-  [0, 1], [1, 2], [2, 3],
-  [1, 4], [4, 5], [5, 6],
-  [1, 7], [7, 8], [8, 9],
-  [0, 10], [10, 11], [11, 12],
-  [0, 13], [13, 14], [14, 15],
+const BONES: [number, number, number][] = [
+  [0, 1, 44], [1, 2, 38], [2, 3, 28],
+  [1, 4, 30], [4, 5, 26], [5, 6, 18],
+  [1, 7, 30], [7, 8, 26], [8, 9, 18],
+  [0, 10, 34], [10, 11, 30], [11, 12, 20],
+  [0, 13, 34], [13, 14, 30], [14, 15, 20],
 ];
 
 export function createStage(): Stage {
@@ -29,18 +31,15 @@ export function createStage(): Stage {
   camera.position.set(0, -2200, 1400);
   camera.up.set(0, 0, 1);
   camera.lookAt(0, 0, 850);
-
   scene.add(new THREE.AmbientLight(0xffffff, 0.95));
-  const dir = new THREE.DirectionalLight(0xffffff, 0.65);
+  const dir = new THREE.DirectionalLight(0xffffff, 0.75);
   dir.position.set(600, -800, 1600);
   scene.add(dir);
 
   const deck = new THREE.Group();
-  scene.add(deck);
   const figure = new THREE.Group();
-  scene.add(figure);
   const ghost = new THREE.Group();
-  scene.add(ghost);
+  scene.add(deck, ghost, figure);
 
   let bundle: Bundle | null = null;
   let rec: RecordItem | null = null;
@@ -49,29 +48,27 @@ export function createStage(): Stage {
   let raf = 0;
   let last = 0;
   let host: HTMLElement | null = null;
-
-  function makeLine(color: number, opacity = 1): THREE.Line {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3));
-    const m = new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity });
-    return new THREE.Line(g, m);
-  }
+  const keys = new Set<number>();
 
   function drawDeck() {
     deck.clear();
     const size = bundle?.deck_mm ?? 904;
     const half = size / 2;
-    const grid = new THREE.GridHelper(size, 3, 0x999999, 0xbbbbbb);
+    const grid = new THREE.GridHelper(size, 3, 0x9a9a9a, 0xc8c8c8);
     grid.rotation.x = Math.PI / 2;
     deck.add(grid);
     const borderGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-half, -half, 0),
-      new THREE.Vector3(half, -half, 0),
-      new THREE.Vector3(half, half, 0),
-      new THREE.Vector3(-half, half, 0),
+      new THREE.Vector3(-half, -half, 0), new THREE.Vector3(half, -half, 0),
+      new THREE.Vector3(half, half, 0), new THREE.Vector3(-half, half, 0),
       new THREE.Vector3(-half, -half, 0),
     ]);
-    deck.add(new THREE.Line(borderGeo, new THREE.LineBasicMaterial({ color: 0x888888 })));
+    deck.add(new THREE.Line(borderGeo, new THREE.LineBasicMaterial({ color: 0x777777 })));
+    const plate = new THREE.Mesh(
+      new THREE.PlaneGeometry(size, size),
+      new THREE.MeshBasicMaterial({ color: 0xdedede, transparent: true, opacity: 0.18, side: THREE.DoubleSide }),
+    );
+    plate.position.z = -1;
+    deck.add(plate);
   }
 
   function kp(frameIndex: number): number[][] | null {
@@ -81,43 +78,64 @@ export function createStage(): Stage {
     return k[i] ?? null;
   }
 
+  function limb(a: number[], b: number[], radius: number, color: number, opacity: number) {
+    const va = new THREE.Vector3(a[0], a[1], a[2]);
+    const vb = new THREE.Vector3(b[0], b[1], b[2]);
+    const v = new THREE.Vector3().subVectors(vb, va);
+    const len = v.length();
+    if (len < 0.001) return null;
+    const geo = new THREE.CylinderGeometry(radius * 0.72, radius, len, 8, 1);
+    const mat = new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.55, metalness: 0.05 });
+    const mesh = new THREE.Mesh(geo, mat);
+    const mid = new THREE.Vector3().addVectors(va, vb).multiplyScalar(0.5);
+    mesh.position.copy(mid);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize());
+    return mesh;
+  }
+
   function drawFigure(target: THREE.Group, frameIndex: number, color: number, opacity = 1) {
     target.clear();
     const pts = kp(frameIndex);
     if (!pts) return;
-    for (const [a, b] of BONES) {
+    for (const [a, b, r] of BONES) {
       const pa = pts[a], pb = pts[b];
       if (!pa || !pb) continue;
-      const line = makeLine(color, opacity);
-      const arr = line.geometry.getAttribute("position") as THREE.BufferAttribute;
-      arr.setXYZ(0, pa[0], pa[1], pa[2]);
-      arr.setXYZ(1, pb[0], pb[1], pb[2]);
-      arr.needsUpdate = true;
-      target.add(line);
+      const m = limb(pa, pb, r, color, opacity);
+      if (m) target.add(m);
+    }
+    // torso/hip volume
+    const hip = pts[0], chest = pts[1];
+    if (hip && chest) {
+      const mid = [(hip[0]+chest[0])/2,(hip[1]+chest[1])/2,(hip[2]+chest[2])/2];
+      const torso = new THREE.Mesh(
+        new THREE.SphereGeometry(70, 12, 10),
+        new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.6, metalness: 0.03 }),
+      );
+      torso.scale.set(0.85, 0.55, 1.15);
+      torso.position.set(mid[0], mid[1], mid[2]);
+      target.add(torso);
     }
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
       if (!p) continue;
-      const m = new THREE.Mesh(
-        new THREE.SphereGeometry(i === 1 ? 28 : 16, 10, 10),
-        new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity }),
+      const jr = i === 3 ? 26 : i === 1 ? 30 : i === 0 ? 34 : 18;
+      const joint = new THREE.Mesh(
+        new THREE.SphereGeometry(jr, 10, 10),
+        new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.45, metalness: 0.04 }),
       );
-      m.position.set(p[0], p[1], p[2]);
-      target.add(m);
+      joint.position.set(p[0], p[1], p[2]);
+      target.add(joint);
     }
   }
 
-  function render() {
-    renderer.render(scene, camera);
-  }
-
+  function render() { renderer.render(scene, camera); }
   function show() {
-    drawFigure(figure, frame, 0x17181a, 1);
+    drawFigure(figure, frame, 0x1b1c1e, 1);
     const ghostFrame = Math.max(0, frame - Math.max(1, Math.floor((rec?.fps ?? 30) / 5)));
-    drawFigure(ghost, ghostFrame, 0x0f62fe, 0.18);
+    drawFigure(ghost, ghostFrame, 0x0f62fe, 0.16);
     render();
   }
-
+  function getTotal() { return (rec?.keypoints as unknown[] | undefined)?.length ?? rec?.frames ?? 0; }
   function tick(ts: number) {
     if (!playing) return;
     const fps = rec?.fps ?? 30;
@@ -131,11 +149,6 @@ export function createStage(): Stage {
     }
     raf = requestAnimationFrame(tick);
   }
-
-  function getTotal() {
-    return (rec?.keypoints as unknown[] | undefined)?.length ?? rec?.frames ?? 0;
-  }
-
   function resize() {
     if (!host) return;
     const w = Math.max(100, host.clientWidth);
@@ -159,38 +172,16 @@ export function createStage(): Stage {
       show();
       window.addEventListener("resize", resize);
     },
-    load(b, id) {
-      bundle = b;
-      rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null;
-      frame = 0;
-      last = 0;
-      drawDeck();
-      show();
-    },
-    setFrame(i) {
-      frame = Math.max(0, Math.min(getTotal() - 1, i));
-      show();
-    },
-    play() {
-      if (playing || getTotal() < 2) return;
-      playing = true;
-      last = 0;
-      raf = requestAnimationFrame(tick);
-    },
-    pause() {
-      playing = false;
-      if (raf) cancelAnimationFrame(raf);
-      raf = 0;
-    },
+    load(b, id) { bundle = b; rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null; frame = 0; last = 0; keys.clear(); keys.add(0); drawDeck(); show(); },
+    setFrame(i) { frame = Math.max(0, Math.min(Math.max(0, getTotal() - 1), i)); show(); },
+    play() { if (playing || getTotal() < 2) return; playing = true; last = 0; raf = requestAnimationFrame(tick); },
+    pause() { playing = false; if (raf) cancelAnimationFrame(raf); raf = 0; },
     resize,
     getFrame: () => frame,
     getTotal,
     isPlaying: () => playing,
-    destroy() {
-      this.pause();
-      window.removeEventListener("resize", resize);
-      renderer.dispose();
-      host = null;
-    },
+    keyframes: () => [...keys].sort((a,b)=>a-b),
+    toggleKeyframe: () => { if (keys.has(frame)) keys.delete(frame); else keys.add(frame); },
+    destroy() { this.pause(); window.removeEventListener("resize", resize); renderer.dispose(); host = null; },
   };
 }

@@ -20,6 +20,7 @@ const total = ref(0);
 const playing = ref(false);
 const stageEl = ref<HTMLElement | null>(null);
 
+const keyframes = ref<number[]>([0]);
 const stage = createStage();
 const actor = createActor(transportMachine);
 actor.subscribe((snap) => {
@@ -31,6 +32,19 @@ actor.start();
 
 const records = computed(() => bundle.value?.records ?? []);
 const selected = computed(() => records.value.find((r) => r.id === selectedId.value) ?? records.value[0] ?? null);
+const peakTiles = computed(() => {
+  const r = selected.value as any;
+  const force = r?.force as number[][][] | undefined;
+  const out = Array(9).fill(0);
+  if (!force) return out;
+  for (const fr of force) for (let t=0;t<Math.min(9, fr.length); t++) {
+    const sum = (fr[t]||[]).reduce((a:number,v:number)=>a+(+v||0),0);
+    if (sum>out[t]) out[t]=sum;
+  }
+  return out.map((v:number)=>Math.round(v));
+});
+const hasDcop = computed(() => !!((selected.value as any)?.dcop?.length));
+const hasForce = computed(() => !!((selected.value as any)?.force?.length));
 const filtered = computed(() =>
   records.value.filter((r) => {
     if (libFilter.value === "all") return true;
@@ -60,6 +74,7 @@ function toggleTheme() {
 function syncTransport() {
   total.value = stage.getTotal();
   frame.value = stage.getFrame();
+  keyframes.value = stage.keyframes();
 }
 function openRecord(r: RecordItem, to: View) {
   selectedId.value = r.id;
@@ -91,6 +106,12 @@ function scrubTo(e: Event) {
   actor.send({ type: "SCRUB", frame: v });
   stage.setFrame(v);
   actor.send({ type: "SCRUB_END" });
+  syncTransport();
+}
+function addKey() {
+  stage.toggleKeyframe();
+  actor.send({ type: "EDIT_KEYFRAME" });
+  actor.send({ type: "COMMIT_KEYFRAME" });
   syncTransport();
 }
 
@@ -170,6 +191,7 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="step(-1)">◀</button>
           <button class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
           <button class="cmd" @click="step(1)">▶</button>
+          <button class="cmd" @click="addKey">Add key</button>
           <input class="scrub-range" type="range" min="0" :max="Math.max(0, total - 1)" :value="frame" @input="scrubTo" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
         </div>
@@ -188,17 +210,18 @@ onBeforeUnmount(() => {
         <div class="block">
           <h2>Tile load · N / BW (3x3)</h2>
           <div class="tiles">
-            <div v-for="t in 9" :key="t" class="tile">
-              <div class="k">T0{{ t - 1 }}</div>
-              <div class="v tabular">—</div>
+            <div v-for="(v, t) in peakTiles" :key="t" class="tile">
+              <div class="k">T0{{ t }}</div>
+              <div class="v tabular">{{ hasForce ? v + ' N' : '—' }}</div>
             </div>
           </div>
-          <div class="muted" style="margin-top:8px">Live values come from record/solver; no invented forces.</div>
+          <div class="muted" style="margin-top:8px">Peak channel-sum from record force grid (real). No invented forces.</div>
         </div>
         <div class="block">
           <h2>Keyframe authoring</h2>
           <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose.</div>
           <div class="muted" style="margin-top:8px">State: <span class="tabular">{{ playing ? 'playing' : 'idle/scrub' }}</span> (XState)</div>
+          <div class="muted" style="margin-top:8px">Keys: <span class="tabular">{{ keyframes.join(', ') }}</span></div>
         </div>
       </aside>
     </main>
@@ -238,8 +261,19 @@ onBeforeUnmount(() => {
           <span>Cell offset</span><span class="tabular">{{ bundle?.cell_offset_mm ?? 85 }} mm</span>
           <span>Channels</span><span>{{ (bundle?.channel_order || ['Q0','Q1','Q2','Q3']).join(', ') }}</span>
           <span>Subject</span><span class="tabular">{{ selected?.height_mm ?? '—' }} mm · {{ selected?.mass_kg ?? '—' }} kg</span>
+          <span>CoP/dcop</span><span>{{ hasDcop ? 'present (' + ((selected as any)?.dcop?.length || 0) + ' frames)' : 'not in record' }}</span>
+          <span>Force grid</span><span>{{ hasForce ? 'present (' + ((selected as any)?.force?.length || 0) + ' frames)' : 'not in record' }}</span>
         </div>
-        <div class="muted" style="margin-top:10px">3D WebGL + top-down orthographic CoP view ports from legacy workbench next; values above are real bundle/record constants.</div>
+      </div>
+      <div class="block">
+        <h2>3x3 peak tile load (N, real record)</h2>
+        <div class="tiles">
+          <div v-for="(v, t) in peakTiles" :key="t" class="tile">
+            <div class="k">T0{{ t }}</div>
+            <div class="v tabular">{{ hasForce ? v + ' N' : '—' }}</div>
+          </div>
+        </div>
+        <div class="muted" style="margin-top:8px">Peak channel-sum per tile from record force grid. No invented forces.</div>
       </div>
     </main>
 
@@ -251,9 +285,15 @@ onBeforeUnmount(() => {
           <span>Provenance</span><span>{{ provenance(selected) }}</span>
           <span>Gate 1</span><span>{{ selected?.gates?.gate1?.status ?? 'not recorded' }}</span>
           <span>Gate 1 reason</span><span>{{ selected?.gates?.gate1?.reason ?? '—' }}</span>
+          <span>Gate 2</span><span>{{ selected?.gates?.gate2?.status ?? 'not recorded' }}</span>
+          <span>Gate 3</span><span>{{ selected?.gates?.gate3?.status ?? 'not recorded' }}</span>
           <span>MuJoCo/cross-check residual_pct</span><span class="tabular">{{ (selected?.gates?.gate1?.numbers as any)?.residual_pct ?? '—' }}</span>
+          <span>dcop_err_mm</span><span class="tabular">{{ (selected?.gates?.gate1?.numbers as any)?.dcop_err_mm ?? '—' }}</span>
           <span>ROM violations</span><span class="tabular">{{ (selected?.gates?.gate1?.numbers as any)?.rom_violations ?? '—' }}</span>
           <span>Unsupported frames (count)</span><span class="tabular">{{ (selected?.gates?.gate1?.numbers as any)?.unsupported_frames ?? '—' }}</span>
+          <span>Peak BW</span><span class="tabular">{{ (selected?.gates?.gate1?.numbers as any)?.peak_bw ?? '—' }}</span>
+          <span>Friction req / μ</span><span class="tabular">{{ (selected?.gates?.gate1?.numbers as any)?.friction_req ?? '—' }} / {{ (selected?.gates?.gate1?.numbers as any)?.friction ?? '—' }}</span>
+          <span>Cross-check</span><span>{{ (selected?.gates?.gate1?.numbers as any)?.cross_check ?? '—' }}</span>
         </div>
         <div class="muted" style="margin-top:10px">Honest: per-frame support flags and world-force vector mapping are not stored in record.</div>
       </div>
