@@ -44,6 +44,20 @@ const savedSketch = ref<Sketch | null>(null);
 const dropActive = ref(false);
 const importedBundle = ref(false);
 const joints = computed(() => rig.value?.joints ?? []);
+// The rig contract is the truth; the declared render radii are ours. Surface
+// disagreement instead of hiding a fallback or a stale name.
+const rigAudit = computed(() => {
+  const r = rig.value;
+  if (!r) return null;
+  const served = new Set(r.joints);
+  const rows = r.joints.map((name, i) => ({ i, name, mass: r.mass_fraction?.[i], radius: JOINT_R[name] }));
+  return {
+    rows,
+    missingRadius: rows.filter((x) => x.radius == null).map((x) => x.name),
+    staleRadius: Object.keys(JOINT_R).filter((n) => !served.has(n)),
+    massSum: r.mass_fraction?.reduce((a, b) => a + b, 0) ?? null,
+  };
+});
 
 const keyframes = ref<number[]>([0]);
 const stage = createStage();
@@ -633,10 +647,19 @@ onBeforeUnmount(() => {
           <span>Base height</span><span class="tabular">{{ rig?.base_height_mm ?? '—' }} mm</span>
           <span>Mass fractions</span><span class="tabular">{{ rig?.mass_fraction?.length ?? '—' }}</span>
         </div>
-        <div class="muted" style="margin-top:8px">Joint order (index = keypoint row):</div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">
-          <span v-for="(j, i) in rig?.joints || []" :key="j" class="pill">{{ i }} {{ j }}</span>
+        <div class="muted" style="margin-top:8px">Joint order (index = keypoint row) · served mass vs declared render radius:</div>
+        <div class="rigtable">
+          <span class="muted">#</span><span class="muted">joint</span><span class="muted">mass</span><span class="muted">radius</span>
+          <template v-for="row in rigAudit?.rows || []" :key="row.i">
+            <span class="tabular">{{ row.i }}</span>
+            <span>{{ row.name }}</span>
+            <span class="tabular">{{ row.mass == null ? '—' : (row.mass * 100).toFixed(1) + '%' }}</span>
+            <span class="tabular">{{ row.radius == null ? 'fallback 16' : row.radius + ' mm' }}</span>
+          </template>
         </div>
+        <div class="muted" style="margin-top:8px">Σ mass {{ rigAudit?.massSum == null ? '—' : (rigAudit.massSum * 100).toFixed(1) + '%' }}</div>
+        <div v-if="rigAudit?.missingRadius.length" class="muted" style="margin-top:4px">No declared radius: {{ rigAudit.missingRadius.join(', ') }}</div>
+        <div v-if="rigAudit?.staleRadius.length" class="muted" style="margin-top:4px">Declared radius for joints the rig no longer serves: {{ rigAudit.staleRadius.join(', ') }}</div>
       </div>
       <div class="block">
         <h2>CAD / hardware rig inspection</h2>

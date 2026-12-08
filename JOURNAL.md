@@ -1247,3 +1247,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `stage.ts`: `plantSelected()` evaluates the current motion over the loop range (or the whole record), applies the deltas to the key poses as one checkpointed, undoable gesture, and reports runs/keys; App.vue gained the Plant button
 - Verified headlessly: 10-case bun run (two runs, static run skipped, keyless run contributes nothing, out-of-range key excluded, exact mean deltas 12.5/-7.5, no contact, z == 12 threshold, drift 2 vs 2.01, key-at-mean epsilon) → 10/10 passed; the first fixture merged adjacent contact spans because I left no non-contact gap, fixed in the fixture not the module
 - typecheck exit 0, vite build 213ms, Storybook build pass
+
+## 2026-12-08 — Rig contract audit
+
+- `App.vue` Rig view now cross-checks the served contract against our declared constants: a per-joint table (index, name, served mass fraction, declared `JOINT_R` radius or the named 16 mm fallback), Σ mass, and warnings for a joint with no declared radius and for a declared radius on a joint the rig no longer serves
+- Live check against `bf serve` `/rig`: 25 joints served, 25 radii declared, missing [], stale [], 25 mass fractions summing to 1.0000 (server stopped after)
+- typecheck exit 0, vite build 284ms, Storybook build pass

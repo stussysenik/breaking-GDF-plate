@@ -74,3 +74,4 @@ code { font-family: var(--mono); font-size: 11px; }
 .keychip .keydel { border-left: 1px solid var(--line); padding: 5px 7px; color: var(--muted); }
 .dropzone { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px dashed var(--line); border-radius: var(--r2); background: var(--bg); }
 .dropzone[data-active="true"] { border-color: var(--blue); background: var(--surface); }
+.rigtable { display: grid; grid-template-columns: 34px 1fr 70px 90px; gap: 4px 10px; margin-top: 8px; font-size: 12px; align-items: baseline; }
