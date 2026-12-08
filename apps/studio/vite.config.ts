@@ -23,8 +23,8 @@ export default defineConfig({
     open: true,
     fs: { allow: [r("../..")] },
     proxy: {
-      "/records.json": "http://127.0.0.1:8765",
-      "/api": "http://127.0.0.1:8765",
+      "/records.json": "http://127.0.0.1:8788",
+      "/api": "http://127.0.0.1:8788",
     },
   },
 });
