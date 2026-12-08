@@ -1,0 +1,16 @@
+{
+  "name": "breakfloor",
+  "private": true,
+  "packageManager": "pnpm@10.32.1",
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:studio": "turbo run dev --filter=@breakfloor/studio",
+    "dev:api": "turbo run dev --filter=@breakfloor/api-gateway",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test"
+  },
+  "devDependencies": {
+    "turbo": "^2.9.6"
+  }
+}
