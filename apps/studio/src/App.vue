@@ -183,6 +183,24 @@ function resetPose() { stage.resetPose(); syncTransport(); }
 function mirrorPose() { stage.mirrorPose(); syncTransport(); }
 function copyKey() { stage.copyKey(); }
 function pasteKey() { if (stage.pasteKey()) { keyframes.value = stage.keyframes(); syncTransport(); } }
+function exportSketch() {
+  const payload = {
+    kind: "breakfloor.sketch",
+    version: 1,
+    record: selected.value?.id ?? null,
+    name: selected.value?.name ?? null,
+    fps: selected.value?.fps ?? null,
+    joints,
+    keys: stage.exportKeys(),
+    note: "Authored keyframes only; no physics solve. Joint order matches `joints`.",
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `sketch-${(selected.value?.id ?? "untitled").replace(/[^a-z0-9-]+/gi, "_")}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 function nudge(axis: 0|1|2, delta: number) {
   actor.send({ type: "EDIT_KEYFRAME" });
   stage.nudgeJoint(joint.value, axis, delta);
@@ -321,6 +339,7 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="mirrorPose">Mirror</button>
             <button class="cmd" @click="copyKey">Copy key</button>
             <button class="cmd" @click="pasteKey">Paste key</button>
+            <button class="cmd" @click="exportSketch">Export sketch</button>
           </div>
         </div>
       </aside>

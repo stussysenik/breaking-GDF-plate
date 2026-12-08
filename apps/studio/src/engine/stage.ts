@@ -21,6 +21,7 @@ export type Stage = {
   mirrorPose: () => void;
   copyKey: () => boolean;
   pasteKey: () => boolean;
+  exportKeys: () => { frame: number; pose: number[][] }[];
   destroy: () => void;
 };
 
@@ -246,6 +247,7 @@ export function createStage(): Stage {
       show();
       return true;
     },
+    exportKeys: () => [...keys.entries()].sort((a, b) => a[0] - b[0]).map(([f, p]) => ({ frame: f, pose: clonePose(p) })),
     destroy() { this.pause(); window.removeEventListener("resize", resize); renderer.dispose(); host = null; },
   };
 }
