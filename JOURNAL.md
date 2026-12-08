@@ -1204,3 +1204,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Honest states carried in the readout: no keypoints in the record, airborne (no contact), and a degenerate 1-2 point hull which has no interior by construction
 - `apps/studio/src/engine/balance.ts` is plain TS with no Three.js dependency; `apps/studio/src/components/SupportPolygon.vue` draws it on a 2D canvas using the same tokens as the CoP canvas; Storybook story at `apps/studio/src/stories/SupportPolygon.stories.ts`
 - Verified headlessly: 15-case bun run (square hull, collinear collapse, segment clamps, uniform and weighted COM, zero-weight guard, inside +40 mm, outside -220 mm, airborne null, single-contact point) → 15/15 passed; typecheck, vite build, Storybook build pass
+
+## 2026-12-08 — One derivation for the frame markers
+
+- `deriveMarks` in `apps/studio/src/engine/feedback.ts` is now the single source for the μ_req/zero-support markers; the timeline and the deck's FrameMarkers both call it instead of carrying the same loop twice (the house one-fact-one-home rule)
+- Semantics preserved exactly: strict `mu_req > μ`, `(+v || 0)` for a missing/NaN sample, a zero mark when the summed tile forces are exactly 0 N, and both kinds kept when they hit the same frame; the 1.2 fallback limit named as `DEFAULT_FRICTION`
+- The deck's friction limit is computed once in `App.vue` (`frictionLimit`) and passed to the marker strip, the μ chart and the μ readout, so they cannot disagree
+- Hardcoded amber `#f1c21b` replaced by the existing `--color-warn` token in both marker strips; timeline marks gained a per-mark hover title naming the frame and the reason
+- Verified headlessly: 13-case bun run (strict equality, record limit wins, NaN sample, zero/empty/negative-cancelling force, missing tile, both kinds, index) → 13/13 passed; typecheck, vite build, Storybook build pass

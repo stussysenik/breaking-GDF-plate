@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { createActor } from "xstate";
 import { Effect } from "effect";
 import { createStage, JOINT_R } from "./engine/stage";
+import { deriveMarks } from "./engine/feedback";
 import { transportMachine } from "./machines/transport";
 import { loadBundle, loadRig } from "./engine/load";
 import { solveRecord } from "./engine/evaluate";
@@ -76,7 +77,11 @@ const frameMu = computed<number | null>(() => {
   const m = (selected.value as any)?.mu_req as number[] | undefined;
   return m?.[frameIndex.value] ?? null;
 });
-const frameMuLimit = computed(() => Number((selected.value as any)?.gates?.gate1?.numbers?.friction ?? 1.2));
+const frictionLimit = computed<number | undefined>(() => {
+  const v = (selected.value as any)?.gates?.gate1?.numbers?.friction;
+  return v == null ? undefined : Number(v);
+});
+const frameMuLimit = computed(() => frictionLimit.value ?? 1.2);
 const frameTiles = computed(() => {
   const r = selected.value as any;
   const fr = r?.force?.[Math.max(0, Math.min((r?.force?.length||1)-1, frame.value))];
@@ -188,11 +193,7 @@ function onImportFile(e: Event) {
 }
 const timelineMarks = computed(() => {
   const r = selected.value as any;
-  const out: { i: number; kind: "mu" | "zero" }[] = [];
-  const mu = Number(r?.gates?.gate1?.numbers?.friction ?? 1.2);
-  (r?.mu_req || []).forEach((v: number, i: number) => { if ((+v || 0) > mu) out.push({ i, kind: "mu" }); });
-  (r?.force || []).forEach((fr: number[][], i: number) => { let s = 0; for (const tile of fr) for (const c of (tile || [])) s += (+c || 0); if (s === 0) out.push({ i, kind: "zero" }); });
-  return out;
+  return deriveMarks({ muReq: r?.mu_req, force: r?.force, friction: frictionLimit.value });
 });
 const tween = ref(false);
 const loop = ref(false);
@@ -550,11 +551,11 @@ onBeforeUnmount(() => {
       </div>
       <div class="block">
         <h2>Frame series · dcop / μ_req</h2>
-        <MuReqChart :muReq="(selected as any)?.mu_req" :dcop="(selected as any)?.dcop" :friction="Number((selected as any)?.gates?.gate1?.numbers?.friction ?? 1.2)" />
+        <MuReqChart :muReq="(selected as any)?.mu_req" :dcop="(selected as any)?.dcop" :friction="frictionLimit" />
       </div>
       <div class="block">
         <h2>Frame markers · support / friction</h2>
-        <FrameMarkers :force="(selected as any)?.force" :muReq="(selected as any)?.mu_req" :friction="Number((selected as any)?.gates?.gate1?.numbers?.friction ?? 1.2)" />
+        <FrameMarkers :force="(selected as any)?.force" :muReq="(selected as any)?.mu_req" :friction="frictionLimit" />
       </div>
       <div class="block">
         <CopCanvas :dcop="(selected as any)?.dcop" :deckMm="bundle?.deck_mm" />
