@@ -17,10 +17,6 @@ app.get("/api/records/:id/gate1", async (c) => {
   return c.json({ ok: true, id, gate1: r.gates?.gate1 ?? null, note: "record gate (no live solve)" });
 });
 
-app.post("/api/solve", async (c) => {
-  // Honest: no live MuJoCo solve job wired in this slice.
-  return c.json({ ok: false, status: "not_wired", note: "live solve not wired; use record gates" }, 501);
-});
 
 app.all("/api/*", async (c) => {
   const url = new URL(c.req.url);
