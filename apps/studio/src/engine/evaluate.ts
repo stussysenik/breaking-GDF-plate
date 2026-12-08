@@ -1,15 +1,13 @@
 import { Effect } from "effect";
+import { api } from "./api";
 
 export type EvalResult = { ok: boolean; note: string; bundle?: unknown };
-
-// Browser uses relative URLs (Vite proxies to the gateway); headless tests set BF_API.
-const BASE = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.BF_API ?? "";
 
 export const evaluateRecord = (id: string) =>
   Effect.tryPromise({
     try: async (): Promise<EvalResult> => {
       // Honest: no live MuJoCo solve endpoint wired; gateway returns record gate status.
-      const res = await fetch(`${BASE}/api/records/${encodeURIComponent(id)}/gate1`);
+      const res = await fetch(api(`/api/records/${encodeURIComponent(id)}/gate1`));
       if (!res.ok) throw new Error(`gate1 ${res.status}`);
       const j = (await res.json()) as { ok?: boolean; gate1?: { status?: string } | null; note?: string; error?: string };
       if (!j.ok) return { ok: false, note: j.error || "gate unavailable" };
@@ -26,7 +24,7 @@ export const solveRecord = (name: string, mass?: number, height?: number) =>
       const q = new URLSearchParams({ moves: name, floor: "1.2", speed: "1" });
       if (mass) q.set("mass", String(mass));
       if (height) q.set("height", String(height));
-      const res = await fetch(`${BASE}/api/solve?${q}`);
+      const res = await fetch(api(`/api/solve?${q}`));
       if (!res.ok) throw new Error(`solve ${res.status}`);
       const j = (await res.json()) as {
         error?: string;

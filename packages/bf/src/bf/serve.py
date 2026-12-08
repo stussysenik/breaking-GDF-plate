@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .moves import MOVES, get_move, move_from_dict
-from .rig import BASE_HEIGHT_MM
+from .rig import BASE_HEIGHT_MM, BONES, JOINTS, MASS_FRACTION
 from .solve import SolveConfig, solve
 from .webexport import bundle_payload
 
@@ -130,6 +130,16 @@ def make_handler(directory: Path, cache: Cache):
             parsed = urlparse(self.path)
             if parsed.path == "/health":
                 self._json({"ok": True, "solver": "bf", "moves": [m.name for m in MOVES]})
+                return
+            if parsed.path == "/rig":
+                # One source of truth for joint names and bone edges: the solver's own rig.
+                self._json({
+                    "ok": True,
+                    "joints": list(JOINTS),
+                    "bones": [list(b) for b in BONES],
+                    "mass_fraction": [float(m) for m in MASS_FRACTION],
+                    "base_height_mm": BASE_HEIGHT_MM,
+                })
                 return
             if parsed.path != "/solve":
                 super().do_GET()

@@ -33,3 +33,12 @@ export type Bundle = {
   channel_order?: string[];
   records: RecordItem[];
 };
+
+// Mirrors bf /rig: joint names, bone edges and mass fractions from the solver's own rig.
+export type Rig = {
+  ok?: boolean;
+  joints: string[];
+  bones: [string, string][];
+  mass_fraction?: number[];
+  base_height_mm?: number;
+};

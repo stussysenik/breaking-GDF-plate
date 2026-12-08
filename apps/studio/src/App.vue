@@ -4,7 +4,7 @@ import { createActor } from "xstate";
 import { Effect } from "effect";
 import { createStage } from "./engine/stage";
 import { transportMachine } from "./machines/transport";
-import { loadBundle } from "./engine/load";
+import { loadBundle, loadRig } from "./engine/load";
 import { solveRecord } from "./engine/evaluate";
 import { parseSketch } from "./engine/sketch";
 import CopCanvas from "./components/CopCanvas.vue";
@@ -12,12 +12,14 @@ import ForceGrid from "./components/ForceGrid.vue";
 import Timeline from "./components/Timeline.vue";
 import FrameMarkers from "./components/FrameMarkers.vue";
 import MuReqChart from "./components/MuReqChart.vue";
-import type { Bundle, RecordItem } from "../../../packages/contracts/src/index";
+import type { Bundle, RecordItem, Rig } from "../../../packages/contracts/src/index";
 
 const views = ["studio", "library", "deck", "diagnostics", "import", "rig"] as const;
 type View = (typeof views)[number];
 const view = ref<View>("studio");
 const bundle = ref<Bundle | null>(null);
+const rig = ref<Rig | null>(null);
+const rigErr = ref<string>("");
 const selectedId = ref<string>("");
 const libFilter = ref<"all" | "up" | "down">("all");
 const err = ref<string>("");
@@ -247,6 +249,12 @@ onMounted(async () => {
         stage.load(b, selectedId.value);
         syncTransport();
       },
+    }),
+  );
+  await Effect.runPromise(
+    Effect.match(loadRig(), {
+      onFailure: (e) => { rigErr.value = e.message; },
+      onSuccess: (r) => { rig.value = r; rigErr.value = ""; },
     }),
   );
   poll = window.setInterval(() => {
@@ -500,6 +508,20 @@ onBeforeUnmount(() => {
     </main>
 
     <main v-else-if="view === 'rig'" class="page">
+      <div class="block">
+        <h2>Rig · joint contract from the solver</h2>
+        <div v-if="rigErr" class="err">Rig load error: {{ rigErr }}</div>
+        <div class="kv">
+          <span>Joints</span><span class="tabular">{{ rig?.joints?.length ?? '—' }}</span>
+          <span>Bones</span><span class="tabular">{{ rig?.bones?.length ?? '—' }}</span>
+          <span>Base height</span><span class="tabular">{{ rig?.base_height_mm ?? '—' }} mm</span>
+          <span>Mass fractions</span><span class="tabular">{{ rig?.mass_fraction?.length ?? '—' }}</span>
+        </div>
+        <div class="muted" style="margin-top:8px">Joint order (index = keypoint row):</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">
+          <span v-for="(j, i) in rig?.joints || []" :key="j" class="pill">{{ i }} {{ j }}</span>
+        </div>
+      </div>
       <div class="block">
         <h2>CAD / hardware rig inspection</h2>
         <div class="muted">No CAD/mesh/photo assets bundled. Shows declared deck/camera constants only (honest).</div>
