@@ -45,6 +45,15 @@ export function retimeKeys(keys: Frames, factor: number, total: number): { keys:
   return { keys: build([...mapped]), total: n };
 }
 
+// Legacy key drag: one key moves to a free frame. A taken frame, a frame
+// outside [0, last] or a missing source refuses the whole move (null), so a
+// drag can never overwrite another key or mutate the map on a no-op.
+export function moveKey(keys: Frames, from: number, to: number, last: number): Frames | null {
+  if (to === from || !Number.isInteger(to) || to < 0 || to > last) return null;
+  if (!keys.has(from) || keys.has(to)) return null;
+  return build([...keys].map(([k, p]) => [k === from ? to : k, p] as [number, number[][]]));
+}
+
 // Trimming is refused when a key would fall outside the new length; the
 // caller reports the blocking frame instead of silently dropping authoring.
 export function trimCheck(keys: Frames, n: number): { ok: true } | { ok: false; last: number } {

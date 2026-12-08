@@ -1414,3 +1414,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `clipboard.ts`: the one-slot clipboard as pure functions — `copyPose` deep-copies the pose under its joint order, `pastePose` reuses `poseDeltas` so the rig check is the same by-name refusal as the pose shelf
 - `App.vue`: Copy pose / Paste pose beside the nudge row; paste applies through `stage.applyPose`, one checkpoint per paste
 - Headless 12/12; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.22: move a key
+
+- `frames.ts`: `moveKey(keys, from, to, last)` returns the moved map or null; a taken target or out-of-range frame refuses instead of overwriting
+- `stage.ts`: `moveKey` checkpoints once, refills the map from the pure result, and seeks to the new frame
+- `Timeline.vue`: the key tick under the pointer drags; anywhere else still scrubs; one emit on release so the drag is a single undo step
+- Headless 13/13; typecheck, build and build-storybook pass

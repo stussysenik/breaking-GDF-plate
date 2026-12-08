@@ -6,7 +6,7 @@ import { emptySelection, isLocked, pick, toggleLocks, type Selection } from "./s
 import { keepBoneLength } from "./pose";
 import { smoothKeys } from "./smooth";
 import { plantRuns } from "./plant";
-import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, repeatSpan as repeatSpanKeys, retimeKeys, trimCheck } from "./frames";
+import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, moveKey as moveKeyFrame, repeatSpan as repeatSpanKeys, retimeKeys, trimCheck } from "./frames";
 import { mirrorKeys, mirrorPose } from "./mirror";
 import { cameraFor, VIEW_PRESETS, type ViewName } from "./views";
 import { tweenPose, type CurveName } from "./easing";
@@ -29,6 +29,7 @@ export type Stage = {
   keyframes: () => number[];
   toggleKeyframe: () => void;
   deleteKey: (i: number) => boolean;
+  moveKey: (from: number, to: number) => boolean;
   clearKeys: () => number;
   insertFrame: () => string;
   cutFrame: () => string;
@@ -579,6 +580,18 @@ export function createStage(): Stage {
       if (!keys.has(i)) return false;
       checkpoint("delete key");
       keys.delete(i);
+      refreshLoop();
+      refreshWorking();
+      show();
+      return true;
+    },
+    moveKey: (from, to) => {
+      const moved = moveKeyFrame(keys, from, to, getTotal() - 1);
+      if (!moved) return false;
+      checkpoint("move key");
+      keys.clear();
+      for (const [f, p] of moved) keys.set(f, p);
+      frame = to;
       refreshLoop();
       refreshWorking();
       show();

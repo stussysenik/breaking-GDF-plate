@@ -302,6 +302,10 @@ function exportRecord() {
 function copyKey() { stage.copyKey(); }
 function pasteKey() { if (stage.pasteKey()) { keyframes.value = stage.keyframes(); syncTransport(); } }
 function deleteKey(k: number) { if (stage.deleteKey(k)) syncTransport(); }
+function moveKey(from: number, to: number) {
+  if (stage.moveKey(from, to)) syncTransport();
+  else evalNote.value = `move refused · frame ${to} is taken or out of range`;
+}
 const poseShelf = ref<SavedPose[]>(loadPoses());
 function savePose(name: string) {
   const pose = stage.pose();
@@ -562,7 +566,7 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="step(1)">▶</button>
           <button class="cmd" @click="addKey">Add key</button>
           <button class="cmd" @click="evaluatePhysics">Evaluate</button>
-          <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" @seek="seek" />
+          <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" @seek="seek" @movekey="moveKey" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
         </div>
       </section>
