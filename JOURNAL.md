@@ -1253,3 +1253,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `App.vue` Rig view now cross-checks the served contract against our declared constants: a per-joint table (index, name, served mass fraction, declared `JOINT_R` radius or the named 16 mm fallback), Σ mass, and warnings for a joint with no declared radius and for a declared radius on a joint the rig no longer serves
 - Live check against `bf serve` `/rig`: 25 joints served, 25 radii declared, missing [], stale [], 25 mass fractions summing to 1.0000 (server stopped after)
 - typecheck exit 0, vite build 284ms, Storybook build pass
+
+## 2026-12-08 — Web workbench 4.1: shear arrows + clean dcop
+
+- `apps/web/index.html` stage: when the record carries `shear (T,9,4,2)`, each tile draws one tilted 3D arrow from its centre — `(Fx, Fy)` summed over the tile's four cells, `Fz` the tile's normal load, all at a single 0.15 mm/N scale so the tilt is the record's real direction and arrows compare across frames; Method panel gains the matching legend line only when shear exists
+- Gates panel: each gate reason is split into one line per failure, and the `dynamic CoP` line is accented; the gate header now names the dcop failure with its worst error and frame (`dcop 416.8 mm @ f 4`). The failure is detected from the gate's own reason text, so the 10 mm limit keeps one home in `gates.py`
+- Honest limit: no record on disk carries `shear` yet, so the arrow path was exercised by extracting the shipped block verbatim from the HTML and running it against synthetic record-shaped data (5/5: mean-free sums, exact tilt tip, |v| == 5 skipped, NaN cell treated as 0); the dcop formatting was checked against all 24 gates in `apps/web/records.json` (8 dcop failure lines, header data present each time)
+- `node --check` on the extracted module (4295 lines) OK · `make test` 130 passed in 123.50 s · `openspec validate --all --strict` 9 passed · live `bf serve` HTTP 200 serving the edited page
+- This commit stages only the four hunks above: `apps/web/index.html` already held 539 uncommitted lines of earlier workbench-view work, which stays in the working tree untouched

@@ -55,6 +55,7 @@ aside{overflow-y:auto;background:var(--paper);display:flex;flex-direction:column
 .dot{width:8px;height:8px;border-radius:50%;background:var(--idle)}
 .dot.PASS{background:var(--run)}.dot.FAIL{background:var(--acc)}
 .reason{color:var(--muted);font-size:11px;margin:0 0 8px 17px;line-height:1.4}
+.reason.dcop{color:var(--acc)}
 .nums{display:grid;grid-template-columns:minmax(70px,1fr) auto;gap:2px 10px;margin:0 0 10px 17px;font-size:11px}
 .nums span:nth-child(odd){color:var(--muted)}
 .nums span:nth-child(even){font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
@@ -2098,6 +2099,28 @@ function paint() {
     }
   }
 
+  /* 3D reaction per tile when the record carries shear: (Fx, Fy) is the
+     horizontal contact shear summed over the tile's cells, Fz the tile's
+     normal load. One fixed scale, so the tilt is the record's real direction
+     and arrows compare across frames. Raw record values, not rescaled. */
+  const shearNow = r.shear && r.shear[f];
+  const rawForce = r.force && r.force[f];
+  if (shearNow && rawForce) {
+    for (let t = 0; t < 9; t++) {
+      let fx = 0, fy = 0, fz = 0;
+      for (let c = 0; c < 4; c++) {
+        const s = shearNow[t] && shearNow[t][c];
+        if (s) { fx += +s[0] || 0; fy += +s[1] || 0; }
+        fz += +rawForce[t][c] || 0;
+      }
+      if (!(Math.hypot(fx, fy, fz) > 5)) continue;
+      const [x, y] = b.tile_centres[t];
+      const tip = [x + fx * 0.15, y + fy * 0.15, fz * 0.15];
+      seg([x, y, 0], tip, cRun);
+      pt(tip, cRun);
+    }
+  }
+
   lineGeo.setDrawRange(0, li * 2);
   lineGeo.attributes.position.needsUpdate = true;
   lineGeo.attributes.color.needsUpdate = true;
@@ -2487,10 +2510,18 @@ function panel() {
   for (const key of ['gate1', 'gate2', 'gate3']) {
     const v = g[key];
     if (!v) continue;
-    html += `<div class="gate"><span class="dot ${v.status}"></span>`
-      + `<span>${key.toUpperCase().replace('GATE', 'Gate ')}</span><span class="v">${v.status}</span></div>`
-      + `<div class="reason">${v.reason || ''}</div>`;
     const n = v.numbers || {};
+    // The failure is read from the gate's own reason, so the 10 mm limit keeps
+    // one home (gates.py) instead of a second copy in the viewer.
+    const dcopFail = /dynamic CoP/.test(v.reason || '');
+    const dcopAt = dcopFail && n.dcop_err_mm != null
+      ? ` \u00b7 dcop ${n.dcop_err_mm.toFixed(1)} mm${n.dcop_frame >= 0 ? ` @ f ${n.dcop_frame}` : ''}` : '';
+    html += `<div class="gate"><span class="dot ${v.status}"></span>`
+      + `<span>${key.toUpperCase().replace('GATE', 'Gate ')}</span><span class="v">${v.status}${dcopAt}</span></div>`;
+    // One failure per line: a long gate reason must not bury the dcop failure.
+    for (const line of String(v.reason || '').split('; ').filter(Boolean)) {
+      html += `<div class="reason${/dynamic CoP/.test(line) ? ' dcop' : ''}">${line}</div>`;
+    }
     if (Object.keys(n).length) {
       html += '<div class="nums">';
       const rows = [
@@ -2558,6 +2589,7 @@ function panel() {
     ['Spin law', 'dH/dt = moment of the floor force; vertical loads give none about z'],
     ['Grip law', 'F = m a\u2093\u1d67 and \u03c4z = dH/dt are exact; the least tangential force meeting both is a lower bound on μ'],
     ['Grip trace', 'measured per frame; the slider changes the floor, not the demand'],
+    ...(r.shear ? [['Shear arrows', 'per tile: record (Fx, Fy) + its normal Fz, 0.15 mm/N, solved mass']] : []),
     ['Note', m.note || '—'],
   ].map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join('');
 }

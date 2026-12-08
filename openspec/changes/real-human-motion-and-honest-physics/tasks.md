@@ -30,9 +30,10 @@
 
 ## 4. Single Legible Web Workbench (`apps/web`)
 
-- [ ] 4.1 Update `apps/web/index.html` `skinMat` from `#17181a` to shaded mid-graphite monochrome with a front sternum/facing cue, draw tilted 3D `(Fx, Fy, Fz)` reaction arrows when `shear` exists, and display `dcop` failures cleanly.
+- [x] 4.1 Update `apps/web/index.html` `skinMat` from `#17181a` to shaded mid-graphite monochrome with a front sternum/facing cue, draw tilted 3D `(Fx, Fy, Fz)` reaction arrows when `shear` exists, and display `dcop` failures cleanly.
   - [x] Mannequin shaped joints ride the body frame (torso for chest/pelvis, neck→head for the skull) and the head takes human breadth/depth/height, so tilted poses stop morphing the torso
 - [x] 4.2 Freeze `packages/bf/src/bf/studio/` to diagnostic inspection and verify `apps/web` + `bf serve` passes headless/browser checks (`node --check`, `make test`, `openspec validate --all --strict`).
+  - [x] shear + dcop half: tilted 3D per-tile arrows from record `shear` (Fx, Fy) plus the tile normal Fz at one 0.15 mm/N scale in the stage; the Gates panel names the `dcop` failure in its header and renders each failure on its own line with the `dcop` line accented; verified by extracting the shipped block verbatim and checking it headlessly (5/5), on 8 real `dcop` failures in `apps/web/records.json` (the header chip is never dropped), `node --check` OK, `make test` 130 passed, live `bf serve` HTTP 200
   - studio role stated in its entry docstring (`studio/app.py:1`): diagnostic window only, the product surface is `apps/web` via `bf serve`
   - `node --check` on the extracted inline module: OK, 3835 lines
   - `make test`: 124 passed in 116.97 s
