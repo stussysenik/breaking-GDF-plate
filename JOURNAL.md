@@ -1197,3 +1197,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 
 - The key chips now show which key is current (highlighted chip), carry a per-key delete, and offer clear-all when more than one key exists; `stage.deleteKey(frame)` returns whether it removed anything and `stage.clearKeys()` returns the count, both re-clamping the loop range and refreshing the working pose
 - Verified headlessly: typecheck, vite build, Storybook build; the chip look is part of the owner visual gate
+
+## 2026-12-08 — Support polygon and COM overlay
+
+- Deck view now draws the support polygon from the record's own keypoints: contacts are joints within their render radius + 15 mm of the deck, the hull is Andrew's monotone chain, and the COM is the solver's Dempster mass-fraction average projected to the deck; the margin reads inside/outside with the distance to the nearest edge
+- Honest states carried in the readout: no keypoints in the record, airborne (no contact), and a degenerate 1-2 point hull which has no interior by construction
+- `apps/studio/src/engine/balance.ts` is plain TS with no Three.js dependency; `apps/studio/src/components/SupportPolygon.vue` draws it on a 2D canvas using the same tokens as the CoP canvas; Storybook story at `apps/studio/src/stories/SupportPolygon.stories.ts`
+- Verified headlessly: 15-case bun run (square hull, collinear collapse, segment clamps, uniform and weighted COM, zero-weight guard, inside +40 mm, outside -220 mm, airborne null, single-contact point) → 15/15 passed; typecheck, vite build, Storybook build pass

@@ -51,4 +51,6 @@
 - [x] 5.1 Headless verification each slice: `pnpm --filter @breakfloor/studio typecheck`, `pnpm --filter @breakfloor/api-gateway typecheck`, Storybook smoke test, `curl` against bf/gateway
 - [ ] 5.2 Owner visual verdict on the mannequin/GUI (owner gate; screenshots live in `docs/reports/2026-12-07-status/`)
 - [ ] 5.3 Port remaining legacy parity from `apps/web/index.html` (full pose-edit/IK workflow, live 3D deck canvas, force-vector/marker visuals, richer Import/Rig flows)
+  - [x] support-polygon half of the marker visuals: contact hull + mass-weighted COM projected to the deck, margin readout, on the live record keypoints (`48b1d2b`, wired in `50426f2`)
+  - evidence: headless case run 15/15 (hull, segment clamp, mass-weighted COM, inside/outside margin, airborne, degenerate hulls)
   - [x] live 3D deck canvas: Deck view mounts the shared stage (one WebGL context moved between containers, keyframes survive navigation) with play/step controls
