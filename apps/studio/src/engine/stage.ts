@@ -12,6 +12,7 @@ import { tweenPose, type CurveName } from "./easing";
 import { ikPlan, ikSolve } from "./ik";
 import { mirrorDeltas } from "./symmetry";
 import { chainDeltas, depthDelta } from "./drag";
+import { camFrom, camPosition, orbit, pan, zoom, type Cam } from "./camera";
 import { brushSpan } from "./brush";
 import { pinDeltas } from "./pin";
 
@@ -263,6 +264,16 @@ export function createStage(): Stage {
   camera.position.set(0, -2200, 1400);
   camera.up.set(0, 0, 1);
   camera.lookAt(0, 0, 850);
+  // Legacy orbit state: yaw/pitch/dist around a target, z-up. Presets and
+  // manual orbit share it, so a drag after a preset continues from what
+  // you see instead of snapping somewhere else.
+  let cam: Cam = camFrom([0, 0, 850], [0, -2200, 1400]);
+  let orb: { x: number; y: number; pan: boolean } | null = null;
+  function applyCam() {
+    camera.position.set(...camPosition(cam));
+    camera.up.set(0, 0, 1);
+    camera.lookAt(cam.target[0], cam.target[1], cam.target[2]);
+  }
   scene.add(new THREE.AmbientLight(0xffffff, 0.95));
   const dir = new THREE.DirectionalLight(0xffffff, 0.75);
   dir.position.set(600, -800, 1600);
@@ -421,7 +432,12 @@ export function createStage(): Stage {
   }
   function onPointerDown(ev: PointerEvent) {
     const j = pickJoint(ev);
-    if (j < 0) return;
+    if (j < 0) {
+      // Legacy camera drag: empty space orbits, shift pans.
+      orb = { x: ev.clientX, y: ev.clientY, pan: ev.shiftKey };
+      renderer.domElement.setPointerCapture(ev.pointerId);
+      return;
+    }
     // Shift extends the selection; a locked joint can be picked but not dragged.
     selection = pick(selection, j, ev.shiftKey);
     show();
@@ -445,6 +461,15 @@ export function createStage(): Stage {
     renderer.domElement.setPointerCapture(ev.pointerId);
   }
   function onPointerMove(ev: PointerEvent) {
+    if (orb && dragJ < 0) {
+      const dx = ev.clientX - orb.x, dy = ev.clientY - orb.y;
+      orb.x = ev.clientX;
+      orb.y = ev.clientY;
+      cam = orb.pan ? pan(cam, dx, dy) : orbit(cam, dx, dy);
+      applyCam();
+      render();
+      return;
+    }
     if (dragJ < 0 || !working || !working[dragJ]) return;
     const p = working[dragJ];
     const h = Math.max(1, renderer.domElement.clientHeight);
@@ -493,7 +518,17 @@ export function createStage(): Stage {
     }
     show();
   }
+  function onWheel(ev: WheelEvent) {
+    ev.preventDefault();
+    cam = zoom(cam, ev.deltaY);
+    applyCam();
+    render();
+  }
   function onPointerUp(ev: PointerEvent) {
+    if (orb) {
+      orb = null;
+      if (renderer.domElement.hasPointerCapture(ev.pointerId)) renderer.domElement.releasePointerCapture(ev.pointerId);
+    }
     if (dragJ >= 0) {
       dragJ = -1;
       dragIk = null;
@@ -610,6 +645,7 @@ export function createStage(): Stage {
       renderer.domElement.addEventListener("pointermove", onPointerMove);
       renderer.domElement.addEventListener("pointerup", onPointerUp);
       renderer.domElement.addEventListener("pointercancel", onPointerUp);
+      renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
       window.addEventListener("resize", resize);
     },
     setRig(r) {
@@ -630,6 +666,8 @@ export function createStage(): Stage {
       camera.position.set(...p.position);
       camera.up.set(...p.up);
       camera.lookAt(...p.target);
+      // Hand the manual orbit the state the preset just showed.
+      cam = camFrom([p.target[0], p.target[1], p.target[2]], p.position);
       show();
     },
     getFrame: () => frame,

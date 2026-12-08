@@ -1491,3 +1491,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `stage.ts`: the per-pose pipeline (IK/chain → mirror → pin) is now one closure; the main drag runs it once and each brushed neighbour key runs it with the weighted pointer delta from its own starting pose
 - Brush spreads only onto authored keys: the studio pose is sparse, unlike legacy's dense keypoints
 - Headless 15/15; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.34: orbit, pan, zoom
+
+- `camera.ts`: `orbit`/`pan`/`zoom` port legacy's camera model exactly (rates, clamps, pan scale), plus `camPosition` and its inverse `camFrom`
+- `stage.ts`: one `cam` state shared by presets and manual orbit; empty-space drag orbits, shift-drag pans, wheel zooms
+- Headless 22/22; typecheck, build and build-storybook pass

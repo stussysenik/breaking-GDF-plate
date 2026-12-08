@@ -679,7 +679,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="block">
           <h2>Keyframe authoring</h2>
-          <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose. Keys: Space play · ←/→ step · K add key · drag a joint in 3D to pose · ⌥-drag for depth.</div>
+          <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose. Keys: Space play · ←/→ step · K add key · drag a joint in 3D to pose · ⌥-drag for depth · drag empty space to orbit · shift-drag to pan · wheel to zoom.</div>
           <div class="muted" style="margin-top:8px">State: <span class="tabular">{{ playing ? 'playing' : (evalState==='running' ? 'evaluatingPhysics' : 'idle/scrub') }}</span> (XState)</div>
           <div class="muted" style="margin-top:4px">Evaluate: <span class="tabular">{{ evalState }}</span> <span v-if="evalNote">· {{ evalNote }}</span></div>
           <div v-if="savedSketch" style="display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap">
