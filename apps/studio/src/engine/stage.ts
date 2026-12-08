@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Bundle, RecordItem, Rig } from "../../../../packages/contracts/src/index";
 import { createHistory, type HistoryEntry } from "./history";
+import { keepBoneLength } from "./pose";
 
 export type Stage = {
   mount: (el: HTMLElement) => void;
@@ -214,6 +215,8 @@ export function createStage(): Stage {
   }
 
   let dragJ = -1;
+  let dragWant = 0;
+  const parentOf = (j: number) => skeleton.find((x) => x.b === j)?.a ?? -1;
   let lastX = 0;
   let lastY = 0;
   const ray = new THREE.Raycaster();
@@ -232,6 +235,11 @@ export function createStage(): Stage {
     const j = pickJoint(ev);
     if (j < 0) return;
     dragJ = j;
+    // Capture the authored bone length once; the drag may change direction only.
+    const parent = parentOf(j);
+    dragWant = parent >= 0 && working?.[parent] && working?.[j]
+      ? Math.hypot(working[j][0] - working[parent][0], working[j][1] - working[parent][1], working[j][2] - working[parent][2])
+      : 0;
     checkpoint(`drag ${jointNames[j] ?? j}`);
     lastX = ev.clientX;
     lastY = ev.clientY;
@@ -250,6 +258,8 @@ export function createStage(): Stage {
     lastX = ev.clientX;
     lastY = ev.clientY;
     for (let a = 0; a < 3; a++) p[a] = (p[a] || 0) + right.getComponent(a) * dx + up.getComponent(a) * dy;
+    const parent = parentOf(dragJ);
+    if (parent >= 0 && working[parent]) working[dragJ] = keepBoneLength(p, working[parent], dragWant);
     if (keys.has(frame)) keys.set(frame, clonePose(working));
     show();
   }

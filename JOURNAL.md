@@ -1226,3 +1226,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `stage.ts` checkpoints before every edit (joint drag, nudge, set, add/delete/clear key, mirror, paste, sketch import) and restores keys + working pose + frame on undo/redo; the first inline version was replaced by the shared module in the same change
 - `App.vue` gained Undo/Redo buttons next to Paste key and Cmd/Ctrl+Z, Shift+Z and Y shortcuts
 - Verified headlessly: 13-case bun run (empty stacks, LIFO, coalescing window, label split, cap, redo clearing, undo/redo round trip, clear) → 13/13 passed; typecheck, vite build, Storybook build pass
+
+## 2026-12-08 — Bone-preserving drag
+
+- `apps/studio/src/engine/pose.ts` (new): `keepBoneLength(p, q, want)` keeps the drag direction and restores the distance to the parent joint; a degenerate drag (joint on its parent) or `want <= 0` returns the raw position instead of inventing a direction
+- `stage.ts` captures the authored bone length at pointerdown and re-projects the dragged joint onto it every pointermove, so posing no longer stretches the parent bone
+- Verified headlessly: 6-case bun run (length restored, direction kept, no input mutation, parent offset, degenerate, zero want) → 6/6 passed; typecheck and vite build pass; no story touched, so no Storybook run

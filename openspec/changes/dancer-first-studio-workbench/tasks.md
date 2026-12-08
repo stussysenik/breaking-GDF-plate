@@ -55,4 +55,5 @@
   - [x] richer Import flow: drag-and-drop plus content-first intake (`intake.ts`) that loads real bundles/records into the stage, imports validated sketches, and labels BVH/2D/NPZ honestly with no fake lift; imported bundles are reversible via Restore session library
   - [x] undoable pose editing: snapshot history in `history.ts` (`createHistory`: capped stack, same-label coalescing so one slider drag is one step, redo cleared on a new edit) used by the stage for joint drags, nudges, key add/delete/clear, mirror, paste and sketch import; Undo/Redo buttons and Cmd/Ctrl+Z / Shift+Z / Y
   - evidence: headless case run 15/15 (hull, segment clamp, mass-weighted COM, inside/outside margin, airborne, degenerate hulls)
+  - [x] bone-preserving joint drag: `pose.ts` keeps the authored bone length while the drag sets direction (`keepBoneLength`), wired in the stage's pointer drag; 6/6 headless cases
   - [x] live 3D deck canvas: Deck view mounts the shared stage (one WebGL context moved between containers, keyframes survive navigation) with play/step controls
