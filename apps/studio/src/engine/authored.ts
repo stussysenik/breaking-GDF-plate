@@ -68,7 +68,7 @@ export function nextId(records: RecordItem[], base: string): string {
   return `${base} ${n}`;
 }
 
-const zeroForce = (base: RecordItem): number[][] => {
+export const zeroForce = (base: RecordItem): number[][] => {
   const f = base.force as number[][] | undefined;
   return f?.[0] ? f[0].map((tile) => (Array.isArray(tile) ? tile.map(() => 0) : [])) : [];
 };

@@ -24,6 +24,7 @@ import { shortcutFor } from "./engine/shortcuts";
 import { jointDelta } from "./engine/joints";
 import { editsMatchJoints, clearRecordData, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
 import { authoredRecord, duplicateRecord, isAuthored, loadAuthored, mergeAuthored, mirrorRecord, saveAuthored } from "./engine/authored";
+import { buildCombo, type ComboPick } from "./engine/combo";
 import { mirrorPartners, mirrorPose as mirrorPoseRows } from "./engine/mirror";
 import { fileMeta, intake, isTextIntake } from "./engine/intake";
 import CopCanvas from "./components/CopCanvas.vue";
@@ -227,6 +228,51 @@ function deleteMove(r: RecordItem) {
   if (was && b.records.length) openRecord(b.records[0], view.value);
   else if (!b.records.length) { selectedId.value = ""; versions.value = []; }
   evalNote.value = `deleted ${r.id}`;
+}
+// Combo: a queue of record ids joined into one motion, legacy's buildCombo.
+const combo = ref<string[]>([]);
+const comboNote = ref("+ Combo on a move appends it to the combo");
+function refreshComboNote() {
+  comboNote.value = combo.value.length
+    ? `${combo.value.length} move${combo.value.length > 1 ? "s" : ""} · ${combo.value.join(" → ")}`
+    : "+ Combo on a move appends it to the combo";
+}
+function addToCombo(r: RecordItem) {
+  combo.value = [...combo.value, r.id];
+  refreshComboNote();
+}
+function removeCombo(i: number) {
+  combo.value = combo.value.filter((_, k) => k !== i);
+  refreshComboNote();
+}
+function clearCombo() {
+  combo.value = [];
+  refreshComboNote();
+}
+function buildComboAction() {
+  const b = bundle.value;
+  if (!b) return;
+  const picks: ComboPick[] = combo.value.flatMap((id) => {
+    const rec = b.records.find((r) => r.id === id);
+    if (!rec) return [];
+    // The open record's live keys win over its last saved envelope.
+    if (rec.id === selected.value?.id) return [{ rec, keys: stage.exportKeys(), curves: stage.exportCurves() }];
+    const e = loadEdits(rec.id);
+    return [{ rec, keys: e?.keys ?? [], curves: e?.curves ?? [] }];
+  });
+  const out = buildCombo(picks);
+  if ("error" in out) { comboNote.value = out.error; return; }
+  const i = b.records.findIndex((r) => r.id === out.id);
+  if (i >= 0) b.records[i] = out.rec; else b.records.push(out.rec);
+  const joints = rig.value?.joints ?? [];
+  // A rebuilt combo starts clean: stale edits, undo and versions under the
+  // same derived id must not land on fresh frames (legacy's `_edits = new Map()`).
+  saveEdits(out.id, joints, out.keys, out.curves);
+  saveHistory(out.id, joints, []);
+  clearVersions(out.id);
+  saveLocalAuthored();
+  openRecord(out.rec, "studio");
+  comboNote.value = `${out.id} · ${out.seconds.toFixed(1)}s · export it as one motion`;
 }
 function playPause() {
   if (stage.isPlaying()) {
@@ -924,6 +970,15 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="mirrorMove">Mirror move</button>
           <span class="muted">authored moves stay on this machine</span>
         </div>
+        <div class="filters" style="margin:0 0 8px">
+          <button class="cmd" @click="buildComboAction">Build combo</button>
+          <button class="cmd" @click="clearCombo">Clear combo</button>
+          <span v-for="(id, i) in combo" :key="i" class="chip" style="display:inline-flex;gap:4px;align-items:center">
+            {{ i + 1 }}. {{ id }}
+            <button class="cmd" :aria-label="`remove ${id}`" @click="removeCombo(i)">×</button>
+          </span>
+          <span class="muted">{{ comboNote }}</span>
+        </div>
         <div v-if="err" class="err">Load error: {{ err }} (run <code>make dev</code> / <code>bf serve</code>)</div>
         <div class="rows">
           <div v-for="r in filtered" :key="r.id" class="row">
@@ -933,6 +988,7 @@ onBeforeUnmount(() => {
             <span class="muted">{{ provenance(r) }}</span>
             <span v-if="isAuthored(r)" class="muted">authored</span>
             <span class="spacer"></span>
+            <button class="cmd" @click="addToCombo(r)">+ Combo</button>
             <button class="cmd" @click="openRecord(r,'studio')">Studio</button>
             <button class="cmd" @click="openRecord(r,'diagnostics')">Diagnostics</button>
             <button class="cmd" @click="deleteMove(r)">Delete</button>

@@ -1608,3 +1608,13 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `workspace.ts`: versions join the backup envelope; a pre-versions backup still parses (absent = none)
 - `deleteMove` also clears the record's versions
 - Verified: 29/29 headless checks on versions + workspace round trip, browser probe PASS (save v1/v2, restore v1 puts the key back, both survive reload, delete persists), typecheck 0 errors, build passes
+
+## 2026-12-08 — Studio 5.3: combo building
+
+- `apps/studio/src/engine/combo.ts`: pure `buildCombo(picks)` joins the picked moves in order into one record, legacy's buildCombo
+- Keys rebase onto the joined timeline; curves merge per joint (last pick wins); the licence travels from the picks
+- Force frames are concatenated as-is; a pick without force gets honest zero tiles per frame, never invented numbers
+- The joined record carries a MOTION gate (`combo · concatenated motion`) and zero `mu_req`
+- `App.vue`: `+ Combo` per library row, chip queue with remove, Build combo / Clear combo; the open record's live keys win over its stored envelope
+- Rebuilding the same picks replaces the record by id and clears its stale edits, history and versions
+- Verified: 23/23 headless checks, browser probe PASS (built `Combo · Toprock → Drop`, rebuild replaces, survives reload), typecheck 0 errors, build passes
