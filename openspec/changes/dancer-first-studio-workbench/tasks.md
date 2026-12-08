@@ -23,6 +23,8 @@
   - evidence: pointer capture on the Timeline seeks continuously while dragging (`ee08fd6`); loop over the key range with live re-clamp on key edits (`b6a15f1`)
 - [x] 2.6 Inline joint editing in the 3D canvas (grab a joint directly instead of the nudge buttons)
   - evidence: raycast pick + pointer-captured drag in `stage.ts` (commit `9750b8f`), per-axis sliders with live mm readout (`1e2d33a`)
+- [x] 2.8 Keyframe list: active-key highlight, per-key delete (`stage.deleteKey(frame)`) and clear-all, with loop range re-clamped after each removal
+  - evidence: commit `aa06b03`; `pnpm --filter @breakfloor/studio typecheck`, `build` and `build-storybook` pass
 - [x] 2.7 Session autosave: the authored keys autosave to `localStorage` (`breakfloor.sketch.autosave`, same validated envelope) and a pending autosave offers Restore/Discard instead of overwriting
   - evidence: `autosaveTick` in `App.vue` keyed on `stage.exportKeys()`; headless case run `7/7 passed` (round-trip, corrupt JSON, wrong kind, negative frame, clear, no store, quota error)
 

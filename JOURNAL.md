@@ -1192,3 +1192,8 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Authored keys now autosave to `localStorage` under `breakfloor.sketch.autosave` in the same validated `breakfloor.sketch` envelope; the 100 ms poll compares `stage.exportKeys()` text, so drag/nudge/slider/paste/import/add/delete all persist without per-mutation hooks
 - A pending autosave from a previous session offers Restore/Discard and is never overwritten before the choice; storage failures (quota) and the headless no-store case degrade silently
 - Verified headlessly: 7-case bun run (round-trip, corrupt JSON, wrong kind, negative frame, clear, no store, quota error) → 7/7 passed; typecheck, vite build, Storybook build pass
+
+## 2026-12-08 — Keyframe list controls
+
+- The key chips now show which key is current (highlighted chip), carry a per-key delete, and offer clear-all when more than one key exists; `stage.deleteKey(frame)` returns whether it removed anything and `stage.clearKeys()` returns the count, both re-clamping the loop range and refreshing the working pose
+- Verified headlessly: typecheck, vite build, Storybook build; the chip look is part of the owner visual gate
