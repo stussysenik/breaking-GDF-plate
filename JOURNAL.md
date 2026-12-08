@@ -1570,3 +1570,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 
 - `App.vue`: the library list says `no moves` when the filter matches nothing (legacy `apps/web/index.html:3784`)
 - Typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.3: skeleton figure
+
+- `stage.ts`: `buildFigure` rebuilt as a human skeleton on the rig's own joints — skull + jaw (facing cue), vertebral column, 6 rib pairs + sternum, iliac wings + sacrum, doubled radius/ulna and tibia/fibula, palms with digits, toes
+- Joint knobs keep `userData.j` for picking and one material each; bones share one material per figure
+- `clearFigure()` disposes the previous rebuild's geometries/materials in `show()` (the figure is rebuilt every frame)
+- Verified: structure check 13/13 (groups, 12 rib tubes, paired forearm/shin bones, one pick mesh per joint, finite positions); typecheck and build pass
+- Not claimed: the owner visual verdict on the render is still open (5.2)

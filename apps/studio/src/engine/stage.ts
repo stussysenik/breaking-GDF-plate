@@ -102,93 +102,265 @@ function meshMat(color: number, opacity: number): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.55, metalness: 0.05 });
 }
 
-// One bone as a tapered, rounded volume: the lathe profile runs the proximal
-// radius into the distal one and closes each end with an elliptical cap, so a
-// limb reads as a muscle instead of a capped cylinder.
-function limbGeometry(rA: number, rB: number, len: number): THREE.LatheGeometry {
-  const cap = Math.max(4, Math.min(rA, rB) * 0.9);
+const UP3 = new THREE.Vector3(0, 1, 0);
+
+// Figure proportions as fractions of stature. Render-only: the solver rig is
+// rig.py's, and these give the drawn body the masses a person has (a skull, a
+// ribcage, iliac wings) instead of reading every joint as one sphere.
+const FIG = {
+  skull: 0.050, vertebra: 0.0115, rib: 0.0026, sternum: 0.0075,
+  iliac: 0.022, sacrum: 0.024, palm: 0.011, finger: 0.0032,
+} as const;
+// Shaft radii (proximal, distal) per bone pair, base names without the side.
+const BONE_R: Record<string, [number, number]> = {
+  "chest-clavicle": [0.012, 0.008],
+  "clavicle-shoulder": [0.008, 0.016],
+  "shoulder-elbow": [0.019, 0.013],
+  "elbow-wrist": [0.013, 0.008],
+  "wrist-hand": [0.008, 0.007],
+  "hip-knee": [0.025, 0.017],
+  "knee-ankle": [0.017, 0.010],
+  "ankle-heel": [0.010, 0.006],
+  "ankle-toe": [0.010, 0.006],
+};
+const TRUNK = new Set(["pelvis", "spine", "chest", "neck"]);
+const baseName = (n: string) => n.replace(/^[lr]_/, "");
+
+// A bone as a knobby shaft: flared epiphyses at both ends, slim diaphysis, so a
+// limb reads as bone rather than a capped cylinder.
+function boneGeometry(rA: number, rB: number, len: number): THREE.LatheGeometry {
+  const cap = Math.max(3, Math.min(rA, rB) * 1.15);
   const pts: THREE.Vector2[] = [];
-  const capSteps = 4, sideSteps = 5;
-  for (let i = 0; i <= capSteps; i++) {
-    const t = (i / capSteps) * (Math.PI / 2);
+  const steps = 5;
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * (Math.PI / 2);
     pts.push(new THREE.Vector2(rA * Math.sin(t), -cap * Math.cos(t)));
   }
-  for (let i = 1; i <= sideSteps; i++) {
-    const u = i / sideSteps;
-    pts.push(new THREE.Vector2(rA + (rB - rA) * u, len * u));
-  }
-  for (let i = 1; i <= capSteps; i++) {
-    const t = (i / capSteps) * (Math.PI / 2);
+  pts.push(new THREE.Vector2(rA * 0.86, len * 0.18));
+  pts.push(new THREE.Vector2(Math.min(rA, rB) * 0.5, len * 0.5));
+  pts.push(new THREE.Vector2(rB * 0.86, len * 0.82));
+  for (let i = 1; i <= steps; i++) {
+    const t = (i / steps) * (Math.PI / 2);
     pts.push(new THREE.Vector2(rB * Math.cos(t), len + cap * Math.sin(t)));
   }
-  return new THREE.LatheGeometry(pts, 14);
+  return new THREE.LatheGeometry(pts, 12);
 }
 
-function limbMesh(a: number[], b: number[], rA: number, rB: number, color: number, opacity: number): THREE.Mesh | null {
+function boneMesh(a: number[], b: number[], rA: number, rB: number, mat: THREE.Material): THREE.Mesh | null {
   const va = new THREE.Vector3(a[0], a[1], a[2]);
   const v = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
   const len = v.length();
   if (len < 0.001) return null;
-  const mesh = new THREE.Mesh(limbGeometry(rA, rB, len), meshMat(color, opacity));
+  const mesh = new THREE.Mesh(boneGeometry(rA, rB, len), mat);
   mesh.position.copy(va);
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize());
+  mesh.quaternion.setFromUnitVectors(UP3, v.normalize());
   return mesh;
 }
 
-// The visible dancer over the physics rig: one tapered volume per bone, a
-// shoulder-girdle yoke between the shoulders, and ribcage/pelvis masses sized
-// from the real joint spans. Render-only; rig proportions stay in rig.py.
+// The visible dancer over the physics rig, built as a skeleton: a skull with a
+// jaw as the facing cue, a vertebral column, a ribcage with a sternum, iliac
+// wings around the sacrum, knob-ended limb bones (radius+ulna and tibia+fibula
+// doubled), fingers and toes. Render-only; rig proportions stay in rig.py.
 export function buildFigure(
   pose: number[][], skeleton: Bone[], jointNames: string[], bodyScale: number, color: number, opacity = 1,
 ): THREE.Group {
   const group = new THREE.Group();
-  const radius = (i: number) => (JOINT_R[jointNames[i] ?? ""] ?? 16) * bodyScale;
+  const H = 1750 * bodyScale;   // stature the fractions are of
+  const f = (x: number) => x * H;
+  const mat = meshMat(color, opacity);
   const at = (name: string) => {
     const i = jointNames.indexOf(name);
     return i >= 0 ? pose[i] ?? null : null;
   };
+  const vec = (p: number[] | null) => (p ? new THREE.Vector3(p[0], p[1], p[2]) : null);
   const span = (a: number[] | null, b: number[] | null) =>
     a && b ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) : 0;
-
-  for (const { a, b } of skeleton) {
-    if (!pose[a] || !pose[b]) continue;
-    const m = limbMesh(pose[a], pose[b], radius(a), radius(b), color, opacity);
-    if (m) { m.name = `bone:${jointNames[a]}-${jointNames[b]}`; group.add(m); }
-  }
-
-  const lS = at("l_shoulder"), rS = at("r_shoulder"), chest = at("chest"), neck = at("neck");
-  const pelvis = at("pelvis"), lH = at("l_hip"), rH = at("r_hip");
-  const shoulders = span(lS, rS) || 140 * bodyScale;
-  const hips = span(lH, rH) || 90 * bodyScale;
-
-  if (lS && rS) {
-    const clav = (JOINT_R.l_clavicle ?? 12) * bodyScale;
-    const yoke = limbMesh(lS, rS, clav, clav, color, opacity * 0.85);
-    if (yoke) { yoke.name = "girdle"; group.add(yoke); }
-  }
-
-  const mass = (name: string, centre: number[] | null, toward: number[] | null, rx: number, ry: number, rz: number) => {
-    if (!centre) return;
-    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), meshMat(color, opacity));
-    m.position.set(centre[0], centre[1], centre[2]);
-    const axis = toward
-      ? new THREE.Vector3(toward[0] - centre[0], toward[1] - centre[1], toward[2] - centre[2])
-      : new THREE.Vector3(0, 1, 0);
-    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.lengthSq() > 1e-6 ? axis.normalize() : new THREE.Vector3(0, 1, 0));
-    m.scale.set(rx, ry, rz);
-    m.name = name;
-    group.add(m);
+  const unit = (v: THREE.Vector3, fallback: THREE.Vector3) =>
+    v.lengthSq() > 1e-9 ? v.clone().normalize() : fallback.clone();
+  const add = (g: THREE.Group, m: THREE.Mesh | null, name?: string) => {
+    if (!m) return;
+    if (name) m.name = name;
+    g.add(m);
   };
-  mass("ribcage", chest, neck, shoulders * 0.42, shoulders * 0.3, shoulders * 0.3);
-  mass("pelvis", pelvis, chest, hips * 0.55, hips * 0.38, hips * 0.38);
 
+  // Torso frame: up the spine, side across the hips, front where the sternum is.
+  const chestV = vec(at("chest")), pelvisV = vec(at("pelvis")), neck = at("neck"), head = at("head");
+  const up = chestV && pelvisV ? unit(chestV.clone().sub(pelvisV), new THREE.Vector3(0, 0, 1)) : new THREE.Vector3(0, 0, 1);
+  const hipLv = vec(at("l_hip")), hipRv = vec(at("r_hip"));
+  const sideRaw = hipLv && hipRv ? hipLv.clone().sub(hipRv) : new THREE.Vector3(1, 0, 0);
+  sideRaw.addScaledVector(up, -sideRaw.dot(up));
+  const side = unit(sideRaw, new THREE.Vector3(1, 0, 0));
+  const back = unit(new THREE.Vector3().crossVectors(up, side), new THREE.Vector3(0, 1, 0));
+  const front = back.clone().negate();
+
+  // Spine: a column of disc-shaped vertebrae, tapering from lumbar to cervical.
+  const spineG = new THREE.Group(); spineG.name = "spine"; group.add(spineG);
+  function vertebra(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, n: number) {
+    const dir = b.clone().sub(a);
+    if (dir.length() < 1) return;
+    dir.normalize();
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      const r = r0 + (r1 - r0) * t;
+      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), mat);
+      m.position.copy(a).lerp(b, t);
+      m.quaternion.setFromUnitVectors(UP3, dir);
+      m.scale.set(r * 1.3, r * 0.62, r * 1.05);
+      spineG.add(m);
+    }
+  }
+  const spinePts = [pelvisV, vec(at("spine")), chestV, vec(neck)].filter((v): v is THREE.Vector3 => !!v);
+  for (let s = 0; s + 1 < spinePts.length; s++) {
+    const a = spinePts[s], b = spinePts[s + 1];
+    const r = f(FIG.vertebra) * (1.2 - 0.5 * s / Math.max(1, spinePts.length - 2));
+    vertebra(a, b, r, r * 0.92, Math.max(2, Math.round(a.distanceTo(b) / f(0.024))));
+  }
+  if (neck && head) vertebra(new THREE.Vector3(...neck), new THREE.Vector3(...head), f(FIG.vertebra) * 0.62, f(FIG.vertebra) * 0.5, 3);
+
+  // Ribcage: elliptic rib pairs between the spine and a sternum, in the torso's
+  // own frame so the cage follows the body into any freeze.
+  const ribG = new THREE.Group(); ribG.name = "ribcage"; group.add(ribG);
+  if (chestV && neck) {
+    const c = chestV.clone().lerp(new THREE.Vector3(...neck), 0.38);
+    const halfH = span(at("chest"), neck) * 0.62;
+    const shoulders = span(at("l_shoulder"), at("r_shoulder")) || f(0.259);
+    const halfW = shoulders * 0.42;
+    const halfD = halfW * 0.62;
+    for (let i = 0; i < 6; i++) {
+      const u = -1 + (i / 5) * 2;                       // -1 bottom, +1 top
+      const h = u * halfH * 0.92;
+      const w = halfW * (1 - 0.22 * u * u) * (1 - 0.14 * Math.max(0, u));
+      const d = halfD * (1 - 0.18 * u * u);
+      for (const s of [-1, 1]) {
+        const pts: THREE.Vector3[] = [];
+        for (let k = 0; k <= 8; k++) {
+          const th = (k / 8) * Math.PI;                 // back -> side -> front
+          pts.push(c.clone()
+            .addScaledVector(up, h)
+            .addScaledVector(side, s * w * Math.sin(th))
+            .addScaledVector(back, d * Math.cos(th)));
+        }
+        ribG.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, f(FIG.rib), 5, false), mat));
+      }
+    }
+    const lo = c.clone().addScaledVector(front, halfD * 0.9).addScaledVector(up, -halfH * 0.7);
+    const hi = c.clone().addScaledVector(front, halfD * 0.82).addScaledVector(up, halfH * 0.5);
+    add(ribG, boneMesh([lo.x, lo.y, lo.z], [hi.x, hi.y, hi.z], f(FIG.sternum), f(FIG.sternum) * 0.75, mat), "sternum");
+  }
+
+  // Pelvis: two iliac wings from the sacrum out to the hip joints, plus sacrum.
+  const pelvisG = new THREE.Group(); pelvisG.name = "pelvis"; group.add(pelvisG);
+  if (pelvisV && hipLv && hipRv) {
+    for (const hip of [hipLv, hipRv]) {
+      const axis = hip.clone().sub(pelvisV);
+      const len = axis.length();
+      if (len < 1) continue;
+      const wing = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), mat);
+      wing.position.copy(pelvisV).lerp(hip, 0.45).addScaledVector(up, f(0.018));
+      wing.quaternion.setFromUnitVectors(UP3, axis.normalize());
+      wing.scale.set(f(FIG.iliac), len * 0.5, f(FIG.iliac) * 0.62);
+      pelvisG.add(wing);
+    }
+    const sacrum = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), mat);
+    sacrum.position.copy(pelvisV);
+    sacrum.quaternion.setFromUnitVectors(UP3, up);
+    sacrum.scale.set(f(FIG.sacrum) * 0.9, f(FIG.sacrum), f(FIG.sacrum) * 0.7);
+    pelvisG.add(sacrum);
+  }
+
+  // Skull: cranium up the neck axis, jaw as the front cue.
+  const skullG = new THREE.Group(); skullG.name = "skull"; group.add(skullG);
+  if (head) {
+    const hv = new THREE.Vector3(...head);
+    const hUp = neck ? hv.clone().sub(new THREE.Vector3(...neck)) : up.clone();
+    const hq = new THREE.Quaternion().setFromUnitVectors(UP3, unit(hUp, up));
+    const r = f(FIG.skull);
+    const cranium = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), mat);
+    cranium.position.copy(hv).addScaledVector(unit(hUp, up), r * 0.3);
+    cranium.quaternion.copy(hq);
+    cranium.scale.set(r * 0.94, r * 1.08, r);
+    skullG.add(cranium);
+    const jaw = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), mat);
+    jaw.position.copy(hv).addScaledVector(unit(hUp, up), -r * 0.55).addScaledVector(front, r * 0.42);
+    jaw.quaternion.copy(hq);
+    jaw.scale.set(r * 0.66, r * 0.4, r * 0.56);
+    skullG.add(jaw);
+  }
+
+  // Limbs: one bone per edge, doubled where the real limb is two bones.
+  const limbsG = new THREE.Group(); limbsG.name = "limbs"; group.add(limbsG);
+  for (const { a, b } of skeleton) {
+    const na = jointNames[a] ?? "", nb = jointNames[b] ?? "";
+    const pa = pose[a], pb = pose[b];
+    if (!pa || !pb) continue;
+    if (TRUNK.has(na) && TRUNK.has(nb)) continue;              // the spine above
+    if (na === "neck" && nb === "head") continue;              // the skull above
+    if (baseName(na) === "pelvis" && baseName(nb).includes("hip")) continue; // a socket, not a bone
+    const [rA, rB] = BONE_R[`${baseName(na)}-${baseName(nb)}`] ?? [0.012, 0.010];
+    const paired = (baseName(na) === "elbow" && baseName(nb) === "wrist")
+      || (baseName(na) === "knee" && baseName(nb) === "ankle");
+    if (!paired) {
+      add(limbsG, boneMesh(pa, pb, f(rA), f(rB), mat), `bone:${na}-${nb}`);
+      continue;
+    }
+    const v = new THREE.Vector3(pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]);
+    const perp = unit(new THREE.Vector3(0, 0, 1).cross(v), new THREE.Vector3(1, 0, 0)).multiplyScalar(Math.min(rA, rB) * 0.7 * H);
+    for (const s of [-1, 1]) {
+      const o = perp.clone().multiplyScalar(s);
+      add(limbsG, boneMesh(
+        [pa[0] + o.x, pa[1] + o.y, pa[2] + o.z],
+        [pb[0] + o.x, pb[1] + o.y, pb[2] + o.z],
+        f(rA) * 0.55, f(rB) * 0.55, mat), `bone:${na}-${nb}:${s}`);
+    }
+  }
+
+  // Hands: a palm plus four digits, fanned around the wrist-hand axis.
+  for (const [wr, hnd] of [["l_wrist", "l_hand"], ["r_wrist", "r_hand"]] as const) {
+    const w = at(wr), h = at(hnd);
+    if (!w || !h) continue;
+    const d = new THREE.Vector3(h[0] - w[0], h[1] - w[1], h[2] - w[2]);
+    if (d.lengthSq() < 1e-9) continue;
+    d.normalize();
+    const fan = unit(new THREE.Vector3(0, 0, 1).cross(d), new THREE.Vector3(1, 0, 0));
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), mat);
+    palm.position.set(h[0], h[1], h[2]);
+    palm.quaternion.setFromUnitVectors(UP3, d);
+    palm.scale.set(f(FIG.palm), f(FIG.palm) * 1.3, f(FIG.palm) * 0.55);
+    limbsG.add(palm);
+    for (let i = 0; i < 4; i++) {
+      const dir = d.clone().addScaledVector(fan, (i - 1.5) * 0.4).normalize();
+      const tip = new THREE.Vector3(h[0], h[1], h[2]).addScaledVector(dir, f(0.03));
+      add(limbsG, boneMesh(h, [tip.x, tip.y, tip.z], f(FIG.finger), f(FIG.finger) * 0.6, mat));
+    }
+  }
+
+  // Toes: three short digits continuing the heel-toe line.
+  for (const [hel, toe] of [["l_heel", "l_toe"], ["r_heel", "r_toe"]] as const) {
+    const hl = at(hel), t = at(toe);
+    if (!hl || !t) continue;
+    const d = new THREE.Vector3(t[0] - hl[0], t[1] - hl[1], t[2] - hl[2]);
+    if (d.lengthSq() < 1e-9) continue;
+    d.normalize();
+    const fan = unit(new THREE.Vector3(0, 0, 1).cross(d), new THREE.Vector3(1, 0, 0));
+    for (let i = -1; i <= 1; i++) {
+      const tip = new THREE.Vector3(t[0], t[1], t[2]).addScaledVector(d, f(0.022)).addScaledVector(fan, i * f(0.01));
+      add(limbsG, boneMesh(t, [tip.x, tip.y, tip.z], f(0.004), f(0.0025), mat));
+    }
+  }
+
+  // Joint knobs: the pick targets, so every joint keeps one mesh of its own
+  // (a shared material would highlight the whole body on a single selection).
+  const jointsG = new THREE.Group(); jointsG.name = "joints"; group.add(jointsG);
   for (let i = 0; i < pose.length; i++) {
     const p = pose[i];
     if (!p) continue;
-    const joint = new THREE.Mesh(new THREE.SphereGeometry(radius(i), 12, 10), meshMat(color, opacity));
+    const joint = new THREE.Mesh(
+      new THREE.SphereGeometry((JOINT_R[jointNames[i] ?? ""] ?? 16) * bodyScale, 12, 10),
+      meshMat(color, opacity),
+    );
     joint.position.set(p[0], p[1], p[2]);
     joint.userData.j = i;
-    group.add(joint);
+    jointsG.add(joint);
   }
   return group;
 }
@@ -602,8 +774,18 @@ export function createStage(): Stage {
       lines([[[x - 45, y, 6], [x, y + 45, 6]], [[x, y + 45, 6], [x + 45, y, 6]], [[x + 45, y, 6], [x, y - 45, 6]], [[x, y - 45, 6], [x - 45, y, 6]], [[x, y, 0], [x, y, 70]], ...tie], dcopMat);
     }
   }
+  // The figure is rebuilt on every frame change, so the old tree's GPU buffers
+  // are released before it is dropped; otherwise every past pose stays resident.
+  function clearFigure(g: THREE.Group) {
+    g.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+      if (m.material) (m.material as THREE.Material).dispose();
+    });
+    g.clear();
+  }
   function show() {
-    figure.clear();
+    clearFigure(figure);
     drawFigure(figure, working ?? recordPose(frame), 0x1b1c1e, 1);
     if (selection.targets.length) figure.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -612,7 +794,7 @@ export function createStage(): Stage {
     // Ghosts are the neighbouring keyframes, not a motion trail: two faint
     // copies show where the pose comes from and goes to, and nothing when no
     // key is set (the moving figure is the motion).
-    ghost.clear();
+    clearFigure(ghost);
     for (const k of ghostKeys(keys.keys(), frame)) {
       const p = keys.get(k);
       if (p) drawFigure(ghost, p, 0x0f62fe, 0.12);
