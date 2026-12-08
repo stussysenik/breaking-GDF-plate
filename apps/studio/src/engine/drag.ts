@@ -48,6 +48,13 @@ export function chainDeltas(
   return out;
 }
 
+// Legacy pose-gesture guards: a joint is grabbed only with a record loaded,
+// playback stopped, the left button, and no shift (shift belongs to the
+// camera; a guarded press still orbits or pans).
+export function canPose(state: { rec: boolean; playing: boolean; button: number; shift: boolean }): boolean {
+  return state.rec && !state.playing && state.button === 0 && !state.shift;
+}
+
 // Legacy depth drag: the screen plane can never change what the camera looks
 // along, so option maps vertical travel onto the view axis, scaled by the
 // camera distance. Pure: the caller passes the unit view direction.

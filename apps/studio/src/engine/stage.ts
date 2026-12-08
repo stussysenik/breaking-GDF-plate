@@ -11,7 +11,7 @@ import { cameraFor, VIEW_PRESETS, type ViewName } from "./views";
 import { tweenPose, type CurveName } from "./easing";
 import { ikPlan, ikSolve } from "./ik";
 import { mirrorDeltas } from "./symmetry";
-import { chainDeltas, depthDelta } from "./drag";
+import { canPose, chainDeltas, depthDelta } from "./drag";
 import { camFrom, camPosition, orbit, pan, zoom, type Cam } from "./camera";
 import { brushSpan } from "./brush";
 import { pinDeltas } from "./pin";
@@ -438,10 +438,11 @@ export function createStage(): Stage {
     const j = pickJoint(ev);
     downX = ev.clientX;
     downY = ev.clientY;
-    if (j < 0 || ev.shiftKey) {
-      // Legacy camera drag: empty space orbits, shift pans and never grabs a
-      // joint; a short pointer-up turns it into a click selection instead.
-      orb = { x: ev.clientX, y: ev.clientY, pan: ev.shiftKey };
+    if (j < 0 || !canPose({ rec: !!rec, playing, button: ev.button, shift: ev.shiftKey })) {
+      // Legacy camera drag: empty space orbits, shift or the right button pans,
+      // and a guarded press (playing, no record, non-left) still orbits; a
+      // short pointer-up turns it into a click selection instead.
+      orb = { x: ev.clientX, y: ev.clientY, pan: ev.shiftKey || ev.button === 2 };
       renderer.domElement.setPointerCapture(ev.pointerId);
       return;
     }
@@ -660,6 +661,8 @@ export function createStage(): Stage {
       renderer.domElement.addEventListener("pointerup", onPointerUp);
       renderer.domElement.addEventListener("pointercancel", onPointerUp);
       renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
+      // Legacy: right-drag pans, so the context menu must not interrupt it.
+      renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault());
       window.addEventListener("resize", resize);
     },
     setRig(r) {

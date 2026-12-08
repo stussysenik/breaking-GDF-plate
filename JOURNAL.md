@@ -1510,3 +1510,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `selection.ts`: `pick` matches legacy `selectJoint` exactly; `isClick` ports the 5 px slop; `selectAt` ports the click path
 - `stage.ts`: pointer-down point recorded; shift pans instead of grabbing; grab keeps a multi-selection; pointer-up within the slop selects/toggles/clears
 - Headless 19/19; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.37: pose guards
+
+- `drag.ts`: `canPose` ports legacy's pointerdown condition (record, stopped, left button, no shift)
+- `stage.ts`: a guarded press orbits instead of grabbing; right-drag pans; context menu prevented
+- Headless 19/19; typecheck, build and build-storybook pass
