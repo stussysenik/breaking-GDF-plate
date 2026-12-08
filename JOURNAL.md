@@ -1232,3 +1232,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/engine/pose.ts` (new): `keepBoneLength(p, q, want)` keeps the drag direction and restores the distance to the parent joint; a degenerate drag (joint on its parent) or `want <= 0` returns the raw position instead of inventing a direction
 - `stage.ts` captures the authored bone length at pointerdown and re-projects the dragged joint onto it every pointermove, so posing no longer stretches the parent bone
 - Verified headlessly: 6-case bun run (length restored, direction kept, no input mutation, parent offset, degenerate, zero want) → 6/6 passed; typecheck and vite build pass; no story touched, so no Storybook run
+
+## 2026-12-08 — Smooth over the key range
+
+- `apps/studio/src/engine/smooth.ts` (new): the legacy Savitzky–Golay (window 7, cubic) pass, adapted honestly — the sequence is the key poses (the authored samples), not raw frames; the target joint is smoothed per axis, then its subtree is re-placed on its bones in depth order via `keepBoneLength`, so smoothing never stretches anatomy
+- `stage.ts`: clicking a joint selects it (`sel`, highlighted in the figure), and `smoothSelected()` applies the pass to every key as one checkpointed, undoable gesture; needs 7+ keys like the legacy page and says so otherwise
+- `App.vue`: Smooth button beside Mirror; the result message (joint name, moved points) lands in the edit note
+- Verified headlessly: 13-case bun run (empty, short, no joint, flat no-op, jitter reduced everywhere 5 → 3.10, interior 1.19, both bone lengths kept vs input, descendant follows, input not mutated, 7-key minimum, clamped ends finite, rootless joint) → 13/13 passed; the first fixture jittered along the bone, where the length re-placement correctly yields no change, so the fixture moved to a perpendicular jitter instead of weakening the module
+- typecheck exit 0, vite build, Storybook build pass

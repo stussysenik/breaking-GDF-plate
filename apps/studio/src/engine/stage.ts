@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Bundle, RecordItem, Rig } from "../../../../packages/contracts/src/index";
 import { createHistory, type HistoryEntry } from "./history";
 import { keepBoneLength } from "./pose";
+import { smoothKeys } from "./smooth";
 
 export type Stage = {
   mount: (el: HTMLElement) => void;
@@ -33,6 +34,9 @@ export type Stage = {
   importKeys: (items: { frame: number; pose: number[][] }[]) => number;
   undo: () => string | null;
   redo: () => string | null;
+  selected: () => number;
+  selectJoint: (j: number) => void;
+  smoothSelected: () => string;
   destroy: () => void;
 };
 
@@ -215,6 +219,7 @@ export function createStage(): Stage {
   }
 
   let dragJ = -1;
+  let sel = -1;
   let dragWant = 0;
   const parentOf = (j: number) => skeleton.find((x) => x.b === j)?.a ?? -1;
   let lastX = 0;
@@ -234,6 +239,7 @@ export function createStage(): Stage {
   function onPointerDown(ev: PointerEvent) {
     const j = pickJoint(ev);
     if (j < 0) return;
+    sel = j;
     dragJ = j;
     // Capture the authored bone length once; the drag may change direction only.
     const parent = parentOf(j);
@@ -273,6 +279,10 @@ export function createStage(): Stage {
   function render() { renderer.render(scene, camera); }
   function show() {
     drawFigure(figure, working ?? recordPose(frame), 0x1b1c1e, 1);
+    if (sel >= 0) figure.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.userData?.j === sel && m.material instanceof THREE.MeshStandardMaterial) m.material.color.setHex(0xf1c21b);
+    });
     const ghostFrame = Math.max(0, frame - Math.max(1, Math.floor((rec?.fps ?? 30) / 5)));
     drawFigure(ghost, recordPose(ghostFrame), 0x0f62fe, 0.16);
     render();
@@ -438,6 +448,21 @@ export function createStage(): Stage {
       if (!e) return null;
       restoreHistory(e);
       return e.label;
+    },
+    selected: () => sel,
+    selectJoint: (j) => { sel = j; show(); },
+    smoothSelected: () => {
+      if (sel < 0) return "select a joint first";
+      if (keys.size < 7) return "smooth needs 7 keys · add keyframes";
+      const sorted = [...keys.keys()].sort((a, b) => a - b);
+      const parents = jointNames.map((_, j) => skeleton.find((x) => x.b === j)?.a ?? -1);
+      const r = smoothKeys(sorted.map((f) => keys.get(f)!), sel, parents);
+      if (!r.ok) return r.reason;
+      checkpoint("smooth");
+      sorted.forEach((f, i) => keys.set(f, r.poses[i]));
+      refreshWorking();
+      show();
+      return `smoothed ${jointNames[sel] ?? sel} · ${r.moved} points`;
     },
     destroy() {
       this.pause();

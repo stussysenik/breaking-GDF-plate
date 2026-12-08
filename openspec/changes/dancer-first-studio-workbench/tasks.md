@@ -57,3 +57,4 @@
   - evidence: headless case run 15/15 (hull, segment clamp, mass-weighted COM, inside/outside margin, airborne, degenerate hulls)
   - [x] bone-preserving joint drag: `pose.ts` keeps the authored bone length while the drag sets direction (`keepBoneLength`), wired in the stage's pointer drag; 6/6 headless cases
   - [x] live 3D deck canvas: Deck view mounts the shared stage (one WebGL context moved between containers, keyframes survive navigation) with play/step controls
+  - [x] Smooth over the key range: clicking a joint selects it (highlighted), and `smooth.ts` runs the legacy Savitzky–Golay (7, 3) window over the key poses with bone-length re-placement of the target subtree in depth order; one undoable gesture, 13/13 headless cases
