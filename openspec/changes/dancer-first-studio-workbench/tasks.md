@@ -45,7 +45,8 @@
 
 - [x] 4.1 Clavicle/shoulder-girdle structure and tapered, rounded human-proportioned meshes over the physics rig
   - evidence: `apps/studio/src/engine/stage.ts` `buildFigure` (exported, pure, WebGL-free); headless bun check 10/10 (52 children, lathe taper 22→18 mm, rounded caps, girdle spans the shoulders, ribcage/pelvis sized from the real spans); `pnpm --filter @breakfloor/studio typecheck` + `build` pass
-- [ ] 4.2 Clean keyframe ghosts and minimal, Tufte-clean force/status indicators
+- [x] 4.2 Clean keyframe ghosts and minimal, Tufte-clean force/status indicators
+  - evidence: `ghostKeys` (neighbour keys only) + `frameIndicators` (load/BW, mu vs limit, CoP, gate) headless 7/7 and 11/11; `StatusStrip.vue` in the Deck view; `ForceGrid` frame mode; typecheck + build + build-storybook pass
 
 ## 5. Verification & Migration
 

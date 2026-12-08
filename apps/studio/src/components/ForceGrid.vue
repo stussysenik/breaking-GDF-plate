@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { computed } from "vue";
-const props = defineProps<{ force?: number[][][]; label?: string }>();
+const props = defineProps<{ force?: number[][][]; label?: string; frame?: number }>();
 const tiles = computed(() => {
   const out = Array(9).fill(0);
   const force = props.force;
   if (!force) return out;
-  for (const fr of force) for (let t = 0; t < Math.min(9, fr.length); t++) {
+  // A frame shows that frame's real tile sums; without one, the peak per tile.
+  const rows = props.frame == null
+    ? force
+    : [force[Math.max(0, Math.min(force.length - 1, Math.floor(props.frame)))]];
+  for (const fr of rows) for (let t = 0; t < Math.min(9, fr?.length ?? 0); t++) {
     const sum = (fr[t] || []).reduce((a: number, v: number) => a + (+v || 0), 0);
     if (sum > out[t]) out[t] = sum;
   }

@@ -1270,3 +1270,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Render-only: `rig.py` proportions, joints and physics untouched; every joint sphere stays pickable (`userData.j`, 25/25)
 - Headless proof, 10/10: 52 children (24 bones + girdle + 2 masses + 25 joints) · arm volume 302.4 = 270 + 2 caps · proximal 22 vs distal 18 mm · caps at −16.2/286.2 · girdle 381.6 = 360 + 2 caps · ribcage rx 151.2 = 360 × 0.42 · pelvis rx 99 = 180 × 0.55 · ghost 0.16 transparent · no NaN vertices
 - `pnpm --filter @breakfloor/studio typecheck` and `build` pass; the visual verdict stays the owner's (studio ledger 5.2)
+
+## 2026-12-08 — Studio 4.2: keyframe ghosts + minimal indicators
+
+- Ghosts: `apps/studio/src/engine/stage.ts` `ghostKeys(keys, frame)` (pure, exported) returns the nearest keyframe behind and ahead, never the frame itself; `show()` draws those poses at opacity 0.12 instead of the old fixed 1/5 s motion trail. No keys, no ghost
+- Indicators: `apps/studio/src/engine/feedback.ts` `frameIndicators()` derives one frame from recorded channels only: summed normal load N, body-weight ratio, mu_req vs the friction limit, CoP vector magnitude; missing channels stay null and an out-of-range frame returns null instead of clamping to a different frame
+- `StatusStrip.vue` renders it as one compact row (Load N · BW, μ x/y, CoP mm, Gate 1 dot), warm accent only when μ is exceeded; it replaces the three-row kv block and its prose legend in the Deck view
+- `ForceGrid.vue` takes an optional `frame`: the Deck view shows the scrubbed frame's real tile sums, Diagnostics keeps the peak-per-tile default. One 3x3 component, one home
+- Headless: `ghostKeys` 7/7, `frameIndicators` 11/11 (36-cell sum, BW, over/under μ, default 1.2, CoP 3-4-5, airborne, out-of-range null, NaN cell 0); `pnpm --filter @breakfloor/studio typecheck`, `build` and `build-storybook` pass

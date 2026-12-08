@@ -19,3 +19,40 @@ export function deriveMarks(opts: { muReq?: number[]; force?: number[][][]; fric
   });
   return out;
 }
+
+export type FrameIndicators = {
+  loadN: number;
+  bw: number | null;
+  muReq: number | null;
+  mu: number;
+  overMu: boolean;
+  copMm: number | null;
+  airborne: boolean;
+};
+
+// One frame, only recorded channels: summed normal load, body-weight ratio,
+// friction demand against the limit, and the CoP vector magnitude. Missing
+// channels stay null; nothing is interpolated or invented.
+export function frameIndicators(opts: {
+  force?: number[][][]; muReq?: number[]; dcop?: [number, number][]; frame: number; massKg?: number; friction?: number;
+}): FrameIndicators | null {
+  const f = Math.max(0, Math.floor(opts.frame));
+  const fr = opts.force?.[f];
+  const muRaw = opts.muReq?.[f];
+  const cop = opts.dcop?.[f];
+  if (!fr && muRaw == null && !cop) return null;
+  let loadN = 0;
+  for (const tile of fr || []) for (const cell of tile || []) loadN += +cell || 0;
+  const mu = opts.friction ?? DEFAULT_FRICTION;
+  const muReq = muRaw != null && Number.isFinite(+muRaw) ? +muRaw : null;
+  const copMm = cop && cop.length >= 2 ? Math.hypot(+cop[0] || 0, +cop[1] || 0) : null;
+  return {
+    loadN: Math.round(loadN),
+    bw: opts.massKg ? loadN / (opts.massKg * 9.81) : null,
+    muReq,
+    mu,
+    overMu: muReq != null && muReq > mu,
+    copMm: copMm != null ? Math.round(copMm * 10) / 10 : null,
+    airborne: loadN === 0,
+  };
+}

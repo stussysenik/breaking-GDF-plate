@@ -155,6 +155,19 @@ export function buildFigure(
   return group;
 }
 
+// Neighbour keyframes for the ghost overlay: one behind, one ahead, never the
+// frame itself. Sorted so the nearest on each side wins and a key on both
+// sides draws once.
+export function ghostKeys(keys: Iterable<number>, frame: number): number[] {
+  let lo = -1, hi = -1;
+  for (const k of keys) {
+    if (k < frame && k > lo) lo = k;
+    if (k > frame && (hi < 0 || k < hi)) hi = k;
+  }
+  if (lo < 0) return hi < 0 ? [] : [hi];
+  return hi < 0 ? [lo] : [lo, hi];
+}
+
 export function createStage(): Stage {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   const scene = new THREE.Scene();
@@ -263,7 +276,6 @@ export function createStage(): Stage {
   }
 
   function drawFigure(target: THREE.Group, pose: number[][] | null, color: number, opacity = 1) {
-    target.clear();
     if (!pose) return;
     target.add(buildFigure(pose, skeleton, jointNames, bodyScale, color, opacity));
   }
@@ -328,13 +340,20 @@ export function createStage(): Stage {
 
   function render() { renderer.render(scene, camera); }
   function show() {
+    figure.clear();
     drawFigure(figure, working ?? recordPose(frame), 0x1b1c1e, 1);
     if (sel >= 0) figure.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.userData?.j === sel && m.material instanceof THREE.MeshStandardMaterial) m.material.color.setHex(0xf1c21b);
     });
-    const ghostFrame = Math.max(0, frame - Math.max(1, Math.floor((rec?.fps ?? 30) / 5)));
-    drawFigure(ghost, recordPose(ghostFrame), 0x0f62fe, 0.16);
+    // Ghosts are the neighbouring keyframes, not a motion trail: two faint
+    // copies show where the pose comes from and goes to, and nothing when no
+    // key is set (the moving figure is the motion).
+    ghost.clear();
+    for (const k of ghostKeys(keys.keys(), frame)) {
+      const p = keys.get(k);
+      if (p) drawFigure(ghost, p, 0x0f62fe, 0.12);
+    }
     render();
   }
   function getTotal() { return (rec?.keypoints as unknown[] | undefined)?.length ?? rec?.frames ?? 0; }
