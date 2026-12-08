@@ -2,10 +2,11 @@
 // Legacy drawWave: the strip maps frame f to time f / fps, exactly where
 // playback puts the track, and reads the track modulo its length because the
 // element loops. One column per pixel, extremes kept.
-import { onMounted, useTemplateRef, watch } from "vue";
+import { onBeforeUnmount, onMounted, useTemplateRef, watch } from "vue";
 const props = defineProps<{ peaks: Float32Array | null; dur: number; frames: number; fps: number }>();
 const cv = useTemplateRef<HTMLCanvasElement>("cv");
 let sig = "";
+let ro: ResizeObserver | null = null;
 function draw() {
   const c = cv.value;
   if (!c) return;
@@ -50,7 +51,12 @@ function draw() {
   g.stroke();
 }
 watch(() => [props.peaks, props.dur, props.frames, props.fps], draw);
-onMounted(draw);
+onMounted(() => {
+  draw();
+  ro = new ResizeObserver(draw);
+  if (cv.value) ro.observe(cv.value);
+});
+onBeforeUnmount(() => ro?.disconnect());
 </script>
 
 <template>

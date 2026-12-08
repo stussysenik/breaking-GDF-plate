@@ -34,6 +34,7 @@ import ForceGrid from "./components/ForceGrid.vue";
 import StatusStrip from "./components/StatusStrip.vue";
 import PoseShelf from "./components/PoseShelf.vue";
 import Waveform from "./components/Waveform.vue";
+import Contacts from "./components/Contacts.vue";
 import Timeline from "./components/Timeline.vue";
 import FrameMarkers from "./components/FrameMarkers.vue";
 import MuReqChart from "./components/MuReqChart.vue";
@@ -916,6 +917,7 @@ onBeforeUnmount(() => {
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
         </div>
         <Waveform v-if="music" :peaks="music.peaks" :dur="music.dur" :frames="total" :fps="selected?.fps ?? 30" />
+        <Contacts :keypoints="(selected?.keypoints as number[][][] | undefined) ?? null" :joints="joints" />
       </section>
 
       <aside class="inspector">

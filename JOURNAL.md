@@ -1663,3 +1663,13 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   - one column per pixel keeps each bucket's extremes; redraw keyed on peaks, duration, frames, fps, size and theme
 - `App.vue`: `onMusicFile` keeps `waveformPeaks` of channel 0 on the track; the strip renders only while a track is loaded
 - Verified: browser probe PASS (waveform paints 1408 opaque pixels for the click track, gone after clear), typecheck 0 errors, build passes
+
+## 2026-12-08 — Studio 5.3: contacts strip
+
+- `engine/contacts.ts`: legacy `drawContacts` as a pure function
+  - `CONTACT_LIMBS` (hands, heels, toes) and `contactCells(keypoints, joints, opts)` → `{f, row, alpha, skate}`
+  - a limb contacts when its lowest tip is within the 12 mm deck band; alpha fades with the lift; a ground-plane midpoint moving over 2 mm between frames flags skate (a sliding plant)
+  - rows keep their lane when the rig lacks a limb
+- `components/Contacts.vue`: canvas strip under the waveform, one lane per limb, ink for a plant and accent for a skate; redraw keyed on pose identity, size, theme and the joint list
+- Both canvas strips now redraw from a `ResizeObserver`, so a canvas mounted before layout is not stuck blank
+- Verified: 11/11 headless checks, browser probe PASS (Toprock paints 6784 px, Windmill repaints 3392 px after switching records), typecheck 0 errors, build passes, music probe still PASS
