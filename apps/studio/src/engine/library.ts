@@ -19,3 +19,25 @@ export function regimeLabel(r: Named): string {
 export function filterRecords<T extends Named>(records: T[], filter: LibraryFilter): T[] {
   return filter === "all" ? records : records.filter((r) => regimeOf(r) === filter);
 }
+
+// Legacy row status: an explicit gate verdict wins, else a validated tag
+// reads PASS and everything else is still motion-only.
+type Gated = { gates?: { gate1?: { status?: string } }; tags?: string[] };
+
+export function statusOf(r: Gated): string {
+  return r.gates?.gate1?.status || ((r.tags || []).includes("validated") ? "PASS" : "MOTION");
+}
+
+// Legacy `provenanceOf`: the record's source (falling back to the bundle's)
+// decides the label by substring; an unrecognised source is shown as-is.
+type Sourced = { source?: string };
+
+export function provenanceOf(r: Sourced, bundleSource?: string): string {
+  const src = (r.source || bundleSource || "unknown").toLowerCase();
+  if (src.includes("aist")) return "AIST++ mocap";
+  if (src.includes("cmu") || src.includes("mocap") || src.includes("bvh")) return "CMU mocap";
+  if (src.includes("lift") || src.includes("2d")) return "2D lift";
+  if (src.includes("physics") || src.includes("solve")) return "Physics-solved";
+  if (src.includes("author")) return "Authored";
+  return r.source || bundleSource || "Recorded";
+}

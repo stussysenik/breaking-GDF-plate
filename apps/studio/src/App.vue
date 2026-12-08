@@ -14,7 +14,7 @@ import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/work
 import { VIEW_PRESETS, type ViewName } from "./engine/views";
 import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
-import { filterRecords, regimeLabel } from "./engine/library";
+import { filterRecords, provenanceOf, regimeLabel, statusOf } from "./engine/library";
 import { shortcutFor } from "./engine/shortcuts";
 import { jointDelta } from "./engine/joints";
 import { editsMatchJoints, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
@@ -115,13 +115,7 @@ const frameTiles = computed(() => {
 const filtered = computed(() => filterRecords(records.value, libFilter.value));
 
 function provenance(r: RecordItem | null): string {
-  if (!r) return "—";
-  const id = (r.id || "").toLowerCase();
-  if (id.startsWith("cmu")) return "CMU Mocap";
-  if (id.startsWith("aist")) return "AIST++";
-  if ((r.tags || []).includes("2d")) return "2D Lift";
-  if ((r.gates?.gate1?.status || "") === "PASS" || (r.tags || []).includes("validated")) return "Physics-Solved";
-  return "Authored";
+  return r ? provenanceOf(r, bundle.value?.source) : "—";
 }
 function regime(r: RecordItem): string {
   return regimeLabel(r);
@@ -760,7 +754,7 @@ onBeforeUnmount(() => {
         <div v-if="err" class="err">Load error: {{ err }} (run <code>make dev</code> / <code>bf serve</code>)</div>
         <div class="rows">
           <div v-for="r in filtered" :key="r.id" class="row">
-            <span class="dot" :class="(r.gates?.gate1?.status || '').toLowerCase()"></span>
+            <span class="dot" :class="statusOf(r).toLowerCase()"></span>
             <span class="rname">{{ r.name || r.id }}</span>
             <span class="muted">{{ regime(r) }}</span>
             <span class="muted">{{ provenance(r) }}</span>

@@ -1522,3 +1522,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `library.ts`: `regimeOf` ported verbatim from legacy, with `regimeLabel` and `filterRecords`
 - `App.vue`: the ad-hoc windmill/flare classifier is deleted; filter and row label share the legacy answer
 - Headless 18/18; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.39: row status and provenance
+
+- `library.ts`: `statusOf` and `provenanceOf` ported verbatim from legacy's `renderLibrary`
+- `App.vue`: the id-prefix provenance heuristic is deleted; the dot honours the validated/MOTION fallback
+- Headless 37/37; typecheck, build and build-storybook pass
