@@ -15,6 +15,7 @@ export type Stage = {
   keyframes: () => number[];
   toggleKeyframe: () => void;
   nudgeJoint: (joint: number, axis: 0 | 1 | 2, delta: number) => void;
+  setJoint: (joint: number, axis: 0 | 1 | 2, value: number) => void;
   pose: () => number[][] | null;
   setTween: (on: boolean) => void;
   isTween: () => boolean;
@@ -296,6 +297,12 @@ export function createStage(): Stage {
     nudgeJoint: (joint: number, axis: 0|1|2, delta: number) => {
       if (!working || !working[joint]) return;
       working[joint][axis] = (working[joint][axis] || 0) + delta;
+      if (keys.has(frame)) keys.set(frame, clonePose(working));
+      show();
+    },
+    setJoint: (joint: number, axis: 0|1|2, value: number) => {
+      if (!working || !working[joint] || !Number.isFinite(value)) return;
+      working[joint][axis] = value;
       if (keys.has(frame)) keys.set(frame, clonePose(working));
       show();
     },

@@ -35,7 +35,8 @@ const importProv = ref("");
 const importNote = ref("No file loaded.");
 const stageEl = ref<HTMLElement | null>(null);
 const joint = ref(9);
-const joints = ["pelvis","chest","neck","head","L shoulder","L elbow","L hand","R shoulder","R elbow","R hand","L hip","L knee","L foot","R hip","R knee","R foot"];
+const poseNow = ref<number[][] | null>(null);
+const joints = computed(() => rig.value?.joints ?? []);
 
 const keyframes = ref<number[]>([0]);
 const stage = createStage();
@@ -228,6 +229,12 @@ function exportSketch() {
   a.click();
   URL.revokeObjectURL(url);
 }
+function setJoint(axis: 0|1|2, value: number) {
+  actor.send({ type: "EDIT_KEYFRAME" });
+  stage.setJoint(joint.value, axis, value);
+  actor.send({ type: "COMMIT_KEYFRAME" });
+  syncTransport();
+}
 function nudge(axis: 0|1|2, delta: number) {
   actor.send({ type: "EDIT_KEYFRAME" });
   stage.nudgeJoint(joint.value, axis, delta);
@@ -261,6 +268,7 @@ onMounted(async () => {
     frame.value = stage.getFrame();
     total.value = stage.getTotal();
     playing.value = stage.isPlaying();
+    poseNow.value = stage.pose()?.map((q) => q.slice()) ?? null;
   }, 100);
   window.addEventListener("keydown", onKey);
 });
@@ -355,6 +363,11 @@ onBeforeUnmount(() => {
               <button class="cmd" @click="nudge(0,-10)">X-</button><button class="cmd" @click="nudge(0,10)">X+</button>
               <button class="cmd" @click="nudge(1,-10)">Y-</button><button class="cmd" @click="nudge(1,10)">Y+</button>
               <button class="cmd" @click="nudge(2,-10)">Z-</button><button class="cmd" @click="nudge(2,10)">Z+</button>
+            </div>
+            <div v-for="(ax, ai) in ['X','Y','Z']" :key="ax" style="display:flex;align-items:center;gap:8px">
+              <span class="muted tabular" style="width:14px">{{ ax }}</span>
+              <input type="range" min="-1200" max="1200" step="1" :value="poseNow?.[joint]?.[ai] ?? 0" style="flex:1" @input="setJoint(ai as 0|1|2, Number(($event.target as HTMLInputElement).value))" />
+              <span class="tabular" style="width:56px;text-align:right">{{ Math.round(poseNow?.[joint]?.[ai] ?? 0) }} mm</span>
             </div>
             <div class="muted">Nudge joint 10mm (local edit, XState edit/commit). No solver run.</div>
           </div>
