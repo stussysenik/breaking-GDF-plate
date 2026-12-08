@@ -322,7 +322,12 @@ function scrubSeek(f: number) { seek(snapToBeat.value ? snapFrame(f, beatGrid())
 
 // Music is rehearsal context, never part of the exported motion: the track
 // stays on this machine and the record stays pure animation interchange.
-type MusicTrack = { el: HTMLAudioElement; url: string; name: string; bpm: number; phase: number; dur: number; peaks: Float32Array | null };
+type MusicTrack = {
+  el: HTMLAudioElement; url: string; name: string; bpm: number; phase: number; dur: number; peaks: Float32Array | null;
+  // Built on the first recording: the element feeds both the speakers and a
+  // stream destination, so the clip carries the track.
+  ctx?: AudioContext; dest?: MediaStreamAudioDestinationNode;
+};
 const music = ref<MusicTrack | null>(null);
 const snapToBeat = ref(false);
 const musicLabel = computed(() => (music.value ? `${music.value.name} · ${music.value.bpm ? Math.round(music.value.bpm) + " bpm" : "no tempo"}` : "no track"));
@@ -370,6 +375,74 @@ function musicSync() {
   const want = Math.max(0, frame.value / (r.fps ?? 30));
   if (m.el.paused) { m.el.currentTime = want; m.el.play().catch(() => {}); return; }
   if (Math.abs(m.el.currentTime - want) > 0.3) m.el.currentTime = want;
+}
+function musicTracks(): MediaStreamTrack[] {
+  const m = music.value;
+  if (!m) return [];
+  if (!m.ctx) {
+    const ctx = new AudioContext();
+    const src = ctx.createMediaElementSource(m.el);
+    src.connect(ctx.destination);
+    const dest = ctx.createMediaStreamDestination();
+    src.connect(dest);
+    m.ctx = ctx;
+    m.dest = dest;
+  }
+  if (m.ctx.state === "suspended") void m.ctx.resume();
+  return m.dest!.stream.getAudioTracks();
+}
+// One pass of the region as WebM: the canvas is captured at the record's own
+// fps while the stage plays lo→hi once, so the clip is exactly what the
+// viewport showed. The button is the only entry point; a drag would capture
+// half-poses.
+const recording = ref(false);
+const recordNote = ref("");
+let recorder: MediaRecorder | null = null;
+function recordStage() {
+  if (recorder) {
+    if (recorder.state === "recording") recorder.stop();
+    stage.pause();
+    return;
+  }
+  const r = selected.value;
+  const canvas = stage.canvas();
+  if (!r || typeof MediaRecorder === "undefined" || !canvas.captureStream) {
+    recordNote.value = "video recording is not supported in this browser";
+    return;
+  }
+  const totalN = stage.getTotal();
+  const has = regionA.value !== null && regionB.value !== null;
+  const lo = has ? Math.max(0, Math.min(regionA.value!, regionB.value!)) : 0;
+  const hi = has ? Math.min(totalN - 1, Math.max(regionA.value!, regionB.value!)) : totalN - 1;
+  if (hi <= lo) { recordNote.value = "region is empty"; return; }
+  const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]
+    .find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
+  const chunks: BlobPart[] = [];
+  const stream = canvas.captureStream(r.fps ?? 30);
+  for (const t of musicTracks()) stream.addTrack(t);
+  recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 8e6 } : undefined);
+  recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  recorder.onstop = () => {
+    const blob = new Blob(chunks, { type: "video/webm" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `breakfloor-${r.id.replace(/\W+/g, "-")}-f${lo}-${hi}.webm`;
+    a.click();
+    URL.revokeObjectURL(url);
+    recorder = null;
+    recording.value = false;
+    actor.send({ type: "PAUSE" });
+    syncTransport();
+    recordNote.value = `recorded ${(blob.size / 1e6).toFixed(1)} MB · f ${lo}–${hi}`;
+  };
+  recording.value = true;
+  recordNote.value = `recording · f ${lo}–${hi}`;
+  actor.send({ type: "PLAY" });
+  recorder.start();
+  void stage.playOnce(lo, hi).then(() => {
+    if (recorder?.state === "recording") recorder.stop();
+  });
 }
 function addKey() {
   stage.toggleKeyframe();
@@ -906,6 +979,7 @@ onBeforeUnmount(() => {
         <div class="transport">
           <button class="cmd" @click="step(-1)">◀</button>
           <button class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
+          <button class="cmd" :aria-pressed="recording" title="Record the region as WebM" @click="recordStage">{{ recording ? 'Stop' : 'Record' }}</button>
           <button class="cmd" @click="step(1)">▶</button>
           <button class="cmd" @click="addKey">Add key</button>
           <button class="cmd" @click="evaluatePhysics">Evaluate</button>
@@ -916,6 +990,7 @@ onBeforeUnmount(() => {
           <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" @seek="scrubSeek" @movekey="moveKey" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
         </div>
+        <div v-if="recordNote" class="muted">{{ recordNote }}</div>
         <Waveform v-if="music" :peaks="music.peaks" :dur="music.dur" :frames="total" :fps="selected?.fps ?? 30" />
         <Contacts :keypoints="(selected?.keypoints as number[][][] | undefined) ?? null" :joints="joints" />
       </section>

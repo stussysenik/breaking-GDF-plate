@@ -26,6 +26,9 @@ export type Stage = {
   setFrame: (i: number) => void;
   play: () => void;
   pause: () => void;
+  // One pass from lo to hi, resolving when playback stops; the recorder's clock.
+  playOnce: (lo: number, hi: number) => Promise<void>;
+  canvas: () => HTMLCanvasElement;
   resize: () => void;
   setView: (name: ViewName) => void;
   getFrame: () => number;
@@ -473,6 +476,9 @@ export function createStage(): Stage {
   let playing = false;
   let raf = 0;
   let last = 0;
+  // A one-shot stop frame for recording; null means the normal loop.
+  let stopAt: number | null = null;
+  let stopResolve: (() => void) | null = null;
   let host: HTMLElement | null = null;
   const keys = new Map<number, number[][]>();
   // Per-joint tween curve, legacy's `_curves`: absent means smooth.
@@ -843,6 +849,15 @@ export function createStage(): Stage {
     render();
   }
   function getTotal() { return totalOverride ?? (rec?.keypoints as unknown[] | undefined)?.length ?? rec?.frames ?? 0; }
+  function stopPlaying() {
+    playing = false;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    stopAt = null;
+    const done = stopResolve;
+    stopResolve = null;
+    done?.();
+  }
   function tick(ts: number) {
     if (!playing) return;
     const fps = rec?.fps ?? 30;
@@ -850,10 +865,18 @@ export function createStage(): Stage {
     const dt = ts - last;
     if (dt >= 1000 / fps && dragJ < 0) {
       last = ts;
-      const total = getTotal();
-      frame = loopFrame(frame, total, region ? [region.a, region.b] : loopRange);
-      refreshWorking();
-      show();
+      if (stopAt !== null) {
+        frame = Math.min(frame + 1, stopAt);
+        refreshWorking();
+        show();
+        // One extra tick so the final frame is captured before the stop.
+        if (frame >= stopAt) { raf = requestAnimationFrame(stopPlaying); return; }
+      } else {
+        const total = getTotal();
+        frame = loopFrame(frame, total, region ? [region.a, region.b] : loopRange);
+        refreshWorking();
+        show();
+      }
     }
     raf = requestAnimationFrame(tick);
   }
@@ -897,8 +920,23 @@ export function createStage(): Stage {
     },
     load(b, id) { bundle = b; rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null; frame = 0; last = 0; totalOverride = null; keys.clear(); curves.clear(); refreshScale(); drawDeck(); refreshWorking(); if (working) keys.set(0, clonePose(working)); show(); },
     setFrame(i) { frame = Math.max(0, Math.min(Math.max(0, getTotal() - 1), i)); refreshWorking(); show(); },
-    play() { if (playing || getTotal() < 2) return; playing = true; last = 0; raf = requestAnimationFrame(tick); },
-    pause() { playing = false; if (raf) cancelAnimationFrame(raf); raf = 0; },
+    play() { if (playing || getTotal() < 2) return; stopAt = null; playing = true; last = 0; raf = requestAnimationFrame(tick); },
+    pause: stopPlaying,
+    playOnce: (lo, hi) => {
+      stopPlaying();
+      const total = getTotal();
+      const a = Math.max(0, Math.min(lo, total - 1));
+      const b = Math.max(a, Math.min(hi, total - 1));
+      frame = a;
+      refreshWorking();
+      show();
+      stopAt = b;
+      playing = true;
+      last = 0;
+      raf = requestAnimationFrame(tick);
+      return new Promise<void>((res) => { stopResolve = res; });
+    },
+    canvas: () => renderer.domElement,
     resize,
     setView: (name) => {
       const p = cameraFor(VIEW_PRESETS[name]);

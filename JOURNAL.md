@@ -1673,3 +1673,17 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `components/Contacts.vue`: canvas strip under the waveform, one lane per limb, ink for a plant and accent for a skate; redraw keyed on pose identity, size, theme and the joint list
 - Both canvas strips now redraw from a `ResizeObserver`, so a canvas mounted before layout is not stuck blank
 - Verified: 11/11 headless checks, browser probe PASS (Toprock paints 6784 px, Windmill repaints 3392 px after switching records), typecheck 0 errors, build passes, music probe still PASS
+
+## 2026-12-08 — Studio 5.3: video recorder
+
+- `stage.ts`: `playOnce(lo, hi)` runs one pass with a one-shot stop frame and
+  resolves when playback stops; `canvas()` exposes the renderer's element.
+  The normal loop is untouched (`stopAt` null → `loopFrame` as before).
+- `App.vue`: Record captures the canvas at the record's fps with
+  `MediaRecorder` (best supported WebM codec, 8 Mbps) over the region when one
+  is set, else the whole record; Stop cuts early; the clip downloads as
+  `breakfloor-<id>-f<lo>-<hi>.webm`. Music is mixed in through a cached
+  `AudioContext` graph (element → speakers + stream destination), built on the
+  first recording, exactly legacy's `musicTracks()`.
+- Verified: browser probe PASS (full pass 1.41 MB over f 0–119 auto-stop,
+  early stop 0.08 MB, region clip f 10–20), typecheck 0 errors, build passes
