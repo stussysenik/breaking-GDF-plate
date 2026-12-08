@@ -5,6 +5,8 @@ import { Effect } from "effect";
 import { createStage } from "./engine/stage";
 import { transportMachine } from "./machines/transport";
 import { loadBundle } from "./engine/load";
+import CopCanvas from "./components/CopCanvas.vue";
+import ForceGrid from "./components/ForceGrid.vue";
 import type { Bundle, RecordItem } from "../../../packages/contracts/src/index";
 
 const views = ["studio", "library", "deck", "diagnostics", "import", "rig"] as const;
@@ -266,13 +268,17 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="block">
-        <h2>3x3 peak tile load (N, real record)</h2>
-        <div class="tiles">
-          <div v-for="(v, t) in peakTiles" :key="t" class="tile">
-            <div class="k">T0{{ t }}</div>
-            <div class="v tabular">{{ hasForce ? v + ' N' : '—' }}</div>
+        <h2>Deck views · 3D + top-down orthographic</h2>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
+          <div style="flex:1;min-width:280px">
+            <div class="muted" style="margin-bottom:6px">3D deck (live engine in Studio; geometry reference below)</div>
+            <div class="stage-box" style="height:320px;min-height:320px;display:grid;place-items:center"><span class="muted">3D WebGL view lives in Studio (same engine). Use Studio for live 3D.</span></div>
           </div>
+          <CopCanvas :dcop="(selected as any)?.dcop" :deckMm="bundle?.deck_mm" />
         </div>
+      </div>
+      <div class="block">
+        <ForceGrid :force="(selected as any)?.force" label="3x3 peak tile load (N, real record)" />
         <div class="muted" style="margin-top:8px">Peak channel-sum per tile from record force grid. No invented forces.</div>
       </div>
     </main>
@@ -296,6 +302,13 @@ onBeforeUnmount(() => {
           <span>Cross-check</span><span>{{ (selected?.gates?.gate1?.numbers as any)?.cross_check ?? '—' }}</span>
         </div>
         <div class="muted" style="margin-top:10px">Honest: per-frame support flags and world-force vector mapping are not stored in record.</div>
+      </div>
+      <div class="block">
+        <ForceGrid :force="(selected as any)?.force" label="Contact load · 3x3 peak tile grid (real)" />
+        <div class="muted" style="margin-top:8px">Channel-space magnitude (Q0-Q3 per tile). World-force direction mapping not declared in record.</div>
+      </div>
+      <div class="block">
+        <CopCanvas :dcop="(selected as any)?.dcop" :deckMm="bundle?.deck_mm" />
       </div>
     </main>
 
