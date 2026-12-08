@@ -1637,3 +1637,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `licences` map computed once per record set, rendered in the library rows and the studio record block (legacy put the chip next to the current record)
 - No served record carries a licence today, so the chip is honest absence by default
 - Verified: browser probe PASS (seeded two authored moves: non-commercial shortens with the BRACE title, CC-BY-4.0 shows as-is, Toprock with no licence shows neither, studio block agrees), typecheck 0 errors, build passes
+
+## 2026-12-08 — Studio 5.3: music math
+
+- `apps/studio/src/engine/music.ts`: the pure parts of legacy's music block ported as one module
+  - `detectTempo` (onset flux → autocorrelation over 70–180 bpm → strongest comb phase)
+  - `beatFrames` (the loop-aware beat grid in frames; the grid the timeline draws is the grid snapping targets)
+  - `snapFrame` (nearest beat), `waveformPeaks` (min/max per column)
+- Music stays rehearsal context: the track lives on this machine, never in the exported motion
+- Verified: 17/17 headless checks (a synthetic 120 bpm click track detects 120 ± 2 bpm with phase 0, silence returns null, 16 beats over 8 s at 30 fps stepping 15 frames, a longer track loops to the same grid, snapping picks the nearest beat and no-ops without a grid, waveform columns keep each bucket's extremes)
