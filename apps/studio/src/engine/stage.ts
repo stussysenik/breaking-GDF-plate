@@ -7,6 +7,7 @@ import { keepBoneLength } from "./pose";
 import { smoothKeys } from "./smooth";
 import { plantRuns } from "./plant";
 import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, repeatSpan as repeatSpanKeys, retimeKeys, trimCheck } from "./frames";
+import { mirrorKeys, mirrorPose } from "./mirror";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[] };
@@ -41,6 +42,7 @@ export type Stage = {
   isLoop: () => boolean;
   resetPose: () => void;
   mirrorPose: () => void;
+  mirrorAll: () => string;
   copyKey: () => boolean;
   pasteKey: () => boolean;
   exportKeys: () => { frame: number; pose: number[][] }[];
@@ -662,18 +664,16 @@ export function createStage(): Stage {
     mirrorPose: () => {
       if (!working) return;
       checkpoint("mirror pose");
-      const out = working.map((q) => q.slice());
-      // Swap by name, not by index, so the mirror survives rig contract changes.
-      const idx = new Map(jointNames.map((n, i) => [n, i]));
-      const pair = (n: string) => (n.startsWith("l_") ? "r_" + n.slice(2) : n.startsWith("r_") ? "l_" + n.slice(2) : n);
-      for (let i = 0; i < out.length; i++) {
-        const j = idx.get(pair(jointNames[i] ?? ""));
-        if (j != null && j > i) { const t = out[i]; out[i] = out[j]; out[j] = t; }
-      }
-      for (const q of out) q[0] = -(q[0] || 0);
-      working = out;
+      working = mirrorPose(working, jointNames);
       if (keys.has(frame)) keys.set(frame, clonePose(working));
       show();
+    },
+    mirrorAll: () => {
+      if (!keys.size) return "no keys to mirror";
+      checkpoint("mirror all keys");
+      replaceKeys(mirrorKeys(keys, jointNames));
+      refreshWorking(); show();
+      return `mirrored ${keys.size} keys`;
     },
     copyKey: () => {
       if (!working) return false;

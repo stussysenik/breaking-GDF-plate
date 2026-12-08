@@ -278,6 +278,7 @@ function setLoop(e: Event) { loop.value = (e.target as HTMLInputElement).checked
 function setTween(e: Event) { tween.value = (e.target as HTMLInputElement).checked; stage.setTween(tween.value); }
 function resetPose() { stage.resetPose(); syncTransport(); }
 function mirrorPose() { stage.mirrorPose(); syncTransport(); }
+function mirrorAll() { evalNote.value = stage.mirrorAll(); syncTransport(); }
 function copyKey() { stage.copyKey(); }
 function pasteKey() { if (stage.pasteKey()) { keyframes.value = stage.keyframes(); syncTransport(); } }
 function deleteKey(k: number) { if (stage.deleteKey(k)) syncTransport(); }
@@ -586,6 +587,7 @@ onBeforeUnmount(() => {
             <label class="muted"><input type="checkbox" :checked="loop" @change="setLoop" /> Loop keys</label>
             <button class="cmd" @click="resetPose">Reset pose</button>
             <button class="cmd" @click="mirrorPose">Mirror</button>
+            <button class="cmd" title="Mirror every key: l/r swap by name, x negated" @click="mirrorAll">Mirror all keys</button>
             <button class="cmd" title="Savitzky–Golay over the key range, bone lengths kept" @click="smoothPose">Smooth</button>
             <button class="cmd" title="Snap each sliding contact run to its mean position" @click="plantPose">Plant</button>
             <button class="cmd" @click="copyKey">Copy key</button>

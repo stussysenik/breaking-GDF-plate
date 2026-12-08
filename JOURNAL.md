@@ -1354,3 +1354,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `stage.ts` `setLength`: clamps 2–600, one history checkpoint, keeps the playhead inside the new length; named `setLength` because `resize` is already the renderer's
 - `App.vue`: Frames input + Set frames button, kept in sync with the transport
 - Headless 16/16; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.13: mirror move
+
+- `apps/studio/src/engine/mirror.ts`: `mirrorPose`/`mirrorKeys` extracted from the stage closure so the left/right swap is pure and testable; pairing stays by joint name, never index
+- `stage.ts`: `mirrorPose` delegates to the module; `mirrorAll` mirrors every key as one checkpointed gesture
+- `App.vue`: Mirror all keys button
+- Headless 7/7; typecheck, build and build-storybook pass
