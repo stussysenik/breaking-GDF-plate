@@ -47,6 +47,7 @@ const joint = ref(9);
 const locked = ref<number[]>([]);
 const lockNote = ref("");
 const retimeFactor = ref(1);
+const frameCount = ref(60);
 const poseNow = ref<number[][] | null>(null);
 const savedSketch = ref<Sketch | null>(null);
 const dropActive = ref(false);
@@ -134,6 +135,7 @@ function syncTransport() {
   total.value = stage.getTotal();
   frame.value = stage.getFrame();
   keyframes.value = stage.keyframes();
+  frameCount.value = total.value;
 }
 // Switching records must not discard authored keys or the undo steps that
 // produced them: both are saved under the record's id and restored rig-checked.
@@ -314,6 +316,7 @@ function insertFrame() { evalNote.value = stage.insertFrame(); syncTransport(); 
 function cutFrame() { evalNote.value = stage.cutFrame(); syncTransport(); }
 function repeatSpan() { evalNote.value = stage.repeatSpan(); syncTransport(); }
 function retime() { evalNote.value = stage.retime(retimeFactor.value); syncTransport(); }
+function resizeStage() { evalNote.value = stage.setLength(frameCount.value); syncTransport(); }
 function onSketchFile(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0];
   if (!f) return;
@@ -596,6 +599,8 @@ onBeforeUnmount(() => {
             <button class="cmd" title="Copy the loop region (or the whole key range) right after itself" @click="repeatSpan">Repeat</button>
             <input v-model.number="retimeFactor" type="number" min="0.1" max="10" step="0.05" aria-label="Retime factor" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" />
             <button class="cmd" title="Rescale the authored timing by the factor" @click="retime">Retime</button>
+            <input v-model.number="frameCount" type="number" min="2" max="600" step="1" aria-label="Stage length in frames" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" />
+            <button class="cmd" title="Extend or trim the stage; a trim below a key is refused" @click="resizeStage">Set frames</button>
             <button class="cmd" title="Every record's edits, undo history, poses and autosaved sketch as one JSON file" @click="backupWorkspace">Backup</button>
             <label class="cmd" style="cursor:pointer">Restore backup<input type="file" accept="application/json,.json" style="display:none" @change="onWorkspaceFile" /></label>
           </div>

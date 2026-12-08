@@ -44,3 +44,10 @@ export function retimeKeys(keys: Frames, factor: number, total: number): { keys:
   }
   return { keys: build([...mapped]), total: n };
 }
+
+// Trimming is refused when a key would fall outside the new length; the
+// caller reports the blocking frame instead of silently dropping authoring.
+export function trimCheck(keys: Frames, n: number): { ok: true } | { ok: false; last: number } {
+  const last = keys.size ? Math.max(...keys.keys()) : -1;
+  return last < n ? { ok: true } : { ok: false, last };
+}

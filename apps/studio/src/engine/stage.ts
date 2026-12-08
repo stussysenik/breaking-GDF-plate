@@ -6,7 +6,7 @@ import { emptySelection, isLocked, pick, toggleLocks, type Selection } from "./s
 import { keepBoneLength } from "./pose";
 import { smoothKeys } from "./smooth";
 import { plantRuns } from "./plant";
-import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, repeatSpan as repeatSpanKeys, retimeKeys } from "./frames";
+import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, repeatSpan as repeatSpanKeys, retimeKeys, trimCheck } from "./frames";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[] };
@@ -30,6 +30,7 @@ export type Stage = {
   cutFrame: () => string;
   repeatSpan: () => string;
   retime: (factor: number) => string;
+  setLength: (n: number) => string;
   nudgeJoint: (joint: number, axis: 0 | 1 | 2, delta: number) => void;
   setJoint: (joint: number, axis: 0 | 1 | 2, value: number) => void;
   applyPose: (entries: [number, number[]][]) => number;
@@ -608,6 +609,17 @@ export function createStage(): Stage {
       frame = Math.min(frame, r.total - 1);
       refreshLoop(); refreshWorking(); show();
       return `retimed · ${r.total} frames`;
+    },
+    setLength: (n) => {
+      const t = Math.max(2, Math.min(600, Math.round(n) || getTotal()));
+      if (t === getTotal()) return "length unchanged";
+      const check = trimCheck(keys, t);
+      if (!check.ok) return `cannot trim: a key sits at frame ${check.last}`;
+      checkpoint("resize stage");
+      totalOverride = t;
+      frame = Math.min(frame, t - 1);
+      refreshLoop(); refreshWorking(); show();
+      return `${t} frames`;
     },
     nudgeJoint: (joint: number, axis: 0|1|2, delta: number) => {
       if (!working || !working[joint] || isLocked(selection, joint)) return;

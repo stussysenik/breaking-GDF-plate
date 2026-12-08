@@ -1347,3 +1347,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `stage.ts`: `totalOverride` lets the read-only record's length change; each action takes one history checkpoint and returns a note; `load()` resets the override
 - `App.vue`: Insert frame / Cut frame / Repeat / Retime buttons with a factor input, transport re-synced after each
 - Headless 13/13; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.12: stage length
+
+- `frames.ts` `trimCheck`: a trim is refused while a key sits at or past the new length; the blocking frame is returned so the caller can name it
+- `stage.ts` `setLength`: clamps 2–600, one history checkpoint, keeps the playhead inside the new length; named `setLength` because `resize` is already the renderer's
+- `App.vue`: Frames input + Set frames button, kept in sync with the transport
+- Headless 16/16; typecheck, build and build-storybook pass
