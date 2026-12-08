@@ -53,6 +53,8 @@
 - [x] 5.1 Headless verification each slice: `pnpm --filter @breakfloor/studio typecheck`, `pnpm --filter @breakfloor/api-gateway typecheck`, Storybook smoke test, `curl` against bf/gateway
 - [ ] 5.2 Owner visual verdict on the mannequin/GUI (owner gate; screenshots live in `docs/reports/2026-12-07-status/`)
 - [ ] 5.3 Port remaining legacy parity from `apps/web/index.html` (full pose-edit/IK workflow, live 3D deck canvas, force-vector/marker visuals, richer Import/Rig flows)
+- [x] 5.4 Pose shelf parity: save the current pose by name, insert it at the frame as one grouped undoable edit, delete entries
+  - evidence: `apps/studio/src/engine/poses.ts` (`loadPoses`/`savePoses`/`poseDeltas`, injectable storage), `stage.applyPose` (single checkpoint), `PoseShelf.vue` + story; headless 8/8 (round-trip, garbage JSON, invalid entries filtered, deltas only for moved joints, rig mismatch refused); typecheck + build + build-storybook pass
   - [x] support-polygon half of the marker visuals: contact hull + mass-weighted COM projected to the deck, margin readout, on the live record keypoints (`48b1d2b`, wired in `50426f2`)
   - [x] richer Import flow: drag-and-drop plus content-first intake (`intake.ts`) that loads real bundles/records into the stage, imports validated sketches, and labels BVH/2D/NPZ honestly with no fake lift; imported bundles are reversible via Restore session library
   - [x] undoable pose editing: snapshot history in `history.ts` (`createHistory`: capped stack, same-label coalescing so one slider drag is one step, redo cleared on a new edit) used by the stage for joint drags, nudges, key add/delete/clear, mirror, paste and sketch import; Undo/Redo buttons and Cmd/Ctrl+Z / Shift+Z / Y

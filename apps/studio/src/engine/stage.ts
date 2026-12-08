@@ -22,6 +22,7 @@ export type Stage = {
   clearKeys: () => number;
   nudgeJoint: (joint: number, axis: 0 | 1 | 2, delta: number) => void;
   setJoint: (joint: number, axis: 0 | 1 | 2, value: number) => void;
+  applyPose: (entries: [number, number[]][]) => number;
   pose: () => number[][] | null;
   setTween: (on: boolean) => void;
   isTween: () => boolean;
@@ -455,6 +456,22 @@ export function createStage(): Stage {
       working[joint][axis] = value;
       if (keys.has(frame)) keys.set(frame, clonePose(working));
       show();
+    },
+    // One checkpoint for the whole pose, so undo returns the previous pose in
+    // one step instead of unwinding joint by joint.
+    applyPose: (entries) => {
+      if (!working || !entries.length) return 0;
+      checkpoint("apply pose");
+      let n = 0;
+      for (const [j, d] of entries) {
+        const q = working[j];
+        if (!q) continue;
+        for (let a = 0; a < 3; a++) q[a] = (q[a] || 0) + (d[a] || 0);
+        n++;
+      }
+      if (keys.has(frame)) keys.set(frame, clonePose(working));
+      show();
+      return n;
     },
     pose: () => working,
     setTween: (on: boolean) => { tween = on; refreshWorking(); show(); },

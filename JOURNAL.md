@@ -1278,3 +1278,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `StatusStrip.vue` renders it as one compact row (Load N · BW, μ x/y, CoP mm, Gate 1 dot), warm accent only when μ is exceeded; it replaces the three-row kv block and its prose legend in the Deck view
 - `ForceGrid.vue` takes an optional `frame`: the Deck view shows the scrubbed frame's real tile sums, Diagnostics keeps the peak-per-tile default. One 3x3 component, one home
 - Headless: `ghostKeys` 7/7, `frameIndicators` 11/11 (36-cell sum, BW, over/under μ, default 1.2, CoP 3-4-5, airborne, out-of-range null, NaN cell 0); `pnpm --filter @breakfloor/studio typecheck`, `build` and `build-storybook` pass
+
+## 2026-12-08 — Studio 5.4: pose shelf
+
+- `apps/studio/src/engine/poses.ts`: the shelf model is pure and storage-injectable (same pattern as the sketch autosave), so it runs headless. `loadPoses` filters malformed entries instead of trusting localStorage; `poseDeltas` refuses a pose saved on a different rig by name, never remaps by index
+- `apps/studio/src/engine/stage.ts` `applyPose(entries)`: one checkpoint for the whole pose, so undo returns the previous pose in one step (joins `setJoint`, which coalesces per joint)
+- `PoseShelf.vue` sits in the authoring panel: name input, Save pose, per-entry Insert and delete, honest empty state. Insert applies only joints that actually moved
+- Headless 8/8: empty store, round-trip, garbage JSON, invalid entries filtered, deltas only for moved joints, identical pose → none, rig mismatch refused, base missing a joint refused
+- `pnpm --filter @breakfloor/studio typecheck`, `build`, `build-storybook` pass; ledger item 5.4 added and ticked, 5.3 stays open for the rest of the parity

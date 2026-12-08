@@ -8,11 +8,13 @@ import { transportMachine } from "./machines/transport";
 import { loadBundle, loadRig } from "./engine/load";
 import { solveRecord } from "./engine/evaluate";
 import { autosaveSketch, clearAutosave, parseSketch, restoreSketch, type Sketch } from "./engine/sketch";
+import { loadPoses, poseDeltas, savePoses, type SavedPose } from "./engine/poses";
 import { intake, isTextIntake } from "./engine/intake";
 import CopCanvas from "./components/CopCanvas.vue";
 import SupportPolygon from "./components/SupportPolygon.vue";
 import ForceGrid from "./components/ForceGrid.vue";
 import StatusStrip from "./components/StatusStrip.vue";
+import PoseShelf from "./components/PoseShelf.vue";
 import Timeline from "./components/Timeline.vue";
 import FrameMarkers from "./components/FrameMarkers.vue";
 import MuReqChart from "./components/MuReqChart.vue";
@@ -245,6 +247,31 @@ function mirrorPose() { stage.mirrorPose(); syncTransport(); }
 function copyKey() { stage.copyKey(); }
 function pasteKey() { if (stage.pasteKey()) { keyframes.value = stage.keyframes(); syncTransport(); } }
 function deleteKey(k: number) { if (stage.deleteKey(k)) syncTransport(); }
+const poseShelf = ref<SavedPose[]>(loadPoses());
+function savePose(name: string) {
+  const pose = stage.pose();
+  const joints = rig.value?.joints;
+  if (!pose || !joints) { evalNote.value = "save pose needs a rig and a pose"; return; }
+  const entry: SavedPose = { name: name || `pose ${poseShelf.value.length + 1}`, joints: [...joints], pose: pose.map((q) => q.slice()) };
+  poseShelf.value = [...poseShelf.value, entry];
+  savePoses(poseShelf.value);
+  evalNote.value = `saved ${entry.name}`;
+}
+function insertPose(i: number) {
+  const saved = poseShelf.value[i];
+  const base = stage.pose();
+  const joints = rig.value?.joints;
+  if (!saved || !base || !joints) { evalNote.value = "insert needs a rig and a pose"; return; }
+  const r = poseDeltas(base, saved, joints);
+  if (!r.ok) { evalNote.value = `insert refused: ${r.reason}`; return; }
+  const n = stage.applyPose(r.deltas);
+  syncTransport();
+  evalNote.value = `inserted ${saved.name} · ${n} joint${n === 1 ? "" : "s"}`;
+}
+function removePose(i: number) {
+  poseShelf.value = poseShelf.value.filter((_, k) => k !== i);
+  savePoses(poseShelf.value);
+}
 function smoothPose() { evalNote.value = stage.smoothSelected(); keyframes.value = stage.keyframes(); syncTransport(); }
 function plantPose() { evalNote.value = stage.plantSelected(); keyframes.value = stage.keyframes(); syncTransport(); }
 function undo() { const l = stage.undo(); if (l) { evalNote.value = `undo: ${l}`; keyframes.value = stage.keyframes(); syncTransport(); } }
@@ -494,6 +521,10 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="redo">Redo</button>
             <button class="cmd" @click="exportSketch">Export sketch</button>
             <label class="cmd" style="cursor:pointer">Import sketch<input type="file" accept="application/json,.json" style="display:none" @change="onSketchFile" /></label>
+          </div>
+          <div style="margin-top:12px; max-width:340px">
+            <div class="muted" style="margin-bottom:6px">Saved poses · insert at the current frame as one undoable edit</div>
+            <PoseShelf :poses="poseShelf" @save="savePose" @insert="insertPose" @remove="removePose" />
           </div>
         </div>
       </aside>
