@@ -9,6 +9,7 @@ import { loadBundle, loadRig } from "./engine/load";
 import { solveRecord } from "./engine/evaluate";
 import { autosaveSketch, clearAutosave, parseSketch, restoreSketch, sketchRigError, type Sketch } from "./engine/sketch";
 import { loadPoses, poseDeltas, savePoses, type SavedPose } from "./engine/poses";
+import { copyPose, pastePose, type PoseClip } from "./engine/clipboard";
 import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/workspace";
 import { VIEW_PRESETS, type ViewName } from "./engine/views";
 import { bakeKeys } from "./engine/bake";
@@ -326,6 +327,23 @@ function removePose(i: number) {
   poseShelf.value = poseShelf.value.filter((_, k) => k !== i);
   savePoses(poseShelf.value);
 }
+// Legacy poseClip: copy the working pose, paste it back as one grouped edit.
+const clip = ref<PoseClip | null>(null);
+const clipNote = ref("");
+function copyPoseToClip() {
+  const p = stage.pose();
+  const joints = rig.value?.joints;
+  if (!p || !joints) { clipNote.value = "copy needs a rig and a pose"; return; }
+  clip.value = copyPose(joints, p);
+  clipNote.value = `pose copied · ${p.length} joints`;
+}
+function pastePoseFromClip() {
+  const r = pastePose(clip.value, stage.pose(), rig.value?.joints);
+  if (!r.ok) { clipNote.value = `paste refused: ${r.reason}`; return; }
+  const n = stage.applyPose(r.deltas);
+  syncTransport();
+  clipNote.value = `pasted · ${n} joint${n === 1 ? "" : "s"}`;
+}
 function smoothPose() { evalNote.value = stage.smoothSelected(); keyframes.value = stage.keyframes(); syncTransport(); }
 function plantPose() { evalNote.value = stage.plantSelected(); keyframes.value = stage.keyframes(); syncTransport(); }
 function undo() { const l = stage.undo(); if (l) { evalNote.value = `undo: ${l}`; keyframes.value = stage.keyframes(); syncTransport(); } }
@@ -577,6 +595,11 @@ onBeforeUnmount(() => {
               <button class="cmd" @click="nudge(0,-10)">X-</button><button class="cmd" @click="nudge(0,10)">X+</button>
               <button class="cmd" @click="nudge(1,-10)">Y-</button><button class="cmd" @click="nudge(1,10)">Y+</button>
               <button class="cmd" @click="nudge(2,-10)">Z-</button><button class="cmd" @click="nudge(2,10)">Z+</button>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <button class="cmd" @click="copyPoseToClip">Copy pose</button>
+              <button class="cmd" @click="pastePoseFromClip">Paste pose</button>
+              <span class="muted">{{ clipNote }}</span>
             </div>
             <div v-for="(ax, ai) in ['X','Y','Z']" :key="ax" style="display:flex;align-items:center;gap:8px">
               <span class="muted tabular" style="width:14px">{{ ax }}</span>

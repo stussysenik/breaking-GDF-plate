@@ -1408,3 +1408,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `workspace.ts`: backup restore passes the curves through instead of dropping them at the `saveEdits` call
 - `App.vue`: record switch keeps and restores curves with the keys
 - Headless 12/12; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.21: pose clipboard
+
+- `clipboard.ts`: the one-slot clipboard as pure functions — `copyPose` deep-copies the pose under its joint order, `pastePose` reuses `poseDeltas` so the rig check is the same by-name refusal as the pose shelf
+- `App.vue`: Copy pose / Paste pose beside the nudge row; paste applies through `stage.applyPose`, one checkpoint per paste
+- Headless 12/12; typecheck, build and build-storybook pass
