@@ -5,6 +5,7 @@ import { Effect } from "effect";
 import { createStage } from "./engine/stage";
 import { transportMachine } from "./machines/transport";
 import { loadBundle } from "./engine/load";
+import { evaluateRecord } from "./engine/evaluate";
 import CopCanvas from "./components/CopCanvas.vue";
 import ForceGrid from "./components/ForceGrid.vue";
 import Timeline from "./components/Timeline.vue";
@@ -23,6 +24,7 @@ const frame = ref(0);
 const total = ref(0);
 const playing = ref(false);
 const evalState = ref<"idle"|"running"|"done">("idle");
+const evalNote = ref<string>("");
 const stageEl = ref<HTMLElement | null>(null);
 const joint = ref(9);
 const joints = ["pelvis","chest","neck","head","L shoulder","L elbow","L hand","R shoulder","R elbow","R hand","L hip","L knee","L foot","R hip","R knee","R foot"];
@@ -129,11 +131,16 @@ function seek(frameNum: number) {
   actor.send({ type: "SCRUB_END" });
   syncTransport();
 }
-function evaluatePhysics() {
-  // Honest: no live solver wired in web slice; state shows evaluation request using existing record gates.
+async function evaluatePhysics() {
   actor.send({ type: "EVALUATE_PHYSICS" });
   evalState.value = "running";
-  setTimeout(() => { actor.send({ type: "PHYSICS_DONE" }); evalState.value = "done"; }, 150);
+  evalNote.value = "checking...";
+  await Effect.runPromise(
+    Effect.match(evaluateRecord(selected.value?.id ?? ""), {
+      onFailure: (e) => { evalState.value = "done"; evalNote.value = e.message; actor.send({ type: "PHYSICS_DONE" }); },
+      onSuccess: (r) => { evalState.value = "done"; evalNote.value = r.note; actor.send({ type: "PHYSICS_DONE" }); },
+    }),
+  );
 }
 function nudge(axis: 0|1|2, delta: number) {
   actor.send({ type: "EDIT_KEYFRAME" });
@@ -262,7 +269,7 @@ onBeforeUnmount(() => {
           <h2>Keyframe authoring</h2>
           <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose.</div>
           <div class="muted" style="margin-top:8px">State: <span class="tabular">{{ playing ? 'playing' : (evalState==='running' ? 'evaluatingPhysics' : 'idle/scrub') }}</span> (XState)</div>
-          <div class="muted" style="margin-top:4px">Evaluate: <span class="tabular">{{ evalState }}</span> (record gates; no live solver wired)</div>
+          <div class="muted" style="margin-top:4px">Evaluate: <span class="tabular">{{ evalState }}</span> <span v-if="evalNote">· {{ evalNote }}</span></div>
           <div class="muted" style="margin-top:8px">Keys:</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
             <button v-for="k in keyframes" :key="k" class="cmd" @click="seek(k)">{{ k }}</button>
