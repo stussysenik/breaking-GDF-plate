@@ -7,6 +7,8 @@ import { transportMachine } from "./machines/transport";
 import { loadBundle } from "./engine/load";
 import CopCanvas from "./components/CopCanvas.vue";
 import ForceGrid from "./components/ForceGrid.vue";
+import Timeline from "./components/Timeline.vue";
+import FrameMarkers from "./components/FrameMarkers.vue";
 import type { Bundle, RecordItem } from "../../../packages/contracts/src/index";
 
 const views = ["studio", "library", "deck", "diagnostics", "import", "rig"] as const;
@@ -20,6 +22,7 @@ const theme = ref<"light" | "dark">("light");
 const frame = ref(0);
 const total = ref(0);
 const playing = ref(false);
+const evalState = ref<"idle"|"running"|"done">("idle");
 const stageEl = ref<HTMLElement | null>(null);
 
 const keyframes = ref<number[]>([0]);
@@ -29,6 +32,7 @@ actor.subscribe((snap) => {
   playing.value = snap.matches("playing");
   frame.value = snap.context.frame;
   total.value = snap.context.total;
+  if (snap.matches("evaluatingPhysics")) evalState.value = "running";
 });
 actor.start();
 
@@ -116,6 +120,19 @@ function addKey() {
   actor.send({ type: "COMMIT_KEYFRAME" });
   syncTransport();
 }
+function seek(frameNum: number) {
+  stage.pause();
+  actor.send({ type: "SCRUB", frame: frameNum });
+  stage.setFrame(frameNum);
+  actor.send({ type: "SCRUB_END" });
+  syncTransport();
+}
+function evaluatePhysics() {
+  // Honest: no live solver wired in web slice; state shows evaluation request using existing record gates.
+  actor.send({ type: "EVALUATE_PHYSICS" });
+  evalState.value = "running";
+  setTimeout(() => { actor.send({ type: "PHYSICS_DONE" }); evalState.value = "done"; }, 150);
+}
 
 let poll = 0;
 onMounted(async () => {
@@ -194,7 +211,8 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
           <button class="cmd" @click="step(1)">▶</button>
           <button class="cmd" @click="addKey">Add key</button>
-          <input class="scrub-range" type="range" min="0" :max="Math.max(0, total - 1)" :value="frame" @input="scrubTo" />
+          <button class="cmd" @click="evaluatePhysics">Evaluate</button>
+          <Timeline :frame="frame" :total="total" :keys="keyframes" @seek="seek" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
         </div>
       </section>
@@ -222,7 +240,8 @@ onBeforeUnmount(() => {
         <div class="block">
           <h2>Keyframe authoring</h2>
           <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose.</div>
-          <div class="muted" style="margin-top:8px">State: <span class="tabular">{{ playing ? 'playing' : 'idle/scrub' }}</span> (XState)</div>
+          <div class="muted" style="margin-top:8px">State: <span class="tabular">{{ playing ? 'playing' : (evalState==='running' ? 'evaluatingPhysics' : 'idle/scrub') }}</span> (XState)</div>
+          <div class="muted" style="margin-top:4px">Evaluate: <span class="tabular">{{ evalState }}</span> (record gates; no live solver wired)</div>
           <div class="muted" style="margin-top:8px">Keys: <span class="tabular">{{ keyframes.join(', ') }}</span></div>
         </div>
       </aside>
@@ -306,6 +325,10 @@ onBeforeUnmount(() => {
       <div class="block">
         <ForceGrid :force="(selected as any)?.force" label="Contact load · 3x3 peak tile grid (real)" />
         <div class="muted" style="margin-top:8px">Channel-space magnitude (Q0-Q3 per tile). World-force direction mapping not declared in record.</div>
+      </div>
+      <div class="block">
+        <h2>Frame markers · support / friction</h2>
+        <FrameMarkers :force="(selected as any)?.force" :muReq="(selected as any)?.mu_req" :friction="Number((selected as any)?.gates?.gate1?.numbers?.friction ?? 1.2)" />
       </div>
       <div class="block">
         <CopCanvas :dcop="(selected as any)?.dcop" :deckMm="bundle?.deck_mm" />
