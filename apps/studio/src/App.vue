@@ -9,6 +9,7 @@ import { loadBundle, loadRig } from "./engine/load";
 import { solveRecord } from "./engine/evaluate";
 import { autosaveSketch, clearAutosave, parseSketch, restoreSketch, type Sketch } from "./engine/sketch";
 import { loadPoses, poseDeltas, savePoses, type SavedPose } from "./engine/poses";
+import { editsMatchJoints, loadEdits, saveEdits } from "./engine/edits";
 import { intake, isTextIntake } from "./engine/intake";
 import CopCanvas from "./components/CopCanvas.vue";
 import SupportPolygon from "./components/SupportPolygon.vue";
@@ -130,9 +131,27 @@ function syncTransport() {
   frame.value = stage.getFrame();
   keyframes.value = stage.keyframes();
 }
+// Switching records must not discard authored keys: the record you leave is
+// saved under its id and the one you enter gets its own back, rig-checked.
+function keepEdits() {
+  const id = selected.value?.id;
+  if (id) saveEdits(id, rig.value?.joints ?? [], stage.exportKeys());
+}
+function restoreEdits(id: string) {
+  const stored = loadEdits(id);
+  if (!stored) return;
+  if (!editsMatchJoints(stored, rig.value?.joints ?? [])) {
+    evalNote.value = `stored edits for ${id} are from another rig; not restored`;
+    return;
+  }
+  stage.importKeys(stored.keys);
+  evalNote.value = `restored ${stored.keys.length} keys for ${id}`;
+}
 function openRecord(r: RecordItem, to: View) {
+  keepEdits();
   selectedId.value = r.id;
   if (bundle.value) stage.load(bundle.value, r.id);
+  restoreEdits(r.id);
   syncTransport();
   view.value = to;
 }
@@ -185,16 +204,20 @@ async function evaluatePhysics() {
       onSuccess: (r) => {
         evalState.value = "done";
         evalNote.value = r.note;
-        if (r.bundle) { stage.load(r.bundle as Bundle); syncTransport(); }
+        if (r.bundle) { keepEdits(); stage.load(r.bundle as Bundle, selectedId.value); restoreEdits(selectedId.value); syncTransport(); }
         actor.send({ type: "PHYSICS_DONE" });
       },
     }),
   );
 }
-function applyBundle(b: Bundle, id?: string) {
+// restore=false for a fresh import: the file the user just loaded wins over
+// edits stored under a colliding id. Startup and physics reloads keep them.
+function applyBundle(b: Bundle, id?: string, restore = true) {
+  keepEdits();
   bundle.value = b;
   selectedId.value = id ?? b.records[0]?.id ?? "";
   stage.load(b, selectedId.value);
+  if (restore) restoreEdits(selectedId.value);
   syncTransport();
 }
 async function handleFile(f: File) {
@@ -209,7 +232,7 @@ async function handleFile(f: File) {
     importNote.value = `Sketch: ${n} keys imported from ${r.sketch.name ?? r.sketch.record ?? f.name}. Keys only; no physics was run.`;
     syncTransport();
   } else if (r.bundle) {
-    applyBundle(r.bundle);
+    applyBundle(r.bundle, undefined, false);
     importedBundle.value = true;
   }
 }

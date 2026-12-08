@@ -1308,3 +1308,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Static CoP cross is drawn only from the frame's contact forces (convex mean, a diagnostic, never a balance claim); dynamic CoP diamond from the record's `dcop` field with a tie line to the COM shadow (mass-weighted via `balance.comOf` and the rig's Dempster fractions). Legacy colours kept: run green, accent rust
 - Headless 12/12 on the pure part: quadrant order, tile offset, parameterised pitch/offset, single cell lands on its centre, force-weighted mean, no load and ≤1 N → null, tiles past 9 ignored
 - typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.7: per-record edit persistence
+
+- `apps/studio/src/engine/edits.ts`: `loadEdits`/`saveEdits`/`editsMatchJoints` with injectable storage, mirroring sketch.ts and poses.ts. One localStorage entry per record id (`breakfloor.edits:<id>`), same namespace idea as legacy's `bf.edits:<id>`
+- `App.vue`: every `stage.load` is now wrapped keep-before / restore-after (openRecord, applyBundle, evaluatePhysics), so switching records no longer discards authored keys. A fresh import passes `restore=false` because the file the user just loaded wins over a colliding id
+- Restore is rig-checked: a stored pose saved on another rig is refused by name with a note, never remapped by index. Entries whose pose length disagrees with the stored joint list are dropped as malformed
+- Clearing a record's keys removes its entry, so a cleared record cannot resurrect
+- Headless 14/14 with a fake Storage; typecheck, build and build-storybook pass
