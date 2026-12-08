@@ -18,6 +18,7 @@
 - [x] 2.4 Keyboard shortcuts (Space play, ←/→ step, K key) and timeline seeking via click
   - evidence: commit `3e2bc3f`
 - [ ] 2.5 Drag-scrub on the timeline and loop-range authoring
+  - [x] drag-scrub half: pointer capture on the Timeline seeks continuously while dragging (commit `ee08fd6`)
 - [ ] 2.6 Inline joint editing in the 3D canvas (grab a joint directly instead of the nudge buttons)
 
 ## 3. Honest Feedback Layer
@@ -30,7 +31,7 @@
   - evidence: `apps/studio/src/components/*.vue`; Gate 1 PASS for Toprock via `/api/records/Toprock/gate1`
 - [x] 3.4 Import view with honest 2D-lift / 3D-source labels (no fake lift)
   - evidence: `apps/studio/src/App.vue` import view
-- [ ] 3.3b Per-frame inspector readout tied to timeline scrub in the deck view
+- [x] 3.3b Per-frame inspector readout tied to scrub in the deck view (dcop, μ_req/μ, 9 tile loads at the current frame; commit `91c6b58`)
 - [ ] 3.5 World-force vector rendering once a channel-to-world mapping is declared in the record
 
 ## 4. Human-Proportioned Figure
