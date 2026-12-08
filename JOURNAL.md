@@ -1630,3 +1630,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Take pose is one grouped edit: `poseDeltas` from the live pose to the ghost's frame pose, applied via `applyPose`, so undo returns the whole pose in one step
 - Deleting the ghost record clears the select
 - Verified: browser probe PASS (select excludes the open record, take changes the pose and undo restores it, orig and peels toggle), typecheck 0 errors, build passes
+
+## 2026-12-08 — Studio 5.3: licence chip
+
+- `App.vue`: `licenceChip(record)` reads `meta.license` (narrowed as MetaRecord, the contract stays narrow), shortens a non-commercial licence to its words and gives the BRACE/S-Lab title; a permissive licence shows as-is; none shows nothing
+- `licences` map computed once per record set, rendered in the library rows and the studio record block (legacy put the chip next to the current record)
+- No served record carries a licence today, so the chip is honest absence by default
+- Verified: browser probe PASS (seeded two authored moves: non-commercial shortens with the BRACE title, CC-BY-4.0 shows as-is, Toprock with no licence shows neither, studio block agrees), typecheck 0 errors, build passes

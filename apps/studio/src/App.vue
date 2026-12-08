@@ -23,7 +23,7 @@ import { filterRecords, provenanceOf, regimeLabel, statusOf } from "./engine/lib
 import { shortcutFor } from "./engine/shortcuts";
 import { jointDelta } from "./engine/joints";
 import { editsMatchJoints, clearRecordData, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
-import { authoredRecord, duplicateRecord, isAuthored, loadAuthored, mergeAuthored, mirrorRecord, saveAuthored } from "./engine/authored";
+import { authoredRecord, duplicateRecord, isAuthored, loadAuthored, mergeAuthored, mirrorRecord, saveAuthored, type MetaRecord } from "./engine/authored";
 import { buildCombo, type ComboPick } from "./engine/combo";
 import { mirrorPartners, mirrorPose as mirrorPoseRows } from "./engine/mirror";
 import { fileMeta, intake, isTextIntake } from "./engine/intake";
@@ -119,6 +119,18 @@ const frameTiles = computed(() => {
   return fr.slice(0,9).map((tile: number[]) => Math.round((tile||[]).reduce((a:number,v:number)=>a+(+v||0),0)));
 });
 const filtered = computed(() => filterRecords(records.value, libFilter.value));
+// A motion file says where it came from; BRACE-derived motion is S-Lab 1.0
+// non-commercial, so the chip shows it and every export keeps the field.
+function licenceChip(r: RecordItem): { text: string; title: string } | null {
+  const lic = (r as MetaRecord).meta?.license;
+  if (typeof lic !== "string" || !lic) return null;
+  const nc = /non-?commercial/i.test(lic);
+  return {
+    text: nc ? "non-commercial" : lic,
+    title: nc ? "BRACE-derived motion · S-Lab 1.0 · commercial use needs a license from the BRACE authors" : lic,
+  };
+}
+const licences = computed(() => new Map(records.value.map((r) => [r.id, licenceChip(r)])));
 
 function provenance(r: RecordItem | null): string {
   return r ? provenanceOf(r, bundle.value?.source) : "—";
@@ -848,6 +860,7 @@ onBeforeUnmount(() => {
           <h2>Pose controls</h2>
           <div class="kv">
             <span>Record</span><span>{{ selected?.name || selected?.id || "—" }}</span>
+            <span>Licence</span><span :title="licences.get(selected?.id ?? '')?.title">{{ licences.get(selected?.id ?? '')?.text ?? "—" }}</span>
             <span>Regime</span><span>{{ selected ? regime(selected) : "—" }}</span>
             <span>Frames</span><span class="tabular">{{ selected?.frames ?? "—" }}</span>
             <span>FPS</span><span class="tabular">{{ selected?.fps ?? "—" }}</span>
@@ -1028,6 +1041,7 @@ onBeforeUnmount(() => {
             <span class="rname">{{ r.name || r.id }}</span>
             <span class="muted">{{ regime(r) }}</span>
             <span class="muted">{{ provenance(r) }}</span>
+            <span v-if="licences.get(r.id)" class="muted" :title="licences.get(r.id)?.title">{{ licences.get(r.id)?.text }}</span>
             <span v-if="isAuthored(r)" class="muted">authored</span>
             <span class="spacer"></span>
             <button class="cmd" @click="addToCombo(r)">+ Combo</button>
