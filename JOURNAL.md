@@ -1516,3 +1516,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `drag.ts`: `canPose` ports legacy's pointerdown condition (record, stopped, left button, no shift)
 - `stage.ts`: a guarded press orbits instead of grabbing; right-drag pans; context menu prevented
 - Headless 19/19; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.38: library regime
+
+- `library.ts`: `regimeOf` ported verbatim from legacy, with `regimeLabel` and `filterRecords`
+- `App.vue`: the ad-hoc windmill/flare classifier is deleted; filter and row label share the legacy answer
+- Headless 18/18; typecheck, build and build-storybook pass

@@ -14,6 +14,7 @@ import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/work
 import { VIEW_PRESETS, type ViewName } from "./engine/views";
 import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
+import { filterRecords, regimeLabel } from "./engine/library";
 import { shortcutFor } from "./engine/shortcuts";
 import { jointDelta } from "./engine/joints";
 import { editsMatchJoints, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
@@ -111,14 +112,7 @@ const frameTiles = computed(() => {
   if (!fr) return Array(9).fill(null);
   return fr.slice(0,9).map((tile: number[]) => Math.round((tile||[]).reduce((a:number,v:number)=>a+(+v||0),0)));
 });
-const filtered = computed(() =>
-  records.value.filter((r) => {
-    if (libFilter.value === "all") return true;
-    const name = (r.name || r.id).toLowerCase();
-    const down = /windmill|flare|airflare|freeze|chair|baby|1990|halo|headspin/.test(name);
-    return libFilter.value === "down" ? down : !down;
-  }),
-);
+const filtered = computed(() => filterRecords(records.value, libFilter.value));
 
 function provenance(r: RecordItem | null): string {
   if (!r) return "—";
@@ -130,8 +124,7 @@ function provenance(r: RecordItem | null): string {
   return "Authored";
 }
 function regime(r: RecordItem): string {
-  const name = (r.name || r.id).toLowerCase();
-  return /windmill|flare|airflare|freeze|chair|baby|1990|halo|headspin/.test(name) ? "downward / inverted" : "upward groove";
+  return regimeLabel(r);
 }
 function toggleTheme() {
   theme.value = theme.value === "light" ? "dark" : "light";
