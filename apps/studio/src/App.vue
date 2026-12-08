@@ -13,6 +13,7 @@ import { copyPose, pastePose, type PoseClip } from "./engine/clipboard";
 import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/workspace";
 import { VIEW_PRESETS, type ViewName } from "./engine/views";
 import { viewFromHash, viewPreset } from "./engine/routing";
+import { keyPath, plotScale, plotX, plotY } from "./engine/curvePlot";
 import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
 import { deckFacts, loadFacts } from "./engine/facts";
@@ -501,6 +502,25 @@ function setCurve(c: (typeof CURVES)[number]) {
   curveNote.value = stage.setCurve(c);
 }
 
+// Legacy curvePanel, honestly sparse: only authored keys are plotted, on one
+// shared scale across the three axes (stroke/opacity are legacy's own).
+const AXIS_STROKE = ["var(--acc)", "var(--run)", "var(--ink)"];
+const AXIS_OPACITY = [0.95, 0.9, 0.5];
+const plot = computed(() => {
+  void keyframes.value; // the stage is not reactive; keys are the signal
+  const keys = [...stage.exportKeys()].sort((a, b) => a.frame - b.frame);
+  const j = joint.value;
+  if (!keys.length || j < 0) return null;
+  const at = (k: { pose: number[][] }, a: number) => k.pose[j]?.[a] ?? 0;
+  const scale = plotScale(keys.flatMap((k) => [0, 1, 2].map((a) => at(k, a))));
+  const n = Math.max(total.value, 1);
+  return {
+    scale,
+    lines: [0, 1, 2].map((a) => keyPath(keys.map((k) => ({ frame: k.frame, value: at(k, a) })), n, scale)),
+    ticks: keys.map((k) => plotX(k.frame, n)),
+  };
+});
+
 let poll = 0;
 onMounted(async () => {
   if (stageEl.value) {
@@ -658,6 +678,12 @@ onBeforeUnmount(() => {
               <button v-for="c in CURVES" :key="c" class="cmd" :aria-pressed="(stage.curveOf(joint) ?? 'smooth') === c" @click="setCurve(c)">{{ c }}</button>
               <span class="muted">{{ curveNote }}</span>
             </div>
+            <svg v-if="plot" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Authored keys of the selected joint" style="width:100%;height:120px;display:block;background:var(--surface);border:1px solid var(--hair)">
+              <line v-if="plot.scale.zero" x1="0" x2="100" :y1="plotY(0, plot.scale)" :y2="plotY(0, plot.scale)" stroke="var(--hair)" stroke-width="1" vector-effect="non-scaling-stroke" />
+              <line v-for="(x, i) in plot.ticks" :key="'t' + i" :x1="x" :x2="x" y1="0" y2="100" stroke="var(--line)" stroke-width="1" stroke-dasharray="2 3" opacity="0.5" vector-effect="non-scaling-stroke" />
+              <polyline v-for="(d, a) in plot.lines" :key="'l' + a" :points="d" fill="none" :stroke="AXIS_STROKE[a]" stroke-width="1.2" :opacity="AXIS_OPACITY[a]" vector-effect="non-scaling-stroke" />
+            </svg>
+            <span v-else class="muted">curves · no authored keys</span>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <button class="cmd" @click="nudge(0,-10)">X-</button><button class="cmd" @click="nudge(0,10)">X+</button>
               <button class="cmd" @click="nudge(1,-10)">Y-</button><button class="cmd" @click="nudge(1,10)">Y+</button>
