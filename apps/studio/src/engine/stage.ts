@@ -12,7 +12,7 @@ import { cameraFor, VIEW_PRESETS, type ViewName } from "./views";
 import { tweenPose, type CurveName } from "./easing";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
-export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[] };
+export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; curves?: [number, CurveName][] };
 
 export type Stage = {
   mount: (el: HTMLElement) => void;
@@ -49,7 +49,8 @@ export type Stage = {
   copyKey: () => boolean;
   pasteKey: () => boolean;
   exportKeys: () => { frame: number; pose: number[][] }[];
-  importKeys: (items: { frame: number; pose: number[][] }[]) => number;
+  exportCurves: () => [number, CurveName][];
+  importKeys: (items: { frame: number; pose: number[][] }[], curves?: [number, CurveName][]) => number;
   undo: () => string | null;
   redo: () => string | null;
   exportHistory: () => HistorySnapshot[];
@@ -708,11 +709,18 @@ export function createStage(): Stage {
       return true;
     },
     exportKeys: () => [...keys.entries()].sort((a, b) => a[0] - b[0]).map(([f, p]) => ({ frame: f, pose: clonePose(p) })),
-    importKeys: (items) => {
+    exportCurves: () => [...curves.entries()],
+    importKeys: (items, curveItems) => {
       if (!items.length) return 0;
       checkpoint("import keys");
       keys.clear();
       for (const k of items) keys.set(k.frame, k.pose.map((q) => q.slice()));
+      // Restoring a record's edits restores its curves in the same checkpoint,
+      // so one undo puts both back.
+      if (curveItems) {
+        curves.clear();
+        for (const [j, c] of curveItems) curves.set(j, c);
+      }
       refreshLoop();
       frame = Math.min(...keys.keys());
       refreshWorking();
@@ -737,12 +745,13 @@ export function createStage(): Stage {
       label: e.label,
       frame: e.state.frame,
       keys: [...e.state.keys.entries()].sort((a, b) => a[0] - b[0]).map(([f, p]) => ({ frame: f, pose: clonePose(p) })),
+      ...(e.state.curves.size ? { curves: [...e.state.curves.entries()] as [number, CurveName][] } : {}),
     })),
     importHistory: (entries) => {
       if (!entries.length) return 0;
       history.hydrate(entries.map((e) => ({
         label: e.label,
-        state: { keys: new Map(e.keys.map((k) => [k.frame, k.pose.map((q) => q.slice())])), curves: new Map(), working: null, frame: e.frame },
+        state: { keys: new Map(e.keys.map((k) => [k.frame, k.pose.map((q) => q.slice())])), curves: new Map(e.curves ?? []), working: null, frame: e.frame },
       })));
       return entries.length;
     },

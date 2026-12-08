@@ -145,7 +145,7 @@ function keepEdits() {
   const id = selected.value?.id;
   if (!id) return;
   const joints = rig.value?.joints ?? [];
-  saveEdits(id, joints, stage.exportKeys());
+  saveEdits(id, joints, stage.exportKeys(), stage.exportCurves());
   saveHistory(id, joints, stage.exportHistory());
 }
 function restoreEdits(id: string) {
@@ -155,7 +155,7 @@ function restoreEdits(id: string) {
     evalNote.value = `stored edits for ${id} are from another rig; not restored`;
     return;
   }
-  stage.importKeys(stored.keys);
+  stage.importKeys(stored.keys, stored.curves);
   const hist = loadHistory(id);
   const n = hist && editsMatchJoints(hist, rig.value?.joints ?? []) ? stage.importHistory(hist.entries) : 0;
   evalNote.value = `restored ${stored.keys.length} keys${n ? ` · ${n} undo steps` : ""} for ${id}`;

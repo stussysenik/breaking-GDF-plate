@@ -1400,3 +1400,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `stage.ts`: `curves` map lives beside the keys, is part of every undo snapshot, clears on record load, and `setCurve`/`curveOf` expose it; persisted history stays keys-only by design, so a reload hydrates curves empty
 - `App.vue`: Ease buttons (smooth, linear, in, out, auto) for the selected joint
 - Headless 10/10; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.20: persist curves
+
+- `edits.ts`: `StoredEdit` and `StoredHistoryEntry` gained an optional `curves` field (`[jointIndex, name]`), parsed through `parseCurves` so old envelopes read unchanged and junk entries drop one by one; `saveEdits` writes it only when non-empty
+- `stage.ts`: history snapshots carry curves, `importKeys` restores keys and curves in one checkpoint, `exportCurves` exposes the map
+- `workspace.ts`: backup restore passes the curves through instead of dropping them at the `saveEdits` call
+- `App.vue`: record switch keeps and restores curves with the keys
+- Headless 12/12; typecheck, build and build-storybook pass

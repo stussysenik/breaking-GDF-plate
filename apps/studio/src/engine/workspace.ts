@@ -115,7 +115,7 @@ export function restoreWorkspace(w: Workspace, store: Storage | null = defaultSt
   let edits = 0;
   let history = 0;
   for (const [id, e] of Object.entries(w.edits)) {
-    if (saveEdits(id, e.joints, e.keys, store)) edits++;
+    if (saveEdits(id, e.joints, e.keys, e.curves ?? [], store)) edits++;
   }
   for (const [id, h] of Object.entries(w.history)) {
     if (saveHistory(id, h.joints, h.entries, store)) history++;

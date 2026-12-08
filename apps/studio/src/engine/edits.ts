@@ -1,9 +1,27 @@
 // Per-record edit persistence, the studio's answer to legacy's `bf.edits:<id>`:
 // switching records must not discard the keys authored on the one you left.
 // Storage is injectable so this runs headless, like sketch.ts and poses.ts.
+import { type CurveName } from "./easing";
+
 export type KeyEdit = { frame: number; pose: number[][] };
 
-export type StoredEdit = { joints: string[]; keys: KeyEdit[] };
+// The per-joint tween curve, legacy's `_curves`; absent means all smooth.
+export type CurveEdit = [number, CurveName];
+
+export const CURVE_NAMES: CurveName[] = ["smooth", "linear", "in", "out", "auto"];
+
+const isCurveEdit = (v: unknown): v is CurveEdit =>
+  Array.isArray(v) && v.length === 2 && Number.isInteger(v[0]) && (v[0] as number) >= 0 && CURVE_NAMES.includes(v[1] as CurveName);
+
+// Old envelopes have no curves and must keep parsing; junk curve entries are
+// dropped one by one, never trusted.
+export function parseCurves(v: unknown): CurveEdit[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const c = v.filter(isCurveEdit);
+  return c.length ? c : undefined;
+}
+
+export type StoredEdit = { joints: string[]; keys: KeyEdit[]; curves?: CurveEdit[] };
 
 export const EDIT_PREFIX = "breakfloor.edits:";
 export const editKey = (id: string): string => `${EDIT_PREFIX}${id}`;
@@ -33,7 +51,9 @@ export function parseStoredEdit(v: unknown): StoredEdit | null {
   if (!isEnvelope(v)) return null;
   const joints = v.joints;
   const keys = v.keys.filter((k): k is KeyEdit => isKeyEdit(k) && k.pose.length === joints.length);
-  return keys.length ? { joints, keys } : null;
+  if (!keys.length) return null;
+  const curves = parseCurves((v as { curves?: unknown }).curves);
+  return curves ? { joints, keys, curves } : { joints, keys };
 }
 
 export function loadEdits(id: string, store: Storage | null = defaultStore()): StoredEdit | null {
@@ -46,11 +66,11 @@ export function loadEdits(id: string, store: Storage | null = defaultStore()): S
 }
 
 // Empty keys remove the entry: a record the user cleared must not resurrect.
-export function saveEdits(id: string, joints: string[], keys: KeyEdit[], store: Storage | null = defaultStore()): boolean {
+export function saveEdits(id: string, joints: string[], keys: KeyEdit[], curves: CurveEdit[] = [], store: Storage | null = defaultStore()): boolean {
   if (!store) return false;
   try {
     if (!keys.length) store.removeItem(editKey(id));
-    else store.setItem(editKey(id), JSON.stringify({ joints, keys }));
+    else store.setItem(editKey(id), JSON.stringify({ joints, keys, ...(curves.length ? { curves } : {}) }));
     return true;
   } catch {
     return false;
@@ -64,10 +84,10 @@ export function editsMatchJoints(e: { joints: string[] }, joints: string[]): boo
 }
 
 // Undo history persistence: a reload should not erase the ability to undo the
-// edit made just before it. Entries are keys-only snapshots (the working pose
-// is re-derived on hydrate), capped by count and by bytes so one record cannot
-// fill the localStorage quota.
-export type StoredHistoryEntry = { label: string; frame: number; keys: KeyEdit[] };
+// edit made just before it. Entries are keys-and-curves snapshots (the working
+// pose is re-derived on hydrate), capped by count and by bytes so one record
+// cannot fill the localStorage quota.
+export type StoredHistoryEntry = { label: string; frame: number; keys: KeyEdit[]; curves?: CurveEdit[] };
 export type StoredHistory = { joints: string[]; entries: StoredHistoryEntry[] };
 
 export const HISTORY_PREFIX = "breakfloor.history:";
@@ -94,6 +114,10 @@ export function parseStoredHistory(v: unknown): StoredHistory | null {
   const joints = v.joints;
   const entries = v.entries
     .filter((e): e is StoredHistoryEntry => isHistoryEntry(e, joints.length))
+    .map((e) => {
+      const curves = parseCurves(e.curves);
+      return curves ? { ...e, curves } : { label: e.label, frame: e.frame, keys: e.keys };
+    })
     .slice(-MAX_HISTORY_ENTRIES);
   return entries.length ? { joints, entries } : null;
 }
