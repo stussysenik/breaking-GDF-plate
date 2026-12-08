@@ -18,6 +18,9 @@ export type Stage = {
   setTween: (on: boolean) => void;
   isTween: () => boolean;
   resetPose: () => void;
+  mirrorPose: () => void;
+  copyKey: () => boolean;
+  pasteKey: () => boolean;
   destroy: () => void;
 };
 
@@ -56,6 +59,9 @@ export function createStage(): Stage {
   const keys = new Map<number, number[][]>();
   let tween = false;
   let working: number[][] | null = null;
+  let clip: number[][] | null = null;
+  // Skeleton is 0 pelvis, 1 chest, 2 neck, 3 head, then L arm 4-6, R arm 7-9, L leg 10-12, R leg 13-15.
+  const LR: [number, number][] = [[4, 7], [5, 8], [6, 9], [10, 13], [11, 14], [12, 15]];
 
   function drawDeck() {
     deck.clear();
@@ -219,6 +225,27 @@ export function createStage(): Stage {
     setTween: (on: boolean) => { tween = on; refreshWorking(); show(); },
     isTween: () => tween,
     resetPose: () => { refreshWorking(); show(); },
+    mirrorPose: () => {
+      if (!working) return;
+      const out = working.map((q) => q.slice());
+      for (const [a, b] of LR) { const t = out[a]; out[a] = out[b]; out[b] = t; }
+      for (const q of out) q[0] = -(q[0] || 0);
+      working = out;
+      if (keys.has(frame)) keys.set(frame, clonePose(working));
+      show();
+    },
+    copyKey: () => {
+      if (!working) return false;
+      clip = clonePose(working);
+      return true;
+    },
+    pasteKey: () => {
+      if (!clip) return false;
+      working = clonePose(clip);
+      keys.set(frame, clonePose(working));
+      show();
+      return true;
+    },
     destroy() { this.pause(); window.removeEventListener("resize", resize); renderer.dispose(); host = null; },
   };
 }

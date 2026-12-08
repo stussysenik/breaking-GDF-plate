@@ -172,6 +172,9 @@ function onImportFile(e: Event) {
 const tween = ref(false);
 function setTween(e: Event) { tween.value = (e.target as HTMLInputElement).checked; stage.setTween(tween.value); }
 function resetPose() { stage.resetPose(); syncTransport(); }
+function mirrorPose() { stage.mirrorPose(); syncTransport(); }
+function copyKey() { stage.copyKey(); }
+function pasteKey() { if (stage.pasteKey()) { keyframes.value = stage.keyframes(); syncTransport(); } }
 function nudge(axis: 0|1|2, delta: number) {
   actor.send({ type: "EDIT_KEYFRAME" });
   stage.nudgeJoint(joint.value, axis, delta);
@@ -307,6 +310,9 @@ onBeforeUnmount(() => {
           <div style="display:flex;gap:12px;align-items:center;margin-top:10px">
             <label class="muted"><input type="checkbox" :checked="tween" @change="setTween" /> Tween between keys</label>
             <button class="cmd" @click="resetPose">Reset pose</button>
+            <button class="cmd" @click="mirrorPose">Mirror</button>
+            <button class="cmd" @click="copyKey">Copy key</button>
+            <button class="cmd" @click="pasteKey">Paste key</button>
           </div>
         </div>
       </aside>
