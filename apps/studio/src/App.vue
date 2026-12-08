@@ -2,12 +2,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { createActor } from "xstate";
 import { Effect } from "effect";
-import { createStage } from "./engine/stage";
+import { createStage, JOINT_R } from "./engine/stage";
 import { transportMachine } from "./machines/transport";
 import { loadBundle, loadRig } from "./engine/load";
 import { solveRecord } from "./engine/evaluate";
 import { autosaveSketch, clearAutosave, parseSketch, restoreSketch, type Sketch } from "./engine/sketch";
 import CopCanvas from "./components/CopCanvas.vue";
+import SupportPolygon from "./components/SupportPolygon.vue";
 import ForceGrid from "./components/ForceGrid.vue";
 import Timeline from "./components/Timeline.vue";
 import FrameMarkers from "./components/FrameMarkers.vue";
@@ -504,6 +505,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <CopCanvas :dcop="(selected as any)?.dcop" :deckMm="bundle?.deck_mm" />
+          <SupportPolygon :keypoints="(selected?.keypoints as number[][][] | undefined)" :frame="frameIndex" :joints="rig?.joints" :jointR="JOINT_R" :massFraction="rig?.mass_fraction" :deckMm="bundle?.deck_mm" />
         </div>
       </div>
       <div class="block">

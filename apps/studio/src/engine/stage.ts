@@ -33,7 +33,7 @@ export type Stage = {
 };
 
 // Render radii in mm, keyed by the solver's joint names; the bone edges come from bf /rig.
-const JOINT_R: Record<string, number> = {
+export const JOINT_R: Record<string, number> = {
   pelvis: 34, spine: 26, chest: 32, neck: 14, head: 26,
   l_clavicle: 12, l_shoulder: 22, l_elbow: 18, l_wrist: 14, l_hand: 12,
   r_clavicle: 12, r_shoulder: 22, r_elbow: 18, r_wrist: 14, r_hand: 12,
