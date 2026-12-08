@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { createActor } from "xstate";
 import { Effect } from "effect";
 import { createStage } from "./engine/stage";
@@ -34,6 +34,7 @@ const importKind = ref("");
 const importProv = ref("");
 const importNote = ref("No file loaded.");
 const stageEl = ref<HTMLElement | null>(null);
+const deckEl = ref<HTMLElement | null>(null);
 const joint = ref(9);
 const poseNow = ref<number[][] | null>(null);
 const joints = computed(() => rig.value?.joints ?? []);
@@ -282,14 +283,14 @@ function onKey(e: KeyboardEvent) {
   else if (e.key === "k" || e.key === "K") addKey();
 }
 
-watch(view, (v) => {
-  if (v === "studio" && stageEl.value) {
-    // remount into the studio container
-    stage.mount(stageEl.value);
-    if (bundle.value) stage.load(bundle.value, selectedId.value);
-    stage.setFrame(frame.value);
-    stage.resize();
-  }
+// One WebGL stage, moved between view containers; never reloaded, so keyframes survive navigation.
+watch(view, async (v) => {
+  await nextTick();
+  const el = v === "studio" ? stageEl.value : v === "deck" ? deckEl.value : null;
+  if (!el) return;
+  stage.mount(el);
+  stage.setFrame(frame.value);
+  stage.resize();
 });
 
 onBeforeUnmount(() => {
@@ -448,8 +449,14 @@ onBeforeUnmount(() => {
         <h2>Deck views · 3D + top-down orthographic</h2>
         <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
           <div style="flex:1;min-width:280px">
-            <div class="muted" style="margin-bottom:6px">3D deck (live engine in Studio; geometry reference below)</div>
-            <div class="stage-box" style="height:320px;min-height:320px;display:grid;place-items:center"><span class="muted">3D WebGL view lives in Studio (same engine). Use Studio for live 3D.</span></div>
+            <div class="muted" style="margin-bottom:6px">3D deck · same stage as Studio · drag a joint to pose</div>
+            <div ref="deckEl" class="stage-box" style="height:320px;min-height:320px"></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+              <button class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
+              <button class="cmd" @click="step(-1)">←</button>
+              <button class="cmd" @click="step(1)">→</button>
+              <span class="muted tabular" style="align-self:center">{{ frameIndex }} / {{ Math.max(0, total - 1) }}</span>
+            </div>
           </div>
           <CopCanvas :dcop="(selected as any)?.dcop" :deckMm="bundle?.deck_mm" />
         </div>

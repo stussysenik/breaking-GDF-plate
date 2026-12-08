@@ -1174,3 +1174,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Joint contract now comes from the solver: bf `/rig` serves `rig.JOINTS`/`BONES`/`MASS_FRACTION`, the gateway proxies `/api/rig`, and the studio draws all 25 joints from it (`1e934da`, `e63fda1`); the old local 16-joint skeleton is gone and mirror swaps by joint name
 - Verified headlessly: studio typecheck, Storybook 11 build, live `curl :8765/rig` and `:8788/api/rig`, headless `loadRig` (25 joints/24 bones/25 mass), `buildSkeleton` (24 of 24 bones mapped, 0 bad)
 - Storybook 11 dropped `--ci/--smoke-test`; `storybook build` is the smoke test, and `storybook-static/` is now gitignored
+
+## 2026-12-08 — Deck view gets the live 3D stage
+
+- The Deck view's WebGL placeholder is gone: the single stage instance is now mounted into whichever view container is active (`stageEl` in Studio, `deckEl` in Deck) after `nextTick`, with play/step controls wired to the shared transport
+- Returning to Studio no longer calls `stage.load()`, which used to clear keyframes on navigation; the stage keeps pose, keys and frame
+- Verified headlessly: `pnpm --filter @breakfloor/studio typecheck`, `build` (vite) and `build-storybook` all pass; the live look remains an owner visual gate

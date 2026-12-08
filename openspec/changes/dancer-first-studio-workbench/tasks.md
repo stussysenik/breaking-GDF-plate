@@ -21,7 +21,8 @@
   - evidence: commit `3e2bc3f`
 - [ ] 2.5 Drag-scrub on the timeline and loop-range authoring
   - [x] drag-scrub half: pointer capture on the Timeline seeks continuously while dragging (commit `ee08fd6`)
-- [ ] 2.6 Inline joint editing in the 3D canvas (grab a joint directly instead of the nudge buttons)
+- [x] 2.6 Inline joint editing in the 3D canvas (grab a joint directly instead of the nudge buttons)
+  - evidence: raycast pick + pointer-captured drag in `stage.ts` (commit `9750b8f`), per-axis sliders with live mm readout (`1e2d33a`)
 
 ## 3. Honest Feedback Layer
 
@@ -46,3 +47,4 @@
 - [x] 5.1 Headless verification each slice: `pnpm --filter @breakfloor/studio typecheck`, `pnpm --filter @breakfloor/api-gateway typecheck`, Storybook smoke test, `curl` against bf/gateway
 - [ ] 5.2 Owner visual verdict on the mannequin/GUI (owner gate; screenshots live in `docs/reports/2026-12-07-status/`)
 - [ ] 5.3 Port remaining legacy parity from `apps/web/index.html` (full pose-edit/IK workflow, live 3D deck canvas, force-vector/marker visuals, richer Import/Rig flows)
+  - [x] live 3D deck canvas: Deck view mounts the shared stage (one WebGL context moved between containers, keyframes survive navigation) with play/step controls
