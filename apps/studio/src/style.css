@@ -67,3 +67,8 @@ code { font-family: var(--mono); font-size: 11px; }
 .timeline-fill { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--blue) 25%, transparent); }
 .timeline-key { position: absolute; top: 1px; bottom: 1px; width: 2px; background: var(--ink); opacity: 0.6; }
 .timeline-playhead { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--blue); }
+.keychip { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.keychip[data-current="true"] { border-color: var(--blue); }
+.keychip[data-current="true"] .cmd { background: var(--blue); color: var(--bg); }
+.keychip .cmd { border: 0; border-radius: 0; }
+.keychip .keydel { border-left: 1px solid var(--line); padding: 5px 7px; color: var(--muted); }

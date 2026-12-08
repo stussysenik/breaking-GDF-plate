@@ -14,6 +14,8 @@ export type Stage = {
   isPlaying: () => boolean;
   keyframes: () => number[];
   toggleKeyframe: () => void;
+  deleteKey: (i: number) => boolean;
+  clearKeys: () => number;
   nudgeJoint: (joint: number, axis: 0 | 1 | 2, delta: number) => void;
   setJoint: (joint: number, axis: 0 | 1 | 2, value: number) => void;
   pose: () => number[][] | null;
@@ -303,6 +305,21 @@ export function createStage(): Stage {
       refreshLoop();
       refreshWorking();
       show();
+    },
+    deleteKey: (i) => {
+      if (!keys.delete(i)) return false;
+      refreshLoop();
+      refreshWorking();
+      show();
+      return true;
+    },
+    clearKeys: () => {
+      const n = keys.size;
+      keys.clear();
+      refreshLoop();
+      refreshWorking();
+      show();
+      return n;
     },
     nudgeJoint: (joint: number, axis: 0|1|2, delta: number) => {
       if (!working || !working[joint]) return;

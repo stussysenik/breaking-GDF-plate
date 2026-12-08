@@ -201,6 +201,8 @@ function resetPose() { stage.resetPose(); syncTransport(); }
 function mirrorPose() { stage.mirrorPose(); syncTransport(); }
 function copyKey() { stage.copyKey(); }
 function pasteKey() { if (stage.pasteKey()) { keyframes.value = stage.keyframes(); syncTransport(); } }
+function deleteKey(k: number) { if (stage.deleteKey(k)) syncTransport(); }
+function clearKeys() { if (stage.clearKeys()) syncTransport(); }
 function onSketchFile(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0];
   if (!f) return;
@@ -428,8 +430,12 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="discardSaved">Discard</button>
           </div>
           <div class="muted" style="margin-top:8px">Keys:</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
-            <button v-for="k in keyframes" :key="k" class="cmd" @click="seek(k)">{{ k }}</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center">
+            <span v-for="k in keyframes" :key="k" class="keychip" :data-current="k === frame">
+              <button class="cmd" @click="seek(k)">{{ k }}</button>
+              <button class="cmd keydel" :aria-label="`Delete key ${k}`" @click="deleteKey(k)">×</button>
+            </span>
+            <button v-if="keyframes.length > 1" class="cmd" @click="clearKeys">Clear keys</button>
           </div>
           <div style="display:flex;gap:12px;align-items:center;margin-top:10px">
             <label class="muted"><input type="checkbox" :checked="tween" @change="setTween" /> Tween between keys</label>
