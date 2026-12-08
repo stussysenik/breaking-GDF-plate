@@ -1150,3 +1150,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Recompiled `docs/reports/2026-12-07-status/breakfloor-status.pdf` with pdflatex (4 pages, 391422 bytes)
 - Added minimal Nix dev shell (`flake.nix`, `.envrc`, `.direnv/` ignored) providing python312/uv/nodejs_22/git
 - Committed the in-flight work, pushed `feat/freecad-brep`, and merged to `main` for one source of truth
+
+## 2026-12-08 — PDF versioning mistake
+
+- Overwrote the untracked 2026-12-07 status PDF/tex in place; the previous compiled PDF (389168 bytes, 2026-12-07) was not in git and is not recoverable from this repo
+- Rule for next time: version report artifacts by date/filename, commit the existing version before recompiling, and never overwrite a published PDF in place
+
+## 2026-12-08 — Git discipline rule added
+
+- Added `## 24. Git discipline (project rule)` to `AGENTS.md`: use git often (small checkpoints); before any major file re-structuring/reorganization require `git status` check, checkpoint unrelated WIP (or branch), do steps with three-word commits, never a huge uncommitted restructure, then verify with `git status`/`git diff --stat`. Mandatory in-repo.
