@@ -104,3 +104,27 @@ export function intake(name: string, text?: string, size?: number): Intake {
   }
   return { kind: "unknown", label: "unknown", provenance: "unknown", note: "No automatic import/lift run." };
 }
+
+// Legacy import panel rows (apps/web/index.html:4103-4110): file identity, the
+// detected kind and an honest lift/solve line. The studio never fakes a lift,
+// so the line names what actually happens to this kind instead.
+export type FileInfo = { name: string; size: number; type?: string };
+
+export function liftNote(kind: IntakeKind): string {
+  if (kind === "sketch") return "keys only (no physics)";
+  if (kind === "bundle" || kind === "record") return "loaded as records (no re-solve)";
+  if (kind === "bvh") return "not converted here (bf/mocap pipeline)";
+  if (kind === "2d-data" || kind === "2d-video") return "Not run (no fake 3D)";
+  return "Not run";
+}
+
+export function fileMeta(r: Intake, f: FileInfo): [string, string][] {
+  return [
+    ["File", f.name],
+    ["Size", `${(f.size / 1024).toFixed(1)} KB`],
+    ["Type", f.type || extOf(f.name) || "unknown"],
+    ["Detected kind", r.label],
+    ["Provenance label", r.provenance],
+    ["Lift/solve", liftNote(r.kind)],
+  ];
+}

@@ -1559,3 +1559,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `facts.ts`: `cameraFacts` ported from legacy `renderRig`; K/t read from the record where the solver actually puts them
 - `App.vue`: the Rig view shows the camera rows
 - Headless 14/14; facts check still 25/25; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.45: import metadata table
+
+- `intake.ts`: `fileMeta` ports legacy's import panel rows; `liftNote` says what happens per kind honestly
+- `App.vue`: one `importMeta` table replaces the three inline rows
+- Headless 22/22; typecheck, build and build-storybook pass

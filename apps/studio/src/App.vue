@@ -22,7 +22,7 @@ import { filterRecords, provenanceOf, regimeLabel, statusOf } from "./engine/lib
 import { shortcutFor } from "./engine/shortcuts";
 import { jointDelta } from "./engine/joints";
 import { editsMatchJoints, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
-import { intake, isTextIntake } from "./engine/intake";
+import { fileMeta, intake, isTextIntake } from "./engine/intake";
 import CopCanvas from "./components/CopCanvas.vue";
 import SupportPolygon from "./components/SupportPolygon.vue";
 import ForceGrid from "./components/ForceGrid.vue";
@@ -48,9 +48,7 @@ const total = ref(0);
 const playing = ref(false);
 const evalState = ref<"idle"|"running"|"done">("idle");
 const evalNote = ref<string>("");
-const importName = ref("");
-const importKind = ref("");
-const importProv = ref("");
+const importMeta = ref<[string, string][]>([]);
 const importNote = ref("No file loaded.");
 const stageEl = ref<HTMLElement | null>(null);
 const deckEl = ref<HTMLElement | null>(null);
@@ -235,9 +233,7 @@ function applyBundle(b: Bundle, id?: string, restore = true) {
 }
 async function handleFile(f: File) {
   const r = intake(f.name, isTextIntake(f.name) ? await f.text() : undefined, f.size);
-  importName.value = f.name;
-  importKind.value = r.label;
-  importProv.value = r.provenance;
+  importMeta.value = fileMeta(r, f);
   importNote.value = r.note;
   if (r.sketch) {
     const n = stage.importKeys(r.sketch.keys);
@@ -898,9 +894,9 @@ onBeforeUnmount(() => {
           <span class="muted">or drop a file here</span>
         </div>
         <div class="kv" style="margin-top:10px">
-          <span>File</span><span>{{ importName || '—' }}</span>
-          <span>Kind</span><span>{{ importKind || '—' }}</span>
-          <span>Provenance</span><span>{{ importProv || '—' }}</span>
+          <template v-for="[k, v] in importMeta" :key="k">
+            <span>{{ k }}</span><span class="tabular">{{ v }}</span>
+          </template>
         </div>
         <div class="muted" style="margin-top:8px">{{ importNote }}</div>
         <div v-if="importedBundle" style="display:flex;gap:6px;margin-top:10px">
