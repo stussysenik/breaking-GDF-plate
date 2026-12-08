@@ -1534,3 +1534,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `facts.ts`: `recordFacts` ports legacy's seven deck/peak/friction rows
 - `App.vue`: the diagnostics panel renders them; the duplicated raw number rows are gone
 - Headless 21/21; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.41: subject facts
+
+- `subject.ts`: `subjectFacts`, `recordIdentity`, `deckSubject` ported from legacy; mm → cm once
+- `facts.ts`: split into `deckFacts` + `loadFacts`, removing 5.40's duplicate geometry
+- `App.vue`: hardware block renders geometry + subject; diagnostics renders identity + loads
+- Headless 25/25 + 25/25; typecheck, build and build-storybook pass

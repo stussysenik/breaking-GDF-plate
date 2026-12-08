@@ -14,7 +14,8 @@ import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/work
 import { VIEW_PRESETS, type ViewName } from "./engine/views";
 import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
-import { recordFacts } from "./engine/facts";
+import { deckFacts, loadFacts } from "./engine/facts";
+import { recordIdentity, subjectFacts } from "./engine/subject";
 import { filterRecords, provenanceOf, regimeLabel, statusOf } from "./engine/library";
 import { shortcutFor } from "./engine/shortcuts";
 import { jointDelta } from "./engine/joints";
@@ -771,12 +772,12 @@ onBeforeUnmount(() => {
       <div class="block">
         <h2>Force Floor &amp; Rig · Hardware &amp; Anthropometrics</h2>
         <div class="kv">
-          <span>Deck</span><span class="tabular">{{ bundle?.deck_mm ?? 904 }} mm</span>
-          <span>Grid</span><span>3 x 3 tiles · 4 cells/tile</span>
-          <span>Tile pitch</span><span class="tabular">{{ bundle?.tile_pitch_mm ?? 300 }} mm</span>
-          <span>Cell offset</span><span class="tabular">{{ bundle?.cell_offset_mm ?? 85 }} mm</span>
-          <span>Channels</span><span>{{ (bundle?.channel_order || ['Q0','Q1','Q2','Q3']).join(', ') }}</span>
-          <span>Subject</span><span class="tabular">{{ selected?.height_mm ?? '—' }} mm · {{ selected?.mass_kg ?? '—' }} kg</span>
+          <template v-for="[k, v] in deckFacts(bundle)" :key="k">
+            <span>{{ k }}</span><span class="tabular">{{ v }}</span>
+          </template>
+          <template v-for="[k, v] in subjectFacts(selected)" :key="k">
+            <span>{{ k }}</span><span class="tabular">{{ v }}</span>
+          </template>
           <span>CoP/dcop</span><span>{{ hasDcop ? 'present (' + ((selected as any)?.dcop?.length || 0) + ' frames)' : 'not in record' }}</span>
           <span>Force grid</span><span>{{ hasForce ? 'present (' + ((selected as any)?.force?.length || 0) + ' frames)' : 'not in record' }}</span>
         </div>
@@ -815,9 +816,11 @@ onBeforeUnmount(() => {
       <div class="block">
         <h2>Diagnostics · Physics &amp; Solver Verification</h2>
         <div class="kv">
-          <span>Record</span><span>{{ selected?.id ?? '—' }}</span>
+          <template v-for="[k, v] in recordIdentity(selected)" :key="k">
+            <span>{{ k }}</span><span class="tabular">{{ v }}</span>
+          </template>
           <span>Provenance</span><span>{{ provenance(selected) }}</span>
-          <template v-for="[k, v] in recordFacts(bundle, selected)" :key="k">
+          <template v-for="[k, v] in loadFacts(selected)" :key="k">
             <span>{{ k }}</span><span class="tabular">{{ v }}</span>
           </template>
           <span>Gate 1</span><span>{{ selected?.gates?.gate1?.status ?? 'not recorded' }}</span>
