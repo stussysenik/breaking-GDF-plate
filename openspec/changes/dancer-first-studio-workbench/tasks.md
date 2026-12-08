@@ -1,0 +1,45 @@
+## 1. Scaffold & Shared Contracts
+
+- [x] 1.1 pnpm workspaces + Turborepo with `apps/studio`, `apps/api-gateway`, `packages/contracts`, `packages/ui-tokens`
+  - evidence: `pnpm-workspace.yaml`, `turbo.json`, `packages/contracts/src/index.ts`, `packages/ui-tokens/src/tokens.json`
+- [x] 1.2 Vite + Vue studio with Vue DevTools (`/__devtools__/`, Option+Shift+D) and Storybook on the generated tokens
+  - evidence: `apps/studio/vite.config.ts`; token + Timeline/ForceGrid/CopCanvas/FrameMarkers/MuReqChart stories
+- [x] 1.3 Hono/Bun gateway on `8788` proxying `bf serve` (`/health`, `/api/records/*`, `/api/solve`, `/records.json`)
+  - evidence: `curl :8788/health` → `{"ok":true,"service":"breakfloor-api-gateway","bf":"http://127.0.0.1:8765"}`; `/api/solve` returns the real bf error listing known moves
+
+## 2. Dancer Keyframe Authoring & Playback
+
+- [x] 2.1 Stage engine: tapered-limb mannequin, onion-skin ghost, play/pause/scrub with rAF loop, keyframe store, joint nudge
+  - evidence: `apps/studio/src/engine/stage.ts`; commit `2d02f53`
+- [x] 2.2 Keyframe editing: tween between keys, mirror across X with L/R relabel, copy/paste, reset pose
+  - evidence: commits `ecc6598`, `d932b55`; `pnpm --filter @breakfloor/studio typecheck` passes
+- [x] 2.3 Sketch round-trip: export `breakfloor.sketch` JSON and re-import with validation
+  - evidence: commits `c29ec9d`, `4974624`; `parseSketch` case run: 1 valid envelope accepted, 5 malformed inputs rejected with named errors
+- [x] 2.4 Keyboard shortcuts (Space play, ←/→ step, K key) and timeline seeking via click
+  - evidence: commit `3e2bc3f`
+- [ ] 2.5 Drag-scrub on the timeline and loop-range authoring
+- [ ] 2.6 Inline joint editing in the 3D canvas (grab a joint directly instead of the nudge buttons)
+
+## 3. Honest Feedback Layer
+
+- [x] 3.1 Evaluate calls the real `bf /solve` through the gateway, summarizes record/frames/Gate 1, loads the bundle into the stage, drives XState `evaluatingPhysics`
+  - evidence: commit `8be1740`; headless run `solveRecord("Toprock", 70, 175)` → `Toprock · 120 frames · Gate 1 PASS`
+- [x] 3.2 Timeline issue ticks derived from real `mu_req`/`force` series (no invented per-frame support flags)
+  - evidence: commit `549e46e`; Toprock 120 frames → 0 mu ticks, 0 zero-support ticks (honest empty)
+- [x] 3.3 Deck/diagnostics data views: real CoP canvas, 3×3 tile grid, μ_req/dcop chart, derived frame markers, Gate 1/2/3 numbers
+  - evidence: `apps/studio/src/components/*.vue`; Gate 1 PASS for Toprock via `/api/records/Toprock/gate1`
+- [x] 3.4 Import view with honest 2D-lift / 3D-source labels (no fake lift)
+  - evidence: `apps/studio/src/App.vue` import view
+- [ ] 3.3b Per-frame inspector readout tied to timeline scrub in the deck view
+- [ ] 3.5 World-force vector rendering once a channel-to-world mapping is declared in the record
+
+## 4. Human-Proportioned Figure
+
+- [ ] 4.1 Clavicle/shoulder-girdle structure and tapered, rounded human-proportioned meshes over the physics rig
+- [ ] 4.2 Clean keyframe ghosts and minimal, Tufte-clean force/status indicators
+
+## 5. Verification & Migration
+
+- [x] 5.1 Headless verification each slice: `pnpm --filter @breakfloor/studio typecheck`, `pnpm --filter @breakfloor/api-gateway typecheck`, Storybook smoke test, `curl` against bf/gateway
+- [ ] 5.2 Owner visual verdict on the mannequin/GUI (owner gate; screenshots live in `docs/reports/2026-12-07-status/`)
+- [ ] 5.3 Port remaining legacy parity from `apps/web/index.html` (full pose-edit/IK workflow, live 3D deck canvas, force-vector/marker visuals, richer Import/Rig flows)
