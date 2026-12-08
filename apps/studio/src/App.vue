@@ -43,6 +43,8 @@ const importNote = ref("No file loaded.");
 const stageEl = ref<HTMLElement | null>(null);
 const deckEl = ref<HTMLElement | null>(null);
 const joint = ref(9);
+const locked = ref<number[]>([]);
+const lockNote = ref("");
 const poseNow = ref<number[][] | null>(null);
 const savedSketch = ref<Sketch | null>(null);
 const dropActive = ref(false);
@@ -370,6 +372,11 @@ function nudge(axis: 0|1|2, delta: number) {
   actor.send({ type: "COMMIT_KEYFRAME" });
   syncTransport();
 }
+// Legacy toggleLock: locks every selected joint, or unlocks them when all are.
+function toggleLock() {
+  lockNote.value = stage.toggleLocks();
+  locked.value = stage.lockedJoints();
+}
 
 let poll = 0;
 onMounted(async () => {
@@ -393,6 +400,7 @@ onMounted(async () => {
     total.value = stage.getTotal();
     playing.value = stage.isPlaying();
     poseNow.value = stage.pose()?.map((q) => q.slice()) ?? null;
+    locked.value = stage.lockedJoints();
     autosaveTick();
   }, 100);
   const saved = restoreSketch();
@@ -486,10 +494,14 @@ onBeforeUnmount(() => {
           </div>
           <div style="margin-top:10px;display:grid;gap:8px">
             <label class="muted">Joint
-              <select v-model.number="joint" style="margin-left:8px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
+              <select v-model.number="joint" @change="stage.selectJoint(joint)" style="margin-left:8px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
                 <option v-for="(j,i) in joints" :key="i" :value="i">{{ i }} {{ j }}</option>
               </select>
             </label>
+            <div style="display:flex;gap:6px;align-items:center">
+              <button class="cmd" :aria-pressed="locked.includes(joint)" @click="toggleLock">{{ locked.includes(joint) ? 'Unlock' : 'Lock' }}</button>
+              <span class="muted">{{ lockNote || (locked.length ? `locked: ${locked.join(', ')}` : 'no locks') }}</span>
+            </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <button class="cmd" @click="nudge(0,-10)">X-</button><button class="cmd" @click="nudge(0,10)">X+</button>
               <button class="cmd" @click="nudge(1,-10)">Y-</button><button class="cmd" @click="nudge(1,10)">Y+</button>

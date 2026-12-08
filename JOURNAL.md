@@ -1316,3 +1316,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Restore is rig-checked: a stored pose saved on another rig is refused by name with a note, never remapped by index. Entries whose pose length disagrees with the stored joint list are dropped as malformed
 - Clearing a record's keys removes its entry, so a cleared record cannot resurrect
 - Headless 14/14 with a fake Storage; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.8: joint locks and multi-select
+
+- `apps/studio/src/engine/selection.ts`: the pure core of legacy's `S.selSet` + `S.locks` — `pick` (replace, or shift-toggle), `toggleLocks` (all targets lock, or all unlock when every target is locked), `editable`, `isLocked`
+- `stage.ts`: the single `sel` index became a `Selection`; shift-click extends, every selected joint highlights, and a locked joint refuses drag (`onPointerDown`), nudge and slider sets
+- `App.vue`: the inspector joint select drives the stage selection, a Lock button toggles the whole selection with a note, and the poll keeps the locked list current
+- Headless 13/13; typecheck, build and build-storybook pass

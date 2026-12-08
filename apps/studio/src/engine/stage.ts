@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Bundle, RecordItem, Rig } from "../../../../packages/contracts/src/index";
 import { createHistory, type HistoryEntry } from "./history";
 import { comOf } from "./balance";
+import { emptySelection, isLocked, pick, toggleLocks, type Selection } from "./selection";
 import { keepBoneLength } from "./pose";
 import { smoothKeys } from "./smooth";
 import { plantRuns } from "./plant";
@@ -39,6 +40,9 @@ export type Stage = {
   redo: () => string | null;
   selected: () => number;
   selectJoint: (j: number) => void;
+  toggleJoint: (j: number) => void;
+  toggleLocks: () => string;
+  lockedJoints: () => number[];
   smoothSelected: () => string;
   plantSelected: () => string;
   destroy: () => void;
@@ -337,7 +341,9 @@ export function createStage(): Stage {
   }
 
   let dragJ = -1;
-  let sel = -1;
+  // Legacy parity: a set of targets plus locked joints, not one index.
+  let selection: Selection = emptySelection;
+  const selNow = () => selection.targets[selection.targets.length - 1] ?? -1;
   let dragWant = 0;
   const parentOf = (j: number) => skeleton.find((x) => x.b === j)?.a ?? -1;
   let lastX = 0;
@@ -357,7 +363,10 @@ export function createStage(): Stage {
   function onPointerDown(ev: PointerEvent) {
     const j = pickJoint(ev);
     if (j < 0) return;
-    sel = j;
+    // Shift extends the selection; a locked joint can be picked but not dragged.
+    selection = pick(selection, j, ev.shiftKey);
+    show();
+    if (isLocked(selection, j)) return;
     dragJ = j;
     // Capture the authored bone length once; the drag may change direction only.
     const parent = parentOf(j);
@@ -445,9 +454,9 @@ export function createStage(): Stage {
   function show() {
     figure.clear();
     drawFigure(figure, working ?? recordPose(frame), 0x1b1c1e, 1);
-    if (sel >= 0) figure.traverse((o) => {
+    if (selection.targets.length) figure.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.userData?.j === sel && m.material instanceof THREE.MeshStandardMaterial) m.material.color.setHex(0xf1c21b);
+      if (typeof m.userData?.j === "number" && selection.targets.includes(m.userData.j) && m.material instanceof THREE.MeshStandardMaterial) m.material.color.setHex(0xf1c21b);
     });
     // Ghosts are the neighbouring keyframes, not a motion trail: two faint
     // copies show where the pose comes from and goes to, and nothing when no
@@ -548,14 +557,14 @@ export function createStage(): Stage {
       return n;
     },
     nudgeJoint: (joint: number, axis: 0|1|2, delta: number) => {
-      if (!working || !working[joint]) return;
+      if (!working || !working[joint] || isLocked(selection, joint)) return;
       checkpoint(`nudge ${jointNames[joint] ?? joint}`, true);
       working[joint][axis] = (working[joint][axis] || 0) + delta;
       if (keys.has(frame)) keys.set(frame, clonePose(working));
       show();
     },
     setJoint: (joint: number, axis: 0|1|2, value: number) => {
-      if (!working || !working[joint] || !Number.isFinite(value)) return;
+      if (!working || !working[joint] || !Number.isFinite(value) || isLocked(selection, joint)) return;
       checkpoint(`set ${jointNames[joint] ?? joint}`, true);
       working[joint][axis] = value;
       if (keys.has(frame)) keys.set(frame, clonePose(working));
@@ -639,9 +648,20 @@ export function createStage(): Stage {
       restoreHistory(e);
       return e.label;
     },
-    selected: () => sel,
-    selectJoint: (j) => { sel = j; show(); },
+    selected: () => selNow(),
+    selectJoint: (j) => { selection = pick(selection, j); show(); },
+    toggleJoint: (j) => { selection = pick(selection, j, true); show(); },
+    // Legacy toggleLock: every target locked unlocks them, otherwise all lock.
+    toggleLocks: () => {
+      if (!selection.targets.length) return "select a joint first";
+      const on = !selection.targets.every((j) => isLocked(selection, j));
+      selection = toggleLocks(selection);
+      const n = selection.targets.length;
+      return `${on ? "locked" : "unlocked"} ${n} joint${n === 1 ? "" : "s"}`;
+    },
+    lockedJoints: () => selection.locks.slice(),
     smoothSelected: () => {
+      const sel = selNow();
       if (sel < 0) return "select a joint first";
       if (keys.size < 7) return "smooth needs 7 keys · add keyframes";
       const sorted = [...keys.keys()].sort((a, b) => a - b);
@@ -655,6 +675,7 @@ export function createStage(): Stage {
       return `smoothed ${jointNames[sel] ?? sel} · ${r.moved} points`;
     },
     plantSelected: () => {
+      const sel = selNow();
       if (sel < 0) return "select a joint first";
       const lo = loopRange ? loopRange[0] : 0;
       const hi = loopRange ? loopRange[1] : getTotal() - 1;
