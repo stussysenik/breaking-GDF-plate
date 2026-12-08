@@ -153,7 +153,54 @@ export function createStage(): Stage {
         new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.45, metalness: 0.04 }),
       );
       joint.position.set(p[0], p[1], p[2]);
+      joint.userData.j = i;
       target.add(joint);
+    }
+  }
+
+  let dragJ = -1;
+  let lastX = 0;
+  let lastY = 0;
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  function pickJoint(ev: PointerEvent): number {
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((ev.clientX - r.left) / Math.max(1, r.width)) * 2 - 1, -((ev.clientY - r.top) / Math.max(1, r.height)) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    for (const hit of ray.intersectObjects(figure.children, true)) {
+      const j = hit.object.userData?.j;
+      if (typeof j === "number") return j;
+    }
+    return -1;
+  }
+  function onPointerDown(ev: PointerEvent) {
+    const j = pickJoint(ev);
+    if (j < 0) return;
+    dragJ = j;
+    lastX = ev.clientX;
+    lastY = ev.clientY;
+    renderer.domElement.setPointerCapture(ev.pointerId);
+  }
+  function onPointerMove(ev: PointerEvent) {
+    if (dragJ < 0 || !working || !working[dragJ]) return;
+    const p = working[dragJ];
+    const h = Math.max(1, renderer.domElement.clientHeight);
+    const dist = camera.position.distanceTo(new THREE.Vector3(p[0], p[1], p[2]));
+    const wpp = (2 * Math.tan((camera.fov * Math.PI) / 360) * dist) / h;
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    const dx = (ev.clientX - lastX) * wpp;
+    const dy = -(ev.clientY - lastY) * wpp;
+    lastX = ev.clientX;
+    lastY = ev.clientY;
+    for (let a = 0; a < 3; a++) p[a] = (p[a] || 0) + right.getComponent(a) * dx + up.getComponent(a) * dy;
+    if (keys.has(frame)) keys.set(frame, clonePose(working));
+    show();
+  }
+  function onPointerUp(ev: PointerEvent) {
+    if (dragJ >= 0) {
+      dragJ = -1;
+      if (renderer.domElement.hasPointerCapture(ev.pointerId)) renderer.domElement.releasePointerCapture(ev.pointerId);
     }
   }
 
@@ -170,7 +217,7 @@ export function createStage(): Stage {
     const fps = rec?.fps ?? 30;
     if (!last) last = ts;
     const dt = ts - last;
-    if (dt >= 1000 / fps) {
+    if (dt >= 1000 / fps && dragJ < 0) {
       last = ts;
       const total = getTotal();
       frame = total > 1 ? (frame + 1) % total : 0;
@@ -200,6 +247,10 @@ export function createStage(): Stage {
       drawDeck();
       resize();
       show();
+      renderer.domElement.addEventListener("pointerdown", onPointerDown);
+      renderer.domElement.addEventListener("pointermove", onPointerMove);
+      renderer.domElement.addEventListener("pointerup", onPointerUp);
+      renderer.domElement.addEventListener("pointercancel", onPointerUp);
       window.addEventListener("resize", resize);
     },
     load(b, id) { bundle = b; rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null; frame = 0; last = 0; keys.clear(); drawDeck(); refreshWorking(); if (working) keys.set(0, clonePose(working)); show(); },
@@ -258,6 +309,15 @@ export function createStage(): Stage {
       show();
       return keys.size;
     },
-    destroy() { this.pause(); window.removeEventListener("resize", resize); renderer.dispose(); host = null; },
+    destroy() {
+      this.pause();
+      window.removeEventListener("resize", resize);
+      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+      renderer.domElement.removeEventListener("pointermove", onPointerMove);
+      renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      renderer.domElement.removeEventListener("pointercancel", onPointerUp);
+      renderer.dispose();
+      host = null;
+    },
   };
 }

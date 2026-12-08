@@ -360,7 +360,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="block">
           <h2>Keyframe authoring</h2>
-          <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose. Keys: Space play · ←/→ step · K add key.</div>
+          <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose. Keys: Space play · ←/→ step · K add key · drag a joint in 3D to pose.</div>
           <div class="muted" style="margin-top:8px">State: <span class="tabular">{{ playing ? 'playing' : (evalState==='running' ? 'evaluatingPhysics' : 'idle/scrub') }}</span> (XState)</div>
           <div class="muted" style="margin-top:4px">Evaluate: <span class="tabular">{{ evalState }}</span> <span v-if="evalNote">· {{ evalNote }}</span></div>
           <div class="muted" style="margin-top:8px">Keys:</div>
