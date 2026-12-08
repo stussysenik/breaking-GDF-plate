@@ -1447,3 +1447,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `frames.ts`: `shiftRegion(region, f, d)` is legacy's handle shift — insert moves handles at or after the frame, cut moves only those strictly after it
 - `stage.ts`: `insertFrame` and `cutFrame` shift the region after transforming the keys
 - Headless 13/13; typecheck, build and build-storybook pass
+
+## 2026-12-08 — Studio 5.27: per-joint numeric apply
+
+- `joints.ts`: `jointDelta(current, want)` is legacy japply's arithmetic; it refuses non-finite input and returns null when nothing would change, so a no-op never pushes an undo step
+- `App.vue`: x/y/z number inputs follow the selected joint and frame; Apply is one checkpointed edit
+- Headless 12/12; typecheck, build and build-storybook pass

@@ -14,6 +14,7 @@ import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/work
 import { VIEW_PRESETS, type ViewName } from "./engine/views";
 import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
+import { jointDelta } from "./engine/joints";
 import { editsMatchJoints, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
 import { intake, isTextIntake } from "./engine/intake";
 import CopCanvas from "./components/CopCanvas.vue";
@@ -470,6 +471,22 @@ function setJoint(axis: 0|1|2, value: number) {
   actor.send({ type: "COMMIT_KEYFRAME" });
   syncTransport();
 }
+// Legacy japply: the x/y/z inputs set one joint at once, as one undo step.
+const jointWant = ref<number[]>([0, 0, 0]);
+const jointNote = ref("");
+watch([joint, frame], () => {
+  const p = poseNow.value?.[joint.value];
+  jointWant.value = [p?.[0] ?? 0, p?.[1] ?? 0, p?.[2] ?? 0];
+});
+function applyJoint() {
+  const d = jointDelta(stage.pose()?.[joint.value], jointWant.value);
+  if (!d) { jointNote.value = "nothing to apply · same value or not a number"; return; }
+  actor.send({ type: "EDIT_KEYFRAME" });
+  stage.applyPose([[joint.value, d]]);
+  actor.send({ type: "COMMIT_KEYFRAME" });
+  syncTransport();
+  jointNote.value = `applied Δ ${d.map((v) => v.toFixed(1)).join(", ")}`;
+}
 function nudge(axis: 0|1|2, delta: number) {
   actor.send({ type: "EDIT_KEYFRAME" });
   stage.nudgeJoint(joint.value, axis, delta);
@@ -631,6 +648,11 @@ onBeforeUnmount(() => {
               <span class="muted tabular" style="width:14px">{{ ax }}</span>
               <input type="range" min="-1200" max="1200" step="1" :value="poseNow?.[joint]?.[ai] ?? 0" style="flex:1" @input="setJoint(ai as 0|1|2, Number(($event.target as HTMLInputElement).value))" />
               <span class="tabular" style="width:56px;text-align:right">{{ Math.round(poseNow?.[joint]?.[ai] ?? 0) }} mm</span>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <input v-for="(ax, ai) in ['X','Y','Z']" :key="'n'+ax" v-model.number="jointWant[ai]" type="number" step="1" :aria-label="`${ax} target`" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" />
+              <button class="cmd" @click="applyJoint">Apply</button>
+              <span class="muted">{{ jointNote }}</span>
             </div>
             <div class="muted">Nudge joint 10mm (local edit, XState edit/commit). No solver run.</div>
           </div>
