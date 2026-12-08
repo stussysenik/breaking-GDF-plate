@@ -8,6 +8,7 @@ import { transportMachine } from "./machines/transport";
 import { loadBundle, loadRig } from "./engine/load";
 import { solveRecord } from "./engine/evaluate";
 import { autosaveSketch, clearAutosave, parseSketch, restoreSketch, type Sketch } from "./engine/sketch";
+import { intake, isTextIntake } from "./engine/intake";
 import CopCanvas from "./components/CopCanvas.vue";
 import SupportPolygon from "./components/SupportPolygon.vue";
 import ForceGrid from "./components/ForceGrid.vue";
@@ -40,6 +41,8 @@ const deckEl = ref<HTMLElement | null>(null);
 const joint = ref(9);
 const poseNow = ref<number[][] | null>(null);
 const savedSketch = ref<Sketch | null>(null);
+const dropActive = ref(false);
+const importedBundle = ref(false);
 const joints = computed(() => rig.value?.joints ?? []);
 
 const keyframes = ref<number[]>([0]);
@@ -180,16 +183,48 @@ async function evaluatePhysics() {
     }),
   );
 }
+function applyBundle(b: Bundle, id?: string) {
+  bundle.value = b;
+  selectedId.value = id ?? b.records[0]?.id ?? "";
+  stage.load(b, selectedId.value);
+  syncTransport();
+}
+async function handleFile(f: File) {
+  const r = intake(f.name, isTextIntake(f.name) ? await f.text() : undefined, f.size);
+  importName.value = f.name;
+  importKind.value = r.label;
+  importProv.value = r.provenance;
+  importNote.value = r.note;
+  if (r.sketch) {
+    const n = stage.importKeys(r.sketch.keys);
+    keyframes.value = stage.keyframes();
+    importNote.value = `Sketch: ${n} keys imported from ${r.sketch.name ?? r.sketch.record ?? f.name}. Keys only; no physics was run.`;
+    syncTransport();
+  } else if (r.bundle) {
+    applyBundle(r.bundle);
+    importedBundle.value = true;
+  }
+}
 function onImportFile(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0];
-  if (!f) return;
-  const ext = (f.name.split(".").pop() || "").toLowerCase();
-  importName.value = f.name;
-  if (["mp4","mov","webm","m4v","avi"].includes(ext)) { importKind.value = "2D video"; importProv.value = "2D lift (unverified)"; importNote.value = "No 3D lift executed. Honest: import only."; }
-  else if (["json","csv"].includes(ext)) { importKind.value = "2D keypoints/data"; importProv.value = "2D lift (unverified)"; importNote.value = "No 3D lift executed. Honest: import only."; }
-  else if (ext === "bvh") { importKind.value = "3D mocap (BVH)"; importProv.value = "CMU/3D mocap source"; importNote.value = "BVH detected. Load via existing bf/mocap pipeline; no fake conversion here."; }
-  else if (ext === "npz") { importKind.value = "3D/array (NPZ)"; importProv.value = "record source file"; importNote.value = "NPZ detected. Load via bf pipeline; no fake conversion here."; }
-  else { importKind.value = "unknown"; importProv.value = "unknown"; importNote.value = "No automatic import/lift run."; }
+  if (f) void handleFile(f);
+}
+function onDrop(e: DragEvent) {
+  dropActive.value = false;
+  const f = e.dataTransfer?.files?.[0];
+  if (f) void handleFile(f);
+}
+async function restoreLibrary() {
+  await Effect.runPromise(
+    Effect.match(loadBundle(), {
+      onFailure: (e) => { err.value = e.message; },
+      onSuccess: (b) => {
+        applyBundle(b);
+        importedBundle.value = false;
+        importNote.value = "Session library restored from the gateway.";
+      },
+    }),
+  );
 }
 const timelineMarks = computed(() => {
   const r = selected.value as any;
@@ -284,12 +319,7 @@ onMounted(async () => {
   await Effect.runPromise(
     Effect.match(loadBundle(), {
       onFailure: (e) => { err.value = e.message; },
-      onSuccess: (b) => {
-        bundle.value = b;
-        selectedId.value = b.records[0]?.id ?? "";
-        stage.load(b, selectedId.value);
-        syncTransport();
-      },
+      onSuccess: (b) => applyBundle(b),
     }),
   );
   await Effect.runPromise(
@@ -566,13 +596,20 @@ onBeforeUnmount(() => {
       <div class="block">
         <h2>2D → 3D import</h2>
         <div class="muted" style="margin-bottom:10px">Real file intake only. No fake lift. 2D sources stay labeled 2D lift (unverified) until solved/validated.</div>
-        <input type="file" accept="video/*,.json,.csv,.npz,.bvh" @change="onImportFile" />
+        <div class="dropzone" :data-active="dropActive" @dragover.prevent="dropActive = true" @dragleave="dropActive = false" @drop.prevent="onDrop">
+          <input type="file" accept="video/*,.json,.csv,.npz,.bvh" @change="onImportFile" />
+          <span class="muted">or drop a file here</span>
+        </div>
         <div class="kv" style="margin-top:10px">
           <span>File</span><span>{{ importName || '—' }}</span>
           <span>Kind</span><span>{{ importKind || '—' }}</span>
           <span>Provenance</span><span>{{ importProv || '—' }}</span>
         </div>
         <div class="muted" style="margin-top:8px">{{ importNote }}</div>
+        <div v-if="importedBundle" style="display:flex;gap:6px;margin-top:10px">
+          <button class="cmd" @click="view = 'studio'">Open in Studio</button>
+          <button class="cmd" @click="restoreLibrary">Restore session library</button>
+        </div>
       </div>
     </main>
 

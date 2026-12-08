@@ -1212,3 +1212,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - The deck's friction limit is computed once in `App.vue` (`frictionLimit`) and passed to the marker strip, the μ chart and the μ readout, so they cannot disagree
 - Hardcoded amber `#f1c21b` replaced by the existing `--color-warn` token in both marker strips; timeline marks gained a per-mark hover title naming the frame and the reason
 - Verified headlessly: 13-case bun run (strict equality, record limit wins, NaN sample, zero/empty/negative-cancelling force, missing tile, both kinds, index) → 13/13 passed; typecheck, vite build, Storybook build pass
+
+## 2026-12-08 — Import intake, content first
+
+- `apps/studio/src/engine/intake.ts` (new) classifies a file by its content when text is available, extension only for binary: a JSON sketch goes through `parseSketch`, a bundle or single record loads into the stage, a BVH file is named as 3D mocap source without conversion, and video/CSV/NPZ stay labeled 2D lift (unverified) or no-conversion
+- The Import view gained a drop zone and metadata table (File, Kind, Provenance); an imported bundle replaces the session library on the stage and offers Open in Studio plus Restore session library, so the swap is reversible
+- Single records are wrapped as a one-entry bundle exactly like the legacy player; junk entries inside a `records` array are filtered and an all-junk file loads nothing
+- Verified headlessly: 18-case bun run (valid/invalid sketch, bundle, single record, record array, junk filtering, BVH by content, CSV, video, NPZ size, corrupt/unknown/unread JSON, unknown ext, text ext set, no 3D claim for 2D) → 18/18 passed; typecheck, vite build, Storybook build pass

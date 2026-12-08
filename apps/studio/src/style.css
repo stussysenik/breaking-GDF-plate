@@ -72,3 +72,5 @@ code { font-family: var(--mono); font-size: 11px; }
 .keychip[data-current="true"] .cmd { background: var(--blue); color: var(--bg); }
 .keychip .cmd { border: 0; border-radius: 0; }
 .keychip .keydel { border-left: 1px solid var(--line); padding: 5px 7px; color: var(--muted); }
+.dropzone { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px dashed var(--line); border-radius: var(--r2); background: var(--bg); }
+.dropzone[data-active="true"] { border-color: var(--blue); background: var(--surface); }

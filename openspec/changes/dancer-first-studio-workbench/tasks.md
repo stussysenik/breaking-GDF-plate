@@ -52,5 +52,6 @@
 - [ ] 5.2 Owner visual verdict on the mannequin/GUI (owner gate; screenshots live in `docs/reports/2026-12-07-status/`)
 - [ ] 5.3 Port remaining legacy parity from `apps/web/index.html` (full pose-edit/IK workflow, live 3D deck canvas, force-vector/marker visuals, richer Import/Rig flows)
   - [x] support-polygon half of the marker visuals: contact hull + mass-weighted COM projected to the deck, margin readout, on the live record keypoints (`48b1d2b`, wired in `50426f2`)
+  - [x] richer Import flow: drag-and-drop plus content-first intake (`intake.ts`) that loads real bundles/records into the stage, imports validated sketches, and labels BVH/2D/NPZ honestly with no fake lift; imported bundles are reversible via Restore session library
   - evidence: headless case run 15/15 (hull, segment clamp, mass-weighted COM, inside/outside margin, airborne, degenerate hulls)
   - [x] live 3D deck canvas: Deck view mounts the shared stage (one WebGL context moved between containers, keyframes survive navigation) with play/step controls
