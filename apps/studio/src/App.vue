@@ -14,6 +14,7 @@ import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/work
 import { VIEW_PRESETS, type ViewName } from "./engine/views";
 import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
+import { shortcutFor } from "./engine/shortcuts";
 import { jointDelta } from "./engine/joints";
 import { editsMatchJoints, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
 import { intake, isTextIntake } from "./engine/intake";
@@ -542,15 +543,33 @@ onMounted(async () => {
   window.addEventListener("keydown", onKey);
 });
 
+// Legacy Home/End: jump to the region bounds when a region is set, else the ends.
+function goEdge(edge: "first" | "last") {
+  const has = regionA.value !== null && regionB.value !== null;
+  const lo = has ? Math.min(regionA.value!, regionB.value!) : 0;
+  const hi = has ? Math.max(regionA.value!, regionB.value!) : stage.getTotal() - 1;
+  stage.pause();
+  stage.setFrame(edge === "first" ? lo : hi);
+  syncTransport();
+}
 function onKey(e: KeyboardEvent) {
   const t = e.target as HTMLElement | null;
   if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
-  if (e.code === "Space") { e.preventDefault(); playPause(); }
-  else if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
-  else if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
-  else if (e.key === "k" || e.key === "K") addKey();
-  else if ((e.metaKey || e.ctrlKey) && (e.key === "z" || e.key === "Z")) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
-  else if ((e.metaKey || e.ctrlKey) && (e.key === "y" || e.key === "Y")) { e.preventDefault(); redo(); }
+  const it = shortcutFor(e.key, { meta: e.metaKey, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey });
+  if (!it) return;
+  if (it.type === "undo") { e.preventDefault(); undo(); }
+  else if (it.type === "redo") { e.preventDefault(); redo(); }
+  else if (it.type === "play") { e.preventDefault(); playPause(); }
+  else if (it.type === "frame") { e.preventDefault(); step(it.dir * it.step); }
+  else if (it.type === "bound") { e.preventDefault(); goEdge(it.edge); }
+  else if (it.type === "region") setRegion(it.handle);
+  else if (it.type === "clearRegion") clearRegion();
+  else if (it.type === "stepKey") stepToKey(it.dir);
+  else if (it.type === "nudge") { e.preventDefault(); if (stage.selectedJoints().length) nudge(it.axis, it.delta * 10); }
+  else if (it.type === "key") addKey();
+  else if (it.type === "mirror") mirrorPose();
+  else if (it.type === "sym") toggleSym();
+  else if (it.type === "lock") toggleLock();
 }
 
 // One WebGL stage, moved between view containers; never reloaded, so keyframes survive navigation.

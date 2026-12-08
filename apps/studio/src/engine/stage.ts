@@ -72,6 +72,7 @@ export type Stage = {
   toggleJoint: (j: number) => void;
   toggleLocks: () => string;
   lockedJoints: () => number[];
+  selectedJoints: () => number[];
   setCurve: (name: CurveName | null) => string;
   curveOf: (j: number) => CurveName | undefined;
   smoothSelected: () => string;
@@ -898,6 +899,7 @@ export function createStage(): Stage {
       return `${on ? "locked" : "unlocked"} ${n} joint${n === 1 ? "" : "s"}`;
     },
     lockedJoints: () => selection.locks.slice(),
+    selectedJoints: () => [...selection.targets],
     // Legacy curveFor: smooth is the default and clears the entry.
     setCurve: (name) => {
       if (!selection.targets.length) return "select a joint first";
