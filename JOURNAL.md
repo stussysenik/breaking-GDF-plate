@@ -1159,3 +1159,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 ## 2026-12-08 — Git discipline rule added
 
 - Added `## 24. Git discipline (project rule)` to `AGENTS.md`: use git often (small checkpoints); before any major file re-structuring/reorganization require `git status` check, checkpoint unrelated WIP (or branch), do steps with three-word commits, never a huge uncommitted restructure, then verify with `git status`/`git diff --stat`. Mandatory in-repo.
+
+## 2026-12-08 — Studio: solve wiring, keyframe tween/mirror, timeline marks
+
+- Studio Evaluate now calls the real bf `/solve` through the Hono gateway (`solveRecord` in `apps/studio/src/engine/evaluate.ts`), summarizes record/frames/Gate 1 honestly, loads the returned bundle into the stage (`8be1740`)
+- Keyframe authoring: tween between stored keys, reset pose (`ecc6598`), mirror across X with L/R joint relabel, copy/paste key (`d932b55`)
+- Timeline shows derived per-frame issue ticks (mu_req > mu, zero-support) from the real record series (`549e46e`); Toprock has 0 of each, so the marks stay empty rather than invented
+- Verified headlessly: `pnpm --filter @breakfloor/studio typecheck` passes; `solveRecord("Toprock", 70, 175)` returns `Toprock · 120 frames · Gate 1 PASS`
