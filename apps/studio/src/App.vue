@@ -24,6 +24,8 @@ const total = ref(0);
 const playing = ref(false);
 const evalState = ref<"idle"|"running"|"done">("idle");
 const stageEl = ref<HTMLElement | null>(null);
+const joint = ref(9);
+const joints = ["pelvis","chest","neck","head","L shoulder","L elbow","L hand","R shoulder","R elbow","R hand","L hip","L knee","L foot","R hip","R knee","R foot"];
 
 const keyframes = ref<number[]>([0]);
 const stage = createStage();
@@ -133,6 +135,12 @@ function evaluatePhysics() {
   evalState.value = "running";
   setTimeout(() => { actor.send({ type: "PHYSICS_DONE" }); evalState.value = "done"; }, 150);
 }
+function nudge(axis: 0|1|2, delta: number) {
+  actor.send({ type: "EDIT_KEYFRAME" });
+  stage.nudgeJoint(joint.value, axis, delta);
+  actor.send({ type: "COMMIT_KEYFRAME" });
+  syncTransport();
+}
 
 let poll = 0;
 onMounted(async () => {
@@ -225,6 +233,19 @@ onBeforeUnmount(() => {
             <span>Regime</span><span>{{ selected ? regime(selected) : "—" }}</span>
             <span>Frames</span><span class="tabular">{{ selected?.frames ?? "—" }}</span>
             <span>FPS</span><span class="tabular">{{ selected?.fps ?? "—" }}</span>
+          </div>
+          <div style="margin-top:10px;display:grid;gap:8px">
+            <label class="muted">Joint
+              <select v-model.number="joint" style="margin-left:8px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
+                <option v-for="(j,i) in joints" :key="i" :value="i">{{ i }} {{ j }}</option>
+              </select>
+            </label>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="cmd" @click="nudge(0,-10)">X-</button><button class="cmd" @click="nudge(0,10)">X+</button>
+              <button class="cmd" @click="nudge(1,-10)">Y-</button><button class="cmd" @click="nudge(1,10)">Y+</button>
+              <button class="cmd" @click="nudge(2,-10)">Z-</button><button class="cmd" @click="nudge(2,10)">Z+</button>
+            </div>
+            <div class="muted">Nudge joint 10mm (local edit, XState edit/commit). No solver run.</div>
           </div>
         </div>
         <div class="block">

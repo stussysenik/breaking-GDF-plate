@@ -13,6 +13,8 @@ export type Stage = {
   isPlaying: () => boolean;
   keyframes: () => number[];
   toggleKeyframe: () => void;
+  nudgeJoint: (joint: number, axis: 0 | 1 | 2, delta: number) => void;
+  pose: () => number[][] | null;
   destroy: () => void;
 };
 
@@ -182,6 +184,13 @@ export function createStage(): Stage {
     isPlaying: () => playing,
     keyframes: () => [...keys].sort((a,b)=>a-b),
     toggleKeyframe: () => { if (keys.has(frame)) keys.delete(frame); else keys.add(frame); },
+    nudgeJoint: (joint: number, axis: 0|1|2, delta: number) => {
+      const pts = kp(frame);
+      if (!pts || !pts[joint]) return;
+      pts[joint][axis] = (pts[joint][axis] || 0) + delta;
+      show();
+    },
+    pose: () => kp(frame),
     destroy() { this.pause(); window.removeEventListener("resize", resize); renderer.dispose(); host = null; },
   };
 }
