@@ -10,6 +10,7 @@ import CopCanvas from "./components/CopCanvas.vue";
 import ForceGrid from "./components/ForceGrid.vue";
 import Timeline from "./components/Timeline.vue";
 import FrameMarkers from "./components/FrameMarkers.vue";
+import MuReqChart from "./components/MuReqChart.vue";
 import type { Bundle, RecordItem } from "../../../packages/contracts/src/index";
 
 const views = ["studio", "library", "deck", "diagnostics", "import", "rig"] as const;
@@ -371,6 +372,10 @@ onBeforeUnmount(() => {
       <div class="block">
         <ForceGrid :force="(selected as any)?.force" label="Contact load · 3x3 peak tile grid (real)" />
         <div class="muted" style="margin-top:8px">Channel-space magnitude (Q0-Q3 per tile). World-force direction mapping not declared in record.</div>
+      </div>
+      <div class="block">
+        <h2>Frame series · dcop / μ_req</h2>
+        <MuReqChart :muReq="(selected as any)?.mu_req" :dcop="(selected as any)?.dcop" :friction="Number((selected as any)?.gates?.gate1?.numbers?.friction ?? 1.2)" />
       </div>
       <div class="block">
         <h2>Frame markers · support / friction</h2>
