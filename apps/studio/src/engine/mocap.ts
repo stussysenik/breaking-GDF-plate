@@ -12,6 +12,11 @@ export const MOTION_FILES = [
   "/cmu-85-14.json",
 ] as const;
 
+// AIST++ conversions live in a gitignored apps/web/aist/ (research licence), so
+// they are discovered through a manifest written beside them. No manifest means
+// no AIST data installed, not an error.
+export const AIST_MANIFEST = "/aist/index.json";
+
 type MotionFile = {
   id?: string;
   name?: string;
@@ -26,9 +31,10 @@ type MotionFile = {
 export function motionRecord(raw: unknown): RecordItem | null {
   const m = raw as MotionFile | null;
   if (!m || !Array.isArray(m.keypoints) || !m.keypoints.length) return null;
+  const label = (m.source || "").toLowerCase().includes("smpl") ? "AIST" : "CMU";
   return {
     id: m.id ?? "mocap",
-    name: m.name ? `CMU ${m.name}` : m.id,
+    name: m.name ? `${label} ${m.name}` : m.id,
     fps: m.fps,
     frames: m.frames ?? m.keypoints.length,
     keypoints: m.keypoints,
@@ -38,13 +44,30 @@ export function motionRecord(raw: unknown): RecordItem | null {
   };
 }
 
+// The manifest is local dev data, so its entries are only trusted as plain
+// file names under /aist/.
+async function aistFiles(): Promise<string[]> {
+  try {
+    const res = await fetch(AIST_MANIFEST);
+    if (!res.ok) return [];
+    const list = (await res.json()) as unknown;
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((f): f is string => typeof f === "string" && /^[\w.-]+\.json$/.test(f))
+      .map((f) => `/aist/${f}`);
+  } catch {
+    return [];
+  }
+}
+
 // A missing file is not a failure of the Studio: skip it and keep the rest.
 // The failures are returned, never swallowed, so the status area can say how
 // many clips did not load.
 export type MotionLoad = { records: RecordItem[]; failed: string[] };
 export async function loadMotion(urls: readonly string[] = MOTION_FILES): Promise<MotionLoad> {
+  const all = [...urls, ...(await aistFiles())];
   const results = await Promise.allSettled(
-    urls.map(async (url) => {
+    all.map(async (url) => {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`${url} ${res.status}`);
       return motionRecord(await res.json());
@@ -54,7 +77,7 @@ export async function loadMotion(urls: readonly string[] = MOTION_FILES): Promis
   const failed: string[] = [];
   results.forEach((r, i) => {
     if (r.status === "fulfilled" && r.value) records.push(r.value);
-    else failed.push(urls[i]);
+    else failed.push(all[i]);
   });
   return { records, failed };
 }

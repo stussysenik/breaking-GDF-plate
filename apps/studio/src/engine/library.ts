@@ -35,6 +35,7 @@ type Sourced = { source?: string };
 export function provenanceOf(r: Sourced, bundleSource?: string): string {
   const src = (r.source || bundleSource || "unknown").toLowerCase();
   if (src.includes("aist")) return "AIST++ mocap";
+  if (src.includes("smpl")) return "AIST++ mocap";
   if (src.includes("cmu") || src.includes("mocap") || src.includes("bvh")) return "CMU mocap";
   if (src.includes("lift") || src.includes("2d")) return "2D lift";
   if (src.includes("physics") || src.includes("solve")) return "Physics-solved";

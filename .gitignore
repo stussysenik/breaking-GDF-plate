@@ -8,6 +8,8 @@ __pycache__/
 
 # downloaded datasets (AIST++, LAFAN1, ...)
 .data/
+# AIST++ conversions served to the Studio (research licence, never committed)
+apps/web/aist/
 
 # local mandate copies (hardlinked to /Users/s3nik/Desktop/ULTIMATE.md/ULTIMATE.md)
 AGENTS.md

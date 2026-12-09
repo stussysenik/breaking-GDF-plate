@@ -2051,3 +2051,21 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `uv run --project packages/bf pytest packages/bf/tests -q`: 133 passed.
 - The venv at `packages/bf/.venv` has no pytest; the suite runs through
   `uv run --project packages/bf` (the pyenv shims have it too).
+
+## 2026-12-09 — AIST++ clips in the Studio
+
+- `studio-motion-sources` 2.3. Converted AIST++ motion files are copied to
+  `apps/web/aist/` (gitignored, research licence) with an `index.json`
+  manifest; `mocap.ts` reads the manifest through `/aist/` (proxied by
+  Vite to `bf serve` 8765) and appends the clips after the CMU ones, so
+  CMU stays the startup default and a fresh clone without AIST data
+  loads exactly as before.
+- Manifest entries are trusted only as plain file names
+  (`/^[\w.-]+\.json$/`), never paths.
+- `motionRecord` labels by source: `AIST <name>` for smpl captures,
+  `CMU <name>` otherwise; `provenanceOf` now maps `smpl` to `AIST++ mocap`
+  instead of showing the raw source.
+- Browser probe: `Mocap ✓ · 7 clips`, both AIST rows in the Library, the
+  gBR record opens as `AIST++ mocap` / `AIST research-only` and its
+  playhead advances on play (0% → 1.04%), no page errors.
+- `library.check.ts` 10/10; `vue-tsc` clean.

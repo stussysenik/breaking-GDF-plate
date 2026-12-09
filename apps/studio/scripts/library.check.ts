@@ -1,6 +1,6 @@
 // Headless checks for the licence chip: short label for the pill, full text
 // kept for the title. Run: bun apps/studio/scripts/library.check.ts
-import { licenseLabel, licenseOf } from "../src/engine/library";
+import { licenseLabel, licenseOf, provenanceOf } from "../src/engine/library";
 
 let checks = 0;
 function check(name: string, ok: boolean) {
@@ -13,6 +13,7 @@ const cmu = { license: "CMU Graphics Lab Motion Capture Database: free with attr
 check("cmu label", licenseLabel(cmu) === "CMU attribution");
 check("cmu full text kept", licenseOf(cmu).startsWith("CMU Graphics Lab"));
 check("aist label", licenseLabel({ license: "AIST++ research licence" }) === "AIST research-only");
+check("smpl provenance", provenanceOf({ source: "smpl" }) === "AIST++ mocap");
 check("cc-by label", licenseLabel({ license: "CC-BY-4.0" }) === "CC BY");
 check("mit label", licenseLabel({ license: "MIT" }) === "MIT");
 check("missing licence", licenseLabel({}) === "no licence");
