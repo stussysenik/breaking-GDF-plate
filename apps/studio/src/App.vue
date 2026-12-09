@@ -670,6 +670,8 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "sidebar.rail", region: "sidebar", owner: "shell", label: "Panel rail", priority: 5 },
   { id: "sidebar.pose", region: "sidebar", owner: "pose", label: "Pose controls", priority: 10 },
   { id: "sidebar.tiles", region: "sidebar", owner: "forces", label: "Tile load", priority: 20 },
+  { id: "sidebar.ghost", region: "sidebar", owner: "ghost", label: "Ghost controls", priority: 25 },
+  { id: "sidebar.stage", region: "sidebar", owner: "stage", label: "Stage display", priority: 27 },
   { id: "sidebar.authoring", region: "sidebar", owner: "authoring", label: "Keyframe authoring", priority: 30 },
   { id: "overlay.console", region: "overlay", owner: "shell", label: "Windows console", priority: 10, defaultVisible: false },
   { id: "overlay.palette", region: "overlay", owner: "shell", label: "Command palette", priority: 20, defaultVisible: false },
@@ -1287,24 +1289,9 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="stepToKey(1)">key ▶</button>
             <button v-if="keyframes.length > 1" class="cmd" @click="clearKeys">Clear keys</button>
           </div>
-          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px">
-            <span class="muted">Ghost</span>
-            <select :value="ghostId" aria-label="Reference ghost move" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @change="setGhostMove(($event.target as HTMLSelectElement).value)">
-              <option value="">none</option>
-              <option v-for="r in (bundle?.records ?? []).filter((x) => x.id !== selectedId)" :key="r.id" :value="r.id">{{ r.name || r.id }}</option>
-            </select>
-            <button class="cmd" @click="takeGhost">Take pose</button>
-            <button class="cmd" :aria-pressed="showOrig" title="Show this record's pose before your edits" @click="toggleOrig">Orig {{ showOrig ? 'on' : 'off' }}</button>
-            <label class="muted">Peels
-              <input type="range" min="0" max="8" step="1" :value="peels" style="width:90px;vertical-align:middle" @input="setPeels(Number(($event.target as HTMLInputElement).value))" />
-              <span class="tabular">{{ peels }}</span>
-            </label>
-          </div>
           <div style="display:flex;gap:12px;align-items:center;margin-top:10px">
             <label class="muted"><input type="checkbox" :checked="tween" @change="setTween" /> Tween between keys</label>
             <label class="muted"><input type="checkbox" :checked="loop" @change="setLoop" /> Loop keys</label>
-            <label class="muted" title="Dots of the interpolated path between neighbouring keys; a drag snaps onto them (t)"><input type="checkbox" :checked="trail" @change="toggleTrail" /> Trail dots</label>
-            <label class="muted" title="Four fixed projections at once (CCTV); read-only"><input type="checkbox" :checked="shown('stage.grid')" @change="toggleGrid" /> CCTV grid</label>
             <button class="cmd" @click="resetPose">Reset pose</button>
             <button class="cmd" @click="mirrorPose">Mirror</button>
             <button class="cmd" title="Mirror every key: l/r swap by name, x negated" @click="mirrorAll">Mirror all keys</button>
@@ -1351,6 +1338,30 @@ onBeforeUnmount(() => {
               <button class="cmd" :aria-label="`delete ${v.name}`" @click="removeVersion(i)">×</button>
             </div>
           </div>
+        </div>
+        <div v-if="panelShown('ghost')" class="block">
+          <h2>Ghost · onion skin</h2>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <select :value="ghostId" aria-label="Reference ghost move" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @change="setGhostMove(($event.target as HTMLSelectElement).value)">
+              <option value="">none</option>
+              <option v-for="r in (bundle?.records ?? []).filter((x) => x.id !== selectedId)" :key="r.id" :value="r.id">{{ r.name || r.id }}</option>
+            </select>
+            <button class="cmd" @click="takeGhost">Take pose</button>
+            <button class="cmd" :aria-pressed="showOrig" title="Show this record's pose before the edits" @click="toggleOrig">Orig {{ showOrig ? 'on' : 'off' }}</button>
+            <label class="muted">Peels
+              <input type="range" min="0" max="8" step="1" :value="peels" style="width:90px;vertical-align:middle" @input="setPeels(Number(($event.target as HTMLInputElement).value))" />
+              <span class="tabular">{{ peels }}</span>
+            </label>
+          </div>
+          <div class="muted" style="margin-top:8px">Reference pose under the edits · peels draw the neighbouring keys</div>
+        </div>
+        <div v-if="panelShown('stage')" class="block">
+          <h2>Stage display</h2>
+          <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+            <label class="muted" title="Dots of the interpolated path between neighbouring keys; a drag snaps onto them (t)"><input type="checkbox" :checked="trail" @change="toggleTrail" /> Trail dots</label>
+            <label class="muted" title="Four fixed projections at once (CCTV); read-only"><input type="checkbox" :checked="shown('stage.grid')" @change="toggleGrid" /> CCTV grid</label>
+          </div>
+          <div class="muted" style="margin-top:8px">What the stage draws around the figure · both are read-only views, the pose is unchanged</div>
         </div>
       </aside>
     </main>

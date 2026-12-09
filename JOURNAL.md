@@ -1935,3 +1935,14 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/scripts/panels.check.ts` 6/6; typecheck passes; browser probe
   covers swap, wrap-around, persistence and console-hide honesty, no page
   errors.
+
+## 2026-12-09 — Ghost and stage panels split out
+
+- Ghost controls (reference move, take pose, orig toggle, peels) leave the Key
+  block for `sidebar.ghost` / the Ghost tab; stage display toggles (trail
+  dots, CCTV grid) leave it for `sidebar.stage` / the Stage tab. Key keeps
+  the key list, tween/loop, pose tools, timing and workspace commands.
+- The rail is now five tabs (Body, Key, Ghost, Stage, Forces) on one 34px
+  row at 360px; each tab maps to exactly one registry element.
+- Browser probe: trail and CCTV toggles still drive the stage from Stage,
+  Key shows only Tween/Loop checkboxes, no page errors.
