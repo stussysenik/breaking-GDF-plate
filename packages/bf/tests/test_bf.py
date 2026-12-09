@@ -495,6 +495,30 @@ def test_whole_skeleton_contact_carries_joint_mass():
     assert rig.contact_mass_sum(kp, 70.0)[0] == pytest.approx(want)
 
 
+def test_contact_mass_report_is_a_subset_of_the_rig_fractions():
+    """Six-step touches with knees and hands, so the mass sum is theirs.
+
+    Toprock's four foot surfaces carry no declared mass at all - the foot is
+    declared at the ankle - so its sum stays exactly 0 kg, which is the
+    comparison the report exists to make visible.
+    """
+    kp, _ = build_combo_keypoints([get_move("Six-step")], 1750.0, 60.0)
+    rep = rig.contact_mass_report(kp, 70.0)
+    mask = rig.joint_contact_mask(kp)
+    assert np.allclose(rep["fraction"], mask @ rig.MASS_FRACTION)
+    assert rep["fraction"].max() < 1.0
+    assert {"l_hand", "r_hand", "l_knee", "r_knee"} <= set(rep["joints"])
+    knee = rig.IDX["l_knee"]
+    on = mask[:, knee]
+    assert on.any()
+    assert np.all(rep["mass_kg"][on] >= 70.0 * rig.MASS_FRACTION[knee])
+
+    top, _ = build_combo_keypoints([get_move("Toprock")], 1750.0, 60.0)
+    top_rep = rig.contact_mass_report(top, 70.0)
+    assert top_rep["fraction"].max() == 0.0
+    assert set(top_rep["joints"]) == {"l_heel", "r_heel", "l_toe", "r_toe"}
+
+
 def test_ballistic_repair_makes_a_flight_follow_gravity():
     """A flat authored flight is free fall afterwards, and nothing else moves."""
     # Toes on the deck (0 mm) for three frames, lifted (300 mm) for three, back

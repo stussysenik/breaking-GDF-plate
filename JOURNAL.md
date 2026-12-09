@@ -1797,3 +1797,14 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   contact, alpha 1 - 8/24, a 5 mm slide flags skate.
 - Browser probe: contacts canvas 2452 inked pixels, no page errors; typecheck
   and build pass.
+
+## 2026-12-09 — Contact mass report against the rig fractions
+
+- `packages/bf/src/bf/rig.py`: `contact_mass_report` returns the per-frame
+  contact mass in kg, its share of body mass, and the joints that ever touched
+  - a subset sum of `MASS_FRACTION`, never a second weight model.
+- Finding the report makes visible: heel and toe contacts add 0 kg (the foot
+  is declared at the ankle), so Toprock's four planted foot surfaces sum to
+  exactly 0; Six-step reaches 6.93 kg through knees and hands at 70 kg.
+- Test pins Six-step's fraction against `mask @ MASS_FRACTION` and the knee's
+  own fraction, and Toprock's 0 kg with all four foot joints touching.

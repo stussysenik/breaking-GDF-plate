@@ -262,6 +262,24 @@ def contact_mass_sum(keypoints: np.ndarray, mass_kg: float = 70.0) -> np.ndarray
     return contact_mass(keypoints, mass_kg).sum(axis=1)
 
 
+def contact_mass_report(keypoints: np.ndarray, mass_kg: float = 70.0) -> dict:
+    """Contact mass per frame, audited against the rig's declared fractions.
+
+    `fraction` is the share of the body mass whose joints touch, so it is a
+    subset sum of MASS_FRACTION by construction - never a second weight
+    model. `joints` names which joints ever touched in the clip: a heel or
+    toe can touch and still add no mass, because the foot's mass is declared
+    at the ankle.
+    """
+    mask = joint_contact_mask(keypoints)
+    fraction = mask @ MASS_FRACTION
+    return {
+        "mass_kg": fraction * float(mass_kg),
+        "fraction": fraction,
+        "joints": [JOINTS[i] for i in np.where(mask.any(axis=0))[0]],
+    }
+
+
 def ballistic_repair(
     keypoints: np.ndarray,
     fps: float = 60.0,
