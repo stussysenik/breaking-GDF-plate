@@ -664,7 +664,18 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "stage.peels", region: "stage", owner: "body", label: "Onion peels", priority: 30, defaultVisible: false },
   { id: "stage.grid", region: "stage", owner: "stage", label: "CCTV grid", priority: 40, defaultVisible: false },
   { id: "timeline.transport", region: "timeline", owner: "shell", label: "Transport bar", priority: 10 },
+  { id: "timeline.stepback", region: "timeline", owner: "shell", label: "Step back", priority: 11 },
+  { id: "timeline.play", region: "timeline", owner: "shell", label: "Play / pause", priority: 12 },
+  { id: "timeline.record", region: "timeline", owner: "shell", label: "Record region", priority: 13 },
+  { id: "timeline.step", region: "timeline", owner: "shell", label: "Step forward", priority: 14 },
+  { id: "timeline.addkey", region: "timeline", owner: "shell", label: "Add key", priority: 15 },
+  { id: "timeline.evaluate", region: "timeline", owner: "shell", label: "Evaluate", priority: 16 },
   { id: "timeline.timeline", region: "timeline", owner: "shell", label: "Timeline scrubber", priority: 20 },
+  { id: "timeline.playhead", region: "timeline", owner: "shell", label: "Playhead", priority: 21 },
+  { id: "timeline.keys", region: "timeline", owner: "shell", label: "Key ticks", priority: 22 },
+  { id: "timeline.beats", region: "timeline", owner: "music", label: "Beat marks", priority: 23 },
+  { id: "timeline.markers", region: "timeline", owner: "contacts", label: "Feedback markers", priority: 24 },
+  { id: "timeline.region", region: "timeline", owner: "shell", label: "Region handles", priority: 25 },
   { id: "timeline.waveform", region: "timeline", owner: "music", label: "Music waveform", priority: 30 },
   { id: "timeline.contacts", region: "timeline", owner: "contacts", label: "Contact rows", priority: 40 },
   { id: "sidebar.rail", region: "sidebar", owner: "shell", label: "Panel rail", priority: 5 },
@@ -856,9 +867,9 @@ function repeatSpan() { evalNote.value = stage.repeatSpan(); syncTransport(); }
 const regionA = ref<number | null>(null);
 const regionB = ref<number | null>(null);
 const regionNote = ref("no region");
-function setRegion(which: "a" | "b") {
-  if (which === "a") regionA.value = frame.value;
-  else regionB.value = frame.value;
+function setRegion(which: "a" | "b", at: number = frame.value) {
+  if (which === "a") regionA.value = at;
+  else regionB.value = at;
   regionNote.value = regionA.value === null || regionB.value === null
     ? `region · ${regionA.value ?? "–"}–${regionB.value ?? "–"} (set both handles)`
     : stage.setRegion(regionA.value, regionB.value);
@@ -1167,14 +1178,14 @@ onBeforeUnmount(() => {
         <div v-if="rigErr" class="err">Rig contract unavailable: {{ rigErr }} (figure draws joints without bones)</div>
         <div class="transport">
           <template v-if="shown('timeline.transport')">
-            <button class="cmd" @click="step(-1)">◀</button>
-            <button class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
-            <button class="cmd" :aria-pressed="recording" title="Record the region as WebM" @click="recordStage">{{ recording ? 'Stop' : 'Record' }}</button>
-            <button class="cmd" @click="step(1)">▶</button>
-            <button class="cmd" @click="addKey">Add key</button>
-            <button class="cmd" @click="evaluatePhysics">Evaluate</button>
+            <button v-if="shown('timeline.stepback')" class="cmd" @click="step(-1)">◀</button>
+            <button v-if="shown('timeline.play')" class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
+            <button v-if="shown('timeline.record')" class="cmd" :aria-pressed="recording" title="Record the region as WebM" @click="recordStage">{{ recording ? 'Stop' : 'Record' }}</button>
+            <button v-if="shown('timeline.step')" class="cmd" @click="step(1)">▶</button>
+            <button v-if="shown('timeline.addkey')" class="cmd" @click="addKey">Add key</button>
+            <button v-if="shown('timeline.evaluate')" class="cmd" @click="evaluatePhysics">Evaluate</button>
           </template>
-          <Timeline v-if="shown('timeline.timeline')" :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" @seek="scrubSeek" @movekey="moveKey" />
+          <Timeline v-if="shown('timeline.timeline')" :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
         </div>
         <div v-if="recordNote" class="muted">{{ recordNote }}</div>
@@ -1286,7 +1297,7 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="stepToKey(1)">key ▶</button>
             <button v-if="keyframes.length > 1" class="cmd" @click="clearKeys">Clear keys</button>
           </div>
-          <div style="display:flex;gap:12px;align-items:center;margin-top:10px">
+          <div style="display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap">
             <label class="muted"><input type="checkbox" :checked="tween" @change="setTween" /> Tween between keys</label>
             <label class="muted"><input type="checkbox" :checked="loop" @change="setLoop" /> Loop keys</label>
             <button class="cmd" @click="resetPose">Reset pose</button>

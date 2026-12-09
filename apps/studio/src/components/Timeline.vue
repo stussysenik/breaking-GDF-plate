@@ -1,13 +1,26 @@
 <script setup lang="ts">
+import { ref } from "vue";
 import type { Mark } from "../engine/feedback";
-const props = defineProps<{ frame: number; total: number; keys: number[]; marks?: Mark[]; beats?: number[] }>();
-const emit = defineEmits<{ (e: "seek", frame: number): void; (e: "movekey", from: number, to: number): void }>();
+import { useShown } from "../engine/useShown";
+const props = defineProps<{ frame: number; total: number; keys: number[]; marks?: Mark[]; beats?: number[]; regionA?: number | null; regionB?: number | null }>();
+const emit = defineEmits<{
+  (e: "seek", frame: number): void;
+  (e: "movekey", from: number, to: number): void;
+  (e: "region", which: "a" | "b", frame: number): void;
+}>();
+const shown = useShown();
+const track = ref<HTMLElement | null>(null);
 let dragging = false;
 // Legacy key drag on the marks strip: the tick under the pointer moves, the
 // rest of the strip still scrubs. One emit on release keeps it one undo step.
 let keyDrag: { from: number; to: number } | null = null;
+let handleDrag: "a" | "b" | null = null;
+const pct = (f: number) => (props.total > 1 ? (f / (props.total - 1)) * 100 : 0);
+// One frame-from-event for every drag: always measured against the track,
+// never the handle, so a captured pointer still reads the full width.
 function frameAt(ev: PointerEvent): number {
-  const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+  const r = track.value?.getBoundingClientRect();
+  if (!r) return 0;
   const t = Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width)));
   return Math.round(t * Math.max(0, props.total - 1));
 }
@@ -27,10 +40,36 @@ function onUp() {
   keyDrag = null;
   dragging = false;
 }
+function onHandleDown(ev: PointerEvent, which: "a" | "b") {
+  ev.stopPropagation();
+  handleDrag = which;
+  (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+}
+function onHandleMove(ev: PointerEvent) {
+  if (handleDrag) emit("region", handleDrag, frameAt(ev));
+}
+function onHandleUp() {
+  handleDrag = null;
+}
+const lo = () => (props.regionA == null || props.regionB == null ? null : Math.min(props.regionA, props.regionB));
+const hi = () => (props.regionA == null || props.regionB == null ? null : Math.max(props.regionA, props.regionB));
+// Arrow keys move a focused handle one frame; Home/End jump to the ends.
+function onHandleKey(ev: KeyboardEvent, which: "a" | "b") {
+  const cur = (which === "a" ? props.regionA : props.regionB) ?? 0;
+  const last = Math.max(0, props.total - 1);
+  const next: Record<string, number> = {
+    ArrowLeft: Math.max(0, cur - 1), ArrowRight: Math.min(last, cur + 1), Home: 0, End: last,
+  };
+  const to = next[ev.key];
+  if (to === undefined) return;
+  ev.preventDefault();
+  emit("region", which, to);
+}
 </script>
 
 <template>
   <div
+    ref="track"
     class="timeline"
     aria-label="Timeline"
     @pointerdown="onDown"
@@ -39,9 +78,32 @@ function onUp() {
     @pointercancel="onUp"
   >
     <div class="timeline-fill" :style="{ width: total > 1 ? ((frame/(total-1))*100)+'%' : '0%' }"></div>
-    <div v-for="k in keys" :key="k" class="timeline-key" :data-f="k" title="drag to move this key" :style="{ left: total > 1 ? ((k/(total-1))*100)+'%' : '0%' }"></div>
-    <div v-for="b in (beats || [])" :key="'b'+b" :title="`frame ${b} · beat`" :style="{ position: 'absolute', left: total > 1 ? ((b/(total-1))*100)+'%' : '0%', bottom: '0', width: '1px', height: '100%', background: 'var(--line)', opacity: 0.7 }"></div>
-    <div v-for="(m, idx) in (marks || [])" :key="'m'+idx" :title="`frame ${m.i} · ${m.kind === 'mu' ? 'mu_req > μ' : 'zero support (total force 0 N)'}`" :style="{ position: 'absolute', left: total > 1 ? ((m.i/(total-1))*100)+'%' : '0%', bottom: '0', width: '2px', height: m.kind === 'mu' ? '6px' : '4px', background: m.kind === 'mu' ? 'var(--color-accentWarm)' : 'var(--color-warn)', opacity: 0.9 }"></div>
-    <div class="timeline-playhead" :style="{ left: total > 1 ? ((frame/(total-1))*100)+'%' : '0%' }"></div>
+    <div v-if="shown('timeline.region') && lo() !== null" class="timeline-region" :style="{ left: pct(lo()!) + '%', width: (pct(hi()!) - pct(lo()!)) + '%' }"></div>
+    <template v-if="shown('timeline.keys')">
+      <div v-for="k in keys" :key="k" class="timeline-key" :data-f="k" title="drag to move this key" :style="{ left: pct(k) + '%' }"></div>
+    </template>
+    <template v-if="shown('timeline.beats')">
+      <div v-for="b in (beats || [])" :key="'b'+b" :title="`frame ${b} · beat`" :style="{ position: 'absolute', left: pct(b) + '%', bottom: '0', width: '1px', height: '100%', background: 'var(--line)', opacity: 0.7 }"></div>
+    </template>
+    <template v-if="shown('timeline.markers')">
+      <div v-for="(m, idx) in (marks || [])" :key="'m'+idx" :title="`frame ${m.i} · ${m.kind === 'mu' ? 'mu_req > μ' : 'zero support (total force 0 N)'}`" :style="{ position: 'absolute', left: pct(m.i) + '%', bottom: '0', width: '2px', height: m.kind === 'mu' ? '6px' : '4px', background: m.kind === 'mu' ? 'var(--color-accentWarm)' : 'var(--color-warn)', opacity: 0.9 }"></div>
+    </template>
+    <div v-if="shown('timeline.playhead')" class="timeline-playhead" :style="{ left: total > 1 ? ((frame/(total-1))*100)+'%' : '0%' }"></div>
+    <template v-if="shown('timeline.region')">
+      <div
+        v-if="regionA != null" class="timeline-handle" role="slider" aria-label="Region A" tabindex="0"
+        :aria-valuemin="0" :aria-valuemax="Math.max(0, total - 1)" :aria-valuenow="regionA"
+        :style="{ left: pct(regionA) + '%' }"
+        @pointerdown="onHandleDown($event, 'a')" @pointermove="onHandleMove" @pointerup="onHandleUp" @pointercancel="onHandleUp"
+        @keydown="onHandleKey($event, 'a')"
+      ></div>
+      <div
+        v-if="regionB != null" class="timeline-handle" role="slider" aria-label="Region B" tabindex="0"
+        :aria-valuemin="0" :aria-valuemax="Math.max(0, total - 1)" :aria-valuenow="regionB"
+        :style="{ left: pct(regionB) + '%' }"
+        @pointerdown="onHandleDown($event, 'b')" @pointermove="onHandleMove" @pointerup="onHandleUp" @pointercancel="onHandleUp"
+        @keydown="onHandleKey($event, 'b')"
+      ></div>
+    </template>
   </div>
 </template>

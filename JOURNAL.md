@@ -1968,3 +1968,23 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   itself (`sidebar.rail`).
 - Trail shares the Stage tab with the CCTV grid because both are read-only
   stage drawing toggles; each still has its own registry id.
+
+## 2026-12-09 — Timeline children registered
+
+- 6.2. `useShown()` (`engine/useShown.ts`) is the reactive registry read any
+  component can use; the timeline subscribes with it.
+- Registered timeline children: `timeline.playhead`, `timeline.keys`,
+  `timeline.beats`, `timeline.markers`, `timeline.region`, plus transport
+  children `timeline.stepback`, `timeline.play`, `timeline.record`,
+  `timeline.step`, `timeline.addkey`, `timeline.evaluate`. Each renders only
+  while visible, so the console can hide any one of them.
+- Region handles are real now: the A/B frames draw a span on the timeline
+  with two draggable handles (`role=slider`, arrow/Home/End keys). Dragging
+  updates the region note and the stage region live; `setRegion` takes the
+  frame from the handle instead of always the playhead.
+- Layout fixes found by the probe: `.panel-rail` wraps (six tabs overflowed
+  the 360px inspector) and the Key tools row wraps again; page width is
+  1440 at 1440 viewport with Key open.
+- Browser probe: drag B to 75% → `region 0–1225`, span 75.0153%; End on A →
+  1633; console hides playhead/key ticks/region/play button individually;
+  no page errors.
