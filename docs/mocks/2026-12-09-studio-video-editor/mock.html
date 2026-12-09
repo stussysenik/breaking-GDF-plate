@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Studio as video editor · mock</title>
+<style>
+  :root {
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+    --t-xs: 11px; --t-sm: 12px; --t-md: 14px;
+    --r0: 0px; --r1: 2px; --r2: 4px;
+    --sans: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --bg: #ffffff; --surface: #f4f4f4; --surface2: #e0e0e0;
+    --ink: #161616; --muted: #525252; --line: #d1d1d1; --hair: #e8e8e8;
+    --blue: #0f62fe; --warm: #da1e28; --run: #24a148;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.45 var(--sans); }
+  .app { display: flex; flex-direction: column; height: 100vh; }
+  .top { display: flex; align-items: center; gap: var(--s4); padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .brand .name { font-size: 15px; font-weight: 700; letter-spacing: .06em; }
+  .brand .sub { font-size: 11px; color: var(--muted); }
+  .nav { display: flex; gap: 6px; margin-left: 8px; }
+  .navbtn { border: 1px solid transparent; color: var(--muted); padding: 6px 8px; font-size: 12px; background: none; }
+  .navbtn[aria-current="true"] { color: var(--ink); border-bottom: 2px solid var(--blue); }
+  .meta { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .pill { border: 1px solid var(--line); border-radius: 999px; padding: 4px 8px; font: 11px var(--mono); color: var(--muted); background: var(--bg); }
+  button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: var(--r0); padding: 6px 10px; cursor: pointer; }
+  button:hover { border-color: var(--ink); background: var(--surface2); }
+  .cmd { padding: 5px 10px; font-size: 12px; }
+  .primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .primary:hover { background: #0353e9; border-color: #0353e9; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .tabular { font-variant-numeric: tabular-nums; font-family: var(--mono); }
+
+  .work { display: grid; grid-template-columns: minmax(0, 1fr) 344px; gap: 0; flex: 1; min-height: 0; }
+  .left { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--line); }
+  .stage-wrap { position: relative; flex: 1; min-height: 0; background: linear-gradient(180deg, var(--surface), var(--bg)); overflow: hidden; }
+  .hud { position: absolute; top: 10px; left: 10px; display: flex; gap: 6px; z-index: 1; }
+  .hud .pill { background: color-mix(in srgb, var(--bg) 85%, transparent); }
+  .hud .hot { color: var(--warm); border-color: color-mix(in srgb, var(--warm) 40%, var(--line)); }
+  .cam { position: absolute; top: 10px; right: 10px; display: flex; gap: 4px; }
+  .cam button { font-size: 11px; padding: 3px 7px; background: color-mix(in srgb, var(--bg) 85%, transparent); }
+  .cam button[aria-pressed="true"] { border-color: var(--blue); color: var(--blue); }
+  svg.stage { width: 100%; height: 100%; display: block; }
+
+  .transport { border-top: 1px solid var(--line); background: var(--surface); padding: 8px 12px; display: flex; align-items: center; gap: 8px; }
+  .transport .frame { font: 12px var(--mono); min-width: 104px; text-align: right; }
+  .timeline { border-top: 1px solid var(--line); background: var(--bg); padding: 6px 12px 10px; }
+  .ruler { position: relative; height: 18px; border-bottom: 1px solid var(--hair); margin-bottom: 2px; }
+  .ruler span { position: absolute; top: 2px; font: 10px var(--mono); color: var(--muted); transform: translateX(-50%); }
+  .ruler i { position: absolute; bottom: 0; width: 1px; height: 6px; background: var(--line); }
+  .track { position: relative; height: 26px; border-bottom: 1px solid var(--hair); }
+  .track:last-child { border-bottom: 0; }
+  .track .label { position: absolute; left: 0; top: 7px; width: 92px; font: 10px var(--mono); color: var(--muted); letter-spacing: .04em; text-transform: uppercase; z-index: 1; background: var(--bg); }
+  .lane { position: absolute; left: 96px; right: 0; top: 5px; bottom: 5px; }
+  .key { position: absolute; top: 4px; width: 9px; height: 9px; background: var(--ink); transform: rotate(45deg); }
+  .region { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--blue) 12%, transparent); border-left: 1px solid var(--blue); border-right: 1px solid var(--blue); }
+  .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--blue); z-index: 2; }
+  .playhead::before { content: ""; position: absolute; top: -4px; left: -3px; border: 4px solid transparent; border-top-color: var(--blue); }
+  .seg { position: absolute; top: 3px; height: 14px; border: 1px solid var(--line); background: var(--surface); font: 9px var(--mono); color: var(--muted); padding: 1px 4px; overflow: hidden; white-space: nowrap; }
+  .seg.rec { border-color: var(--blue); color: var(--blue); }
+  .wave { position: absolute; inset: 3px 0; display: flex; align-items: center; gap: 1px; }
+  .wave i { width: 2px; background: var(--line); }
+
+  .inspector { overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .block { border: 1px solid var(--line); background: var(--surface); padding: 10px; }
+  .block h2 { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .kv { display: grid; grid-template-columns: 96px 1fr; gap: 4px 8px; font-size: 12px; }
+  .kv span:nth-child(odd) { color: var(--muted); }
+  .slider { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  .slider .ax { width: 12px; font: 11px var(--mono); color: var(--muted); }
+  .bar { position: relative; flex: 1; height: 4px; background: var(--surface2); }
+  .bar b { position: absolute; top: -3px; width: 10px; height: 10px; background: var(--ink); }
+  .slider .val { width: 58px; text-align: right; font: 11px var(--mono); }
+  .rowline { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--hair); font-size: 12px; }
+  .rowline:last-child { border-bottom: 0; }
+  .rowline .f { font: 11px var(--mono); color: var(--muted); width: 34px; }
+  .rowline .j { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rowline.cur { background: color-mix(in srgb, var(--blue) 8%, transparent); }
+  .rowline button { padding: 2px 6px; font-size: 11px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .tile { border: 1px solid var(--hair); background: var(--bg); padding: 5px 6px; min-height: 40px; }
+  .tile .k { font: 9px var(--mono); color: var(--muted); }
+  .tile .v { font: 11px var(--mono); margin-top: 4px; }
+  .tile.hot { border-color: var(--warm); }
+  .status { border-top: 1px solid var(--line); background: var(--surface); padding: 4px 12px; display: flex; gap: 14px; font: 11px var(--mono); color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><div class="name">BREAKFLOOR</div><div class="sub">Move Workbench</div></div>
+    <nav class="nav"><button class="navbtn" aria-current="true">Studio</button><button class="navbtn">Library</button><button class="navbtn">Deck</button><button class="navbtn">Diagnostics</button><button class="navbtn">Import</button><button class="navbtn">Rig</button></nav>
+    <div class="meta">
+      <span class="pill">Arm wave 1</span>
+      <span class="pill">authored</span>
+      <span class="pill">60 fps · 25 joints</span>
+      <button class="cmd">Export recipe</button>
+      <button class="cmd primary">Export video</button>
+    </div>
+  </header>
+
+  <div class="work">
+    <div class="left">
+      <div class="stage-wrap">
+        <div class="hud">
+          <span class="pill">frame 32 / 59</span>
+          <span class="pill">0.53 s</span>
+          <span class="pill hot">MOTION · no physics</span>
+        </div>
+        <div class="cam">
+          <button aria-pressed="false">Front</button><button aria-pressed="true">3⁄4</button><button aria-pressed="false">Side</button><button aria-pressed="false">Top</button>
+        </div>
+        <svg class="stage" viewBox="0 0 720 400" preserveAspectRatio="xMidYMid meet" role="img" aria-label="3D stage with figure, ghost and trail">
+          <!-- deck -->
+          <g stroke="#d1d1d1" fill="none">
+            <ellipse cx="360" cy="330" rx="290" ry="64" />
+            <ellipse cx="360" cy="330" rx="200" ry="44" />
+            <ellipse cx="360" cy="330" rx="110" ry="24" />
+            <line x1="70" y1="330" x2="650" y2="330" />
+            <line x1="160" y1="286" x2="560" y2="286" />
+            <line x1="250" y1="306" x2="470" y2="306" />
+          </g>
+          <!-- ghost (previous key, dashed) -->
+          <g stroke="#a8a8a8" stroke-width="2" stroke-dasharray="4 4" fill="none" opacity=".7" transform="translate(-70,-8)">
+            <circle cx="360" cy="196" r="15" />
+            <path d="M360 211 L372 250 L392 286 M372 250 L346 282 M372 250 L404 276" />
+          </g>
+          <!-- trail dots: path of l_hand from key to key -->
+          <g fill="#0f62fe" opacity=".85">
+            <circle cx="300" cy="270" r="2.5" /><circle cx="311" cy="264" r="2.5" /><circle cx="322" cy="258" r="2.5" />
+            <circle cx="333" cy="253" r="2.5" /><circle cx="344" cy="248" r="2.5" /><circle cx="355" cy="244" r="2.5" />
+            <circle cx="366" cy="241" r="2.5" /><circle cx="377" cy="238" r="2.5" /><circle cx="388" cy="236" r="2.5" />
+          </g>
+          <!-- figure: freeze -->
+          <g stroke="#161616" stroke-width="4" stroke-linecap="round" fill="none">
+            <circle cx="292" cy="232" r="16" fill="#161616" stroke="none" />
+            <path d="M304 222 L322 206 L344 188" />
+            <path d="M288 216 L270 246 L258 292" />
+            <path d="M330 200 L356 224 L372 292" />
+            <path d="M344 188 L368 172 M344 188 L380 196" />
+            <path d="M368 172 L392 146 L414 126" />
+            <path d="M380 196 L398 170 L418 160" />
+          </g>
+          <!-- selected joint halo -->
+          <circle cx="270" cy="246" r="8" fill="none" stroke="#0f62fe" stroke-width="2" />
+          <!-- next-key ghost dot for the arm -->
+          <circle cx="258" cy="292" r="3" fill="#da1e28" />
+        </svg>
+      </div>
+
+      <div class="transport">
+        <button class="cmd">⏮</button><button class="cmd">◀</button><button class="cmd">Play</button><button class="cmd">▶</button><button class="cmd">⏭</button>
+        <button class="cmd">Add key</button>
+        <span class="muted">loop</span><span class="muted">1×</span>
+        <span class="muted">region 8–32 · repeat</span>
+        <span style="flex:1"></span>
+        <span class="frame tabular">32 / 59 · 0.53 s</span>
+      </div>
+
+      <div class="timeline">
+        <div class="ruler">
+          <span style="left:0%">0</span><span style="left:16.7%">10</span><span style="left:33.3%">20</span><span style="left:50%">30</span><span style="left:66.7%">40</span><span style="left:83.3%">50</span>
+          <i style="left:16.7%"></i><i style="left:33.3%"></i><i style="left:50%"></i><i style="left:66.7%"></i><i style="left:83.3%"></i>
+        </div>
+        <div class="track"><span class="label">Pose keys</span><div class="lane">
+          <div class="region" style="left:13.6%;width:40.7%"></div>
+          <div class="key" style="left:0%"></div><div class="key" style="left:13.6%"></div><div class="key" style="left:27.3%"></div><div class="key" style="left:40.9%"></div><div class="key" style="left:54.5%"></div><div class="key" style="left:68.2%"></div>
+        </div></div>
+        <div class="track"><span class="label">Recipe</span><div class="lane">
+          <div class="seg rec" style="left:0%;width:13.6%">wave · f0 · 3 joints</div>
+          <div class="seg" style="left:13.6%;width:13.6%">f8 · l_elbow</div>
+          <div class="seg" style="left:27.3%;width:13.6%">f16 · 2 joints</div>
+          <div class="seg" style="left:40.9%;width:13.6%">f24 · 2 joints</div>
+          <div class="seg" style="left:54.5%;width:13.6%">f32 · 3 joints</div>
+          <div class="seg" style="left:68.2%;width:13.6%">f40 · 3 joints</div>
+        </div></div>
+        <div class="track"><span class="label">Music</span><div class="lane"><div class="wave">
+          <i style="height:30%"></i><i style="height:70%"></i><i style="height:45%"></i><i style="height:90%"></i><i style="height:55%"></i><i style="height:35%"></i><i style="height:80%"></i><i style="height:60%"></i><i style="height:25%"></i><i style="height:75%"></i><i style="height:50%"></i><i style="height:85%"></i><i style="height:40%"></i><i style="height:65%"></i><i style="height:30%"></i><i style="height:95%"></i><i style="height:45%"></i><i style="height:70%"></i><i style="height:35%"></i><i style="height:60%"></i><i style="height:80%"></i><i style="height:50%"></i><i style="height:25%"></i><i style="height:65%"></i><i style="height:90%"></i><i style="height:40%"></i><i style="height:75%"></i><i style="height:55%"></i>
+        </div></div></div>
+        <div class="playhead" style="left:calc(96px + (100% - 96px) * 0.545)"></div>
+      </div>
+    </div>
+
+    <aside class="inspector">
+      <div class="block">
+        <h2>Pose · l_elbow</h2>
+        <div class="kv"><span>Record</span><span>Arm wave 1</span><span>Licence</span><span>CC-BY-4.0</span><span>Regime</span><span>authored</span><span>Frame</span><span class="tabular">32 / 59</span></div>
+        <div class="slider"><span class="ax">X</span><span class="bar"><b style="left:62%"></b></span><span class="val">352 mm</span></div>
+        <div class="slider"><span class="ax">Y</span><span class="bar"><b style="left:50%"></b></span><span class="val">0 mm</span></div>
+        <div class="slider"><span class="ax">Z</span><span class="bar"><b style="left:58%"></b></span><span class="val">1090 mm</span></div>
+        <div style="display:flex;gap:4px;margin-top:8px;flex-wrap:wrap">
+          <button class="cmd">Lock</button><button class="cmd">Mirror</button><button class="cmd">Sym on</button><button class="cmd">Plant</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <h2>Recipe · Arm wave</h2>
+        <div class="rowline cur"><span class="f">f32</span><span class="j">l_elbow, l_wrist, l_hand</span><button>Go</button><button>Update</button></div>
+        <div class="rowline"><span class="f">f24</span><span class="j">l_wrist, l_hand</span><button>Go</button><button>Update</button></div>
+        <div class="rowline"><span class="f">f16</span><span class="j">l_elbow, l_wrist</span><button>Go</button><button>Update</button></div>
+        <div class="rowline"><span class="f">f8</span><span class="j">l_elbow</span><button>Go</button><button>Update</button></div>
+        <div style="display:flex;gap:4px;margin-top:8px;flex-wrap:wrap">
+          <button class="cmd">Add key</button><button class="cmd">Remove</button><button class="cmd primary">Apply</button><button class="cmd">Save recipe</button><button class="cmd">Detach</button>
+        </div>
+        <div class="muted" style="margin-top:6px">Apply keeps the old move as a version</div>
+      </div>
+
+      <div class="block">
+        <h2>Load · 3×3 · N</h2>
+        <div class="tiles">
+          <div class="tile"><div class="k">T00</div><div class="v">0</div></div><div class="tile"><div class="k">T01</div><div class="v">0</div></div><div class="tile"><div class="k">T02</div><div class="v">0</div></div>
+          <div class="tile"><div class="k">T03</div><div class="v">0</div></div><div class="tile"><div class="k">T04</div><div class="v">45</div></div><div class="tile"><div class="k">T05</div><div class="v">8</div></div>
+          <div class="tile"><div class="k">T06</div><div class="v">0</div></div><div class="tile hot"><div class="k">T07</div><div class="v">118</div></div><div class="tile"><div class="k">T08</div><div class="v">385</div></div>
+        </div>
+        <div class="muted" style="margin-top:6px">Channel sums from the record · no invented forces</div>
+      </div>
+
+      <div class="block">
+        <h2>Ghost · onion skin</h2>
+        <div class="kv"><span>Reference</span><span>Windmill</span><span>Peels</span><span class="tabular">2</span><span>Orig</span><span>on</span></div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="status">
+    <span>state: idle/scrub</span><span>autosaved: 6 keys</span><span>authored moves stay on this machine</span><span style="margin-left:auto">recipe v1 · keys only</span>
+  </footer>
+</div>
+</body>
+</html>
