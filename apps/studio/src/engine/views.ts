@@ -2,6 +2,22 @@
 // distance around a target, ported as pure math so the positions are checkable
 // without WebGL.
 export type ViewName = "track" | "front" | "side" | "plan" | "force";
+
+// The Studio's top-level views. One table feeds the rail, the hash route and
+// the palette, so a view cannot exist in one place and be missing in another.
+export type StudioView = { id: string; label: string; hash: `#${string}`; icon: string; panel: string };
+
+export const VIEWS = [
+  { id: "studio", label: "Studio", hash: "#studio", icon: "▣", panel: "stage" },
+  { id: "library", label: "Library", hash: "#library", icon: "▤", panel: "library" },
+  { id: "deck", label: "Deck", hash: "#deck", icon: "▦", panel: "deck" },
+  { id: "diagnostics", label: "Diagnostics", hash: "#diagnostics", icon: "≡", panel: "diagnostics" },
+  { id: "import", label: "Import", hash: "#import", icon: "⇣", panel: "import" },
+  { id: "rig", label: "Rig", hash: "#rig", icon: "⋔", panel: "rig" },
+] as const satisfies readonly StudioView[];
+
+export type StudioViewId = (typeof VIEWS)[number]["id"];
+export const VIEW_IDS: readonly StudioViewId[] = VIEWS.map((v) => v.id);
 export type ViewPreset = { yaw: number; pitch: number; dist: number; target: [number, number, number] };
 export type CameraPose = { position: [number, number, number]; target: [number, number, number]; up: [number, number, number] };
 

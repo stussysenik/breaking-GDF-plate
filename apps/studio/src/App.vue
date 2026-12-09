@@ -13,7 +13,7 @@ import { loadPoses, poseDeltas, savePoses, type SavedPose } from "./engine/poses
 import { clearVersions, deleteVersion, loadVersions, pushVersion, versionName, type Version } from "./engine/versions";
 import { copyPose, pastePose, type PoseClip } from "./engine/clipboard";
 import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/workspace";
-import { VIEW_PRESETS, type ViewName } from "./engine/views";
+import { VIEWS, VIEW_IDS, VIEW_PRESETS, type StudioViewId, type ViewName } from "./engine/views";
 import { viewFromHash, viewPreset } from "./engine/routing";
 import { keyPath, plotScale, plotX, plotY } from "./engine/curvePlot";
 import { bakeKeys } from "./engine/bake";
@@ -47,8 +47,7 @@ import FrameMarkers from "./components/FrameMarkers.vue";
 import MuReqChart from "./components/MuReqChart.vue";
 import type { Bundle, RecordItem, Rig } from "../../../packages/contracts/src/index";
 
-const views = ["studio", "library", "deck", "diagnostics", "import", "rig"] as const;
-type View = (typeof views)[number];
+type View = StudioViewId;
 const view = ref<View>("studio");
 const bundle = ref<Bundle | null>(null);
 const rig = ref<Rig | null>(null);
@@ -999,7 +998,7 @@ onMounted(async () => {
     stage.mount(stageEl.value);
   }
   // A deep link wins over the default view before anything renders.
-  view.value = viewFromHash(location.hash, views) as View;
+  view.value = viewFromHash(location.hash, VIEW_IDS) as View;
   window.addEventListener("hashchange", onHash);
   await Effect.runPromise(
     Effect.match(loadBundle(), {
@@ -1095,7 +1094,7 @@ watch(view, async (v) => {
   stage.resize();
 });
 // Back/forward and hand-edited hashes navigate like the nav buttons.
-function onHash() { view.value = viewFromHash(location.hash, views) as View; }
+function onHash() { view.value = viewFromHash(location.hash, VIEW_IDS) as View; }
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKey);
@@ -1115,13 +1114,13 @@ onBeforeUnmount(() => {
       </div>
       <nav v-if="shown('rail.views')" class="nav" aria-label="Views">
         <button
-          v-for="v in views.filter((x) => shown(`view.${x}`))"
-          :key="v"
+          v-for="v in VIEWS.filter((x) => shown(`view.${x.id}`))"
+          :key="v.id"
           class="navbtn"
-          :aria-current="view === v"
-          @click="view = v"
+          :aria-current="view === v.id"
+          @click="view = v.id"
         >
-          {{ v === "import" ? "Import" : v === "rig" ? "Rig" : v[0].toUpperCase() + v.slice(1) }}
+          <span class="nav-icon" aria-hidden="true">{{ v.icon }}</span>{{ v.label }}
         </button>
       </nav>
       <div class="meta">
@@ -1509,6 +1508,6 @@ onBeforeUnmount(() => {
       </div>
     </main>
     <UiConsole v-if="consoleOpen" />
-    <CommandPalette v-if="paletteOpen" :views="[...views]" @view="goView" @close="closePalette" />
+    <CommandPalette v-if="paletteOpen" :views="[...VIEW_IDS]" @view="goView" @close="closePalette" />
   </div>
 </template>

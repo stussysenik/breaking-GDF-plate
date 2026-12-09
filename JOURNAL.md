@@ -1875,3 +1875,18 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   untouched until the owner compares them.
 - Both stories render with no page errors; `pnpm --filter @breakfloor/studio
   typecheck` passes.
+
+## 2026-12-09 — Canonical view table
+
+- `apps/studio/src/engine/views.ts` now owns `VIEWS` (`{ id, label, hash,
+  icon, panel }`), `StudioViewId` and `VIEW_IDS`; the rail in `App.vue`
+  renders from it instead of a second inline list, and the palette spreads
+  the same ids.
+- Rail labels come from the table (the old `import`/`rig` special case is
+  gone); each button carries a decorative `aria-hidden` glyph next to its
+  noun, styled by `.nav-icon` in `style.css`.
+- `apps/studio/scripts/views.check.ts` proves the table: unique ids, hash
+  equals `#id`, labels/icons present, one panel per view (7/7).
+- Browser probe on Vite 5173: six buttons `▣Studio … ⋔Rig`, clicking
+  Library moves `aria-current` to it and the hash to `#library`, the
+  library main is visible, no page errors.
