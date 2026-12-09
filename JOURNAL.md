@@ -1988,3 +1988,22 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Browser probe: drag B to 75% → `region 0–1225`, span 75.0153%; End on A →
   1633; console hides playhead/key ticks/region/play button individually;
   no page errors.
+
+## 2026-12-09 — Honest async job states
+
+- 6.3. `engine/jobs.ts` is a typed job store (`idle | loading | done |
+  error`) for bundle, rig, motion and solve, with a bounded transition log;
+  `engine/jobStatus.ts` holds the singleton and exposes `window.jobs` in
+  dev. `apps/studio/scripts/jobs.check.ts` 14/14.
+- `JobStrip.vue` (`hud.jobs`) renders the non-idle jobs as chips in the
+  header status area (`Moves ✓ · 13 moves`, `Rig ✓ · 25 joints`,
+  `Mocap ✓ · 5 clips`); errors use the warn colour, loading is dashed, and
+  the strip is `role=status` + `aria-live=polite`.
+- `loadMotion` now returns `{ records, failed }` instead of silently
+  dropping missing captures; the chip says `N loaded · M missing` when any
+  file fails. After mocap merges into the bundle the move count is updated.
+- Browser probe: all three load jobs reach done, the log records every
+  transition, hiding `hud.jobs` in the console removes the strip and
+  restores it, no page errors.
+- Observed, not fixed: Evaluate on the default CMU record reports
+  `solve 400` from the gateway; the chip surfaces it instead of hiding it.

@@ -39,7 +39,10 @@ export function motionRecord(raw: unknown): RecordItem | null {
 }
 
 // A missing file is not a failure of the Studio: skip it and keep the rest.
-export async function loadMotion(urls: readonly string[] = MOTION_FILES): Promise<RecordItem[]> {
+// The failures are returned, never swallowed, so the status area can say how
+// many clips did not load.
+export type MotionLoad = { records: RecordItem[]; failed: string[] };
+export async function loadMotion(urls: readonly string[] = MOTION_FILES): Promise<MotionLoad> {
   const results = await Promise.allSettled(
     urls.map(async (url) => {
       const res = await fetch(url);
@@ -47,5 +50,11 @@ export async function loadMotion(urls: readonly string[] = MOTION_FILES): Promis
       return motionRecord(await res.json());
     }),
   );
-  return results.flatMap((r) => (r.status === "fulfilled" && r.value ? [r.value] : []));
+  const records: RecordItem[] = [];
+  const failed: string[] = [];
+  results.forEach((r, i) => {
+    if (r.status === "fulfilled" && r.value) records.push(r.value);
+    else failed.push(urls[i]);
+  });
+  return { records, failed };
 }

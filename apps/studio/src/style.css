@@ -76,6 +76,11 @@ code { font-family: var(--mono); font-size: 11px; }
 .timeline-handle { position: absolute; top: -1px; bottom: -1px; width: 9px; margin-left: -4px; cursor: ew-resize; touch-action: none; }
 .timeline-handle::after { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 3px; border-radius: 1px; background: var(--blue); }
 .timeline-handle:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.jobstrip { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.job { font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: var(--surface); }
+.job[data-state="loading"] { border-style: dashed; }
+.job[data-state="done"] { color: var(--ink); }
+.job[data-state="error"] { color: var(--color-warn); border-color: var(--color-warn); }
 .keychip { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
 .keychip[data-current="true"] { border-color: var(--blue); }
 .keychip[data-current="true"] .cmd { background: var(--blue); color: var(--bg); }

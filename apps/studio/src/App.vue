@@ -41,7 +41,9 @@ import Contacts from "./components/Contacts.vue";
 import Timeline from "./components/Timeline.vue";
 import UiConsole from "./components/UiConsole.vue";
 import CommandPalette from "./components/CommandPalette.vue";
+import JobStrip from "./components/JobStrip.vue";
 import { ui } from "./engine/ui";
+import { jobs } from "./engine/jobStatus";
 import { loadPanel, savePanel, SIDEBAR_PANELS, type SidebarPanelId } from "./engine/panels";
 import type { UiElement } from "./engine/uiRegistry";
 import FrameMarkers from "./components/FrameMarkers.vue";
@@ -490,12 +492,14 @@ async function evaluatePhysics() {
   actor.send({ type: "EVALUATE_PHYSICS" });
   evalState.value = "running";
   evalNote.value = "checking...";
+  jobs.set("solve", "loading", "running physics");
   await Effect.runPromise(
     Effect.match(solveRecord(selected.value?.name ?? selected.value?.id ?? "", selected.value?.mass_kg, selected.value?.height_mm), {
-      onFailure: (e) => { evalState.value = "done"; evalNote.value = e.message; actor.send({ type: "PHYSICS_DONE" }); },
+      onFailure: (e) => { evalState.value = "done"; evalNote.value = e.message; jobs.set("solve", "error", e.message); actor.send({ type: "PHYSICS_DONE" }); },
       onSuccess: (r) => {
         evalState.value = "done";
         evalNote.value = r.note;
+        jobs.set("solve", "done", r.note);
         if (r.bundle) { keepEdits(); stage.load(r.bundle as Bundle, selectedId.value); restoreEdits(selectedId.value); syncTransport(); }
         actor.send({ type: "PHYSICS_DONE" });
       },
@@ -658,6 +662,7 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "hud.record", region: "hud", owner: "shell", label: "Record pill", priority: 10 },
   { id: "hud.provenance", region: "hud", owner: "shell", label: "Provenance pill", priority: 20 },
   { id: "hud.theme", region: "hud", owner: "shell", label: "Theme toggle", priority: 30 },
+  { id: "hud.jobs", region: "hud", owner: "jobs", label: "Background jobs", priority: 35 },
   { id: "deck.status", region: "hud", owner: "status", label: "Status strip (load, μ, CoP, gate)", priority: 40 },
   { id: "stage.trail", region: "stage", owner: "body", label: "Trail dots", priority: 10 },
   { id: "stage.orig", region: "stage", owner: "body", label: "Original pose", priority: 20, defaultVisible: false },
@@ -1031,24 +1036,33 @@ onMounted(async () => {
   // A deep link wins over the default view before anything renders.
   applyHash();
   window.addEventListener("hashchange", applyHash);
+  jobs.set("bundle", "loading", "reading records");
   await Effect.runPromise(
     Effect.match(loadBundle(), {
-      onFailure: (e) => { err.value = e.message; },
-      onSuccess: (b) => applyBundle(b),
+      onFailure: (e) => { err.value = e.message; jobs.set("bundle", "error", e.message); },
+      onSuccess: (b) => { applyBundle(b); jobs.set("bundle", "done", `${b.records.length} moves`); },
     }),
   );
+  jobs.set("rig", "loading", "reading skeleton");
   await Effect.runPromise(
     Effect.match(loadRig(), {
-      onFailure: (e) => { rigErr.value = e.message; },
-      onSuccess: (r) => { rig.value = r; rigErr.value = ""; stage.setRig(r); },
+      onFailure: (e) => { rigErr.value = e.message; jobs.set("rig", "error", e.message); },
+      onSuccess: (r) => { rig.value = r; rigErr.value = ""; stage.setRig(r); jobs.set("rig", "done", `${r.joints.length} joints`); },
     }),
   );
   // Real 3D captures (CMU breaking) open the Studio: they animate the same
   // skeleton, and a missing file only drops that clip, never the session.
+  jobs.set("motion", "loading", "reading captures");
   const motion = await loadMotion();
-  if (motion.length && bundle.value) {
-    bundle.value.records = [...motion, ...bundle.value.records.filter((r) => !motion.some((m) => m.id === r.id))];
-    openRecord(motion[0], view.value);
+  jobs.set(
+    "motion",
+    motion.failed.length ? "error" : "done",
+    motion.failed.length ? `${motion.records.length} loaded · ${motion.failed.length} missing` : `${motion.records.length} clips`,
+  );
+  if (motion.records.length && bundle.value) {
+    bundle.value.records = [...motion.records, ...bundle.value.records.filter((r) => !motion.records.some((m) => m.id === r.id))];
+    openRecord(motion.records[0], view.value);
+    jobs.set("bundle", "done", `${bundle.value.records.length} moves`);
   }
   poll = window.setInterval(() => {
     frame.value = stage.getFrame();
@@ -1163,6 +1177,7 @@ onBeforeUnmount(() => {
         <span v-if="routeNote" class="pill muted" role="status">{{ routeNote }}</span>
         <span v-if="shown('hud.record')" class="pill">{{ selected?.id ?? "no record" }}</span>
         <span v-if="shown('hud.provenance')" class="pill muted">{{ provenance(selected) }}</span>
+        <JobStrip v-if="shown('hud.jobs')" />
         <button class="theme-toggle" title="Windows console (⌘/Ctrl+Shift+U)" :aria-expanded="consoleOpen" @click="toggleConsole">Windows</button>
         <button v-if="shown('hud.theme')" class="theme-toggle" @click="toggleTheme">{{ theme === 'light' ? 'dark' : 'light' }}</button>
       </div>
