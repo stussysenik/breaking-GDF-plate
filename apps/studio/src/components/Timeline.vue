@@ -86,7 +86,7 @@ function onHandleKey(ev: KeyboardEvent, which: "a" | "b") {
       <div v-for="b in (beats || [])" :key="'b'+b" :title="`frame ${b} · beat`" :style="{ position: 'absolute', left: pct(b) + '%', bottom: '0', width: '1px', height: '100%', background: 'var(--line)', opacity: 0.7 }"></div>
     </template>
     <template v-if="shown('timeline.markers')">
-      <div v-for="(m, idx) in (marks || [])" :key="'m'+idx" :title="`frame ${m.i} · ${m.kind === 'mu' ? 'mu_req > μ' : 'zero support (total force 0 N)'}`" :style="{ position: 'absolute', left: pct(m.i) + '%', bottom: '0', width: '2px', height: m.kind === 'mu' ? '6px' : '4px', background: m.kind === 'mu' ? 'var(--color-accentWarm)' : 'var(--color-warn)', opacity: 0.9 }"></div>
+      <div v-for="(m, idx) in (marks || [])" :key="'m'+idx" :title="`frame ${m.i} · ${m.kind === 'mu' ? 'mu_req > μ' : 'zero support (total force 0 N)'}`" :style="{ position: 'absolute', left: pct(m.i) + '%', bottom: '0', width: '3px', height: m.kind === 'mu' ? '12px' : '8px', background: m.kind === 'mu' ? 'var(--color-accentWarm)' : 'var(--color-warn)', opacity: 0.9 }"></div>
     </template>
     <div v-if="shown('timeline.playhead')" class="timeline-playhead" :style="{ left: total > 1 ? ((frame/(total-1))*100)+'%' : '0%' }"></div>
     <template v-if="shown('timeline.region')">

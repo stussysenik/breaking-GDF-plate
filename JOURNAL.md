@@ -2160,3 +2160,24 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   `running physics` while it runs.
 - `test_serve.py` 2/2, full `packages/bf` suite 135 passed, Studio typecheck
   clean.
+
+## 2026-12-10 — Moldable figurine, persistent layout, bigger timeline
+
+- The Rigify skeleton is now a moldable figurine (`engine/figurine.ts`,
+  `components/FigurineEditor.vue`): front-view SVG points, per-axis mm
+  inputs, depth slider, add child / delete / connect / reset, live
+  validation. Edits save to `bf.figurine` only when the tree validates.
+- `moldTo` keeps symmetry: moving `upper_arm.L` moves `upper_arm.R` to the
+  mirrored spot. Without it every paired-point edit tripped the symmetry
+  gate and was refused, so the editor could not mold anything.
+- Layout preferences persist across reloads (`engine/layout.ts`, key
+  `bf.layout`): panel visibility is snapshotted, restored on mount, and
+  autosaved after restore. Live probe: Body stayed pressed after reload.
+- Timeline and transport enlarged (40px track, 12/8px marks, 32px command
+  targets); Copy key / Paste key moved beside Add key; the shortcut help is
+  one control per line.
+- Every rendered form field gained an id/name and the page a favicon; the
+  console is down to Vite's connect messages.
+- Evidence: bun check (`moldTo` mirror on -> validate ok, worst mirror
+  1e-4 m; mirror off -> fails), synthetic pointer drag moved breast.L to
+  (170, 49, 1400) mm with breast.R at (-170, 49, 1400) mm, `vue-tsc` clean.

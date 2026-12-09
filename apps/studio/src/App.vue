@@ -22,6 +22,7 @@ import { cameraFacts, deckFacts, loadFacts, plateFacts } from "./engine/facts";
 import { recordIdentity, subjectFacts } from "./engine/subject";
 import { filterRecords, licenseLabel, licenseOf, provenanceOf, regimeLabel, statusOf } from "./engine/library";
 import { shortcutFor } from "./engine/shortcuts";
+import { restoreLayout, watchLayout } from "./engine/layout";
 import { jointDelta } from "./engine/joints";
 import { jointContacts } from "./engine/contacts";
 import { editsMatchJoints, clearRecordData, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
@@ -32,6 +33,7 @@ import { beatFrames, detectTempo, snapFrame, waveformPeaks } from "./engine/musi
 import { fileMeta, intake, isTextIntake } from "./engine/intake";
 import { parseRecipe, recipeRecord, recordToRecipe, type Recipe } from "./engine/recipe";
 import CopCanvas from "./components/CopCanvas.vue";
+import FigurineEditor from "./components/FigurineEditor.vue";
 import SupportPolygon from "./components/SupportPolygon.vue";
 import ForceGrid from "./components/ForceGrid.vue";
 import StatusStrip from "./components/StatusStrip.vue";
@@ -684,6 +686,8 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "timeline.record", region: "timeline", owner: "shell", label: "Record region", priority: 13 },
   { id: "timeline.step", region: "timeline", owner: "shell", label: "Step forward", priority: 14 },
   { id: "timeline.addkey", region: "timeline", owner: "shell", label: "Add key", priority: 15 },
+  { id: "timeline.copykey", region: "timeline", owner: "shell", label: "Copy key", priority: 15.5 },
+  { id: "timeline.pastekey", region: "timeline", owner: "shell", label: "Paste key", priority: 15.7 },
   { id: "timeline.evaluate", region: "timeline", owner: "shell", label: "Evaluate", priority: 16 },
   { id: "timeline.timeline", region: "timeline", owner: "shell", label: "Timeline scrubber", priority: 20 },
   { id: "timeline.playhead", region: "timeline", owner: "shell", label: "Playhead", priority: 21 },
@@ -695,6 +699,7 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "timeline.contacts", region: "timeline", owner: "contacts", label: "Contact rows", priority: 40 },
   { id: "sidebar.rail", region: "sidebar", owner: "shell", label: "Panel rail", priority: 5 },
   { id: "sidebar.pose", region: "sidebar", owner: "pose", label: "Pose controls", priority: 10 },
+  { id: "sidebar.figurine", region: "sidebar", owner: "figurine", label: "Figurine editor", priority: 12 },
   { id: "sidebar.tiles", region: "sidebar", owner: "forces", label: "Tile load", priority: 20 },
   { id: "sidebar.ghost", region: "sidebar", owner: "ghost", label: "Ghost controls", priority: 25 },
   { id: "sidebar.stage", region: "sidebar", owner: "stage", label: "Stage display", priority: 27 },
@@ -1040,6 +1045,7 @@ const plot = computed(() => {
 
 let poll = 0;
 onMounted(async () => {
+  document.documentElement.dataset.theme = theme.value;
   if (stageEl.value) {
     stage.mount(stageEl.value);
   }
@@ -1088,6 +1094,10 @@ onMounted(async () => {
     savedSketch.value = saved;
   }
   window.addEventListener("keydown", onKey);
+  // The saved layout returns before the first change can overwrite it: every
+  // ⌘⇧P hide survives a reload. Restore first, then start autosaving.
+  restoreLayout(ui);
+  watchLayout(ui);
 });
 
 // Legacy Home/End: jump to the region bounds when a region is set, else the ends.
@@ -1170,7 +1180,7 @@ onBeforeUnmount(() => {
     <header class="top">
       <div class="brand">
         <div class="name">BREAKFLOOR</div>
-        <div class="sub">Move Workbench</div>
+        <!-- <div class="sub">Move Workbench</div> -->
       </div>
       <nav v-if="shown('rail.views')" class="nav" aria-label="Views">
         <button
@@ -1184,11 +1194,11 @@ onBeforeUnmount(() => {
         </button>
       </nav>
       <div class="meta">
-        <span v-if="routeNote" class="pill muted" role="status">{{ routeNote }}</span>
+        <!-- <span v-if="routeNote" class="pill muted" role="status">{{ routeNote }}</span>
         <span v-if="shown('hud.record')" class="pill">{{ selected?.id ?? "no record" }}</span>
         <span v-if="shown('hud.provenance')" class="pill muted">{{ provenance(selected) }}</span>
-        <span v-if="shown('hud.license') && selected" class="pill muted" :title="licenseOf(selected)">{{ licenseLabel(selected) }}</span>
-        <JobStrip v-if="shown('hud.jobs')" />
+        <span v-if="shown('hud.license') && selected" class="pill muted" :title="licenseOf(selected)">{{ licenseLabel(selected) }}</span> -->
+        <!-- <JobStrip v-if="shown('hud.jobs')" /> -->
         <button class="theme-toggle" title="Windows console (⌘/Ctrl+Shift+U)" :aria-expanded="consoleOpen" @click="toggleConsole">Windows</button>
         <button v-if="shown('hud.theme')" class="theme-toggle" @click="toggleTheme">{{ theme === 'light' ? 'dark' : 'light' }}</button>
       </div>
@@ -1209,6 +1219,8 @@ onBeforeUnmount(() => {
             <button v-if="shown('timeline.record')" class="cmd" :aria-pressed="recording" title="Record the region as WebM" @click="recordStage">{{ recording ? 'Stop' : 'Record' }}</button>
             <button v-if="shown('timeline.step')" class="cmd" @click="step(1)">▶</button>
             <button v-if="shown('timeline.addkey')" class="cmd" @click="addKey">Add key</button>
+            <button v-if="shown('timeline.copykey')" class="cmd" title="Copy this frame's pose, then paste it after the next move" @click="copyKey">Copy key</button>
+            <button v-if="shown('timeline.pastekey')" class="cmd" title="Paste the copied pose at this frame" @click="pasteKey">Paste key</button>
             <button v-if="shown('timeline.evaluate')" class="cmd" @click="evaluatePhysics">Evaluate</button>
           </template>
           <Timeline v-if="shown('timeline.timeline')" :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
@@ -1235,6 +1247,7 @@ onBeforeUnmount(() => {
           </button>
         </nav>
         <div v-if="!shown(panelEl(activePanel).element)" class="block muted">{{ panelEl(activePanel).label }} panel hidden · Windows console (⌘/Ctrl+Shift+U)</div>
+        <FigurineEditor v-if="panelShown('figurine')" class="block" />
         <div v-if="panelShown('body')" class="block">
           <h2>Pose controls</h2>
           <div class="kv">
@@ -1246,7 +1259,7 @@ onBeforeUnmount(() => {
           </div>
           <div style="margin-top:10px;display:grid;gap:8px">
             <label class="muted">Joint
-              <select v-model.number="joint" @change="stage.selectJoint(joint)" style="margin-left:8px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
+              <select id="joint-pick" name="joint-pick" v-model.number="joint" @change="stage.selectJoint(joint)" style="margin-left:8px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
                 <option v-for="(j,i) in joints" :key="i" :value="i">{{ i }} {{ j }}</option>
               </select>
             </label>
@@ -1277,18 +1290,18 @@ onBeforeUnmount(() => {
             </div>
             <div v-for="(ax, ai) in ['X','Y','Z']" :key="ax" style="display:flex;align-items:center;gap:8px">
               <span class="muted tabular" style="width:14px">{{ ax }}</span>
-              <input type="range" min="-1200" max="1200" step="1" :value="poseNow?.[joint]?.[ai] ?? 0" style="flex:1" @input="setJoint(ai as 0|1|2, Number(($event.target as HTMLInputElement).value))" />
+              <input :id="`joint-range-${ax}`" :name="`joint-range-${ax}`" type="range" min="-1200" max="1200" step="1" :value="poseNow?.[joint]?.[ai] ?? 0" style="flex:1" @input="setJoint(ai as 0|1|2, Number(($event.target as HTMLInputElement).value))" />
               <span class="tabular" style="width:56px;text-align:right">{{ Math.round(poseNow?.[joint]?.[ai] ?? 0) }} mm</span>
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-              <input v-for="(ax, ai) in ['X','Y','Z']" :key="'n'+ax" v-model.number="jointWant[ai]" type="number" step="1" :aria-label="`${ax} target`" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" />
+              <input v-for="(ax, ai) in ['X','Y','Z']" :key="'n'+ax" :id="`joint-target-${ax}`" :name="`joint-target-${ax}`" v-model.number="jointWant[ai]" type="number" step="1" :aria-label="`${ax} target`" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" />
               <button class="cmd" @click="applyJoint">Apply</button>
               <span class="muted">{{ jointNote }}</span>
             </div>
             <div class="muted">Nudge joint 10mm (local edit, XState edit/commit). No solver run.</div>
             <div style="display:flex;gap:6px;align-items:center">
               <span class="muted">Brush</span>
-              <input v-model.number="brush" type="number" min="0" max="30" step="1" aria-label="Brush falloff in frames" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @input="stage.setBrush(brush)" />
+              <input id="brush-falloff" name="brush-falloff" v-model.number="brush" type="number" min="0" max="30" step="1" aria-label="Brush falloff in frames" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @input="stage.setBrush(brush)" />
               <span class="muted">frames of falloff on neighbouring keys</span>
             </div>
           </div>
@@ -1305,7 +1318,19 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="panelShown('key')" class="block">
           <h2>Keyframe authoring</h2>
-          <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose. Keys: Space play · ←/→ step · K add key · drag a joint in 3D to pose · ⌥-drag for depth · drag empty space to orbit · shift-drag to pan · wheel to zoom.</div>
+          <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose.</div>
+          <ul class="keylist muted" aria-label="Stage shortcuts">
+            <li><kbd>Space</kbd> play / pause</li>
+            <li><kbd>←</kbd> <kbd>→</kbd> step frame (<kbd>shift</kbd> ×10)</li>
+            <li><kbd>K</kbd> add key</li>
+            <li><kbd>,</kbd> <kbd>.</kbd> previous / next key</li>
+            <li>drag a joint in 3D to pose</li>
+            <li><kbd>⌥</kbd>-drag a joint for depth</li>
+            <li>drag empty space to orbit</li>
+            <li><kbd>shift</kbd>-drag to pan</li>
+            <li>wheel to zoom</li>
+            <li><kbd>⌘</kbd><kbd>Z</kbd> undo · <kbd>⌘</kbd><kbd>⇧</kbd><kbd>Z</kbd> redo</li>
+          </ul>
           <div class="muted" style="margin-top:8px">State: <span class="tabular">{{ playing ? 'playing' : (evalState==='running' ? 'evaluatingPhysics' : 'idle/scrub') }}</span> (XState)</div>
           <div class="muted" style="margin-top:4px">Evaluate: <span class="tabular">{{ evalState }}</span> <span v-if="evalNote">· {{ evalNote }}</span></div>
           <div v-if="savedSketch" style="display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap">
@@ -1324,8 +1349,8 @@ onBeforeUnmount(() => {
             <button v-if="keyframes.length > 1" class="cmd" @click="clearKeys">Clear keys</button>
           </div>
           <div style="display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap">
-            <label class="muted"><input type="checkbox" :checked="tween" @change="setTween" /> Tween between keys</label>
-            <label class="muted"><input type="checkbox" :checked="loop" @change="setLoop" /> Loop keys</label>
+            <label class="muted"><input id="tween-keys" name="tween-keys" type="checkbox" :checked="tween" @change="setTween" /> Tween between keys</label>
+            <label class="muted"><input id="loop-keys" name="loop-keys" type="checkbox" :checked="loop" @change="setLoop" /> Loop keys</label>
             <button class="cmd" @click="resetPose">Reset pose</button>
             <button class="cmd" @click="mirrorPose">Mirror</button>
             <button class="cmd" title="Mirror every key: l/r swap by name, x negated" @click="mirrorAll">Mirror all keys</button>
@@ -1347,9 +1372,9 @@ onBeforeUnmount(() => {
             <button class="cmd" title="Region B at the current frame" @click="setRegion('b')">B=frame</button>
             <button class="cmd" title="Drop the region; Repeat falls back to the loop or key range" @click="clearRegion">Clear region</button>
             <span class="muted tabular">{{ regionNote }}</span>
-            <input v-model.number="retimeFactor" type="number" min="0.1" max="10" step="0.05" aria-label="Retime factor" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" />
+            <input id="retime-factor" name="retime-factor" v-model.number="retimeFactor" type="number" min="0.1" max="10" step="0.05" aria-label="Retime factor" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" />
             <button class="cmd" title="Rescale the authored timing by the factor" @click="retime">Retime</button>
-            <input v-model.number="frameCount" type="number" min="2" max="600" step="1" aria-label="Stage length in frames" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" />
+            <input id="stage-frames" name="stage-frames" v-model.number="frameCount" type="number" min="2" max="600" step="1" aria-label="Stage length in frames" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" />
             <button class="cmd" title="Extend or trim the stage; a trim below a key is refused" @click="resizeStage">Set frames</button>
             <button class="cmd" title="Every record's edits, undo history, poses and autosaved sketch as one JSON file" @click="backupWorkspace">Backup</button>
             <label class="cmd" style="cursor:pointer">Restore backup<input type="file" accept="application/json,.json" style="display:none" @change="onWorkspaceFile" /></label>
@@ -1361,7 +1386,7 @@ onBeforeUnmount(() => {
           <div style="margin-top:12px; max-width:340px">
             <div class="muted" style="margin-bottom:6px">Versions · snapshot this move's keys, restore one later</div>
             <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
-              <input v-model="versionNameInput" placeholder="version name" aria-label="Version name" style="flex:1;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @keydown.enter="snapshotVersion" />
+              <input id="version-name" name="version-name" v-model="versionNameInput" placeholder="version name" aria-label="Version name" style="flex:1;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @keydown.enter="snapshotVersion" />
               <button class="cmd" @click="snapshotVersion">Save version</button>
             </div>
             <div v-if="!versions.length" class="muted">no versions saved</div>
@@ -1376,14 +1401,14 @@ onBeforeUnmount(() => {
         <div v-if="panelShown('ghost')" class="block">
           <h2>Ghost · onion skin</h2>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-            <select :value="ghostId" aria-label="Reference ghost move" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @change="setGhostMove(($event.target as HTMLSelectElement).value)">
+            <select id="ghost-move" name="ghost-move" :value="ghostId" aria-label="Reference ghost move" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @change="setGhostMove(($event.target as HTMLSelectElement).value)">
               <option value="">none</option>
               <option v-for="r in (bundle?.records ?? []).filter((x) => x.id !== selectedId)" :key="r.id" :value="r.id">{{ r.name || r.id }}</option>
             </select>
             <button class="cmd" @click="takeGhost">Take pose</button>
             <button class="cmd" :aria-pressed="showOrig" title="Show this record's pose before the edits" @click="toggleOrig">Orig {{ showOrig ? 'on' : 'off' }}</button>
             <label class="muted">Peels
-              <input type="range" min="0" max="8" step="1" :value="peels" style="width:90px;vertical-align:middle" @input="setPeels(Number(($event.target as HTMLInputElement).value))" />
+              <input id="peels" name="peels" type="range" min="0" max="8" step="1" :value="peels" style="width:90px;vertical-align:middle" @input="setPeels(Number(($event.target as HTMLInputElement).value))" />
               <span class="tabular">{{ peels }}</span>
             </label>
           </div>
@@ -1500,7 +1525,7 @@ onBeforeUnmount(() => {
       <div v-if="shown('deck.status')" class="block">
         <h2>Current frame · <span class="tabular">{{ frameIndex }}</span> / {{ Math.max(0, total - 1) }}</h2>
         <StatusStrip :force="(selected as any)?.force" :muReq="(selected as any)?.mu_req" :dcop="(selected as any)?.dcop" :frame="frameIndex" :massKg="selected?.mass_kg" :friction="frictionLimit" :gate="selected?.gates?.gate1?.status" :contact="hasContact" />
-        <input type="range" min="0" :max="Math.max(0, total - 1)" :value="frame" style="width:100%;margin-top:8px" @input="scrubTo" />
+        <input id="frame-scrub" name="frame-scrub" type="range" min="0" :max="Math.max(0, total - 1)" :value="frame" style="width:100%;margin-top:8px" @input="scrubTo" />
       </div>
       <div class="block">
         <ForceGrid :force="hasContact ? (selected as any)?.force : undefined" :frame="frameIndex" label="3x3 tile load at frame (N, real record)" />

@@ -5,6 +5,7 @@ export type SidebarPanel = { id: string; label: string; icon: string; element: s
 
 export const SIDEBAR_PANELS = [
   { id: "body", label: "Body", icon: "◉", element: "sidebar.pose" },
+  { id: "figurine", label: "Figurine", icon: "✧", element: "sidebar.figurine" },
   { id: "key", label: "Key", icon: "◇", element: "sidebar.authoring" },
   { id: "ghost", label: "Ghost", icon: "◌", element: "sidebar.ghost" },
   { id: "stage", label: "Stage", icon: "▭", element: "sidebar.stage" },
