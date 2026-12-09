@@ -39,6 +39,7 @@ import Waveform from "./components/Waveform.vue";
 import Contacts from "./components/Contacts.vue";
 import Timeline from "./components/Timeline.vue";
 import UiConsole from "./components/UiConsole.vue";
+import CommandPalette from "./components/CommandPalette.vue";
 import { ui } from "./engine/ui";
 import type { UiElement } from "./engine/uiRegistry";
 import FrameMarkers from "./components/FrameMarkers.vue";
@@ -647,6 +648,7 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "sidebar.tiles", region: "sidebar", owner: "forces", label: "Tile load", priority: 20 },
   { id: "sidebar.authoring", region: "sidebar", owner: "authoring", label: "Keyframe authoring", priority: 30 },
   { id: "overlay.console", region: "overlay", owner: "shell", label: "Windows console", priority: 10, defaultVisible: false },
+  { id: "overlay.palette", region: "overlay", owner: "shell", label: "Command palette", priority: 20, defaultVisible: false },
 ];
 UI_ELEMENTS.forEach((e) => ui.register(e));
 
@@ -655,6 +657,22 @@ const consoleOpen = computed(() => {
   uiVersion.value;
   return ui.visible("overlay.console");
 });
+const paletteOpen = computed(() => {
+  uiVersion.value;
+  return ui.visible("overlay.palette");
+});
+// Focus returns to whatever opened an overlay, so the user never loses place.
+let opener: HTMLElement | null = null;
+watch(paletteOpen, (open) => {
+  if (open) opener = document.activeElement as HTMLElement | null;
+  else opener?.focus();
+});
+function goView(v: string) {
+  view.value = v as View;
+}
+function closePalette() {
+  ui.setVisible("overlay.palette", false, "palette");
+}
 function shown(id: string) {
   uiVersion.value; // subscribe the template to registry changes
   return ui.visible(id);
@@ -1007,13 +1025,19 @@ function goEdge(edge: "first" | "last") {
   syncTransport();
 }
 function onKey(e: KeyboardEvent) {
-  const t = e.target as HTMLElement | null;
-  if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+  // Global overlay shortcuts fire even from a text field, like an editor's.
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "p") {
+    e.preventDefault();
+    ui.setVisible("overlay.palette", !ui.visible("overlay.palette"), "shortcut");
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "u") {
     e.preventDefault();
     toggleConsole();
     return;
   }
+  const t = e.target as HTMLElement | null;
+  if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
   if (e.key === "Escape" && consoleOpen.value) {
     ui.setVisible("overlay.console", false, "escape");
     return;
@@ -1458,5 +1482,6 @@ onBeforeUnmount(() => {
       </div>
     </main>
     <UiConsole v-if="consoleOpen" />
+    <CommandPalette v-if="paletteOpen" :views="[...views]" @view="goView" @close="closePalette" />
   </div>
 </template>

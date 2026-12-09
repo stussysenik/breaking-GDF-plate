@@ -1747,3 +1747,15 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Browser probe: 21 rows, trail True -> False with log `{id: stage.trail,
   why: console}`, search "trail" narrows to 1, no page errors; typecheck and
   build pass.
+
+## 2026-12-09 — Studio command palette
+
+- `apps/studio/src/components/CommandPalette.vue`: one fuzzy list over the
+  registry (`Hide/Show <element>`), view jumps and commands (open console,
+  reset layout); subsequence match, arrows/Enter/Esc, `role=listbox` with
+  `aria-activedescendant`, active row scrolled into view.
+- `Cmd/Ctrl+Shift+P` toggles it from anywhere, text fields included; closing
+  returns focus to the element that opened it.
+- Browser probe: input focused on open, "trail" -> Enter hides Trail dots and
+  closes, ArrowDown moves the active row, focus restored to the opener
+  (`Search elements…`), no page errors.
