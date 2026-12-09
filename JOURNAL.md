@@ -2081,3 +2081,17 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   each open and advance their playhead on play, no page errors.
 - The gJS clip stays because deleting served files is an owner-gated
   action; it is harmless dev data.
+
+## 2026-12-09 — SMPL vs COCO keypoints compared
+
+- `studio-motion-sources` 2.5, on `gBR_sBM_cAll_d06_mBR2_ch02` (576
+  frames, both files). No 17→25 adapter: the SMPL retarget is the more
+  faithful path.
+- The COCO `keypoints3d` file carries no units; a similarity fit over all
+  frames and the 12 shared joints lands on scale 11.64, yaw -0.4° and a
+  181 mm z offset, so reading it needs an invented transform.
+- After that fit they agree to 67 mm mean / 99 mm p95 residual, which
+  says the two describe the same performance and COCO is a noisier view
+  of it: per-frame jitter 15 mm/frame² vs 6 on the rig path.
+- The rig path is also complete: 25 joints with derived heels/toes vs
+  COCO's 17, in rig-native mm with a declared source and licence.
