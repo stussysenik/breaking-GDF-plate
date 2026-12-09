@@ -2139,3 +2139,24 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Browser probe: `Mocap ✓ · 44 clips`, the LAFAN1 row opens with both
   chips and its playhead advances on play (0% -> 0.61%), CMU `85_05`
   stays the startup default, no page errors.
+
+## 2026-12-09 — Evaluate re-solves the selected capture
+
+- The Evaluate button sent the capture's name to the authored move
+  solver (`GET /solve?moves=85_05`), so every capture got a 400. A bare
+  `/solve` also looked hung: it solves all 52 moves before the first byte.
+- `POST /solve` now accepts `{keypoints, fps, name, source}`: imported
+  motion is re-solved through `solve_keypoints` (the function written for
+  exactly this), validated as `(frames, 25, 3)`, finite, >= 2 frames.
+- `bundle_payload(entries, stride, source="authored")` keeps the source of
+  a re-solve instead of stamping "authored" on it; static exports are
+  unchanged.
+- `solveRecord` takes a `SolveTarget`: records with keypoints POST, records
+  without fall back to the moves lookup; `App.vue` passes the selected
+  record's id, keypoints, fps, mass, height and source.
+- Browser probe: Evaluate on `85_05` -> `POST /api/solve` 200 (1634 frames,
+  120 fps, source bvh) -> chip `Solve ✓ · 85_05 · 1634 frames · Gate 1 FAIL`,
+  no page errors. The solve takes ~70 s for that clip; the chip shows
+  `running physics` while it runs.
+- `test_serve.py` 2/2, full `packages/bf` suite 135 passed, Studio typecheck
+  clean.

@@ -493,8 +493,17 @@ async function evaluatePhysics() {
   evalState.value = "running";
   evalNote.value = "checking...";
   jobs.set("solve", "loading", "running physics");
+  const target = selected.value;
   await Effect.runPromise(
-    Effect.match(solveRecord(selected.value?.name ?? selected.value?.id ?? "", selected.value?.mass_kg, selected.value?.height_mm), {
+    Effect.match(solveRecord({
+      id: target?.id ?? "",
+      name: target?.name ?? target?.id ?? "",
+      keypoints: target?.keypoints,
+      fps: target?.fps,
+      mass_kg: target?.mass_kg,
+      height_mm: target?.height_mm,
+      source: target?.source,
+    }), {
       onFailure: (e) => { evalState.value = "done"; evalNote.value = e.message; jobs.set("solve", "error", e.message); actor.send({ type: "PHYSICS_DONE" }); },
       onSuccess: (r) => {
         evalState.value = "done";

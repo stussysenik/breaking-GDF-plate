@@ -17,14 +17,38 @@ export const evaluateRecord = (id: string) =>
     catch: (e) => (e instanceof Error ? e : new Error(String(e))),
   });
 
-// Real solve through bf /solve (proxied by the Hono gateway); returns a full record bundle.
-export const solveRecord = (name: string, mass?: number, height?: number) =>
+// A record with keypoints is re-solved from its motion: POST the trajectory and
+// bf returns the forces and gates for exactly it. A record without keypoints can
+// only be looked up as an authored move by name.
+export type SolveTarget = {
+  id: string;
+  name: string;
+  keypoints?: unknown[];
+  fps?: number;
+  mass_kg?: number;
+  height_mm?: number;
+  source?: string;
+};
+
+export const solveRecord = (target: SolveTarget) =>
   Effect.tryPromise({
     try: async (): Promise<EvalResult> => {
-      const q = new URLSearchParams({ moves: name, floor: "1.2", speed: "1" });
-      if (mass) q.set("mass", String(mass));
-      if (height) q.set("height", String(height));
-      const res = await fetch(api(`/api/solve?${q}`));
+      const q = new URLSearchParams({ floor: "1.2", speed: "1" });
+      if (target.mass_kg) q.set("mass", String(target.mass_kg));
+      if (target.height_mm) q.set("height", String(target.height_mm / 10));
+      const kp = target.keypoints?.length ? target.keypoints : null;
+      const res = kp
+        ? await fetch(api(`/api/solve?${q}`), {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              keypoints: kp,
+              fps: target.fps ?? 60,
+              name: target.id,
+              source: target.source ?? "capture",
+            }),
+          })
+        : await fetch(api(`/api/solve?${q}&moves=${encodeURIComponent(target.name)}`));
       if (!res.ok) throw new Error(`solve ${res.status}`);
       const j = (await res.json()) as {
         error?: string;
@@ -35,7 +59,7 @@ export const solveRecord = (name: string, mass?: number, height?: number) =>
       if (!r) return { ok: false, note: "solve returned no records" };
       return {
         ok: true,
-        note: `${r.id ?? name} · ${r.frames ?? 0} frames · Gate 1 ${r.gates?.gate1?.status ?? "not recorded"}`,
+        note: `${r.id ?? target.name} · ${r.frames ?? 0} frames · Gate 1 ${r.gates?.gate1?.status ?? "not recorded"}`,
         bundle: j,
       };
     },

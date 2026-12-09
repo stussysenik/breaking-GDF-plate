@@ -16,9 +16,11 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import numpy as np
+
 from .moves import MOVES, get_move, move_from_dict
 from .rig import BASE_HEIGHT_MM, BONES, JOINTS, MASS_FRACTION
-from .solve import SolveConfig, solve
+from .solve import SolveConfig, solve, solve_keypoints
 from .webexport import bundle_payload
 
 CACHE_LIMIT = 64
@@ -75,6 +77,21 @@ def solve_request(query: dict, custom: dict | None = None) -> dict:
     )
 
     entries: list[tuple[str, list[str], dict]] = []
+    if custom and custom.get("keypoints"):
+        # Imported motion (a capture in the rig's own joint order) is re-solved
+        # from its keypoints: there is no authored intention to look up by name.
+        kp = np.asarray(custom["keypoints"], dtype=np.float64)
+        if kp.ndim != 3 or kp.shape[1:] != (len(JOINTS), 3) or kp.shape[0] < 2:
+            raise ValueError(f"keypoints must be (frames, {len(JOINTS)}, 3) with at least 2 frames")
+        if not np.isfinite(kp).all():
+            raise ValueError("keypoints must be finite")
+        cfg.fps = _clamp(float(custom.get("fps", 60.0)), 1.0, 240.0)
+        name = str(custom.get("name") or "capture")
+        source = str(custom.get("source") or "capture")
+        rec, _rep = solve_keypoints(kp, cfg, source=source)
+        entries.append((name, ["capture"], rec))
+        return bundle_payload(entries, source=source)
+
     if custom and custom.get("move"):
         move = move_from_dict(custom["move"])
         rec, _rep = solve([move], cfg)

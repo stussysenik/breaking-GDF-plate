@@ -85,12 +85,13 @@ def export_web(path: str | Path, out: str | Path, stride: int = 1) -> Path:
 
 
 def bundle_payload(
-    entries: list[tuple[str, list[str], dict]], stride: int = 1
+    entries: list[tuple[str, list[str], dict]], stride: int = 1, source: str = "authored"
 ) -> dict:
     """Build the bundle object. The static export and the live solver share it.
 
     `entries` is a list of (id, tags, record). Geometry is written once; each
-    entry carries only its own frames and verdicts.
+    entry carries only its own frames and verdicts. `source` is the bundle's
+    provenance: an authored move library, or the capture a re-solve came from.
     """
     if stride < 1:
         raise ValueError("stride must be >= 1")
@@ -101,7 +102,7 @@ def bundle_payload(
         "schema": WEB_SCHEMA,
         "built": date.today().isoformat(),
         "solver": first["meta"].get("solver", "bf"),
-        "source": "authored",
+        "source": source,
         **_common(first),
         "records": [
             {"id": rid, "name": rid, "tags": list(tags), **_frames(rec, stride)}
