@@ -3,12 +3,13 @@ import vue from "@vitejs/plugin-vue";
 import vueDevTools from "vite-plugin-vue-devtools";
 
 const r = (p: string) => new URL(p, import.meta.url).pathname;
+const vscode = "/Users/s3nik/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code";
 
 export default defineConfig({
   plugins: [
     vue(),
     vueDevTools({
-      launchEditor: "code",
+      launchEditor: vscode,
     }),
   ],
   resolve: {
