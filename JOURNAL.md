@@ -2095,3 +2095,14 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   of it: per-frame jitter 15 mm/frame² vs 6 on the rig path.
 - The rig path is also complete: 25 joints with derived heels/toes vs
   COCO's 17, in rig-native mm with a declared source and licence.
+
+## 2026-12-09 — Motion-sources verification
+
+- 3.3. DanceNet3D stays unavailable: the dataset page 404s; nothing is
+  planned against it until a real download exists.
+- 4.1. `vue-tsc` clean; `vite build` succeeds (the chunk-size warning is
+  pre-existing).
+- 4.2. Browser probes this session: no page errors, startup record is
+  CMU `85_05`, 38 AIST++ records are listed and three spot-checks plus
+  the d06 record play (playhead advances). Only 4.3 (owner visual pass)
+  remains in this change.

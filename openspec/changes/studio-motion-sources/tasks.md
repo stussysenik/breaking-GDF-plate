@@ -17,10 +17,10 @@
 
 - [ ] 3.1 Convert a LAFAN1 BVH through `bf.bvh` and confirm it plays
 - [ ] 3.2 Confirm 100STYLE and Motorica licences before downloading; skip any that do not allow local use
-- [ ] 3.3 Record DanceNet3D as unavailable (dataset page 404s) and revisit only when a real download exists
+- [x] 3.3 Record DanceNet3D as unavailable (dataset page 404s) and revisit only when a real download exists
 
 ## 4. Verification
 
-- [ ] 4.1 `pnpm --filter @breakfloor/studio typecheck` and `build` pass
-- [ ] 4.2 Browser probe: no page errors, CMU default selected, AIST++ record listed and playable
+- [x] 4.1 `pnpm --filter @breakfloor/studio typecheck` and `build` pass
+- [x] 4.2 Browser probe: no page errors, CMU default selected, AIST++ record listed and playable
 - [ ] 4.3 Owner visual pass on the breaking default and the provenance chips
