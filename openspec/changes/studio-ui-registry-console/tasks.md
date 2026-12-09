@@ -25,7 +25,7 @@
 ## 5. Navigation
 
 - [x] 5.1 Move the view table to `engine/views.ts` as the canonical `VIEWS` list `{ id, label, hash, icon, panel }` and derive the rail from it
-- [ ] 5.2 Derive hash routing from the same table in `engine/routing.ts`; unknown hash falls back with a visible note
+- [x] 5.2 Derive hash routing from the same table in `engine/routing.ts`; unknown hash falls back with a visible note
 - [ ] 5.3 List view jumps in the palette and prove deep links (`#forces`, `#library`) open the matching view with the rail marked active
 
 ## 6. Panels and timeline

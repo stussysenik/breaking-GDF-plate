@@ -14,7 +14,7 @@ import { clearVersions, deleteVersion, loadVersions, pushVersion, versionName, t
 import { copyPose, pastePose, type PoseClip } from "./engine/clipboard";
 import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/workspace";
 import { VIEWS, VIEW_IDS, VIEW_PRESETS, type StudioViewId, type ViewName } from "./engine/views";
-import { viewFromHash, viewPreset } from "./engine/routing";
+import { routeFromHash, viewPreset } from "./engine/routing";
 import { keyPath, plotScale, plotX, plotY } from "./engine/curvePlot";
 import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
@@ -49,6 +49,7 @@ import type { Bundle, RecordItem, Rig } from "../../../packages/contracts/src/in
 
 type View = StudioViewId;
 const view = ref<View>("studio");
+const routeNote = ref("");
 const bundle = ref<Bundle | null>(null);
 const rig = ref<Rig | null>(null);
 const rigErr = ref<string>("");
@@ -687,7 +688,10 @@ watch(paletteOpen, (open) => {
   else opener?.focus();
 });
 function goView(v: string) {
-  view.value = v as View;
+  const route = routeFromHash("#" + v);
+  view.value = route.view;
+  if (location.hash !== "#" + route.view) location.hash = "#" + route.view;
+  routeNote.value = route.note ?? "";
 }
 function closePalette() {
   ui.setVisible("overlay.palette", false, "palette");
@@ -998,8 +1002,8 @@ onMounted(async () => {
     stage.mount(stageEl.value);
   }
   // A deep link wins over the default view before anything renders.
-  view.value = viewFromHash(location.hash, VIEW_IDS) as View;
-  window.addEventListener("hashchange", onHash);
+  applyHash();
+  window.addEventListener("hashchange", applyHash);
   await Effect.runPromise(
     Effect.match(loadBundle(), {
       onFailure: (e) => { err.value = e.message; },
@@ -1093,12 +1097,17 @@ watch(view, async (v) => {
   stage.setFrame(frame.value);
   stage.resize();
 });
-// Back/forward and hand-edited hashes navigate like the nav buttons.
-function onHash() { view.value = viewFromHash(location.hash, VIEW_IDS) as View; }
+// Back/forward and hand-edited hashes navigate like the nav buttons; an
+// unknown hash keeps its note until a real navigation replaces it.
+function applyHash() {
+  const route = routeFromHash(location.hash);
+  view.value = route.view;
+  routeNote.value = route.note ?? "";
+}
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKey);
-  window.removeEventListener("hashchange", onHash);
+  window.removeEventListener("hashchange", applyHash);
   window.clearInterval(poll);
   stage.destroy();
   actor.stop();
@@ -1118,12 +1127,13 @@ onBeforeUnmount(() => {
           :key="v.id"
           class="navbtn"
           :aria-current="view === v.id"
-          @click="view = v.id"
+          @click="goView(v.id)"
         >
           <span class="nav-icon" aria-hidden="true">{{ v.icon }}</span>{{ v.label }}
         </button>
       </nav>
       <div class="meta">
+        <span v-if="routeNote" class="pill muted" role="status">{{ routeNote }}</span>
         <span v-if="shown('hud.record')" class="pill">{{ selected?.id ?? "no record" }}</span>
         <span v-if="shown('hud.provenance')" class="pill muted">{{ provenance(selected) }}</span>
         <button class="theme-toggle" title="Windows console (⌘/Ctrl+Shift+U)" :aria-expanded="consoleOpen" @click="toggleConsole">Windows</button>

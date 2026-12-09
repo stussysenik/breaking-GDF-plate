@@ -1,16 +1,16 @@
-// Legacy `showView` routing (apps/web/index.html:4064): the hash names the
-// view, an unknown name falls back to the first view, and the deck view
-// always enters in the plan camera. Pure so the nav, the hash and the
-// back/forward buttons share one answer.
-import type { ViewName } from "./views";
+// Hash routing derived from the one view table (engine/views.ts): a known hash
+// names its view, an unknown one falls back to the first view and returns a
+// note the shell shows, so a mistyped deep link never fails silently.
+import { VIEWS, type StudioViewId, type ViewName } from "./views";
 
-export function normalizeView(name: string, views: readonly string[]): string {
-  return views.includes(name) ? name : views[0];
-}
+export type Route = { view: StudioViewId; note: string | null };
 
-// "#deck" → "deck"; anything unrecognised → the first view.
-export function viewFromHash(hash: string, views: readonly string[]): string {
-  return normalizeView(hash.replace(/^#/, ""), views);
+export function routeFromHash(hash: string): Route {
+  const name = hash.replace(/^#/, "");
+  if (!name) return { view: VIEWS[0].id, note: null };
+  const hit = VIEWS.find((v) => v.id === name);
+  if (hit) return { view: hit.id, note: null };
+  return { view: VIEWS[0].id, note: `unknown view “${name}” · showing ${VIEWS[0].label}` };
 }
 
 // Legacy forces the plan preset when entering the deck view.

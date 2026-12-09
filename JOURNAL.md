@@ -1890,3 +1890,17 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Browser probe on Vite 5173: six buttons `▣Studio … ⋔Rig`, clicking
   Library moves `aria-current` to it and the hash to `#library`, the
   library main is visible, no page errors.
+
+## 2026-12-09 — Table-derived hash routing
+
+- `apps/studio/src/engine/routing.ts` drops the caller-supplied view list:
+  `routeFromHash(hash)` reads `VIEWS` and returns `{ view, note }`; a known
+  hash has no note, an unknown one falls back to the first view and names
+  itself (`unknown view “forces” · showing Studio`), an empty hash is silent.
+- `App.vue` renders the note as a muted `role=status` pill in the header
+  meta; `goView` normalizes through the route and rewrites the hash, so
+  clicking the already-active view clears a stale unknown hash.
+- `apps/studio/scripts/routing.check.ts` proves round-trip, bare ids, empty
+  hash, fallback and case sensitivity (7/7).
+- Browser probe: `#forces` shows the note and keeps the hash, Library click
+  clears it, `#rig` opens Rig with the rail current, no page errors.
