@@ -41,3 +41,20 @@ export function provenanceOf(r: Sourced, bundleSource?: string): string {
   if (src.includes("author")) return "Authored";
   return r.source || bundleSource || "Recorded";
 }
+
+// Licence chip: the pill shows a short label, its title carries the full text.
+type Licensed = { license?: string };
+
+export function licenseOf(r: Licensed): string {
+  return r.license?.trim() || "no licence declared";
+}
+
+export function licenseLabel(r: Licensed): string {
+  const s = licenseOf(r).toLowerCase();
+  if (s.includes("cmu")) return "CMU attribution";
+  if (s.includes("aist")) return "AIST research-only";
+  if (s.includes("cc-by") || s.includes("cc by")) return "CC BY";
+  if (s.includes("mit")) return "MIT";
+  if (s === "no licence declared") return "no licence";
+  return "see licence";
+}

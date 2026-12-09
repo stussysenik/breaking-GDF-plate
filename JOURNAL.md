@@ -2025,3 +2025,15 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - A WebGL canvas without `preserveDrawingBuffer` returns a constant
   buffer from `toDataURL()`; canvas repaint probes must use element
   screenshots, never `toDataURL` hashes.
+
+## 2026-12-09 — Licence chip
+
+- `studio-motion-sources` 1.4. `licenseOf` / `licenseLabel` in
+  `engine/library.ts` give the pill a short label (`CMU attribution`,
+  `AIST research-only`, `CC BY`, `MIT`, `no licence`, `see licence`) and
+  keep the full licence text for its title.
+- `hud.license` is a registered HUD element (`App.vue`), rendered after
+  the provenance pill; the registry console can hide and restore it.
+- `apps/studio/scripts/library.check.ts` 9/9; `vue-tsc` clean; browser
+  probe shows `CMU attribution` with the full CMU licence title and no
+  page errors.

@@ -3,7 +3,7 @@
 - [x] 1.1 Add `apps/studio/src/engine/mocap.ts` (`motionRecord`, `loadMotion`) adapting any `motion-1` capture to a Studio record — `vue-tsc` passes
 - [x] 1.2 Proxy `/cmu-` to `bf serve` on 8765 in `apps/studio/vite.config.ts` — `curl 127.0.0.1:5173/cmu-85-05.json` returns 200, 1160367 bytes
 - [x] 1.3 Load the five captures at startup and select the first breaking clip — browser probe reports `HAS_CMU_85_05: True`
-- [ ] 1.4 Show the source and licence chip beside the record name
+- [x] 1.4 Show the source and licence chip beside the record name
 
 ## 2. AIST++ breaking
 

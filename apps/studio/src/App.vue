@@ -20,7 +20,7 @@ import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
 import { cameraFacts, deckFacts, loadFacts, plateFacts } from "./engine/facts";
 import { recordIdentity, subjectFacts } from "./engine/subject";
-import { filterRecords, provenanceOf, regimeLabel, statusOf } from "./engine/library";
+import { filterRecords, licenseLabel, licenseOf, provenanceOf, regimeLabel, statusOf } from "./engine/library";
 import { shortcutFor } from "./engine/shortcuts";
 import { jointDelta } from "./engine/joints";
 import { jointContacts } from "./engine/contacts";
@@ -661,6 +661,7 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "view.rig", region: "rail", owner: "shell", label: "View: Rig", priority: 70 },
   { id: "hud.record", region: "hud", owner: "shell", label: "Record pill", priority: 10 },
   { id: "hud.provenance", region: "hud", owner: "shell", label: "Provenance pill", priority: 20 },
+  { id: "hud.license", region: "hud", owner: "shell", label: "Licence pill", priority: 25 },
   { id: "hud.theme", region: "hud", owner: "shell", label: "Theme toggle", priority: 30 },
   { id: "hud.jobs", region: "hud", owner: "jobs", label: "Background jobs", priority: 35 },
   { id: "deck.status", region: "hud", owner: "status", label: "Status strip (load, μ, CoP, gate)", priority: 40 },
@@ -1177,6 +1178,7 @@ onBeforeUnmount(() => {
         <span v-if="routeNote" class="pill muted" role="status">{{ routeNote }}</span>
         <span v-if="shown('hud.record')" class="pill">{{ selected?.id ?? "no record" }}</span>
         <span v-if="shown('hud.provenance')" class="pill muted">{{ provenance(selected) }}</span>
+        <span v-if="shown('hud.license') && selected" class="pill muted" :title="licenseOf(selected)">{{ licenseLabel(selected) }}</span>
         <JobStrip v-if="shown('hud.jobs')" />
         <button class="theme-toggle" title="Windows console (⌘/Ctrl+Shift+U)" :aria-expanded="consoleOpen" @click="toggleConsole">Windows</button>
         <button v-if="shown('hud.theme')" class="theme-toggle" @click="toggleTheme">{{ theme === 'light' ? 'dark' : 'light' }}</button>
