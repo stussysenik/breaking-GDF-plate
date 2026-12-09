@@ -6,9 +6,9 @@
 
 ## 2. Primitives
 
-- [ ] 2.1 Add `components/primitives/` for `surface`, `panel`, `rail`, `segmented`, `row`, `value`, `slider`, `tile`, `key`, `playhead`, `pill`, `command` on `packages/ui-tokens`
-- [ ] 2.2 Give each primitive its accessibility contract: element role, accessible name, `aria-checked`/`aria-current` where stateful, focus-visible styling, reduced-motion guard
-- [ ] 2.3 Render one existing view (Body) from primitives as the proof; keep the legacy view until the owner compares them
+- [x] 2.1 Add `components/primitives/` for `surface`, `panel`, `rail`, `segmented`, `row`, `value`, `slider`, `tile`, `key`, `playhead`, `pill`, `command` on `packages/ui-tokens`
+- [x] 2.2 Give each primitive its accessibility contract: element role, accessible name, `aria-checked`/`aria-current` where stateful, focus-visible styling, reduced-motion guard
+- [x] 2.3 Render one existing view (Body) from primitives as the proof; keep the legacy view until the owner compares them
 
 ## 3. Admin console
 

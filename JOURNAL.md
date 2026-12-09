@@ -1856,3 +1856,22 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   `timeline.transport` Play button 1 → 0 → 1 while the Timeline child stays
   mounted 1 → 1 → 1; no page errors.
 - `pnpm --filter @breakfloor/studio typecheck` and `build` pass.
+
+## 2026-12-09 — Primitive kit and the Body proof
+
+- `apps/studio/src/components/primitives/`: twelve components (Surface,
+  Panel, Rail, Segmented, Row, Value, Slider, Tile, Key, Playhead, Pill,
+  Command) on `@ui-tokens`, exported from `index.ts`; each owns its own
+  accessibility contract instead of every view re-inventing markup.
+- Contracts proved in Storybook (gallery story): nav landmark "Views";
+  commands carry `aria-pressed`/`aria-current`/disabled; Segmented is a
+  native-radio group named "Theme"; Tile is a named group that says
+  "no data" for a null; Key is `role=img` named by frame; Playhead is
+  presentation; Slider is a labelled range; Panel is a section labelled by
+  its own h2; first tab stop shows a 2px focus outline; the key tick's
+  transition is 0.08s normally and 0s under `prefers-reduced-motion: reduce`.
+- `stories/PosePanelProof.vue` rebuilds the Body (Pose controls) view from
+  primitives with fixture values; the legacy sidebar in `App.vue` is
+  untouched until the owner compares them.
+- Both stories render with no page errors; `pnpm --filter @breakfloor/studio
+  typecheck` passes.
