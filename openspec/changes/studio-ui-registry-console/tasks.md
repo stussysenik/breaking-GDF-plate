@@ -36,6 +36,6 @@
 
 ## 7. Verification
 
-- [ ] 7.1 `pnpm --filter @breakfloor/studio typecheck` and `build` pass
-- [ ] 7.2 Browser probe: no page errors on load, palette opens on Cmd+Shift+P, a console toggle updates the stage live, layout export/import round-trips
+- [x] 7.1 `pnpm --filter @breakfloor/studio typecheck` and `build` pass
+- [x] 7.2 Browser probe: no page errors on load, palette opens on Cmd+Shift+P, a console toggle updates the stage live, layout export/import round-trips
 - [ ] 7.3 Owner visual pass on the composed shell and the console; verdict recorded before the change is archived

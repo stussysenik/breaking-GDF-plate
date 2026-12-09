@@ -2007,3 +2007,21 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   restores it, no page errors.
 - Observed, not fixed: Evaluate on the default CMU record reports
   `solve 400` from the gateway; the chip surfaces it instead of hiding it.
+
+## 2026-12-09 — Registry-console verification
+
+- 7.1. `pnpm --filter @breakfloor/studio typecheck` clean and `build`
+  succeeds (369 modules, 807.98 kB JS / 228.23 kB gzip; the chunk-size
+  warning is pre-existing).
+- 7.2 browser probe: zero page errors on load; Cmd+Shift+P opens the
+  palette; hiding `stage.grid` in the console repaints the stage and
+  restoring it returns the identical frame
+  (`beb6bc43fc -> 1040032f47 -> beb6bc43fc`, canvas element screenshots);
+  `ui.exportLog()` replayed through `ui.importLog()` restores the exact
+  visibility set (theme hidden, playhead hidden) after a round-trip.
+- `stage.trail` showed no pixel delta because at frame 0 there are no
+  trail points to draw; the grid toggle already proves the live-repaint
+  path, so the probe is not treated as a failure.
+- A WebGL canvas without `preserveDrawingBuffer` returns a constant
+  buffer from `toDataURL()`; canvas repaint probes must use element
+  screenshots, never `toDataURL` hashes.
