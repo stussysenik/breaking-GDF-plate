@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Studio · one concept per view</title>
+<style>
+  :root {
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+    --t-xs: 11px; --t-sm: 12px; --t-md: 14px;
+    --r0: 0px; --r1: 2px; --r2: 4px;
+    --sans: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --bg: #FFFFFF; --surface: #F4F4F4; --surface2: #E0E0E0;
+    --ink: #161616; --muted: #525252; --line: #D1D1D1; --hair: #E8E8E8;
+    --acc: #0F62FE; --warm: #DA1E28; --run: #24A148;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.45 var(--sans); }
+  .app { display: flex; flex-direction: column; height: 100vh; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* ── header ─────────────────────────────────────────────── */
+  header { display: flex; align-items: center; gap: var(--s4); padding: 9px 14px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .brand b { font-size: 14px; letter-spacing: .08em; }
+  .brand span { font-size: 10px; color: var(--muted); margin-left: 6px; letter-spacing: .04em; }
+  nav { display: flex; gap: 2px; margin-left: 10px; }
+  .navbtn { border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); padding: 5px 8px; font-size: 12px; }
+  .navbtn[aria-current="true"] { color: var(--ink); border-bottom-color: var(--acc); }
+  .meta { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .pill { border: 1px solid var(--line); border-radius: 999px; padding: 3px 8px; font: 11px var(--mono); color: var(--muted); background: var(--bg); white-space: nowrap; }
+  .pill.hot { color: var(--warm); border-color: color-mix(in srgb, var(--warm) 40%, var(--line)); }
+
+  /* ── primitives: controls ───────────────────────────────── */
+  button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: var(--r0); padding: 5px 9px; cursor: pointer; }
+  button:hover { border-color: var(--ink); background: var(--surface2); }
+  .primary { background: var(--acc); border-color: var(--acc); color: #fff; }
+  .primary:hover { background: #0353e9; border-color: #0353e9; }
+  .seg { display: inline-flex; border: 1px solid var(--line); }
+  .seg button { border: 0; border-right: 1px solid var(--line); padding: 3px 8px; font-size: 11px; }
+  .seg button:last-child { border-right: 0; }
+  .seg button[aria-pressed="true"] { background: var(--acc); color: #fff; }
+
+  /* ── work area ──────────────────────────────────────────── */
+  .work { display: flex; flex: 1; min-height: 0; }
+  .left { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+  .stage-wrap { position: relative; flex: 1; min-height: 0; background: linear-gradient(180deg, var(--surface), var(--bg)); overflow: hidden; }
+  .hud { position: absolute; top: 10px; left: 10px; display: flex; gap: 6px; z-index: 1; }
+  .hud .pill { background: color-mix(in srgb, var(--bg) 85%, transparent); }
+  .persp { position: absolute; top: 10px; right: 10px; z-index: 1; background: color-mix(in srgb, var(--bg) 85%, transparent); }
+  svg.stage { width: 100%; height: 100%; display: block; }
+
+  /* ── transport (always on) ──────────────────────────────── */
+  .transport { border-top: 1px solid var(--line); background: var(--surface); padding: 6px 12px; display: flex; align-items: center; gap: 6px; }
+  .frame { font: 12px var(--mono); margin-left: auto; }
+
+  /* ── timeline (Move's perspective) ─────────────────────── */
+  .timeline { border-top: 1px solid var(--line); background: var(--bg); padding: 4px 12px 8px; }
+  .ruler { position: relative; height: 16px; border-bottom: 1px solid var(--hair); }
+  .ruler span { position: absolute; top: 1px; font: 10px var(--mono); color: var(--muted); transform: translateX(-50%); }
+  .track { position: relative; height: 24px; border-bottom: 1px solid var(--hair); }
+  .track:last-child { border-bottom: 0; }
+  .track .label { position: absolute; left: 0; top: 6px; width: 84px; font: 10px var(--mono); color: var(--muted); letter-spacing: .04em; text-transform: uppercase; z-index: 1; background: var(--bg); }
+  .lane { position: absolute; left: 88px; right: 0; top: 4px; bottom: 4px; }
+  .key { position: absolute; top: 3px; width: 9px; height: 9px; background: var(--ink); transform: rotate(45deg); }
+  .seg2 { position: absolute; top: 2px; height: 14px; border: 1px solid var(--line); background: var(--surface); font: 9px var(--mono); color: var(--muted); padding: 1px 4px; overflow: hidden; white-space: nowrap; }
+  .seg2.rec { border-color: var(--acc); color: var(--acc); }
+  .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--acc); z-index: 2; }
+  .wave { position: absolute; inset: 3px 0; display: flex; align-items: center; gap: 1px; }
+  .wave i { width: 2px; background: var(--line); }
+
+  /* ── rail: every other concept is one toggle ───────────── */
+  aside { width: 320px; border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: var(--surface); }
+  .rail { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); background: var(--bg); }
+  .tog { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); padding: 3px 7px; font-size: 11px; background: var(--bg); }
+  .tog .dot { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--muted); }
+  .tog[aria-pressed="true"] { border-color: var(--acc); color: var(--acc); }
+  .tog[aria-pressed="true"] .dot { background: var(--acc); border-color: var(--acc); }
+  .panel { overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+  .block { border: 1px solid var(--line); background: var(--bg); padding: 10px; }
+  .block h2 { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .kv { display: grid; grid-template-columns: 92px 1fr; gap: 4px 8px; font-size: 12px; }
+  .kv span:nth-child(odd) { color: var(--muted); }
+  .slider { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  .slider .ax { width: 12px; font: 11px var(--mono); color: var(--muted); }
+  .bar { position: relative; flex: 1; height: 4px; background: var(--surface2); }
+  .bar b { position: absolute; top: -3px; width: 10px; height: 10px; background: var(--ink); }
+  .slider .val { width: 58px; text-align: right; font: 11px var(--mono); }
+  .rowline { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--hair); font-size: 12px; }
+  .rowline:last-child { border-bottom: 0; }
+  .rowline .f { font: 11px var(--mono); color: var(--muted); width: 34px; }
+  .rowline .j { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rowline.cur { background: color-mix(in srgb, var(--acc) 8%, transparent); }
+  .rowline button { padding: 1px 6px; font-size: 11px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .tile { border: 1px solid var(--hair); background: var(--bg); padding: 5px 6px; min-height: 40px; }
+  .tile .k { font: 9px var(--mono); color: var(--muted); }
+  .tile .v { font: 11px var(--mono); margin-top: 4px; }
+  .tile.hot { border-color: var(--warm); }
+  .note { font-size: 11px; color: var(--muted); }
+
+  /* ── primitives sheet ──────────────────────────────────── */
+  .sheet { padding: 16px; overflow: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-content: start; }
+  .prim { border: 1px solid var(--line); background: var(--bg); padding: 10px; }
+  .prim .name { font: 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  .prim .demo { min-height: 48px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .prim .rule { font-size: 11px; color: var(--muted); margin-top: 8px; border-top: 1px solid var(--hair); padding-top: 6px; }
+  .surface { width: 100%; height: 48px; background: linear-gradient(180deg, var(--surface), var(--bg)); border: 1px solid var(--line); }
+  .panel-demo { width: 100%; border: 1px solid var(--line); padding: 8px; background: var(--surface); }
+  .panel-demo b { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  body[data-state="sheet"] .app { display: none; }
+  body[data-state="sheet"] .sheetview { display: block; }
+  .sheetview { display: none; }
+  .sheethead { padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--surface); display: flex; align-items: baseline; gap: 12px; }
+  .sheethead b { letter-spacing: .06em; }
+  .sheethead span { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body data-state="body">
+
+<div class="app">
+  <header>
+    <div class="brand"><b>BREAKFLOOR</b><span>Move Workbench</span></div>
+    <nav aria-label="Views">
+      <button class="navbtn" aria-current="true">Studio</button>
+      <button class="navbtn">Library</button>
+      <button class="navbtn">Deck</button>
+      <button class="navbtn">Diagnostics</button>
+      <button class="navbtn">Import</button>
+      <button class="navbtn">Rig</button>
+    </nav>
+    <div class="meta">
+      <span class="pill">Arm wave 1</span>
+      <span class="pill">authored</span>
+      <span class="pill">60 fps · 25 joints</span>
+      <button>Export recipe</button>
+      <button class="primary">Export video</button>
+    </div>
+  </header>
+
+  <div class="work">
+    <div class="left">
+      <div class="stage-wrap">
+        <div class="hud">
+          <span class="pill">frame 32 / 59</span>
+          <span class="pill">0.53 s</span>
+          <span class="pill hot">MOTION · no physics</span>
+        </div>
+        <div class="seg persp">
+          <button aria-pressed="false">Front</button>
+          <button aria-pressed="true">3⁄4</button>
+          <button aria-pressed="false">Side</button>
+          <button aria-pressed="false">Top</button>
+        </div>
+        <svg class="stage" viewBox="0 0 720 400" preserveAspectRatio="xMidYMid meet" role="img" aria-label="3D stage">
+          <g stroke="#d1d1d1" fill="none">
+            <ellipse cx="360" cy="330" rx="290" ry="64" />
+            <ellipse cx="360" cy="330" rx="200" ry="44" />
+            <ellipse cx="360" cy="330" rx="110" ry="24" />
+            <line x1="70" y1="330" x2="650" y2="330" />
+            <line x1="160" y1="286" x2="560" y2="286" />
+            <line x1="250" y1="306" x2="470" y2="306" />
+          </g>
+          <g stroke="#a8a8a8" stroke-width="2" stroke-dasharray="4 4" fill="none" opacity=".7" transform="translate(-70,-8)">
+            <circle cx="360" cy="196" r="15" />
+            <path d="M360 211 L372 250 L392 286 M372 250 L346 282 M372 250 L404 276" />
+          </g>
+          <g fill="#0f62fe" opacity=".85">
+            <circle cx="300" cy="270" r="2.5" /><circle cx="311" cy="264" r="2.5" /><circle cx="322" cy="258" r="2.5" />
+            <circle cx="333" cy="253" r="2.5" /><circle cx="344" cy="248" r="2.5" /><circle cx="355" cy="244" r="2.5" />
+            <circle cx="366" cy="241" r="2.5" /><circle cx="377" cy="238" r="2.5" /><circle cx="388" cy="236" r="2.5" />
+          </g>
+          <g stroke="#161616" stroke-width="4" stroke-linecap="round" fill="none">
+            <circle cx="292" cy="232" r="16" fill="#161616" stroke="none" />
+            <path d="M304 222 L322 206 L344 188" />
+            <path d="M288 216 L270 246 L258 292" />
+            <path d="M330 200 L356 224 L372 292" />
+            <path d="M344 188 L368 172 M344 188 L380 196" />
+            <path d="M368 172 L392 146 L414 126" />
+            <path d="M380 196 L398 170 L418 160" />
+          </g>
+          <circle cx="270" cy="246" r="8" fill="none" stroke="#0f62fe" stroke-width="2" />
+        </svg>
+      </div>
+
+      <div class="transport">
+        <button>⏮</button><button>◀</button><button>Play</button><button>▶</button><button>⏭</button>
+        <span class="frame">32 / 59 · 0.53 s</span>
+      </div>
+
+      <div class="timeline" data-only="move">
+        <div class="ruler">
+          <span style="left:0%">0</span><span style="left:16.7%">10</span><span style="left:33.3%">20</span><span style="left:50%">30</span><span style="left:66.7%">40</span><span style="left:83.3%">50</span>
+        </div>
+        <div class="track"><span class="label">Pose keys</span><div class="lane">
+          <div class="key" style="left:0%"></div><div class="key" style="left:13.6%"></div><div class="key" style="left:27.3%"></div><div class="key" style="left:40.9%"></div><div class="key" style="left:54.5%"></div><div class="key" style="left:68.2%"></div>
+        </div></div>
+        <div class="track"><span class="label">Recipe</span><div class="lane">
+          <div class="seg2 rec" style="left:0%;width:13.6%">wave · f0 · 3 joints</div>
+          <div class="seg2" style="left:13.6%;width:13.6%">f8 · l_elbow</div>
+          <div class="seg2" style="left:27.3%;width:13.6%">f16 · 2 joints</div>
+          <div class="seg2" style="left:40.9%;width:13.6%">f24 · 2 joints</div>
+          <div class="seg2" style="left:54.5%;width:13.6%">f32 · 3 joints</div>
+          <div class="seg2" style="left:68.2%;width:13.6%">f40 · 3 joints</div>
+        </div></div>
+        <div class="track"><span class="label">Music</span><div class="lane"><div class="wave">
+          <i style="height:30%"></i><i style="height:70%"></i><i style="height:45%"></i><i style="height:90%"></i><i style="height:55%"></i><i style="height:35%"></i><i style="height:80%"></i><i style="height:60%"></i><i style="height:25%"></i><i style="height:75%"></i><i style="height:50%"></i><i style="height:85%"></i><i style="height:40%"></i><i style="height:65%"></i><i style="height:30%"></i><i style="height:95%"></i><i style="height:45%"></i><i style="height:70%"></i><i style="height:35%"></i><i style="height:60%"></i>
+        </div></div></div>
+        <div class="playhead" style="left:calc(88px + (100% - 88px) * 0.545)"></div>
+      </div>
+    </div>
+
+    <aside>
+      <div class="rail" aria-label="Primitives">
+        <button class="tog" data-tog="body" aria-pressed="true"><span class="dot"></span>Body</button>
+        <button class="tog" data-tog="key" aria-pressed="false"><span class="dot"></span>Key</button>
+        <button class="tog" data-tog="move" aria-pressed="false"><span class="dot"></span>Move</button>
+        <button class="tog" data-tog="forces" aria-pressed="false"><span class="dot"></span>Forces</button>
+        <button class="tog" data-tog="ghost" aria-pressed="false"><span class="dot"></span>Ghost</button>
+        <button class="tog" data-tog="music" aria-pressed="false"><span class="dot"></span>Music</button>
+        <button class="tog" data-tog="trail" aria-pressed="false"><span class="dot"></span>Trail</button>
+      </div>
+
+      <div class="panel">
+        <div class="block" data-panel="body">
+          <h2>Body · l_elbow</h2>
+          <div class="kv"><span>Record</span><span>Arm wave 1</span><span>Frame</span><span class="mono">32 / 59</span></div>
+          <div class="slider"><span class="ax">X</span><span class="bar"><b style="left:62%"></b></span><span class="val">352 mm</span></div>
+          <div class="slider"><span class="ax">Y</span><span class="bar"><b style="left:50%"></b></span><span class="val">0 mm</span></div>
+          <div class="slider"><span class="ax">Z</span><span class="bar"><b style="left:58%"></b></span><span class="val">1090 mm</span></div>
+          <div style="display:flex;gap:4px;margin-top:8px;flex-wrap:wrap">
+            <button>Lock</button><button>Mirror</button><button>Sym</button><button>Plant</button>
+          </div>
+        </div>
+
+        <div class="block" data-panel="key">
+          <h2>Key · at frame 32</h2>
+          <div class="kv"><span>Joints</span><span>3 changed</span><span>Last key</span><span class="mono">f24</span></div>
+          <div style="display:flex;gap:4px;margin-top:8px;flex-wrap:wrap">
+            <button class="primary">Add key</button><button>Update key</button><button>Remove key</button>
+          </div>
+        </div>
+
+        <div class="block" data-panel="move">
+          <h2>Move · Arm wave</h2>
+          <div class="rowline cur"><span class="f">f32</span><span class="j">l_elbow, l_wrist, l_hand</span><button>Go</button><button>Update</button></div>
+          <div class="rowline"><span class="f">f24</span><span class="j">l_wrist, l_hand</span><button>Go</button><button>Update</button></div>
+          <div class="rowline"><span class="f">f16</span><span class="j">l_elbow, l_wrist</span><button>Go</button><button>Update</button></div>
+          <div class="rowline"><span class="f">f8</span><span class="j">l_elbow</span><button>Go</button><button>Update</button></div>
+          <div style="display:flex;gap:4px;margin-top:8px;flex-wrap:wrap">
+            <button>Apply</button><button>Save recipe</button><button>Detach</button>
+          </div>
+          <div class="note" style="margin-top:6px">Apply keeps the old move as a version</div>
+        </div>
+
+        <div class="block" data-panel="forces">
+          <h2>Forces · 3×3</h2>
+          <div class="seg" style="margin-bottom:8px"><button aria-pressed="true">3D</button><button aria-pressed="false">Top</button></div>
+          <div class="tiles">
+            <div class="tile"><div class="k">T00</div><div class="v">0</div></div><div class="tile"><div class="k">T01</div><div class="v">0</div></div><div class="tile"><div class="k">T02</div><div class="v">0</div></div>
+            <div class="tile"><div class="k">T03</div><div class="v">0</div></div><div class="tile"><div class="k">T04</div><div class="v">45</div></div><div class="tile"><div class="k">T05</div><div class="v">8</div></div>
+            <div class="tile"><div class="k">T06</div><div class="v">0</div></div><div class="tile hot"><div class="k">T07</div><div class="v">118</div></div><div class="tile"><div class="k">T08</div><div class="v">385</div></div>
+          </div>
+          <div class="note" style="margin-top:6px">Channel sums from the record · no invented forces</div>
+        </div>
+
+        <div class="block" data-panel="ghost">
+          <h2>Ghost · onion skin</h2>
+          <div class="kv"><span>Reference</span><span>Windmill</span><span>Peels</span><span class="mono">2</span><span>Origin</span><span>on</span></div>
+        </div>
+
+        <div class="block" data-panel="music">
+          <h2>Music</h2>
+          <div class="kv"><span>Track</span><span>beat-a.wav</span><span>Offset</span><span class="mono">0 ms</span></div>
+        </div>
+
+        <div class="block" data-panel="trail">
+          <h2>Trail · l_hand</h2>
+          <div class="kv"><span>Dots</span><span class="mono">9</span><span>Snap</span><span class="mono">12 mm</span></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div class="sheetview">
+  <div class="sheethead"><b>PRIMITIVES</b><span>everything is one of these; views are compositions</span></div>
+  <div class="sheet">
+    <div class="prim"><div class="name">Surface</div><div class="demo"><div class="surface"></div></div><div class="rule">the stage: holds the figure, the deck, the perspective</div></div>
+    <div class="prim"><div class="name">Panel</div><div class="demo"><div class="panel-demo"><b>ONE CONCEPT</b></div></div><div class="rule">exactly one concept is open at a time</div></div>
+    <div class="prim"><div class="name">Rail</div><div class="demo"><button class="tog" aria-pressed="true"><span class="dot"></span>Body</button><button class="tog" aria-pressed="false"><span class="dot"></span>Move</button></div><div class="rule">every other concept is one toggle here</div></div>
+    <div class="prim"><div class="name">Segmented</div><div class="demo"><div class="seg"><button aria-pressed="true">3D</button><button aria-pressed="false">Top</button></div></div><div class="rule">a perspective: same data, another view</div></div>
+    <div class="prim"><div class="name">Row</div><div class="demo" style="display:block;width:100%"><div class="rowline cur"><span class="f">f32</span><span class="j">l_elbow, l_wrist</span><button>Go</button></div></div><div class="rule">one item, its values, its actions</div></div>
+    <div class="prim"><div class="name">Value</div><div class="demo"><span class="mono" style="font-size:12px">352 mm</span><span class="mono" style="font-size:12px;color:var(--muted)">45 N</span></div><div class="rule">number + unit, mono, tabular</div></div>
+    <div class="prim"><div class="name">Slider</div><div class="demo" style="width:100%"><div class="slider"><span class="ax">X</span><span class="bar"><b style="left:62%"></b></span><span class="val">352 mm</span></div></div><div class="rule">a value you drag; the number moves with it</div></div>
+    <div class="prim"><div class="name">Tile</div><div class="demo"><div class="tile hot" style="width:64px"><div class="k">T07</div><div class="v">118</div></div></div><div class="rule">one channel of the plate grid</div></div>
+    <div class="prim"><div class="name">Key</div><div class="demo"><div style="position:relative;width:80px;height:20px;border-bottom:1px solid var(--hair)"><div class="key" style="left:20%"></div><div class="key" style="left:60%"></div></div></div><div class="rule">a marked frame on a track</div></div>
+    <div class="prim"><div class="name">Playhead</div><div class="demo"><div style="position:relative;width:80px;height:24px;border-bottom:1px solid var(--hair)"><div class="playhead" style="left:50%"></div></div></div><div class="rule">the frame you are on, shared by every track</div></div>
+    <div class="prim"><div class="name">Pill</div><div class="demo"><span class="pill">frame 32 / 59</span><span class="pill hot">MOTION</span></div><div class="rule">state, short; warm only when it is a warning</div></div>
+    <div class="prim"><div class="name">Command</div><div class="demo"><button>Export recipe</button><button class="primary">Export video</button></div><div class="rule">one verb per control; primary is one per view</div></div>
+  </div>
+</div>
+
+<script>
+  const states = ["body", "key", "move", "forces", "ghost", "music", "trail", "sheet"];
+  function apply() {
+    const h = location.hash.replace("#", "");
+    const state = states.includes(h) ? h : "body";
+    document.body.dataset.state = state === "sheet" ? "sheet" : state;
+    document.querySelectorAll(".tog").forEach(t => t.setAttribute("aria-pressed", String(t.dataset.tog === state)));
+    document.querySelectorAll("[data-panel]").forEach(p => {
+      p.style.display = p.dataset.panel === state ? "" : "none";
+    });
+    document.querySelectorAll("[data-only]").forEach(el => {
+      el.style.display = el.dataset.only === state ? "" : "none";
+    });
+  }
+  addEventListener("hashchange", apply);
+  apply();
+</script>
+</body>
+</html>

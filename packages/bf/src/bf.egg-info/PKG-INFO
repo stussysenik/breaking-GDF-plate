@@ -11,3 +11,6 @@ Requires-Dist: moderngl>=5.10; extra == "studio"
 Requires-Dist: glfw>=2.6; extra == "studio"
 Provides-Extra: physics
 Requires-Dist: mujoco>=3.2; extra == "physics"
+Provides-Extra: brace
+Requires-Dist: pandas>=2.0; extra == "brace"
+Requires-Dist: pyarrow>=15; extra == "brace"

@@ -23,7 +23,11 @@ header{height:48px;display:flex;align-items:center;gap:8px;padding:0 12px;
 .tag{color:var(--muted);font-size:11px}.spacer{flex:1}
 .tag.lic{color:var(--acc);border:1px solid color-mix(in oklab, var(--acc) 40%, transparent);
  border-radius:2px;padding:0 5px}
+nav{display:flex;gap:4px;margin-left:10px}
+nav button{padding:3px 10px;font-size:11px;color:var(--muted)}
+nav button[aria-current=true]{color:var(--ink);border-color:var(--ink);background:var(--paper)}
 main{height:calc(100% - 84px);display:grid;grid-template-columns:minmax(0,1fr) 372px}
+main[data-view="library"],main[data-view="deck"],main[data-view="diagnostics"]{grid-template-columns:minmax(0,1fr)}
 #stage{position:relative;overflow:hidden;background:var(--surface);border-right:1px solid var(--line)}
 #stage canvas{display:block;width:100%;height:100%;cursor:grab}
 #stage canvas:active{cursor:grabbing}
@@ -151,6 +155,14 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
 <body>
 <header>
  <span class="brand">BREAKFLOOR</span><span class="tag">move workbench</span>
+ <nav aria-label="Views">
+  <button class="navbtn" data-view="studio" aria-current="true">Studio</button>
+  <button class="navbtn" data-view="library" aria-current="false">Library</button>
+  <button class="navbtn" data-view="deck" aria-current="false">Deck</button>
+  <button class="navbtn" data-view="diagnostics" aria-current="false">Diagnostics</button>
+  <button class="navbtn" data-view="import" aria-current="false">Import</button>
+  <button class="navbtn" data-view="rig" aria-current="false">Rig</button>
+ </nav>
  <span class="spacer"></span>
  <span id="now" class="tag">no record</span><span id="lic" class="tag lic" hidden></span>
  <button id="play">Play</button><button id="step">Step</button><button id="reset">Reset</button>
@@ -161,7 +173,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
  <button id="vCam" aria-pressed="false">Camera</button>
  <button id="theme" aria-pressed="false">Dark</button>
 </header>
-<main>
+<main id="view-studio" data-view="studio">
  <section id="stage">
   <div id="hint">drag to orbit · drag a joint to pose · option-drag for depth · wheel to zoom · shift-drag to pan · space play · ←/→ step · [ ] region · k key · , . keys</div>
   <div id="vignette"></div>
@@ -226,9 +238,85 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
   <div class="block"><h2>Tile load · N / BW</h2><div id="tiles" class="tiles"></div>
    <div class="u" style="margin-top:6px">shade = share of this trial's peak cell · ring = over 5 BW · bars scale to the frame peak</div></div>
   <div class="block"><h2>Method</h2><div id="method" class="kv"></div></div>
-  <div class="block"><h2>Keys</h2><div id="keyPoses"></div>
+  <div class="block"><h2>Keyframe authoring</h2>
+   <div class="u" style="margin-bottom:6px">Pose joints → add key → scrub/play. Onion-skin shows reference pose.</div>
+   <div class="row" style="margin-bottom:6px"><button id="kAdd">Add key</button><button id="kPrev">◀ key</button><button id="kNext">key ▶</button><button id="kTween">Tween</button></div>
+   <div id="keyPoses"></div>
    <div class="u" style="margin-top:6px">one pose per key, from the stage camera · click to seek</div></div>
  </aside>
+</main>
+<main id="view-library" data-view="library" hidden style="display:none;grid-template-columns:minmax(0,1fr);padding:16px 20px;overflow:auto;align-content:start;gap:14px">
+ <div class="block" style="max-width:980px"><h2>Library · moves &amp; provenance</h2>
+  <div class="u" style="margin-bottom:8px">Load a clip into Studio. Provenance is explicit: every clip is Authored, CMU mocap, AIST++, 2D lift, or Physics-solved.</div>
+  <div class="row" style="margin-bottom:8px;gap:10px"><span class="u">Filter</span><button class="libf" data-f="all" aria-pressed="true">All</button><button class="libf" data-f="up" aria-pressed="false">Upward groove</button><button class="libf" data-f="down" aria-pressed="false">Downward / inverted</button></div>
+  <div id="libList" class="moves" style="max-width:980px"></div>
+ </div>
+</main>
+<main id="view-deck" data-view="deck" hidden style="display:none;grid-template-columns:minmax(0,1fr);padding:16px 20px;overflow:auto;align-content:start;gap:14px">
+ <div class="block" style="max-width:980px"><h2>Force floor &amp; rig</h2>
+  <div class="u" style="margin-bottom:8px">3x3 load-cell deck frame and subject anthropometrics. Values come from the loaded record/bundle constants (no invented forces).</div>
+  <div class="kv" id="deckFacts"></div>
+ </div>
+ <div class="block" style="max-width:980px"><h2>Deck views · 3D WebGL + top-down orthographic</h2>
+  <div class="u" id="deckCopNote" style="margin-bottom:8px">Left: live WebGL deck/figure view (real Three.js scene, Plan camera). Right: top-down orthographic CoP trajectory from record dcop.</div>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start">
+   <div style="flex:1;min-width:280px"><div class="u" style="margin-bottom:4px">3D WebGL (real scene)</div><div id="deckWebgl" style="width:min(520px,100%);height:360px;border:1px solid var(--line);background:var(--surface);position:relative;overflow:hidden"></div></div>
+   <div><div class="u" style="margin-bottom:4px">Top-down orthographic</div><canvas id="deckCanvas" width="420" height="420" style="width:min(420px,100%);height:auto;border:1px solid var(--line);background:var(--surface);display:block"></canvas></div>
+  </div>
+  <div class="u" style="margin-top:8px">Isometric geometry reference (from bundle constants):</div>
+  <canvas id="deck3d" width="420" height="220" style="width:min(420px,100%);height:auto;border:1px solid var(--line);background:var(--surface);display:block;margin-top:4px"></canvas>
+ </div>
+ <div class="block" style="max-width:980px"><h2>Calibration / limits</h2>
+  <div class="u" style="margin-bottom:8px">Editable limits are local UI state (not a hardware calibration). Floor μ is the live solver/view parameter.</div>
+  <div class="sl"><span class="u">Floor μ</span><input id="deckMu" type="range" min="0.05" max="1.80" step="0.01" value="1.2"><span class="v" id="deckMuv">1.20</span></div>
+  <div class="sl"><span class="u">Cell limit</span><input id="deckCellLimit" type="range" min="100" max="3000" step="10" value="1500"><span class="v" id="deckCellLimitv">1500 N</span></div>
+  <div class="sl"><span class="u">BW limit</span><input id="deckBwLimit" type="range" min="1" max="10" step="0.1" value="5"><span class="v" id="deckBwLimitv">5.0 BW</span></div>
+ </div>
+ <div class="block" style="max-width:980px"><h2>Subject &amp; contact</h2>
+  <div class="kv" id="deckSubject"></div>
+ </div>
+</main>
+<main id="view-diagnostics" data-view="diagnostics" hidden style="display:none;grid-template-columns:minmax(0,1fr);padding:16px 20px;overflow:auto;align-content:start;gap:14px">
+ <div class="block" style="max-width:980px"><h2>Diagnostics · physics &amp; solver</h2>
+  <div class="u" style="margin-bottom:8px">Honest status from the loaded record. No pass is claimed without a recorded check.</div>
+  <div id="diagGates"></div>
+  <div class="kv" id="diagFacts" style="margin-top:8px"></div>
+ </div>
+ <div class="block" style="max-width:980px"><h2>Gate 1 · numbers</h2>
+  <div class="kv" id="diagGate1"></div>
+ </div>
+ <div class="block" style="max-width:980px"><h2>Frame markers · support / force</h2>
+  <div class="u" id="diagFrameNote" style="margin-bottom:8px">Derived from record force/dcop/mu_req.</div>
+  <canvas id="diagCanvas" width="900" height="120" style="width:min(900px,100%);height:auto;border:1px solid var(--line);background:var(--surface);display:block"></canvas>
+  <div class="u" id="diagMarkerNote" style="margin:6px 0 4px">Per-frame marker strip (derived): red = mu_req &gt; friction, amber = zero-support/contact-loss (total force = 0 N).</div>
+  <canvas id="diagMarkers" width="900" height="28" style="width:min(900px,100%);height:auto;border:1px solid var(--line);background:var(--surface);display:block"></canvas>
+ </div>
+ <div class="block" style="max-width:980px"><h2>Contact load · 3x3 peak tile grid</h2>
+  <div class="u" id="diagForceNote" style="margin-bottom:8px">Peak channel-sum per tile from record force grid (real). Channel order: Q0-Q3 (declared). World-force direction mapping is not declared in record, so no world vector is drawn.</div>
+  <canvas id="diagForceGrid" width="320" height="320" style="width:min(320px,100%);height:auto;border:1px solid var(--line);background:var(--surface);display:block"></canvas>
+ </div>
+</main>
+<main id="view-import" data-view="import" hidden style="display:none;grid-template-columns:minmax(0,1fr);padding:16px 20px;overflow:auto;align-content:start;gap:14px">
+ <div class="block" style="max-width:980px"><h2>2D → 3D import</h2>
+  <div class="u" style="margin-bottom:8px">Real file intake only. No fake lift. A 2D video/keypoint source is labeled as <b>2D lift (unverified)</b> until a 3D solve/validation is recorded.</div>
+  <div class="row" style="margin-bottom:8px"><input id="importFile" type="file" accept="video/*,.json,.csv,.npz,.bvh"><button id="importLoad">Load file</button></div>
+  <div class="kv" id="importMeta"></div>
+ </div>
+ <div class="block" style="max-width:980px"><h2>Import status</h2>
+  <div id="importStatus" class="u">No file loaded.</div>
+ </div>
+</main>
+<main id="view-rig" data-view="rig" hidden style="display:none;grid-template-columns:minmax(0,1fr);padding:16px 20px;overflow:auto;align-content:start;gap:14px">
+ <div class="block" style="max-width:980px"><h2>CAD / hardware rig inspection</h2>
+  <div class="u" style="margin-bottom:8px">Inspection shell (honest). No CAD model or camera-rig mesh is bundled in this record; this view shows declared deck/camera constants and what is missing.</div>
+  <div class="kv" id="rigFacts"></div>
+ </div>
+ <div class="block" style="max-width:980px"><h2>Camera rig (declared)</h2>
+  <div class="kv" id="rigCams"></div>
+ </div>
+ <div class="block" style="max-width:980px"><h2>Missing assets</h2>
+  <div class="u" id="rigMissing">No CAD file (.step/.stl/.glb), no calibrated camera-rig mesh, and no hardware inspection photos are loaded. Import or link assets to enable full inspection.</div>
+ </div>
 </main>
 <div id="curveWrap" hidden>
  <div class="curvehead"><span class="u" id="curveNote">curves</span>
@@ -306,14 +394,14 @@ for (let i = 0; i < 36; i++) {
 /* A body, not a stick figure: one closed limb per bone and an ellipsoid at
    every joint, posed from the same keypoints the skeleton uses. Radii are
    fractions of stature, so the figure stays human at every subject height. */
-const LIMB_R = {spine: .062, chest: .074, neck: .030, head: .026, clavicle: .020,
-  shoulder: .034, elbow: .027, wrist: .021, hand: .015,
-  hip: .043, knee: .046, ankle: .027, heel: .018, toe: .018};
-const JOINT_R = {head: .052, chest: .060, pelvis: .052, spine: .050, neck: .028,
-  clavicle: .020, shoulder: .034, elbow: .027, wrist: .021, hand: .019,
-  hip: .044, knee: .046, ankle: .027, heel: .017, toe: .016};
-const JOINT_S = {chest: [1.28, 1, .78], pelvis: [1.18, 1, .82], head: [.85, 1.05, 1.25],
-  hand: [1.15, 1, .55], heel: [1, 1, .6], toe: [1, 1, .55]};
+const LIMB_R = {spine: .072, chest: .082, neck: .034, head: .030, clavicle: .038,
+  shoulder: .040, elbow: .030, wrist: .022, hand: .016,
+  hip: .052, knee: .042, ankle: .028, heel: .022, toe: .020};
+const JOINT_R = {head: .058, chest: .068, pelvis: .066, spine: .058, neck: .032,
+  clavicle: .030, shoulder: .040, elbow: .032, wrist: .024, hand: .022,
+  hip: .054, knee: .044, ankle: .030, heel: .022, toe: .020};
+const JOINT_S = {chest: [1.35, 1, .72], pelvis: [1.28, 1, .78], head: [.84, 1.08, .92],
+  hand: [1.1, .85, .55], heel: [1.05, .9, .7], toe: [1.2, .7, 1.4]};
 
 const mannequin = new THREE.Group();
 scene.add(mannequin);
@@ -323,13 +411,32 @@ const skinMat = new THREE.MeshStandardMaterial({
    mark on the chest's anterior surface is what tells front from back. */
 const cueMat = new THREE.MeshStandardMaterial({
   color: color('--ink'), roughness: .55, metalness: 0});
-const limbGeo = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true);
 const jointGeo = new THREE.SphereGeometry(1, 14, 10);
 const limbs = [], joints = [];
-for (let i = 0; i < 24; i++) { const m = new THREE.Mesh(limbGeo, skinMat); m.userData.bone = i; mannequin.add(m); limbs.push(m); }
+const TAPER = [0.95,1.0,0.7,0.6,0.9,0.85,0.75,0.72,0.8,0.9,0.85,0.75,0.72,0.8,0.9,0.78,0.72,0.85,0.75,0.9,0.78,0.72,0.85,0.75];
+for (let i = 0; i < 24; i++) {
+  const t = TAPER[i] || 0.85;
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(t, 1, 1, 12, 1, true), skinMat);
+  m.userData.bone = i; mannequin.add(m); limbs.push(m);
+}
 for (let i = 0; i < 25; i++) { const m = new THREE.Mesh(jointGeo, skinMat); m.userData.joint = i; mannequin.add(m); joints.push(m); }
 const sternum = new THREE.Mesh(jointGeo, cueMat);
 mannequin.add(sternum);
+const torsoGeo = new THREE.SphereGeometry(1, 16, 12);
+const torso = new THREE.Mesh(torsoGeo, skinMat);
+const hips = new THREE.Mesh(torsoGeo, skinMat);
+mannequin.add(torso); mannequin.add(hips);
+
+/* Ghost: previous/next keyframe reference, faint so the live pose leads. */
+const ghostMat = new THREE.MeshStandardMaterial({
+  color: color('--skin'), roughness: .9, metalness: 0, transparent: true, opacity: .18, depthWrite: false});
+const ghost = new THREE.Group(); ghost.visible = false; scene.add(ghost);
+const gLimbs = [], gJoints = [];
+for (let i = 0; i < 24; i++) { const t = TAPER[i] || 0.85; const m = new THREE.Mesh(new THREE.CylinderGeometry(t, 1, 1, 10, 1, true), ghostMat); ghost.add(m); gLimbs.push(m); }
+for (let i = 0; i < 25; i++) { const m = new THREE.Mesh(jointGeo, ghostMat); ghost.add(m); gJoints.push(m); }
+const gTorso = new THREE.Mesh(torsoGeo, ghostMat);
+const gHips = new THREE.Mesh(torsoGeo, ghostMat);
+ghost.add(gTorso); ghost.add(gHips);
 
 /* Z-up world: the camera has always been the odd one out, never the geometry. */
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8a857c, 1.35));
@@ -400,7 +507,7 @@ function basisQ(q, x, y, z) {
   _basis.makeBasis(x, y, z);
   return q.setFromRotationMatrix(_basis);
 }
-function poseBody(kp, h) {
+function poseFigureInto(kp, h, limbSet, jointSet, torsoMesh, hipsMesh, sternumMesh) {
   const k = h / 1750, b = S.bundle;
   for (let i = 0; i < b.bones.length; i++) {
     const [a, c] = b.bones[i];
@@ -408,11 +515,11 @@ function poseBody(kp, h) {
     _dir.set(pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]);
     const len = _dir.length() || 1;
     _mid.set((pa[0] + pc[0]) / 2, (pa[1] + pc[1]) / 2, (pa[2] + pc[2]) / 2);
-    const m = limbs[i];
+    const m = limbSet[i];
     m.position.copy(_mid);
     m.quaternion.copy(_q.setFromUnitVectors(UP, _dir.normalize()));
-    const r = (LIMB_R[baseName(b.joints[c])] || .025) * 1750 * k;
-    m.scale.set(r, len, r);
+    const rp = (LIMB_R[baseName(b.joints[a])] || .03) * 1750 * k;
+    m.scale.set(rp, len, rp);
   }
   const at = n => kp[b.joints.indexOf(n)];
   const axis = (v, a, c) => v.set(a[0] - c[0], a[1] - c[1], a[2] - c[2]);
@@ -434,18 +541,39 @@ function poseBody(kp, h) {
   _ay.crossVectors(_az, _ax);
   basisQ(_headQ, _ax, _ay, _az);
   for (let i = 0; i < b.joints.length; i++) {
-    const n = baseName(b.joints[i]), p = kp[i], m = joints[i];
+    const n = baseName(b.joints[i]), p = kp[i], m = jointSet[i];
     m.position.set(p[0], p[1], p[2]);
     const r = (JOINT_R[n] || .018) * 1750 * k, s = JOINT_S[n] || [1, 1, 1];
     m.scale.set(r * s[0], r * s[1], r * s[2]);
     if (n === 'chest' || n === 'pelvis') m.quaternion.copy(_torsoQ);
     else if (n === 'head') m.quaternion.copy(_headQ);
+    else m.quaternion.identity();
   }
-  /* _ay points behind the body, so the chest's front surface is at -_ay. */
-  const rc = (JOINT_R.chest || .06) * 1750 * k;
-  sternum.position.copy(at('chest')).addScaledVector(_ay, -rc * .97);
-  sternum.quaternion.copy(_torsoQ);
-  sternum.scale.set(rc * .10, rc * .07, rc * .40);
+  /* Torso/hip volumes: the capsule rig has no ribcage or pelvis mass. */
+  const chest = at('chest'), pelvis = at('pelvis'), neck = at('neck');
+  if (torsoMesh) {
+    _mid.set((chest[0] + pelvis[0]) / 2, (chest[1] + pelvis[1]) / 2, (chest[2] + pelvis[2]) / 2 + 10 * k);
+    torsoMesh.position.copy(_mid); torsoMesh.quaternion.copy(_torsoQ);
+    const tw = (JOINT_R.chest || .06) * 1750 * k;
+    torsoMesh.scale.set(tw * 1.15, tw * 1.05, tw * .82);
+  }
+  if (hipsMesh) {
+    _mid.set(pelvis[0], pelvis[1], pelvis[2] - 18 * k);
+    hipsMesh.position.copy(_mid); hipsMesh.quaternion.copy(_torsoQ);
+    const hw = (JOINT_R.pelvis || .06) * 1750 * k;
+    hipsMesh.scale.set(hw * 1.18, hw * .95, hw * .88);
+  }
+  if (sternumMesh) {
+    /* _ay points behind the body, so the chest's front surface is at -_ay. */
+    const rc = (JOINT_R.chest || .06) * 1750 * k;
+    sternumMesh.position.copy(chest).addScaledVector(_ay, -rc * .97);
+    sternumMesh.quaternion.copy(_torsoQ);
+    sternumMesh.scale.set(rc * .10, rc * .07, rc * .40);
+  }
+}
+
+function poseBody(kp, h) {
+  poseFigureInto(kp, h, limbs, joints, torso, hips, sternum);
 }
 
 /* --------------------------------------------------- body · segment mass --- */
@@ -1972,6 +2100,16 @@ function paint() {
   /* rig + body: the wire is the measurement, the mannequin is the read */
   for (const [a, bb] of b.bones) seg(kp[a], kp[bb], cInk);
   poseBody(kp, S.subject.height * 10);
+  /* Ghost mannequin: the other move's pose at this frame, for side-by-side read. */
+  ghost.visible = false;
+  if (S.ghostId) {
+    const gr = S.bundle.records.find(x => x.id === S.ghostId && x !== S.rec);
+    if (gr) {
+      const gf = Math.min(Math.round(S.frame), gr.frames - 1);
+      poseFigureInto(gr.keypoints[gf], S.subject.height * 10, gLimbs, gJoints, gTorso, gHips, null);
+      ghost.visible = true;
+    }
+  }
   for (const name of ['pelvis','chest','head','l_elbow','r_elbow','l_knee','r_knee']) {
     pt(kp[idx.get(name)], cInk);
   }
@@ -3602,11 +3740,389 @@ $('theme').onclick = () => {
   $('theme').setAttribute('aria-pressed', String(dark));
   scene.background = color('--surface');
   skinMat.color.copy(color('--skin'));
+  ghostMat.color.copy(color('--skin'));
   cueMat.color.copy(color('--ink'));
   weave(tatamiTex.image); tatamiTex.needsUpdate = true;
   paint();
   drawWave();
 };
+
+/* ---------------------------------------------------------- views / nav --- */
+const VIEWS = ['studio', 'library', 'deck', 'diagnostics', 'import', 'rig'];
+function provenanceOf(r) {
+  const src = (r.source || S.bundle?.source || 'unknown').toLowerCase();
+  if (src.includes('aist')) return 'AIST++ mocap';
+  if (src.includes('cmu') || src.includes('mocap') || src.includes('bvh')) return 'CMU mocap';
+  if (src.includes('lift') || src.includes('2d')) return '2D lift';
+  if (src.includes('physics') || src.includes('solve')) return 'Physics-solved';
+  if (src.includes('author')) return 'Authored';
+  return r.source || S.bundle?.source || 'Recorded';
+}
+function regimeOf(r) {
+  const name = ((r.id || '') + ' ' + (r.name || '')).toLowerCase();
+  return /toprock|groove|uprock|bounce|lock|pop/.test(name) ? 'up' : 'down';
+}
+let libFilter = 'all';
+function renderLibrary() {
+  const el = $('libList');
+  if (!el || !S.bundle) return;
+  const recs = S.bundle.records.filter(r => libFilter === 'all' || regimeOf(r) === libFilter);
+  el.innerHTML = recs.map(r => {
+    const prov = provenanceOf(r);
+    const reg = regimeOf(r) === 'up' ? 'upward groove' : 'downward / inverted';
+    const sel = S.rec && r.id === S.rec.id;
+    return `<div class="mvrow" style="align-items:center;gap:6px">
+      <div class="mv" style="flex:1;grid-template-columns:8px 1fr auto auto;gap:10px">
+        <span class="st ${(r.gates?.gate1?.status)||((r.tags||[]).includes('validated')?'PASS':'MOTION')}"></span>
+        <span class="n">${r.name || r.id}</span>
+        <span class="t">${reg}</span>
+        <span class="t">${prov}</span>
+      </div>
+      <button data-rid="${r.id}" data-go="studio">Studio</button>
+      <button data-rid="${r.id}" data-go="diagnostics">Diagnostics</button>
+    </div>`;
+  }).join('') || '<div class="u">no moves</div>';
+  el.querySelectorAll('[data-rid]').forEach(btn => btn.onclick = () => {
+    const r = S.bundle.records.find(x => x.id === btn.dataset.rid);
+    if (!r) return;
+    pick(r.id);
+    renderLibrary(); showView(btn.dataset.go || 'studio');
+  });
+}
+function renderDeck() {
+  const facts = $('deckFacts'), subj = $('deckSubject');
+  if (!facts || !subj) return;
+  const b = S.bundle || {}, r = S.rec || {};
+  const g1 = r.gates?.gate1?.numbers || {};
+  const rows = [
+    ['Deck', (b.deck_mm || 904) + ' mm'],
+    ['Grid', '3 x 3 tiles · 4 cells/tile'],
+    ['Tile pitch', (b.tile_pitch_mm || 300) + ' mm'],
+    ['Cell offset', (b.cell_offset_mm || 85) + ' mm'],
+    ['Channels', (b.channel_order || ['Q0','Q1','Q2','Q3']).join(', ')],
+    ['Peak load', g1.peak_bw != null ? g1.peak_bw.toFixed(3) + ' BW (' + (g1.peak_cell || '—') + ')' : 'not in record'],
+    ['Friction req', g1.friction_req != null ? g1.friction_req.toFixed(3) + ' / mu ' + (g1.friction ?? '—') : 'not in record'],
+  ];
+  facts.innerHTML = rows.map(([k,v]) => `<span>${k}</span><span>${v}</span>`).join('');
+  subj.innerHTML = [
+    ['Subject height', (S.subject?.height || 175) + ' cm'],
+    ['Subject mass', (S.subject?.mass || 70) + ' kg'],
+    ['Floor mu', Number($('floor')?.value || 1.2).toFixed(2)],
+    ['Cell limit (UI)', (S.deckCellLimitN ?? 1500) + ' N'],
+    ['BW limit (UI)', Number(S.deckBwLimit ?? 5).toFixed(1) + ' BW'],
+    ['Record', r.id || '—'],
+    ['Frames', r.frames ?? '—'],
+    ['FPS', r.fps ?? '—'],
+  ].map(([k,v]) => `<span>${k}</span><span>${v}</span>`).join('');
+  if ($('deckMu')) { $('deckMu').value = $('floor')?.value || 1.2; $('deckMuv').textContent = Number($('deckMu').value).toFixed(2); }
+
+  const cv = $('deckCanvas'), note = $('deckCopNote');
+  if (!cv) return;
+  const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  ctx.clearRect(0,0,W,H);
+  const pad = 36, size = (b.deck_mm || 904), half = size/2;
+  const sx = (W - pad*2) / size, sy = (H - pad*2) / size;
+  const x = v => pad + (v + half) * sx;
+  const y = v => H - pad - (v + half) * sy;
+  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--line').trim() || '#c9c5bd';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(pad, pad, W-pad*2, H-pad*2);
+  for (let i=1;i<3;i++){
+    const gx = pad + i*(W-pad*2)/3, gy = pad + i*(H-pad*2)/3;
+    ctx.beginPath(); ctx.moveTo(gx,pad); ctx.lineTo(gx,H-pad); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pad,gy); ctx.lineTo(W-pad,gy); ctx.stroke();
+  }
+  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--muted').trim() || '#6f6f68';
+  ctx.font = '10px ui-monospace,monospace';
+  ctx.fillText('+X', W-pad-14, H/2-4); ctx.fillText('+Y', W/2+4, pad+10);
+  const dcop = r.dcop || [];
+  if (!dcop.length) {
+    if (note) note.textContent = 'No dcop trajectory in this record (honest: missing data). 3D view shows deck geometry only.';
+    ctx.fillText('no dcop data', pad+8, H-pad-8);
+  } else {
+    if (note) note.textContent = `3D isometric deck (geometry) + top-down orthographic CoP from record dcop (${dcop.length} frames). Dot = last frame.`;
+    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--acc').trim() || '#a6402c';
+    ctx.lineWidth = 1.5; ctx.beginPath();
+    dcop.forEach((p,i) => { const px=x(p[0]||0), py=y(p[1]||0); i?ctx.lineTo(px,py):ctx.moveTo(px,py); });
+    ctx.stroke();
+    const last = dcop[dcop.length-1] || [0,0];
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath(); ctx.arc(x(last[0]||0), y(last[1]||0), 3.5, 0, Math.PI*2); ctx.fill();
+  }
+
+  // 3D isometric deck
+  const c3 = $('deck3d');
+  if (c3) {
+    const g = c3.getContext('2d'), W3=c3.width, H3=c3.height;
+    g.clearRect(0,0,W3,H3);
+    const s = 0.33, ox=W3/2, oy=H3*0.62;
+    const iso = (X,Y,Z) => [ox + (X-Y)*s, oy - (X+Y)*s*0.5 - Z*s];
+    const poly = (pts, stroke, fill) => { g.beginPath(); pts.forEach((p,i)=>{const q=iso(...p); i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]);}); g.closePath(); if(fill){g.fillStyle=fill; g.fill();} g.strokeStyle=stroke; g.stroke(); };
+    const line = getComputedStyle(document.documentElement).getPropertyValue('--line').trim() || '#c9c5bd';
+    const ink = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || '#17181a';
+    const acc = getComputedStyle(document.documentElement).getPropertyValue('--acc').trim() || '#a6402c';
+    const z0=0, z1=28;
+    // base
+    poly([[-half,-half,z0],[half,-half,z0],[half,half,z0],[-half,half,z0]], line, 'transparent');
+    // grid lines
+    for (let i=0;i<=3;i++){ const t=-half+i*(size/3); let a=iso(t,-half,z0), b=iso(t,half,z0); g.strokeStyle=line; g.beginPath(); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); g.stroke();
+      a=iso(-half,t,z0); b=iso(half,t,z0); g.beginPath(); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); g.stroke(); }
+    // deck slab edges
+    g.strokeStyle=ink; g.lineWidth=1.2;
+    poly([[-half,-half,z1],[half,-half,z1],[half,half,z1],[-half,half,z1]], ink, 'transparent');
+    [[-half,-half],[half,-half],[half,half],[-half,half]].forEach(([X,Y])=>{const a=iso(X,Y,z0), b=iso(X,Y,z1); g.beginPath(); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); g.stroke();});
+    // CoP in 3D
+    if (dcop.length){ g.strokeStyle=acc; g.lineWidth=1.5; g.beginPath(); dcop.forEach((p,i)=>{const q=iso(p[0]||0,p[1]||0,z1+2); i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]);}); g.stroke();
+      const last=dcop[dcop.length-1]||[0,0]; const q=iso(last[0]||0,last[1]||0,z1+2); g.fillStyle=acc; g.beginPath(); g.arc(q[0],q[1],3.5,0,Math.PI*2); g.fill(); }
+    g.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--muted').trim()||'#6f6f68'; g.font='10px ui-monospace,monospace'; g.fillText('3x3 deck (isometric)', 10, 16);
+  }
+}
+function renderDiagnostics() {
+  const gates = $('diagGates'), facts = $('diagFacts'), g1el = $('diagGate1');
+  if (!gates || !facts) return;
+  const r = S.rec || {};
+  const tags = r.tags || [];
+  const prov = provenanceOf(r);
+  const g1 = r.gates?.gate1 || {};
+  const g2 = r.gates?.gate2 || {};
+  const g3 = r.gates?.gate3 || {};
+  const n = g1.numbers || {};
+  const hasForce = !!(r.force && r.force.length);
+  const hasDcop = !!(r.dcop && r.dcop.length);
+  facts.innerHTML = [
+    ['Record', r.id || '—'],
+    ['Provenance', prov],
+    ['Frames', r.frames ?? '—'],
+    ['FPS', r.fps ?? '—'],
+    ['Mass / height', (r.mass_kg ?? '—') + ' kg / ' + (r.height_mm ?? '—') + ' mm'],
+    ['Source license', r.license || S.bundle?.source || '—'],
+  ].map(([k,v]) => `<span>${k}</span><span>${v}</span>`).join('');
+  gates.innerHTML = [
+    ['Motion data', r.keypoints ? 'PASS' : 'FAIL', r.keypoints ? 'keyframes present' : 'no keypoints'],
+    ['Force channel', hasForce ? 'PASS' : 'MOTION', hasForce ? 'per-frame force grid present ('+r.force.length+' frames)' : 'no force samples (kinematic/animation only)'],
+    ['CoP / dcop trace', hasDcop ? 'PASS' : 'MOTION', hasDcop ? 'dcop present ('+r.dcop.length+' frames)' : 'no dcop samples'],
+    ['Gate 1', g1.status || 'MOTION', g1.reason || (g1.status ? 'recorded' : 'no Gate 1 record')],
+    ['Gate 2', g2.status || 'UNRUN', g2.reason || 'not run / not recorded'],
+    ['Gate 3', g3.status || 'UNRUN', g3.reason || 'not run / not recorded'],
+  ].map(([name, st, reason]) => `<div class="gate"><span class="dot ${st}"></span><span>${name}</span><span class="t">${st}</span></div><div class="reason">${reason}</div>`).join('');
+
+  if (g1el) {
+    const rows = [
+      ['MuJoCo/cross-check residual_pct', n.residual_pct], ['cross_check', n.cross_check],
+      ['cop_err_mm', n.cop_err_mm], ['dcop_err_mm', n.dcop_err_mm],
+      ['peak_bw', n.peak_bw], ['peak_cell', n.peak_cell], ['min_force_n', n.min_force_n],
+      ['joint_step_mm', n.joint_step_mm], ['friction_req', n.friction_req], ['friction', n.friction],
+      ['unsupported_frames (count)', n.unsupported_frames], ['pulled_frames', n.pulled_frames],
+      ['rom_violations', n.rom_violations], ['max_elbow_deg', n.max_elbow_deg], ['max_knee_deg', n.max_knee_deg],
+      ['unmet_spin_torque_nm', n.unmet_spin_torque_nm],
+    ].filter(([,v]) => v !== undefined);
+    g1el.innerHTML = rows.length
+      ? rows.map(([k,v]) => `<span>${k}</span><span>${v}</span>`).join('')
+      : '<span>Gate 1 numbers</span><span>not in record</span>';
+  }
+
+  const cv = $('diagCanvas'), note = $('diagFrameNote');
+  if (!cv) return;
+  const ctx = cv.getContext('2d'), W=cv.width, H=cv.height;
+  ctx.clearRect(0,0,W,H);
+  const pad = 24, innerW = W-pad*2, innerH = H-pad*2;
+  const total = Math.max(1, (r.frames || r.dcop?.length || r.force?.length || 1) - 1);
+  const xf = i => pad + (i/total)*innerW;
+  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--hair').trim() || '#e4e0d8';
+  ctx.strokeRect(pad,pad,innerW,innerH);
+  if (hasDcop) {
+    const max = Math.max(1, ...r.dcop.map(p => Math.hypot(p[0]||0,p[1]||0)));
+    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--acc').trim() || '#a6402c';
+    ctx.beginPath();
+    r.dcop.forEach((p,i) => { const v=Math.hypot(p[0]||0,p[1]||0); const px=xf(i), py=pad+innerH-(v/max)*innerH; i?ctx.lineTo(px,py):ctx.moveTo(px,py); });
+    ctx.stroke();
+    ctx.fillStyle = ctx.strokeStyle; ctx.font='10px ui-monospace,monospace'; ctx.fillText('dcop mag (mm)', pad+4, pad+10);
+  } else {
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--muted').trim() || '#6f6f68';
+    ctx.font='10px ui-monospace,monospace'; ctx.fillText('no dcop/force frame series in record', pad+6, pad+16);
+  }
+  if (r.mu_req && r.mu_req.length) {
+    const max = Math.max(1, ...r.mu_req.map(v=>+v||0), Number(n.friction||0));
+    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--run').trim() || '#0a7f5a';
+    ctx.beginPath();
+    r.mu_req.forEach((v,i) => { const px=xf(i), py=pad+innerH-((+v||0)/max)*innerH; i?ctx.lineTo(px,py):ctx.moveTo(px,py); });
+    ctx.stroke();
+    ctx.fillStyle = ctx.strokeStyle; ctx.fillText('mu_req', pad+120, pad+10);
+    // derived per-frame failure markers: mu_req > friction
+    const mu = Number(n.friction ?? $('floor')?.value ?? 1.2);
+    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--acc').trim() || '#a6402c';
+    let marked = 0;
+    r.mu_req.forEach((v,i) => { if ((+v||0) > mu) { const px=xf(i); ctx.beginPath(); ctx.moveTo(px,pad+innerH); ctx.lineTo(px,pad+innerH-8); ctx.stroke(); marked++; } });
+    if (marked) { ctx.fillStyle = ctx.strokeStyle; ctx.fillText(`mu_req>mu (${marked} frames, derived)`, pad+180, pad+10); }
+  }
+  if (note) note.textContent = hasDcop || hasForce
+    ? `Real frame series from record (dcop/mu_req). unsupported_frames=${n.unsupported_frames ?? 'n/a'} (count only; no per-frame support flags in record); rom_violations=${n.rom_violations ?? 'n/a'}.`
+    : 'No frame-series force data in this record (honest: missing).';
+
+  const mk = $('diagMarkers');
+  if (mk) {
+    const g = mk.getContext('2d'), Wm=mk.width, Hm=mk.height;
+    g.clearRect(0,0,Wm,Hm);
+    const pad=24, innerW=Wm-pad*2, totalF=Math.max(1,(r.frames||r.force?.length||r.mu_req?.length||1)-1);
+    const xf = i => pad + (i/totalF)*innerW;
+    const mu = Number(n.friction ?? $('floor')?.value ?? 1.2);
+    let muCount=0, zeroCount=0;
+    if (r.mu_req && r.mu_req.length) {
+      g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--acc').trim() || '#a6402c';
+      r.mu_req.forEach((v,i)=>{ if((+v||0)>mu){ muCount++; g.fillRect(xf(i), 4, Math.max(1, innerW/totalF), 9); } });
+    }
+    if (r.force && r.force.length) {
+      g.fillStyle = '#d8a23a';
+      r.force.forEach((fr,i)=>{ let sum=0; for(const tile of fr) for(const cell of tile) sum += (+cell||0); if(sum===0){ zeroCount++; g.fillRect(xf(i), 15, Math.max(1, innerW/totalF), 9); } });
+    }
+    g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--muted').trim() || '#6f6f68';
+    g.font='9px ui-monospace,monospace';
+    g.fillText(`mu_req>mu: ${muCount} (derived)`, pad, 12);
+    g.fillText(`zero-support total force=0N: ${zeroCount} (derived)`, pad+170, 24);
+    const mnote=$('diagMarkerNote');
+    if(mnote) mnote.textContent = `Per-frame marker strip (derived, honest): red = mu_req > friction (${muCount}); amber = zero-support/contact-loss total force=0N (${zeroCount}). No per-frame support-failure flag stored in record.`;
+  }
+
+  // contact/force summary (real values)
+  let forceSummary = $('diagForce');
+  if (!forceSummary) {
+    forceSummary = document.createElement('div'); forceSummary.id='diagForce'; forceSummary.className='kv'; forceSummary.style.marginTop='8px';
+    cv.parentNode.appendChild(forceSummary);
+  }
+  if (hasForce) {
+    let peakN=0, peakH=0;
+    for (const fr of r.force) for (const tile of fr) for (const cell of tile) {
+      const fx=+cell[0]||0, fy=+cell[1]||0, fz=+cell[2]||0;
+      peakN=Math.max(peakN, Math.hypot(fx,fy,fz)); peakH=Math.max(peakH, Math.hypot(fx,fy));
+    }
+    forceSummary.innerHTML = [
+      ['peak force magnitude', peakN.toFixed(1)+' N'],
+      ['peak horizontal force', peakH.toFixed(1)+' N'],
+      ['peak bw (Gate 1)', n.peak_bw ?? 'n/a'],
+      ['friction req / mu', (n.friction_req ?? 'n/a') + ' / ' + (n.friction ?? 'n/a')],
+      ['frame-level failure flags', 'mu_req>mu derived; support-flag per frame not stored'],
+    ].map(([k,v])=>`<span>${k}</span><span>${v}</span>`).join('');
+  } else {
+    forceSummary.innerHTML = '<span>Contact force vectors</span><span>not in record (no force grid)</span>';
+  }
+
+  const fg = $('diagForceGrid');
+  if (fg) {
+    const g = fg.getContext('2d'), Wg=fg.width, Hg=fg.height;
+    g.clearRect(0,0,Wg,Hg);
+    const pad=20, cell=(Wg-pad*2)/3;
+    const line=getComputedStyle(document.documentElement).getPropertyValue('--line').trim()||'#c9c5bd';
+    const ink=getComputedStyle(document.documentElement).getPropertyValue('--ink').trim()||'#17181a';
+    const acc=getComputedStyle(document.documentElement).getPropertyValue('--acc').trim()||'#a6402c';
+    const run=getComputedStyle(document.documentElement).getPropertyValue('--run').trim()||'#0a7f5a';
+    g.strokeStyle=line; g.strokeRect(pad,pad,Wg-pad*2,Hg-pad*2);
+    for(let i=1;i<3;i++){g.beginPath(); g.moveTo(pad+i*cell,pad); g.lineTo(pad+i*cell,Hg-pad); g.stroke(); g.beginPath(); g.moveTo(pad,pad+i*cell); g.lineTo(Wg-pad,pad+i*cell); g.stroke();}
+    if (hasForce) {
+      // use frame with peak total force
+      let peakFrame = 0, peakSum = -1;
+      r.force.forEach((fr,fi)=>{ let s=0; for(const tile of fr) for(const v of tile) s+=Math.abs(+v||0); if(s>peakSum){peakSum=s; peakFrame=fi;} });
+      const fr = r.force[peakFrame] || [];
+      const maxV = Math.max(1, ...fr.flat().map(v=>Math.abs(+v||0)));
+      fr.forEach((tile,t)=>{
+        const row = Math.floor(t/3), col=t%3;
+        const x=pad+col*cell, y=pad+(2-row)*cell;
+        const vals = [0,1,2,3].map(i=>Math.abs(+ (tile?.[i]) || 0));
+        const sum = vals.reduce((a,b)=>a+b,0);
+        g.fillStyle=acc; g.globalAlpha=0.10+0.45*(sum/(maxV*4)); g.fillRect(x+1,y+1,cell-2,cell-2); g.globalAlpha=1;
+        g.fillStyle=ink; g.font='10px ui-monospace,monospace'; g.fillText('T0'+t, x+4,y+12);
+        g.fillText(sum.toFixed(0)+'N', x+4,y+cell-6);
+        // channel-space direction arrows (Q0-Q3), NOT world vectors
+        const cx=x+cell/2, cy=y+cell/2+4, rlen=(cell/2-14);
+        const dirs=[[1,0],[0,-1],[-1,0],[0,1]]; // Q0 right, Q1 up, Q2 left, Q3 down (channel-space diagram)
+        const colors=[acc,run,acc,run];
+        vals.forEach((v,i)=>{ const len=(v/maxV)*rlen; g.strokeStyle=colors[i]; g.lineWidth=1.2; g.beginPath(); g.moveTo(cx,cy); g.lineTo(cx+dirs[i][0]*len, cy+dirs[i][1]*len); g.stroke(); });
+        g.fillStyle=ink; g.font='8px ui-monospace,monospace'; g.fillText('Q0-3', cx-10, y+cell-16);
+      });
+      const note=$('diagForceNote');
+      if(note) note.textContent = `Peak-force frame ${peakFrame} (real). Arrows = Q0-Q3 channel-space components (declared order), not world-force vectors (mapping undeclared).`;
+    } else {
+      g.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--muted').trim()||'#6f6f68';
+      g.font='10px ui-monospace,monospace'; g.fillText('no force grid', pad+8,pad+16);
+    }
+  }
+}
+
+function renderRig() {
+  const facts=$('rigFacts'), cams=$('rigCams');
+  if(!facts||!cams) return;
+  const b=S.bundle||{}, r=S.rec||{};
+  facts.innerHTML = [
+    ['Deck mm', b.deck_mm ?? '—'], ['Tile pitch mm', b.tile_pitch_mm ?? '—'], ['Cell offset mm', b.cell_offset_mm ?? '—'],
+    ['Tiles', (b.tile_centres||[]).length || '—'], ['Cells', (b.cells||[]).length || '—'],
+    ['Channel order', (b.channel_order||[]).join(', ') || '—'],
+    ['Record', r.id || '—'], ['Provenance', provenanceOf(r)],
+  ].map(([k,v])=>`<span>${k}</span><span>${v}</span>`).join('');
+  const K=b.K||[], Rm=b.R||[], t=b.t||[];
+  if(!K.length){ cams.innerHTML='<span>Cameras</span><span>not in bundle (honest: missing)</span>'; return; }
+  cams.innerHTML = K.map((k,i)=>`<span>Cam ${i} K[0][0]</span><span>${k?.[0]?.[0] ?? '—'}</span><span>Cam ${i} t</span><span>${(t[i]||[]).map(v=>Number(v).toFixed(0)).join(', ')||'—'}</span>`).join('');
+}
+function showView(name) {
+  if (!VIEWS.includes(name)) name = 'studio';
+  for (const v of VIEWS) {
+    const el = document.getElementById('view-' + v);
+    if (!el) continue;
+    const on = v === name;
+    el.hidden = !on;
+    el.style.display = on ? '' : 'none';
+  }
+  document.querySelectorAll('.navbtn').forEach(b => b.setAttribute('aria-current', String(b.dataset.view === name)));
+  const studio = name === 'studio';
+  document.querySelector('footer').style.display = studio ? '' : 'none';
+  const cw = $('curveWrap');
+  cw.style.display = (studio && !cw.hidden) ? '' : 'none';
+  // move real WebGL canvas between Studio and Deck view
+  const host = studio ? $('stage') : (name === 'deck' ? $('deckWebgl') : null);
+  if (host && renderer?.domElement && renderer.domElement.parentElement !== host) {
+    host.appendChild(renderer.domElement);
+  }
+  if (name === 'deck') { preset('plan'); }
+  if (studio) { /* keep current camera */ }
+  if (host) { resize(); paint(); }
+  if (name === 'library') renderLibrary();
+  if (name === 'deck') renderDeck();
+  if (name === 'diagnostics') renderDiagnostics();
+  if (name === 'rig') renderRig();
+  if (location.hash !== '#' + name) location.hash = '#' + name;
+}
+document.querySelectorAll('.navbtn').forEach(b => b.onclick = () => showView(b.dataset.view));
+$('kAdd').onclick = () => { toggleKey(); };
+$('kPrev').onclick = () => { stepKey(-1); };
+$('kNext').onclick = () => { stepKey(1); };
+$('kTween').onclick = () => { tweenKeys(); paint(); };
+
+document.querySelectorAll('.libf').forEach(b => b.onclick = () => {
+  libFilter = b.dataset.f;
+  document.querySelectorAll('.libf').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  renderLibrary();
+});
+window.addEventListener('hashchange', () => showView((location.hash || '#studio').slice(1)));
+$('importLoad').onclick = () => {
+  const f = $('importFile').files?.[0];
+  if (!f) { $('importStatus').textContent = 'No file selected.'; return; }
+  const ext = (f.name.split('.').pop()||'').toLowerCase();
+  const kind = /^(mp4|mov|webm|m4v|avi)$/i.test(ext) ? '2D video' : /^(json|csv)$/i.test(ext) ? '2D keypoints/data' : /^(bvh)$/i.test(ext) ? '3D mocap (BVH)' : /^(npz)$/i.test(ext) ? '3D/array (NPZ)' : 'unknown';
+  const provenance = kind.startsWith('3D') ? kind + ' (source file)' : '2D lift (unverified) — lift not run';
+  $('importMeta').innerHTML = [
+    ['File', f.name], ['Size', (f.size/1024).toFixed(1)+' KB'], ['Type', f.type || ext || 'unknown'],
+    ['Detected kind', kind], ['Provenance label', provenance],
+    ['Lift/solve', kind.startsWith('3D') ? 'Can load as mocap (existing loader)' : 'Not run (no fake 3D)'],
+  ].map(([k,v])=>`<span>${k}</span><span>${v}</span>`).join('');
+  if (kind === '3D mocap (BVH)') {
+    $('importStatus').innerHTML = 'BVH detected. Use <b>Load mocap</b> in the top bar or drop the file into Studio to load it. Provenance: CMU/3D mocap source file.';
+  } else if (kind.startsWith('2D')) {
+    $('importStatus').innerHTML = '2D source loaded for inspection only. <b>No 3D lift executed.</b> To produce 3D, run the bf lift/vision pipeline and import the resulting record; label result as 2D lift until validated.';
+  } else {
+    $('importStatus').textContent = 'File detected. No automatic import/lift run.';
+  }
+};
+$('deckMu').addEventListener('input', e => { $('floor').value = e.target.value; $('floor').dispatchEvent(new Event('input')); $('deckMuv').textContent = Number(e.target.value).toFixed(2); });
+$('deckCellLimit').addEventListener('input', e => { S.deckCellLimitN = +e.target.value; $('deckCellLimitv').textContent = e.target.value + ' N'; });
+$('deckBwLimit').addEventListener('input', e => { S.deckBwLimit = +e.target.value; $('deckBwLimitv').textContent = Number(e.target.value).toFixed(1) + ' BW'; });
 for (const v of ['Track', 'Front', 'Side', 'Plan', 'Force', 'Cam']) {
   $('v' + v).onclick = () => preset(v.toLowerCase());
 }
@@ -4102,6 +4618,7 @@ fetch(from, {cache: 'no-store'})
   })
   .then(() => {
     syncControls();
+    showView((location.hash || '#studio').slice(1));
     if (SOLVE.live) {
       const stale = S.bundle.records.filter(r => !matches(r));
       if (stale.length && !stale.includes(S.rec)) scheduleSolve();
