@@ -6,6 +6,9 @@ __pycache__/
 .venv/
 /tmp/
 
+# downloaded datasets (AIST++, LAFAN1, ...)
+.data/
+
 # local mandate copies (hardlinked to /Users/s3nik/Desktop/ULTIMATE.md/ULTIMATE.md)
 AGENTS.md
 CLAUDE.md

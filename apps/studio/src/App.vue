@@ -6,6 +6,7 @@ import { createStage, JOINT_R } from "./engine/stage";
 import { deriveMarks } from "./engine/feedback";
 import { transportMachine } from "./machines/transport";
 import { loadBundle, loadRig } from "./engine/load";
+import { loadMotion } from "./engine/mocap";
 import { solveRecord } from "./engine/evaluate";
 import { autosaveSketch, clearAutosave, parseSketch, restoreSketch, sketchRigError, type Sketch } from "./engine/sketch";
 import { loadPoses, poseDeltas, savePoses, type SavedPose } from "./engine/poses";
@@ -921,6 +922,13 @@ onMounted(async () => {
       onSuccess: (r) => { rig.value = r; rigErr.value = ""; stage.setRig(r); },
     }),
   );
+  // Real 3D captures (CMU breaking) open the Studio: they animate the same
+  // skeleton, and a missing file only drops that clip, never the session.
+  const motion = await loadMotion();
+  if (motion.length && bundle.value) {
+    bundle.value.records = [...motion, ...bundle.value.records.filter((r) => !motion.some((m) => m.id === r.id))];
+    openRecord(motion[0], view.value);
+  }
   poll = window.setInterval(() => {
     frame.value = stage.getFrame();
     total.value = stage.getTotal();
