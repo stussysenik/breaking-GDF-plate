@@ -38,6 +38,9 @@ import PoseShelf from "./components/PoseShelf.vue";
 import Waveform from "./components/Waveform.vue";
 import Contacts from "./components/Contacts.vue";
 import Timeline from "./components/Timeline.vue";
+import UiConsole from "./components/UiConsole.vue";
+import { ui } from "./engine/ui";
+import type { UiElement } from "./engine/uiRegistry";
 import FrameMarkers from "./components/FrameMarkers.vue";
 import MuReqChart from "./components/MuReqChart.vue";
 import type { Bundle, RecordItem, Rig } from "../../../packages/contracts/src/index";
@@ -604,8 +607,7 @@ const peels = ref(0);
 const showOrig = ref(false);
 const trail = ref(true);
 function toggleTrail() {
-  trail.value = !trail.value;
-  stage.setTrail(trail.value);
+  ui.setVisible("stage.trail", !trail.value, "trail checkbox");
 }
 function setGhostMove(id: string) {
   ghostId.value = id;
@@ -614,11 +616,61 @@ function setGhostMove(id: string) {
 function setPeels(n: number) {
   peels.value = Math.max(0, Math.min(8, Math.round(n)));
   stage.setPeels(peels.value);
+  ui.setVisible("stage.peels", peels.value > 0, "peels slider");
 }
 function toggleOrig() {
-  showOrig.value = !showOrig.value;
-  stage.setShowOrig(showOrig.value);
+  ui.setVisible("stage.orig", !showOrig.value, "orig button");
 }
+
+// One registry owns what is on screen: every entry below is a real element in
+// this template, the Windows console lists the same entries, and the legacy
+// checkboxes write through the registry too, so the two can never disagree.
+const UI_ELEMENTS: UiElement[] = [
+  { id: "rail.views", region: "rail", owner: "shell", label: "View rail", priority: 10 },
+  { id: "view.studio", region: "rail", owner: "shell", label: "View: Studio", priority: 20 },
+  { id: "view.library", region: "rail", owner: "shell", label: "View: Library", priority: 30 },
+  { id: "view.deck", region: "rail", owner: "shell", label: "View: Deck", priority: 40 },
+  { id: "view.diagnostics", region: "rail", owner: "shell", label: "View: Diagnostics", priority: 50 },
+  { id: "view.import", region: "rail", owner: "shell", label: "View: Import", priority: 60 },
+  { id: "view.rig", region: "rail", owner: "shell", label: "View: Rig", priority: 70 },
+  { id: "hud.record", region: "hud", owner: "shell", label: "Record pill", priority: 10 },
+  { id: "hud.provenance", region: "hud", owner: "shell", label: "Provenance pill", priority: 20 },
+  { id: "hud.theme", region: "hud", owner: "shell", label: "Theme toggle", priority: 30 },
+  { id: "stage.trail", region: "stage", owner: "body", label: "Trail dots", priority: 10 },
+  { id: "stage.orig", region: "stage", owner: "body", label: "Original pose", priority: 20, defaultVisible: false },
+  { id: "stage.peels", region: "stage", owner: "body", label: "Onion peels", priority: 30, defaultVisible: false },
+  { id: "timeline.transport", region: "timeline", owner: "shell", label: "Transport bar", priority: 10 },
+  { id: "timeline.timeline", region: "timeline", owner: "shell", label: "Timeline scrubber", priority: 20 },
+  { id: "timeline.waveform", region: "timeline", owner: "music", label: "Music waveform", priority: 30 },
+  { id: "timeline.contacts", region: "timeline", owner: "contacts", label: "Contact rows", priority: 40 },
+  { id: "sidebar.pose", region: "sidebar", owner: "pose", label: "Pose controls", priority: 10 },
+  { id: "sidebar.tiles", region: "sidebar", owner: "forces", label: "Tile load", priority: 20 },
+  { id: "sidebar.authoring", region: "sidebar", owner: "authoring", label: "Keyframe authoring", priority: 30 },
+  { id: "overlay.console", region: "overlay", owner: "shell", label: "Windows console", priority: 10, defaultVisible: false },
+];
+UI_ELEMENTS.forEach((e) => ui.register(e));
+
+const uiVersion = ref(0);
+const consoleOpen = computed(() => {
+  uiVersion.value;
+  return ui.visible("overlay.console");
+});
+function shown(id: string) {
+  uiVersion.value; // subscribe the template to registry changes
+  return ui.visible(id);
+}
+function toggleConsole() {
+  ui.setVisible("overlay.console", !ui.visible("overlay.console"), "header button");
+}
+// The registry is the truth; these mirrors push it onto the stage and the
+// legacy refs so both surfaces always read the same state.
+ui.subscribe(() => {
+  uiVersion.value++;
+  const t = ui.visible("stage.trail"), o = ui.visible("stage.orig"), p = ui.visible("stage.peels");
+  if (trail.value !== t) { trail.value = t; stage.setTrail(t); }
+  if (showOrig.value !== o) { showOrig.value = o; stage.setShowOrig(o); }
+  if ((peels.value > 0) !== p) { peels.value = p ? Math.max(1, peels.value) : 0; stage.setPeels(peels.value); }
+});
 // Recipes: movements as plain JSON with joint names. Built-ins ship in
 // apps/studio/recipes; any recipe file loads through the same parser.
 const builtinRecipes = (Object.values(import.meta.glob("../recipes/*.json", { eager: true, query: "?raw", import: "default" })) as string[])
@@ -957,6 +1009,15 @@ function goEdge(edge: "first" | "last") {
 function onKey(e: KeyboardEvent) {
   const t = e.target as HTMLElement | null;
   if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "u") {
+    e.preventDefault();
+    toggleConsole();
+    return;
+  }
+  if (e.key === "Escape" && consoleOpen.value) {
+    ui.setVisible("overlay.console", false, "escape");
+    return;
+  }
   const it = shortcutFor(e.key, { meta: e.metaKey, ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey });
   if (!it) return;
   if (it.type === "undo") { e.preventDefault(); undo(); }
@@ -1007,9 +1068,9 @@ onBeforeUnmount(() => {
         <div class="name">BREAKFLOOR</div>
         <div class="sub">Move Workbench</div>
       </div>
-      <nav class="nav" aria-label="Views">
+      <nav v-if="shown('rail.views')" class="nav" aria-label="Views">
         <button
-          v-for="v in views"
+          v-for="v in views.filter((x) => shown(`view.${x}`))"
           :key="v"
           class="navbtn"
           :aria-current="view === v"
@@ -1019,9 +1080,10 @@ onBeforeUnmount(() => {
         </button>
       </nav>
       <div class="meta">
-        <span class="pill">{{ selected?.id ?? "no record" }}</span>
-        <span class="pill muted">{{ provenance(selected) }}</span>
-        <button class="theme-toggle" @click="toggleTheme">{{ theme === 'light' ? 'dark' : 'light' }}</button>
+        <span v-if="shown('hud.record')" class="pill">{{ selected?.id ?? "no record" }}</span>
+        <span v-if="shown('hud.provenance')" class="pill muted">{{ provenance(selected) }}</span>
+        <button class="theme-toggle" title="Windows console (⌘/Ctrl+Shift+U)" :aria-expanded="consoleOpen" @click="toggleConsole">Windows</button>
+        <button v-if="shown('hud.theme')" class="theme-toggle" @click="toggleTheme">{{ theme === 'light' ? 'dark' : 'light' }}</button>
       </div>
     </header>
 
@@ -1044,16 +1106,16 @@ onBeforeUnmount(() => {
           <span class="muted" :title="music?.name ?? ''">{{ musicLabel }}</span>
           <button v-if="music" class="cmd" aria-label="clear the music track" @click="clearMusic">×</button>
           <button class="cmd" :aria-pressed="snapToBeat" title="Scrubbing lands on the track's beat grid" @click="snapToBeat = !snapToBeat">Snap</button>
-          <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" @seek="scrubSeek" @movekey="moveKey" />
+          <Timeline v-if="shown('timeline.timeline')" :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" @seek="scrubSeek" @movekey="moveKey" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
         </div>
         <div v-if="recordNote" class="muted">{{ recordNote }}</div>
-        <Waveform v-if="music" :peaks="music.peaks" :dur="music.dur" :frames="total" :fps="selected?.fps ?? 30" />
-        <Contacts :keypoints="(selected?.keypoints as number[][][] | undefined) ?? null" :joints="joints" />
+        <Waveform v-if="music && shown('timeline.waveform')" :peaks="music.peaks" :dur="music.dur" :frames="total" :fps="selected?.fps ?? 30" />
+        <Contacts v-if="shown('timeline.contacts')" :keypoints="(selected?.keypoints as number[][][] | undefined) ?? null" :joints="joints" />
       </section>
 
       <aside class="inspector">
-        <div class="block">
+        <div v-if="shown('sidebar.pose')" class="block">
           <h2>Pose controls</h2>
           <div class="kv">
             <span>Record</span><span>{{ selected?.name || selected?.id || "—" }}</span>
@@ -1111,7 +1173,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
-        <div class="block">
+        <div v-if="shown('sidebar.tiles')" class="block">
           <h2>Tile load · N (3x3, current frame)</h2>
           <div class="tiles">
             <div v-for="(v, t) in frameTiles" :key="t" class="tile">
@@ -1121,7 +1183,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="muted" style="margin-top:8px">Per-frame channel-sum from record force grid (real). No invented forces.</div>
         </div>
-        <div class="block">
+        <div v-if="shown('sidebar.authoring')" class="block">
           <h2>Keyframe authoring</h2>
           <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose. Keys: Space play · ←/→ step · K add key · drag a joint in 3D to pose · ⌥-drag for depth · drag empty space to orbit · shift-drag to pan · wheel to zoom.</div>
           <div class="muted" style="margin-top:8px">State: <span class="tabular">{{ playing ? 'playing' : (evalState==='running' ? 'evaluatingPhysics' : 'idle/scrub') }}</span> (XState)</div>
@@ -1395,5 +1457,6 @@ onBeforeUnmount(() => {
         <div class="muted">No CAD/mesh/photo assets bundled. Shows declared deck/camera constants only (honest).</div>
       </div>
     </main>
+    <UiConsole v-if="consoleOpen" />
   </div>
 </template>

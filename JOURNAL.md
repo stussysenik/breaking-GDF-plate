@@ -1733,3 +1733,17 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   CMU default, AIST++ retarget); both validate strict.
 - AIST++ annotations downloaded to `.data/aist/` (gitignored): motions,
   keypoints3d, cameras; 37 gBR breaking sequences found.
+
+## 2026-12-09 — Studio Windows console
+
+- `apps/studio/src/components/UiConsole.vue`: every registered element grouped
+  by region with a checkbox, shown/total counts, search over id and label, the
+  last four settings-log rows and a reset; Esc closes, focus starts in search.
+- `App.vue` registers 21 real elements (rail + each view, HUD pills, trail,
+  orig, peels, timeline, waveform, contacts, four sidebar blocks, the console
+  itself) and mirrors registry state onto the stage, so the legacy checkbox
+  and the console write through one truth.
+- WYSIWYG proved: unticking "Windows console" inside itself closes it.
+- Browser probe: 21 rows, trail True -> False with log `{id: stage.trail,
+  why: console}`, search "trail" narrows to 1, no page errors; typecheck and
+  build pass.
