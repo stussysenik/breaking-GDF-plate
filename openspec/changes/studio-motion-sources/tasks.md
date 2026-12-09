@@ -10,7 +10,7 @@
 - [x] 2.1 Add a CLI entry that runs `bf.aist` on an AIST++ motion `.pkl` and writes a `motion-1` JSON
 - [x] 2.2 Convert one `gBR_*.pkl` and verify 25 joints, mm units, 60 fps, `source: smpl`, AIST-research licence
 - [x] 2.3 Serve converted files from a gitignored `apps/web/aist/` and load them in the Studio alongside the CMU clips
-- [ ] 2.4 Convert all 37 `gBR` sequences and spot-check three in the browser
+- [x] 2.4 Convert all 37 `gBR` sequences and spot-check three in the browser
 - [ ] 2.5 Compare the SMPL retarget against the 17-joint COCO `keypoints3d` on one sequence; build the 17→25 adapter only if it is more faithful
 
 ## 3. More sources

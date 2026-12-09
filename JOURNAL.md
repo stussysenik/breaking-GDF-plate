@@ -2069,3 +2069,15 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   gBR record opens as `AIST++ mocap` / `AIST research-only` and its
   playhead advances on play (0% → 1.04%), no page errors.
 - `library.check.ts` 10/10; `vue-tsc` clean.
+
+## 2026-12-09 — All breaking AIST++ clips served
+
+- `studio-motion-sources` 2.4. All 37 `gBR` motions converted with
+  `bf motion aist` into `apps/web/aist/` (17 MB, gitignored), plus the
+  earlier gJS smoke clip; the manifest lists 38 files.
+- Browser probe: `Mocap ✓ · 43 clips` (5 CMU + 38 AIST), 38 AIST rows in
+  the Library, three spot-checked records
+  (`gBR_sBM_cAll_d04_mBR0_ch03`, `..._d05_mBR0_ch02`, `..._d05_mBR5_ch01`)
+  each open and advance their playhead on play, no page errors.
+- The gJS clip stays because deleting served files is an owner-gated
+  action; it is harmless dev data.
