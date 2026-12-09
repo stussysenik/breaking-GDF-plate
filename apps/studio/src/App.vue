@@ -13,7 +13,7 @@ import { loadPoses, poseDeltas, savePoses, type SavedPose } from "./engine/poses
 import { clearVersions, deleteVersion, loadVersions, pushVersion, versionName, type Version } from "./engine/versions";
 import { copyPose, pastePose, type PoseClip } from "./engine/clipboard";
 import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/workspace";
-import { VIEWS, VIEW_IDS, VIEW_PRESETS, type StudioViewId, type ViewName } from "./engine/views";
+import { VIEWS, VIEW_PRESETS, type StudioViewId, type ViewName } from "./engine/views";
 import { routeFromHash, viewPreset } from "./engine/routing";
 import { keyPath, plotScale, plotX, plotY } from "./engine/curvePlot";
 import { bakeKeys } from "./engine/bake";
@@ -1518,6 +1518,6 @@ onBeforeUnmount(() => {
       </div>
     </main>
     <UiConsole v-if="consoleOpen" />
-    <CommandPalette v-if="paletteOpen" :views="[...VIEW_IDS]" @view="goView" @close="closePalette" />
+    <CommandPalette v-if="paletteOpen" @view="goView" @close="closePalette" />
   </div>
 </template>

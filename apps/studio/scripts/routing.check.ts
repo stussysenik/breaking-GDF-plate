@@ -20,10 +20,11 @@ check(
 );
 check("a bare id works without #", routeFromHash("library").view === "library");
 check("empty hash is the default view", routeFromHash("").view === VIEWS[0].id && routeFromHash("").note === null);
+check("a panel hash opens its owning view", routeFromHash("#forces").view === "studio" && routeFromHash("#forces").note === null);
 
-const bad = routeFromHash("#forces");
+const bad = routeFromHash("#nope");
 check("unknown hash falls back", bad.view === VIEWS[0].id);
-check("unknown note names the hash", bad.note?.includes("forces") === true);
+check("unknown note names the hash", bad.note?.includes("nope") === true);
 check("unknown note names the shown view", bad.note?.includes(VIEWS[0].label) === true);
 check("matching is case-sensitive", routeFromHash("#Library").note !== null);
 

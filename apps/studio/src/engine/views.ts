@@ -18,6 +18,10 @@ export const VIEWS = [
 
 export type StudioViewId = (typeof VIEWS)[number]["id"];
 export const VIEW_IDS: readonly StudioViewId[] = VIEWS.map((v) => v.id);
+
+// A panel hash (`#forces`) deep-links to the view that owns the panel. The
+// registered panel table replaces this mapping when panels migrate (6.1).
+export const PANEL_VIEW: Readonly<Record<string, StudioViewId>> = { forces: "studio" };
 export type ViewPreset = { yaw: number; pitch: number; dist: number; target: [number, number, number] };
 export type CameraPose = { position: [number, number, number]; target: [number, number, number]; up: [number, number, number] };
 

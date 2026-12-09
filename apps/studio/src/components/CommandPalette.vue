@@ -4,8 +4,8 @@
 // a view change, and the stage updates from there.
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { ui } from "../engine/ui";
+import { VIEWS } from "../engine/views";
 
-const props = defineProps<{ views: string[] }>();
 const emit = defineEmits<{ view: [v: string]; close: [] }>();
 
 const q = ref("");
@@ -30,7 +30,7 @@ const items = computed<Item[]>(() => {
       run: () => ui.setVisible(e.id, !e.visible, "palette"),
     });
   }
-  for (const v of props.views) out.push({ key: `view:${v}`, group: "View", label: `Go to ${v}`, hint: `#${v}`, run: () => emit("view", v) });
+  for (const v of VIEWS) out.push({ key: `view:${v.id}`, group: "View", label: `Go to ${v.label}`, hint: `${v.hash} · ${v.panel}`, run: () => emit("view", v.id) });
   out.push(
     { key: "cmd:console", group: "Command", label: "Open Windows console", hint: "⌘⇧U", run: () => ui.setVisible("overlay.console", true, "palette") },
     { key: "cmd:reset", group: "Command", label: "Reset layout", hint: "defaults", run: () => ui.reset() },

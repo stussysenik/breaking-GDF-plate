@@ -1,7 +1,7 @@
 // Hash routing derived from the one view table (engine/views.ts): a known hash
 // names its view, an unknown one falls back to the first view and returns a
 // note the shell shows, so a mistyped deep link never fails silently.
-import { VIEWS, type StudioViewId, type ViewName } from "./views";
+import { PANEL_VIEW, VIEWS, type StudioViewId, type ViewName } from "./views";
 
 export type Route = { view: StudioViewId; note: string | null };
 
@@ -10,6 +10,8 @@ export function routeFromHash(hash: string): Route {
   if (!name) return { view: VIEWS[0].id, note: null };
   const hit = VIEWS.find((v) => v.id === name);
   if (hit) return { view: hit.id, note: null };
+  const owner = PANEL_VIEW[name];
+  if (owner) return { view: owner, note: null };
   return { view: VIEWS[0].id, note: `unknown view “${name}” · showing ${VIEWS[0].label}` };
 }
 

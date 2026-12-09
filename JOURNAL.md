@@ -1904,3 +1904,19 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   hash, fallback and case sensitivity (7/7).
 - Browser probe: `#forces` shows the note and keeps the hash, Library click
   clears it, `#rig` opens Rig with the rail current, no page errors.
+
+## 2026-12-09 — Palette jumps from the table
+
+- Supersedes the 5.2 note example: `#forces` is now a known deep link, not an
+  unknown hash. `PANEL_VIEW` in `views.ts` maps a panel hash to the view that
+  owns it (`forces → studio`); the registered panel table replaces it when
+  panels migrate (6.1). Truly unknown hashes (`#nope`) keep the visible note.
+- `CommandPalette.vue` drops its `views` prop and reads `VIEWS` directly, so
+  the palette, the rail and the hash all come from one table; view entries
+  read `Go to Library` with `#library · library` as the hint.
+- `routing.check.ts` grows to 8/8: panel hash opens its owner, unknown hash
+  still falls back with a note.
+- Browser probe: `#forces` shows only the studio main with `▣Studio`
+  current; `#library` shows the page main with `▤Library` current; palette
+  Enter on `Go to Library` lands `#library`, marks the rail and closes, no
+  page errors.
