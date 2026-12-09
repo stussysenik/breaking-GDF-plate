@@ -8,6 +8,7 @@ export const SIDEBAR_PANELS = [
   { id: "key", label: "Key", icon: "◇", element: "sidebar.authoring" },
   { id: "ghost", label: "Ghost", icon: "◌", element: "sidebar.ghost" },
   { id: "stage", label: "Stage", icon: "▭", element: "sidebar.stage" },
+  { id: "music", label: "Music", icon: "♫", element: "sidebar.music" },
   { id: "forces", label: "Forces", icon: "▦", element: "sidebar.tiles" },
 ] as const satisfies readonly SidebarPanel[];
 

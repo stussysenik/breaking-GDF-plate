@@ -672,6 +672,7 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "sidebar.tiles", region: "sidebar", owner: "forces", label: "Tile load", priority: 20 },
   { id: "sidebar.ghost", region: "sidebar", owner: "ghost", label: "Ghost controls", priority: 25 },
   { id: "sidebar.stage", region: "sidebar", owner: "stage", label: "Stage display", priority: 27 },
+  { id: "sidebar.music", region: "sidebar", owner: "music", label: "Music track", priority: 28 },
   { id: "sidebar.authoring", region: "sidebar", owner: "authoring", label: "Keyframe authoring", priority: 30 },
   { id: "overlay.console", region: "overlay", owner: "shell", label: "Windows console", priority: 10, defaultVisible: false },
   { id: "overlay.palette", region: "overlay", owner: "shell", label: "Command palette", priority: 20, defaultVisible: false },
@@ -1172,10 +1173,6 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="step(1)">▶</button>
             <button class="cmd" @click="addKey">Add key</button>
             <button class="cmd" @click="evaluatePhysics">Evaluate</button>
-            <label class="cmd" style="cursor:pointer" title="Load a local track for rehearsal; it is never part of the export">Music<input type="file" accept="audio/*" style="display:none" @change="onMusicFile" /></label>
-            <span class="muted" :title="music?.name ?? ''">{{ musicLabel }}</span>
-            <button v-if="music" class="cmd" aria-label="clear the music track" @click="clearMusic">×</button>
-            <button class="cmd" :aria-pressed="snapToBeat" title="Scrubbing lands on the track's beat grid" @click="snapToBeat = !snapToBeat">Snap</button>
           </template>
           <Timeline v-if="shown('timeline.timeline')" :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" @seek="scrubSeek" @movekey="moveKey" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
@@ -1362,6 +1359,16 @@ onBeforeUnmount(() => {
             <label class="muted" title="Four fixed projections at once (CCTV); read-only"><input type="checkbox" :checked="shown('stage.grid')" @change="toggleGrid" /> CCTV grid</label>
           </div>
           <div class="muted" style="margin-top:8px">What the stage draws around the figure · both are read-only views, the pose is unchanged</div>
+        </div>
+        <div v-if="panelShown('music')" class="block">
+          <h2>Music · rehearsal</h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <label class="cmd" style="cursor:pointer" title="Load a local track for rehearsal; it is never part of the export">Load track<input type="file" accept="audio/*" style="display:none" @change="onMusicFile" /></label>
+            <span class="muted" :title="music?.name ?? ''">{{ musicLabel }}</span>
+            <button v-if="music" class="cmd" aria-label="clear the music track" @click="clearMusic">×</button>
+            <button class="cmd" :aria-pressed="snapToBeat" title="Scrubbing lands on the track's beat grid" @click="snapToBeat = !snapToBeat">Snap</button>
+          </div>
+          <div class="muted" style="margin-top:8px">Never part of the export · the waveform stays on the timeline</div>
         </div>
       </aside>
     </main>

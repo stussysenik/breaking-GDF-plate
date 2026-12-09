@@ -1946,3 +1946,15 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   row at 360px; each tab maps to exactly one registry element.
 - Browser probe: trail and CCTV toggles still drive the stage from Stage,
   Key shows only Tween/Loop checkboxes, no page errors.
+
+## 2026-12-09 — Music panel leaves the transport
+
+- The music load, track label, clear and beat-snap controls move from the
+  transport row into `sidebar.music` / the Music tab; the transport keeps
+  play, record, step, add key and evaluate, and the waveform stays a
+  timeline child.
+- Rail is six tabs (Body, Key, Ghost, Stage, Music, Forces) and still fits
+  one 34px row at 360px.
+- Browser probe: Music panel shows `Load track · no track · Snap`, snap
+  toggles aria-pressed, transport no longer contains "Music", no page
+  errors.
