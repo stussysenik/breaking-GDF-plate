@@ -1843,3 +1843,16 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   errors).
 - Verified this session: `pnpm --filter @breakfloor/studio typecheck`,
   `build`, and `packages/bf` pytest 133 passed.
+
+## 2026-12-09 — Registry covers the transport and status strip
+
+- `apps/studio/src/App.vue`: the transport buttons sit in a
+  `<template v-if="shown('timeline.transport')">` (no wrapper element, so the
+  rendered markup is unchanged), and the Deck status block registers as
+  `deck.status` (region hud, owner status) with its own `v-if`.
+- The console now lists 24 entries; every registered id is wired to something
+  the user sees, so a checkbox can never lie.
+- Browser probe (Airflare, force present): `deck.status` strip 1 → 0 → 1;
+  `timeline.transport` Play button 1 → 0 → 1 while the Timeline child stays
+  mounted 1 → 1 → 1; no page errors.
+- `pnpm --filter @breakfloor/studio typecheck` and `build` pass.

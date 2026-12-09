@@ -2,7 +2,7 @@
 
 - [x] 1.1 Add `apps/studio/src/engine/uiRegistry.ts`: typed `UiElement` (id, region, owner, label, priority, visible, defaultVisible), `register`, `setVisible`, `toggle`, `state`, `subscribe`, `log`, `exportLog`, `importLog`; headless check script covering register/toggle/replay round-trip
 - [x] 1.2 Add the bounded settings log (ring buffer, `{ at, id, from, to, why }`) and prove export → reset → import reproduces element states
-- [ ] 1.3 Register the current Studio shell entries (rail, HUD, status, timeline, each existing panel) without changing the rendered markup
+- [x] 1.3 Register the current Studio shell entries (rail, HUD, status, timeline, each existing panel) without changing the rendered markup
 
 ## 2. Primitives
 

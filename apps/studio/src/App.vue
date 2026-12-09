@@ -655,6 +655,7 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "hud.record", region: "hud", owner: "shell", label: "Record pill", priority: 10 },
   { id: "hud.provenance", region: "hud", owner: "shell", label: "Provenance pill", priority: 20 },
   { id: "hud.theme", region: "hud", owner: "shell", label: "Theme toggle", priority: 30 },
+  { id: "deck.status", region: "hud", owner: "status", label: "Status strip (load, μ, CoP, gate)", priority: 40 },
   { id: "stage.trail", region: "stage", owner: "body", label: "Trail dots", priority: 10 },
   { id: "stage.orig", region: "stage", owner: "body", label: "Original pose", priority: 20, defaultVisible: false },
   { id: "stage.peels", region: "stage", owner: "body", label: "Onion peels", priority: 30, defaultVisible: false },
@@ -1140,16 +1141,18 @@ onBeforeUnmount(() => {
         <div ref="stageEl" class="stage-box"></div>
         <div v-if="rigErr" class="err">Rig contract unavailable: {{ rigErr }} (figure draws joints without bones)</div>
         <div class="transport">
-          <button class="cmd" @click="step(-1)">◀</button>
-          <button class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
-          <button class="cmd" :aria-pressed="recording" title="Record the region as WebM" @click="recordStage">{{ recording ? 'Stop' : 'Record' }}</button>
-          <button class="cmd" @click="step(1)">▶</button>
-          <button class="cmd" @click="addKey">Add key</button>
-          <button class="cmd" @click="evaluatePhysics">Evaluate</button>
-          <label class="cmd" style="cursor:pointer" title="Load a local track for rehearsal; it is never part of the export">Music<input type="file" accept="audio/*" style="display:none" @change="onMusicFile" /></label>
-          <span class="muted" :title="music?.name ?? ''">{{ musicLabel }}</span>
-          <button v-if="music" class="cmd" aria-label="clear the music track" @click="clearMusic">×</button>
-          <button class="cmd" :aria-pressed="snapToBeat" title="Scrubbing lands on the track's beat grid" @click="snapToBeat = !snapToBeat">Snap</button>
+          <template v-if="shown('timeline.transport')">
+            <button class="cmd" @click="step(-1)">◀</button>
+            <button class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
+            <button class="cmd" :aria-pressed="recording" title="Record the region as WebM" @click="recordStage">{{ recording ? 'Stop' : 'Record' }}</button>
+            <button class="cmd" @click="step(1)">▶</button>
+            <button class="cmd" @click="addKey">Add key</button>
+            <button class="cmd" @click="evaluatePhysics">Evaluate</button>
+            <label class="cmd" style="cursor:pointer" title="Load a local track for rehearsal; it is never part of the export">Music<input type="file" accept="audio/*" style="display:none" @change="onMusicFile" /></label>
+            <span class="muted" :title="music?.name ?? ''">{{ musicLabel }}</span>
+            <button v-if="music" class="cmd" aria-label="clear the music track" @click="clearMusic">×</button>
+            <button class="cmd" :aria-pressed="snapToBeat" title="Scrubbing lands on the track's beat grid" @click="snapToBeat = !snapToBeat">Snap</button>
+          </template>
           <Timeline v-if="shown('timeline.timeline')" :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" @seek="scrubSeek" @movekey="moveKey" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
         </div>
@@ -1402,7 +1405,7 @@ onBeforeUnmount(() => {
           <SupportPolygon :keypoints="(selected?.keypoints as number[][][] | undefined)" :frame="frameIndex" :joints="rig?.joints" :jointR="JOINT_R" :massFraction="rig?.mass_fraction" :deckMm="bundle?.deck_mm" />
         </div>
       </div>
-      <div class="block">
+      <div v-if="shown('deck.status')" class="block">
         <h2>Current frame · <span class="tabular">{{ frameIndex }}</span> / {{ Math.max(0, total - 1) }}</h2>
         <StatusStrip :force="(selected as any)?.force" :muReq="(selected as any)?.mu_req" :dcop="(selected as any)?.dcop" :frame="frameIndex" :massKg="selected?.mass_kg" :friction="frictionLimit" :gate="selected?.gates?.gate1?.status" :contact="hasContact" />
         <input type="range" min="0" :max="Math.max(0, total - 1)" :value="frame" style="width:100%;margin-top:8px" @input="scrubTo" />
