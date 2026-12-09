@@ -5,6 +5,7 @@
 // return, and split by meaning so each fact has one home: geometry in the
 // hardware block, loads in diagnostics, cameras in the rig view.
 import type { Bundle, RecordItem } from "../../../../packages/contracts/src/index";
+import { FOOTPRINT_MARGIN_MM, neutralFootprint } from "./footprint";
 
 type G1 = Record<string, number | string>;
 
@@ -16,6 +17,18 @@ export function deckFacts(b: Bundle | null | undefined): [string, string][] {
     ["Tile pitch", `${bb.tile_pitch_mm || 300} mm`],
     ["Cell offset", `${bb.cell_offset_mm || 85} mm`],
     ["Channels", (bb.channel_order || ["Q0", "Q1", "Q2", "Q3"]).join(", ")],
+  ];
+}
+
+// The plate is sized from the neutral stance, so its facts name the source and
+// the measured size next to the hardware deck it is compared against.
+export function plateFacts(b: Bundle | null | undefined, r: RecordItem | null | undefined): [string, string][] {
+  const deck = b?.deck_mm || 904;
+  const fp = neutralFootprint(r?.keypoints as number[][][] | undefined);
+  if (!fp) return [["Plate", `${deck} mm (no pose · hardware)`]];
+  return [
+    ["Plate neutral", `${fp.source} · ${Math.round(fp.spanMm[0])} × ${Math.round(fp.spanMm[1])} mm`],
+    ["Plate side", `${Math.round(fp.sideMm)} mm (margin ${FOOTPRINT_MARGIN_MM}) vs deck ${deck} mm`],
   ];
 }
 

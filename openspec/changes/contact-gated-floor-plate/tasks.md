@@ -11,12 +11,12 @@
 
 ## 3. Neutral footprint
 
-- [ ] 3.1 Measure the neutral stance: orthogonal projection of every joint onto z = 0, min/max extent, from frame 0 and from a declared rest pose when present
-- [ ] 3.2 Draw the deck at the measured extent with a stated margin; motion never resizes it
-- [ ] 3.3 Record which neutral source was used and the measured size against the current 904 mm deck
+- [x] 3.1 Measure the neutral stance: orthogonal projection of every joint onto z = 0, min/max extent, from frame 0 and from a declared rest pose when present
+- [x] 3.2 Draw the deck at the measured extent with a stated margin; motion never resizes it
+- [x] 3.3 Record which neutral source was used and the measured size against the current 904 mm deck
 
 ## 4. Verification
 
-- [ ] 4.1 `packages/bf` tests pass; `pnpm --filter @breakfloor/studio typecheck` and `build` pass
-- [ ] 4.2 Browser probe: airborne frame empty, contact frame loaded, plate size equals the measured footprint
+- [x] 4.1 `packages/bf` tests pass; `pnpm --filter @breakfloor/studio typecheck` and `build` pass
+- [x] 4.2 Browser probe: airborne frame empty, contact frame loaded, plate size equals the measured footprint
 - [ ] 4.3 Owner visual pass on the plate and the contact set

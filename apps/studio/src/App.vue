@@ -18,7 +18,7 @@ import { viewFromHash, viewPreset } from "./engine/routing";
 import { keyPath, plotScale, plotX, plotY } from "./engine/curvePlot";
 import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
-import { cameraFacts, deckFacts, loadFacts } from "./engine/facts";
+import { cameraFacts, deckFacts, loadFacts, plateFacts } from "./engine/facts";
 import { recordIdentity, subjectFacts } from "./engine/subject";
 import { filterRecords, provenanceOf, regimeLabel, statusOf } from "./engine/library";
 import { shortcutFor } from "./engine/shortcuts";
@@ -1370,6 +1370,9 @@ onBeforeUnmount(() => {
         <h2>Force Floor &amp; Rig · Hardware &amp; Anthropometrics</h2>
         <div class="kv">
           <template v-for="[k, v] in deckFacts(bundle)" :key="k">
+            <span>{{ k }}</span><span class="tabular">{{ v }}</span>
+          </template>
+          <template v-for="[k, v] in plateFacts(bundle, selected)" :key="k">
             <span>{{ k }}</span><span class="tabular">{{ v }}</span>
           </template>
           <template v-for="[k, v] in subjectFacts(selected)" :key="k">

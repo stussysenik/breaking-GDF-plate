@@ -1826,3 +1826,20 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Browser probe (cmu-85-05, no force grid): frame 0 gate open, frame 234
   `No contact at this frame · plate unloaded`, back at 0 open again; no page
   errors. Tiles stay `—` on CMU because the capture carries no force.
+
+## 2026-12-09 — Plate sized from the neutral stance
+
+- `apps/studio/src/engine/footprint.ts`: `neutralFootprint` projects every
+  joint onto z = 0, takes min/max, and returns spans, center and a square side
+  with `FOOTPRINT_MARGIN_MM = 50`; a declared rest pose wins over frame 0.
+- `apps/studio/scripts/footprint.check.ts`: 13/13 (spans, rest wins, z
+  ignored, NaN skipped, null cases).
+- `stage.ts` `drawDeck` draws the border and plate at the measured extent and
+  center; it runs only on mount/load, so motion never resizes it. The 3x3
+  grid stays the hardware tile layout the force overlay maps onto.
+- `facts.ts` `plateFacts` names the neutral source and the measured size; the
+  Deck panel reads `Plate neutral frame0 · 334 × 623 mm` and `Plate side
+  723 mm (margin 50) vs deck 904 mm` for CMU 85_05 (browser probe, no page
+  errors).
+- Verified this session: `pnpm --filter @breakfloor/studio typecheck`,
+  `build`, and `packages/bf` pytest 133 passed.

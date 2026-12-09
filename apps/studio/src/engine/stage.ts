@@ -17,6 +17,7 @@ import { brushSpan } from "./brush";
 import { pinDeltas } from "./pin";
 import { nearestDot, trailFrames, trailSpan, type Dot } from "./trails";
 import { jointContacts } from "./contacts";
+import { neutralFootprint } from "./footprint";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; curves?: [number, CurveName][] };
@@ -548,22 +549,28 @@ export function createStage(): Stage {
 
   function drawDeck() {
     deck.clear();
-    const size = bundle?.deck_mm ?? 904;
-    const half = size / 2;
-    const grid = new THREE.GridHelper(size, 3, 0x9a9a9a, 0xc8c8c8);
+    const hardware = bundle?.deck_mm ?? 904;
+    // The plate is the neutral stance's orthogonal projection, never a motion
+    // extreme; it is redrawn only on load, so motion cannot resize it. The 3x3
+    // grid stays the hardware tile layout the force overlay maps onto.
+    const fp = neutralFootprint(rec?.keypoints as number[][][] | undefined);
+    const side = fp?.sideMm ?? hardware;
+    const [cx, cy] = fp?.centerMm ?? [0, 0];
+    const half = side / 2;
+    const grid = new THREE.GridHelper(hardware, 3, 0x9a9a9a, 0xc8c8c8);
     grid.rotation.x = Math.PI / 2;
     deck.add(grid);
     const borderGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-half, -half, 0), new THREE.Vector3(half, -half, 0),
-      new THREE.Vector3(half, half, 0), new THREE.Vector3(-half, half, 0),
-      new THREE.Vector3(-half, -half, 0),
+      new THREE.Vector3(cx - half, cy - half, 0), new THREE.Vector3(cx + half, cy - half, 0),
+      new THREE.Vector3(cx + half, cy + half, 0), new THREE.Vector3(cx - half, cy + half, 0),
+      new THREE.Vector3(cx - half, cy - half, 0),
     ]);
     deck.add(new THREE.Line(borderGeo, new THREE.LineBasicMaterial({ color: 0x777777 })));
     const plate = new THREE.Mesh(
-      new THREE.PlaneGeometry(size, size),
+      new THREE.PlaneGeometry(side, side),
       new THREE.MeshBasicMaterial({ color: 0xdedede, transparent: true, opacity: 0.18, side: THREE.DoubleSide }),
     );
-    plate.position.z = -1;
+    plate.position.set(cx, cy, -1);
     deck.add(plate);
   }
 
