@@ -610,6 +610,9 @@ const trail = ref(true);
 function toggleTrail() {
   ui.setVisible("stage.trail", !trail.value, "trail checkbox");
 }
+function toggleGrid() {
+  ui.setVisible("stage.grid", !ui.visible("stage.grid"), "grid checkbox");
+}
 function setGhostMove(id: string) {
   ghostId.value = id;
   stage.setGhostMove(id || null);
@@ -640,6 +643,7 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "stage.trail", region: "stage", owner: "body", label: "Trail dots", priority: 10 },
   { id: "stage.orig", region: "stage", owner: "body", label: "Original pose", priority: 20, defaultVisible: false },
   { id: "stage.peels", region: "stage", owner: "body", label: "Onion peels", priority: 30, defaultVisible: false },
+  { id: "stage.grid", region: "stage", owner: "stage", label: "CCTV grid", priority: 40, defaultVisible: false },
   { id: "timeline.transport", region: "timeline", owner: "shell", label: "Transport bar", priority: 10 },
   { id: "timeline.timeline", region: "timeline", owner: "shell", label: "Timeline scrubber", priority: 20 },
   { id: "timeline.waveform", region: "timeline", owner: "music", label: "Music waveform", priority: 30 },
@@ -688,6 +692,7 @@ ui.subscribe(() => {
   if (trail.value !== t) { trail.value = t; stage.setTrail(t); }
   if (showOrig.value !== o) { showOrig.value = o; stage.setShowOrig(o); }
   if ((peels.value > 0) !== p) { peels.value = p ? Math.max(1, peels.value) : 0; stage.setPeels(peels.value); }
+  stage.setGrid(ui.visible("stage.grid"));
 });
 // Recipes: movements as plain JSON with joint names. Built-ins ship in
 // apps/studio/recipes; any recipe file loads through the same parser.
@@ -1244,6 +1249,7 @@ onBeforeUnmount(() => {
             <label class="muted"><input type="checkbox" :checked="tween" @change="setTween" /> Tween between keys</label>
             <label class="muted"><input type="checkbox" :checked="loop" @change="setLoop" /> Loop keys</label>
             <label class="muted" title="Dots of the interpolated path between neighbouring keys; a drag snaps onto them (t)"><input type="checkbox" :checked="trail" @change="toggleTrail" /> Trail dots</label>
+            <label class="muted" title="Four fixed projections at once (CCTV); read-only"><input type="checkbox" :checked="shown('stage.grid')" @change="toggleGrid" /> CCTV grid</label>
             <button class="cmd" @click="resetPose">Reset pose</button>
             <button class="cmd" @click="mirrorPose">Mirror</button>
             <button class="cmd" title="Mirror every key: l/r swap by name, x negated" @click="mirrorAll">Mirror all keys</button>

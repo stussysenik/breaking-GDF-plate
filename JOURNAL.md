@@ -1759,3 +1759,15 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Browser probe: input focused on open, "trail" -> Enter hides Trail dots and
   closes, ArrowDown moves the active row, focus restored to the opener
   (`Search elements…`), no page errors.
+
+## 2026-12-09 — Studio CCTV grid
+
+- `apps/studio/src/engine/stage.ts`: `setGrid(on)` renders the shared scene
+  through four fixed cameras (track/front/side/plan) with scissored
+  viewports; pointer drags are ignored while the grid is on, since four
+  views disagree on where a ray lands.
+- Registered as `stage.grid` ("CCTV grid") in the UI registry, default
+  hidden, with a checkbox beside Trail dots so console and palette can
+  toggle the same element.
+- Browser probe: `stage.grid` False -> True -> False, screenshot shows the
+  2x2 projections, no page errors; typecheck passes.

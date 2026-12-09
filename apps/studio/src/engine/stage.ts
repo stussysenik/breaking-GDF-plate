@@ -32,6 +32,8 @@ export type Stage = {
   canvas: () => HTMLCanvasElement;
   resize: () => void;
   setView: (name: ViewName) => void;
+  // CCTV: the same scene through four fixed projections at once.
+  setGrid: (on: boolean) => void;
   getFrame: () => number;
   getTotal: () => number;
   isPlaying: () => boolean;
@@ -452,6 +454,22 @@ export function createStage(): Stage {
   // manual orbit share it, so a drag after a preset continues from what
   // you see instead of snapping somewhere else.
   let cam: Cam = camFrom([0, 0, 850], [0, -2200, 1400]);
+  let grid = false;
+  // Four fixed projections for CCTV mode, one scissored viewport each. They
+  // share the scene and lights; only the camera differs.
+  const gridViews: ViewName[] = ["track", "front", "side", "plan"];
+  const gridCams = gridViews.map(() => new THREE.PerspectiveCamera(40, 1, 10, 30000));
+  function aimGrid(w: number, h: number) {
+    gridViews.forEach((v, i) => {
+      const c = gridCams[i];
+      const pose = cameraFor(VIEW_PRESETS[v]);
+      c.position.set(...pose.position);
+      c.up.set(0, 0, 1);
+      c.lookAt(pose.target[0], pose.target[1], pose.target[2]);
+      c.aspect = w / h;
+      c.updateProjectionMatrix();
+    });
+  }
   let orb: { x: number; y: number; pan: boolean } | null = null;
   // Pointer-down position: legacy's 5 px slop decides click vs drag on up.
   let downX = 0;
@@ -657,6 +675,7 @@ export function createStage(): Stage {
     return -1;
   }
   function onPointerDown(ev: PointerEvent) {
+    if (grid) return; // CCTV is read-only: nothing to drag when four views disagree on where a ray lands
     const j = pickJoint(ev);
     downX = ev.clientX;
     downY = ev.clientY;
@@ -785,7 +804,28 @@ export function createStage(): Stage {
     }
   }
 
-  function render() { renderer.render(scene, camera); }
+  function render() {
+    if (!grid) {
+      renderer.render(scene, camera);
+      return;
+    }
+    const w = renderer.domElement.clientWidth;
+    const h = renderer.domElement.clientHeight;
+    if (!w || !h) return;
+    aimGrid(w, h);
+    const hw = Math.floor(w / 2);
+    const hh = Math.floor(h / 2);
+    renderer.setScissorTest(true);
+    gridCams.forEach((c, i) => {
+      const x = (i % 2) * hw;
+      const y = (1 - Math.floor(i / 2)) * hh;
+      renderer.setViewport(x, y, hw, hh);
+      renderer.setScissor(x, y, hw, hh);
+      renderer.render(scene, c);
+    });
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, w, h);
+  }
 
   // One fixed scale for every arrow, so length and tilt are the record's real
   // numbers and frames compare; warm marks the current reaction.
@@ -985,6 +1025,10 @@ export function createStage(): Stage {
       camera.lookAt(...p.target);
       // Hand the manual orbit the state the preset just showed.
       cam = camFrom([p.target[0], p.target[1], p.target[2]], p.position);
+      show();
+    },
+    setGrid: (on) => {
+      grid = on;
       show();
     },
     getFrame: () => frame,
