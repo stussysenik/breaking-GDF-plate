@@ -472,6 +472,29 @@ def test_contact_sets_include_planted_feet():
     assert all(len(c) >= 2 for c in contacts)
 
 
+def test_whole_skeleton_contact_carries_joint_mass():
+    """A knee on the deck is a contact with the knee's own rig mass.
+
+    Hand-authored frame: every joint 800 mm up except the left knee at 0 mm
+    (no declared radius, so its centre is the surface) and the left shoulder
+    at 60 mm (55 mm radius, so its surface is 5 mm up and it is touching too).
+    """
+    kp = np.full((1, len(rig.JOINTS), 3), 800.0)
+    kp[0, rig.IDX["l_knee"], 2] = 0.0
+    kp[0, rig.IDX["l_shoulder"], 2] = 60.0
+
+    mask = rig.joint_contact_mask(kp)[0]
+    touching = set(np.where(mask)[0])
+    assert touching == {rig.IDX["l_knee"], rig.IDX["l_shoulder"]}
+    assert not mask[rig.IDX["r_hand"]]
+
+    m = rig.contact_mass(kp, 70.0)[0]
+    assert m[rig.IDX["l_knee"]] == pytest.approx(rig.MASS_FRACTION[rig.IDX["l_knee"]] * 70.0)
+    assert m[rig.IDX["r_hand"]] == 0.0
+    want = 70.0 * (rig.MASS_FRACTION[rig.IDX["l_knee"]] + rig.MASS_FRACTION[rig.IDX["l_shoulder"]])
+    assert rig.contact_mass_sum(kp, 70.0)[0] == pytest.approx(want)
+
+
 def test_ballistic_repair_makes_a_flight_follow_gravity():
     """A flat authored flight is free fall afterwards, and nothing else moves."""
     # Toes on the deck (0 mm) for three frames, lifted (300 mm) for three, back

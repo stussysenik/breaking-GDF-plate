@@ -230,6 +230,38 @@ def contact_sets(keypoints: np.ndarray) -> list[np.ndarray]:
     return out
 
 
+# Whole-skeleton contact: every joint can touch the deck, not only the twelve
+# surfaces the force gate tracks. A joint's surface is its centre raised by its
+# declared radius (0 where none is declared, so a knee touches at the plane).
+JOINT_RADIUS = np.zeros(N)
+for _name, _r in SURFACE_RADIUS_MM.items():
+    JOINT_RADIUS[IDX[_name]] = _r
+
+
+def joint_contact_mask(keypoints: np.ndarray) -> np.ndarray:
+    """Per frame, which joints touch the deck, bool [T, N].
+
+    Same band as contact_sets - the deck is not a mathematical plane - but
+    over the whole skeleton, so a knee, hip or head contact is not invisible.
+    """
+    kp = np.asarray(keypoints, dtype=float)
+    return (kp[:, :, 2] - JOINT_RADIUS[None, :]) < CONTACT_Z_MM
+
+
+def contact_mass(keypoints: np.ndarray, mass_kg: float = 70.0) -> np.ndarray:
+    """Mass at each touching joint, kg, [T, N]; zero where the joint is free.
+
+    The rig's mass fractions are the source, so a frame's sum is auditable
+    against MASS_FRACTION instead of being a second, invented weight model.
+    """
+    return joint_contact_mask(keypoints) * (MASS_FRACTION * float(mass_kg))[None, :]
+
+
+def contact_mass_sum(keypoints: np.ndarray, mass_kg: float = 70.0) -> np.ndarray:
+    """Total mass in contact per frame, kg, [T]."""
+    return contact_mass(keypoints, mass_kg).sum(axis=1)
+
+
 def ballistic_repair(
     keypoints: np.ndarray,
     fps: float = 60.0,

@@ -12,15 +12,15 @@
 
 ## 3. Admin console
 
-- [ ] 3.1 Add `components/UiConsole.vue`: elements grouped by region with a checkbox, visible/hidden counts, and search over id and label
-- [ ] 3.2 Wire console toggles to the registry so the stage updates in the same tick; browser probe asserts the toggled element disappears/appears and the row state follows
-- [ ] 3.3 Announce toggle state changes for assistive technology and show the last log entries in the console footer
+- [x] 3.1 Add `components/UiConsole.vue`: elements grouped by region with a checkbox, visible/hidden counts, and search over id and label
+- [x] 3.2 Wire console toggles to the registry so the stage updates in the same tick; browser probe asserts the toggled element disappears/appears and the row state follows
+- [x] 3.3 Announce toggle state changes for assistive technology and show the last log entries in the console footer
 
 ## 4. Command palette
 
-- [ ] 4.1 Add `components/CommandPalette.vue` opened by `Cmd/Ctrl+Shift+P`, fuzzy over registered elements, views and non-destructive commands
-- [ ] 4.2 Implement keyboard behavior (arrows, Enter, Esc) and focus restore to the opener; probe covers open → search → run → focus returned
-- [ ] 4.3 Register the palette and console themselves in the registry so they are inspectable like every other element
+- [x] 4.1 Add `components/CommandPalette.vue` opened by `Cmd/Ctrl+Shift+P`, fuzzy over registered elements, views and non-destructive commands
+- [x] 4.2 Implement keyboard behavior (arrows, Enter, Esc) and focus restore to the opener; probe covers open → search → run → focus returned
+- [x] 4.3 Register the palette and console themselves in the registry so they are inspectable like every other element
 
 ## 5. Navigation
 

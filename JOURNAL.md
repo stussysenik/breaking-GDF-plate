@@ -1771,3 +1771,15 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   toggle the same element.
 - Browser probe: `stage.grid` False -> True -> False, screenshot shows the
   2x2 projections, no page errors; typecheck passes.
+
+## 2026-12-09 — Whole-skeleton contact set
+
+- `packages/bf/src/bf/rig.py`: `JOINT_RADIUS` (declared surface radii, 0 for a
+  joint with none), `joint_contact_mask` (bool `[T, N]` against the deck
+  band), `contact_mass` (kg per touching joint from `MASS_FRACTION`) and
+  `contact_mass_sum` (kg per frame).
+- Test pins a hand-authored frame: left knee on the deck at 0 mm and left
+  shoulder centre at 60 mm (55 mm radius) are the only contacts, and the mass
+  sum is exactly their mass fractions times the body mass.
+- Ledger: `contact-gated-floor-plate` 1.1 ticked; console and palette tasks
+  3.1–3.3 and 4.1–4.3 ticked against the earlier browser probes.
