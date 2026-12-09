@@ -1,7 +1,7 @@
 ## 1. Whole-skeleton contact
 
 - [x] 1.1 Add a per-joint contact set in `packages/bf` (`z <= joint radius` against the deck) carrying each joint's rig mass; test it against a hand-authored frame where a knee touches
-- [ ] 1.2 Keep the four limb rows in `apps/studio/src/engine/contacts.ts` as a derived summary of the wider set
+- [x] 1.2 Keep the four limb rows in `apps/studio/src/engine/contacts.ts` as a derived summary of the wider set
 - [ ] 1.3 Report the contact mass sum per frame and compare it with the rig's declared mass fractions
 
 ## 2. Contact-gated plate

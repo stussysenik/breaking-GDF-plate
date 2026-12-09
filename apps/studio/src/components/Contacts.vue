@@ -4,7 +4,7 @@
 // when the pose actually moves (the array identity changes on any edit).
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from "vue";
 import { CONTACT_LIMBS, contactCells } from "../engine/contacts";
-const props = defineProps<{ keypoints: number[][][] | null; joints: string[] }>();
+const props = defineProps<{ keypoints: number[][][] | null; joints: string[]; radius?: Record<string, number> }>();
 const cv = useTemplateRef<HTMLCanvasElement>("cv");
 let last: number[][][] | null | undefined;
 let sig = "";
@@ -34,7 +34,7 @@ function draw() {
   const acc = css.getPropertyValue("--acc") || "#c60";
   const col = w / kp.length;
   const rowH = h / CONTACT_LIMBS.length;
-  for (const cell of contactCells(kp, props.joints)) {
+  for (const cell of contactCells(kp, props.joints, { radius: props.radius })) {
     g.fillStyle = cell.skate ? acc : ink;
     g.globalAlpha = cell.alpha;
     g.fillRect(cell.f * col, cell.row * rowH + 0.5, Math.max(col, 1), Math.max(rowH - 1, 1));

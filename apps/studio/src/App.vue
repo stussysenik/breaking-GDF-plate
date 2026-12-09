@@ -1140,7 +1140,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="recordNote" class="muted">{{ recordNote }}</div>
         <Waveform v-if="music && shown('timeline.waveform')" :peaks="music.peaks" :dur="music.dur" :frames="total" :fps="selected?.fps ?? 30" />
-        <Contacts v-if="shown('timeline.contacts')" :keypoints="(selected?.keypoints as number[][][] | undefined) ?? null" :joints="joints" />
+        <Contacts v-if="shown('timeline.contacts')" :keypoints="(selected?.keypoints as number[][][] | undefined) ?? null" :joints="joints" :radius="JOINT_R" />
       </section>
 
       <aside class="inspector">

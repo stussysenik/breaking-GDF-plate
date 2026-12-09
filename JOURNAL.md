@@ -1783,3 +1783,17 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   sum is exactly their mass fractions times the body mass.
 - Ledger: `contact-gated-floor-plate` 1.1 ticked; console and palette tasks
   3.1–3.3 and 4.1–4.3 ticked against the earlier browser probes.
+
+## 2026-12-09 — Studio contact rows derive from the wider set
+
+- `apps/studio/src/engine/contacts.ts`: new `jointContacts` (per frame set of
+  joints whose surface, centre minus radius, is in the deck band) and
+  `contactCells` now reads the four limb rows out of it instead of running a
+  second height test; alpha fades by surface height, not joint centre.
+- Radii are a caller option; `App.vue` passes the Studio's `JOINT_R` through
+  `Contacts.vue`, so the wider set uses the render radii the design names.
+- `apps/studio/scripts/contacts.check.ts` 8/8: knee at the deck is a wider-set
+  contact with no limb row, a 12 mm hand radius brings a hand 20 mm up into
+  contact, alpha 1 - 8/24, a 5 mm slide flags skate.
+- Browser probe: contacts canvas 2452 inked pixels, no page errors; typecheck
+  and build pass.
