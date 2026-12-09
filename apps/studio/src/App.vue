@@ -42,6 +42,7 @@ import Timeline from "./components/Timeline.vue";
 import UiConsole from "./components/UiConsole.vue";
 import CommandPalette from "./components/CommandPalette.vue";
 import { ui } from "./engine/ui";
+import { loadPanel, savePanel, SIDEBAR_PANELS, type SidebarPanelId } from "./engine/panels";
 import type { UiElement } from "./engine/uiRegistry";
 import FrameMarkers from "./components/FrameMarkers.vue";
 import MuReqChart from "./components/MuReqChart.vue";
@@ -49,6 +50,8 @@ import type { Bundle, RecordItem, Rig } from "../../../packages/contracts/src/in
 
 type View = StudioViewId;
 const view = ref<View>("studio");
+const activePanel = ref<SidebarPanelId>(loadPanel());
+watch(activePanel, (p) => savePanel(p));
 const routeNote = ref("");
 const bundle = ref<Bundle | null>(null);
 const rig = ref<Rig | null>(null);
@@ -664,6 +667,7 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "timeline.timeline", region: "timeline", owner: "shell", label: "Timeline scrubber", priority: 20 },
   { id: "timeline.waveform", region: "timeline", owner: "music", label: "Music waveform", priority: 30 },
   { id: "timeline.contacts", region: "timeline", owner: "contacts", label: "Contact rows", priority: 40 },
+  { id: "sidebar.rail", region: "sidebar", owner: "shell", label: "Panel rail", priority: 5 },
   { id: "sidebar.pose", region: "sidebar", owner: "pose", label: "Pose controls", priority: 10 },
   { id: "sidebar.tiles", region: "sidebar", owner: "forces", label: "Tile load", priority: 20 },
   { id: "sidebar.authoring", region: "sidebar", owner: "authoring", label: "Keyframe authoring", priority: 30 },
@@ -699,6 +703,15 @@ function closePalette() {
 function shown(id: string) {
   uiVersion.value; // subscribe the template to registry changes
   return ui.visible(id);
+}
+const panelEl = (id: SidebarPanelId) => SIDEBAR_PANELS.find((p) => p.id === id)!;
+const panelShown = (id: SidebarPanelId) => activePanel.value === id && shown(panelEl(id).element);
+// Arrow keys move the rail like a toolbar; focus follows the selection.
+function swapPanel(i: number, d: number) {
+  const n = SIDEBAR_PANELS.length;
+  const next = SIDEBAR_PANELS[(i + d + n) % n];
+  activePanel.value = next.id;
+  nextTick(() => document.getElementById(`panel-tab-${next.id}`)?.focus());
 }
 function toggleConsole() {
   ui.setVisible("overlay.console", !ui.visible("overlay.console"), "header button");
@@ -1171,7 +1184,22 @@ onBeforeUnmount(() => {
       </section>
 
       <aside class="inspector">
-        <div v-if="shown('sidebar.pose')" class="block">
+        <nav v-if="shown('sidebar.rail')" class="panel-rail" aria-label="Sidebar panels">
+          <button
+            v-for="(p, i) in SIDEBAR_PANELS"
+            :id="`panel-tab-${p.id}`"
+            :key="p.id"
+            class="panel-tab"
+            :aria-pressed="activePanel === p.id"
+            @click="activePanel = p.id"
+            @keydown.left.prevent="swapPanel(i, -1)"
+            @keydown.right.prevent="swapPanel(i, 1)"
+          >
+            <span class="nav-icon" aria-hidden="true">{{ p.icon }}</span>{{ p.label }}
+          </button>
+        </nav>
+        <div v-if="!shown(panelEl(activePanel).element)" class="block muted">{{ panelEl(activePanel).label }} panel hidden · Windows console (⌘/Ctrl+Shift+U)</div>
+        <div v-if="panelShown('body')" class="block">
           <h2>Pose controls</h2>
           <div class="kv">
             <span>Record</span><span>{{ selected?.name || selected?.id || "—" }}</span>
@@ -1229,7 +1257,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
-        <div v-if="shown('sidebar.tiles')" class="block">
+        <div v-if="panelShown('forces')" class="block">
           <h2>Tile load · N (3x3, current frame)</h2>
           <div class="tiles">
             <div v-for="(v, t) in frameTiles" :key="t" class="tile">
@@ -1239,7 +1267,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="muted" style="margin-top:8px">{{ hasContact ? 'Per-frame channel-sum from record force grid (real). No invented forces.' : 'No contact at this frame · plate unloaded.' }}</div>
         </div>
-        <div v-if="shown('sidebar.authoring')" class="block">
+        <div v-if="panelShown('key')" class="block">
           <h2>Keyframe authoring</h2>
           <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose. Keys: Space play · ←/→ step · K add key · drag a joint in 3D to pose · ⌥-drag for depth · drag empty space to orbit · shift-drag to pan · wheel to zoom.</div>
           <div class="muted" style="margin-top:8px">State: <span class="tabular">{{ playing ? 'playing' : (evalState==='running' ? 'evaluatingPhysics' : 'idle/scrub') }}</span> (XState)</div>

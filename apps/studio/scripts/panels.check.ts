@@ -1,0 +1,33 @@
+// Headless checks for the sidebar panel table: unique ids, every panel names a
+// registry element, and the persisted choice round-trips with a bad value
+// falling back to the first panel.
+// Run: bun apps/studio/scripts/panels.check.ts
+import { loadPanel, savePanel, SIDEBAR_PANELS } from "../src/engine/panels";
+
+let checks = 0;
+function check(name: string, ok: boolean) {
+  checks++;
+  if (!ok) throw new Error(`FAIL ${name}`);
+  console.log(`ok ${name}`);
+}
+
+const mem = () => {
+  const m = new Map<string, string>();
+  return {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+  } as unknown as Storage;
+};
+
+check("panels exist", SIDEBAR_PANELS.length > 0);
+check("ids are unique", new Set(SIDEBAR_PANELS.map((p) => p.id)).size === SIDEBAR_PANELS.length);
+check("every panel names an element", SIDEBAR_PANELS.every((p) => p.element.startsWith("sidebar.")));
+check("no saved choice is the first panel", loadPanel(mem()) === SIDEBAR_PANELS[0].id);
+
+const s = mem();
+savePanel("forces", s);
+check("saved choice round-trips", loadPanel(s) === "forces");
+s.setItem("bf.panel", "nope");
+check("unknown saved value falls back", loadPanel(s) === SIDEBAR_PANELS[0].id);
+
+console.log(`${checks}/${checks} checks passed`);

@@ -1920,3 +1920,18 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   current; `#library` shows the page main with `▤Library` current; palette
   Enter on `Go to Library` lands `#library`, marks the rail and closes, no
   page errors.
+
+## 2026-12-09 — Sidebar panel rail
+
+- 6.1 in progress. `engine/panels.ts` owns `SIDEBAR_PANELS` (Body, Key,
+  Forces now), each naming the registry element it renders through, plus a
+  persisted choice (`bf.panel`, injectable `Storage`).
+- `App.vue` renders one panel at a time; `sidebar.rail` is registered, arrow
+  keys move the rail and focus follows, and hiding the active panel in the
+  console shows `Forces panel hidden · Windows console (⌘/Ctrl+Shift+U)`
+  instead of an empty column.
+- Still inside Key until migrated: Ghost, Music and Trail controls. They get
+  their own panels in the next commits before 6.1 is ticked.
+- `apps/studio/scripts/panels.check.ts` 6/6; typecheck passes; browser probe
+  covers swap, wrap-around, persistence and console-hide honesty, no page
+  errors.
