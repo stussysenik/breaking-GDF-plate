@@ -1714,3 +1714,22 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Built-ins ship in `apps/studio/recipes/` (`arm-wave.json`, `body-roll.json`) and list in the Library next to a recipe file input; the Import view recognizes recipe JSON; the studio exports the selected move as a recipe.
 - Loaded recipe frames become the new record's authored keys, so the timeline shows them and re-export returns the same movement.
 - Verified: `recipe_check.ts` 35/35, shipped recipes parse onto the live 25-joint rig, typecheck + build pass, browser probe PASS (built-in load, next-key at 8, export 6 keys x 25 joints, file import).
+
+## 2026-12-09 — Studio opens on CMU breaking; scriptable UI registry
+
+- `apps/studio/src/engine/mocap.ts`: any `motion-1` capture becomes a Studio
+  record; the five CMU Subject-85 breaking clips load at startup and the first
+  is selected. A missing file drops only that clip.
+- `/cmu-` proxies to `bf serve` 8765 in dev; a built Studio is served by
+  `bf serve` itself, so the captures keep one home in `apps/web/` with no copy.
+- Browser probe: `HAS_CMU_85_05: True`, no page errors (one transient 404 not
+  reproduced on rerun); typecheck passes.
+- `apps/studio/src/engine/uiRegistry.ts` + `ui.ts`: the central registry (id,
+  region, owner, label, priority, visibility), the bounded settings log
+  `{at,id,from,to,why}`, export/import replay, and `window.ui` in dev for
+  scripting. `uiRegistry.check.ts` 13/13.
+- OpenSpec changes written: `studio-ui-registry-console` (registry, console,
+  palette, navigation, a11y) and `studio-motion-sources` (adapter contract,
+  CMU default, AIST++ retarget); both validate strict.
+- AIST++ annotations downloaded to `.data/aist/` (gitignored): motions,
+  keypoints3d, cameras; 37 gBR breaking sequences found.
