@@ -6,8 +6,8 @@
 
 ## 2. Contact-gated plate
 
-- [ ] 2.1 Gate the Studio's tile load and CoP readout on `contacts.length > 0`; an airborne frame shows empty, never stale values
-- [ ] 2.2 Verify on a CMU clip: find a frame with no contact and one with contact, and show both in the browser probe
+- [x] 2.1 Gate the Studio's tile load and CoP readout on `contacts.length > 0`; an airborne frame shows empty, never stale values
+- [x] 2.2 Verify on a CMU clip: find a frame with no contact and one with contact, and show both in the browser probe
 
 ## 3. Neutral footprint
 

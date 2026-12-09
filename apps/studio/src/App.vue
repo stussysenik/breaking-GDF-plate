@@ -23,6 +23,7 @@ import { recordIdentity, subjectFacts } from "./engine/subject";
 import { filterRecords, provenanceOf, regimeLabel, statusOf } from "./engine/library";
 import { shortcutFor } from "./engine/shortcuts";
 import { jointDelta } from "./engine/joints";
+import { jointContacts } from "./engine/contacts";
 import { editsMatchJoints, clearRecordData, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
 import { authoredRecord, duplicateRecord, isAuthored, loadAuthored, mergeAuthored, mirrorRecord, saveAuthored, type MetaRecord } from "./engine/authored";
 import { buildCombo, type ComboPick } from "./engine/combo";
@@ -75,6 +76,17 @@ const savedSketch = ref<Sketch | null>(null);
 const dropActive = ref(false);
 const importedBundle = ref(false);
 const joints = computed(() => rig.value?.joints ?? []);
+// The wider per-joint set decides whether the plate is loaded this frame. A
+// readout that outlives its contact is a lie, so every current-frame consumer
+// (tile load, CoP, stage marks) reads this one gate.
+const contactNow = computed(() => {
+  const p = poseNow.value;
+  const names = joints.value;
+  if (!p || !names.length) return [] as string[];
+  const set = jointContacts([p], names, { radius: JOINT_R })[0];
+  return [...set].map((i) => names[i]);
+});
+const hasContact = computed(() => contactNow.value.length > 0);
 // The rig contract is the truth; the declared render radii are ours. Surface
 // disagreement instead of hiding a fallback or a stale name.
 const rigAudit = computed(() => {
@@ -122,6 +134,9 @@ const frictionLimit = computed<number | undefined>(() => {
   return v == null ? undefined : Number(v);
 });
 const frameTiles = computed(() => {
+  // No contact, no load: the plate is a reaction, so an airborne frame shows
+  // empty tiles instead of the record's numbers.
+  if (!hasContact.value) return Array(9).fill(null);
   const r = selected.value as any;
   const fr = r?.force?.[Math.max(0, Math.min((r?.force?.length||1)-1, frame.value))];
   if (!fr) return Array(9).fill(null);
@@ -1210,7 +1225,7 @@ onBeforeUnmount(() => {
               <div class="v tabular">{{ v == null ? '—' : v + ' N' }}</div>
             </div>
           </div>
-          <div class="muted" style="margin-top:8px">Per-frame channel-sum from record force grid (real). No invented forces.</div>
+          <div class="muted" style="margin-top:8px">{{ hasContact ? 'Per-frame channel-sum from record force grid (real). No invented forces.' : 'No contact at this frame · plate unloaded.' }}</div>
         </div>
         <div v-if="shown('sidebar.authoring')" class="block">
           <h2>Keyframe authoring</h2>
@@ -1386,11 +1401,11 @@ onBeforeUnmount(() => {
       </div>
       <div class="block">
         <h2>Current frame · <span class="tabular">{{ frameIndex }}</span> / {{ Math.max(0, total - 1) }}</h2>
-        <StatusStrip :force="(selected as any)?.force" :muReq="(selected as any)?.mu_req" :dcop="(selected as any)?.dcop" :frame="frameIndex" :massKg="selected?.mass_kg" :friction="frictionLimit" :gate="selected?.gates?.gate1?.status" />
+        <StatusStrip :force="(selected as any)?.force" :muReq="(selected as any)?.mu_req" :dcop="(selected as any)?.dcop" :frame="frameIndex" :massKg="selected?.mass_kg" :friction="frictionLimit" :gate="selected?.gates?.gate1?.status" :contact="hasContact" />
         <input type="range" min="0" :max="Math.max(0, total - 1)" :value="frame" style="width:100%;margin-top:8px" @input="scrubTo" />
       </div>
       <div class="block">
-        <ForceGrid :force="(selected as any)?.force" :frame="frameIndex" label="3x3 tile load at frame (N, real record)" />
+        <ForceGrid :force="hasContact ? (selected as any)?.force : undefined" :frame="frameIndex" label="3x3 tile load at frame (N, real record)" />
       </div>
     </main>
 

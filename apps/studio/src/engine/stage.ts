@@ -16,6 +16,7 @@ import { camFrom, camPosition, orbit, pan, zoom, type Cam } from "./camera";
 import { brushSpan } from "./brush";
 import { pinDeltas } from "./pin";
 import { nearestDot, trailFrames, trailSpan, type Dot } from "./trails";
+import { jointContacts } from "./contacts";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; curves?: [number, CurveName][] };
@@ -846,6 +847,14 @@ export function createStage(): Stage {
     marks.clear();
     const series = rec as unknown as { force?: number[][][]; shear?: number[][][][] } | null;
     const force = series?.force?.[frame];
+    // The plate is a reaction, so it turns on only at contact: with nothing
+    // touching the deck there is no load to draw, and the previous frame's
+    // arrows or CoP must not linger.
+    const pose = working ?? recordPose(frame);
+    if (rec && pose && jointNames.length) {
+      const touching = jointContacts([pose], jointNames, { radius: JOINT_R })[0];
+      if (!touching.size) return;
+    }
     const pitch = bundle?.tile_pitch_mm ?? 300;
     const off = bundle?.cell_offset_mm ?? 85;
     for (const v of deckVectors({ force, shear: series?.shear?.[frame] })) {

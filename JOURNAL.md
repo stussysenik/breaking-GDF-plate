@@ -1808,3 +1808,21 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   exactly 0; Six-step reaches 6.93 kg through knees and hands at 70 kg.
 - Test pins Six-step's fraction against `mask @ MASS_FRACTION` and the knee's
   own fraction, and Toprock's 0 kg with all four foot joints touching.
+
+## 2026-12-09 — Contact gate on every current-frame readout
+
+- `apps/studio/src/App.vue`: `contactNow`/`hasContact` computed from `poseNow`
+  plus the served rig names and `JOINT_R`; `frameTiles`, the tile-load note,
+  `StatusStrip` and the deck `ForceGrid` all read that one gate.
+- `StatusStrip.vue` gains a `contact` prop: Load and CoP read `no contact`
+  when the pose touches nothing, instead of the record's numbers.
+- `stage.ts` `drawOverlay` clears the marks and returns early when no joint
+  touches, so the previous frame's arrows/CoP never linger.
+- `apps/studio/scripts/findContactFrames.ts`: finds the first contact and
+  first airborne frame per record (CMU + bundled moves) using the served rig.
+- Browser probe (Airflare, real force): frame 0 Load 906 N · 1.32 BW, CoP
+  338.5 mm, tiles [0,0,0,0,83,98,0,256,470] N; frame 38 Load/CoP `no contact`,
+  tiles all `—` with `No contact at this frame · plate unloaded`.
+- Browser probe (cmu-85-05, no force grid): frame 0 gate open, frame 234
+  `No contact at this frame · plate unloaded`, back at 0 open again; no page
+  errors. Tiles stay `—` on CMU because the capture carries no force.
