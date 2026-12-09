@@ -17,6 +17,7 @@ metadata and derived clips never enter `apps/web/records.json`.
 
 from __future__ import annotations
 
+import pickle
 from pathlib import Path
 
 import numpy as np
@@ -199,40 +200,54 @@ def load(path: str | Path) -> motion_file.Motion:
     """AIST++ .npz body parameters as an unaligned capture motion."""
     path = Path(path)
     with np.load(path) as data:
-        fps = float(np.ravel(data["fps"])[0]) if "fps" in data else FPS
-        if "joints" in data:
-            world = np.stack(
-                [np.asarray(p, float) @ _YUP_TO_ZUP.T * 1000.0 for p in np.asarray(data["joints"], float)]
+        return _from_data(data, path.stem, "aist-npz")
+
+
+def load_pkl(path: str | Path) -> motion_file.Motion:
+    """AIST++ .pkl body parameters (the official motions release)."""
+    path = Path(path)
+    with open(path, "rb") as fh:
+        data = pickle.load(fh)
+    if not isinstance(data, dict):
+        raise ValueError(f"{path.name} is not an AIST++ motion: expected a dict, got {type(data).__name__}")
+    return _from_data(data, path.stem, "aist-pkl")
+
+
+def _from_data(data, stem: str, fmt: str) -> motion_file.Motion:
+    fps = float(np.ravel(data["fps"])[0]) if "fps" in data else FPS
+    if "joints" in data:
+        world = np.stack(
+            [np.asarray(p, float) @ _YUP_TO_ZUP.T * 1000.0 for p in np.asarray(data["joints"], float)]
+        )
+    else:
+        if "force" in data and "gates" in data:
+            raise ValueError(
+                f"{stem} is a solved record, not an AIST++ motion; "
+                "records are read by bf report and the workbench"
             )
-        else:
-            if "force" in data and "gates" in data:
-                raise ValueError(
-                    f"{path.name} is a solved record, not an AIST++ motion; "
-                    "records are read by bf report and the workbench"
-                )
-            if "smpl_poses" not in data or "smpl_trans" not in data:
-                raise ValueError(
-                    f"{path.name} is not an AIST++ motion: expected smpl_poses + smpl_trans "
-                    f"or joints, got {sorted(data.files)}"
-                )
-            trans = np.asarray(data["smpl_trans"], dtype=float)
-            if "smpl_scaling" in data:
-                scaling = float(np.ravel(data["smpl_scaling"])[0])
-                if scaling:
-                    # Official AIST++ demo: transl = smpl_trans / smpl_scaling,
-                    # in the generic SMPL model scale (metres); x1000 below.
-                    trans = trans / scaling
-            world = fk(data["smpl_poses"], trans)
+        if "smpl_poses" not in data or "smpl_trans" not in data:
+            raise ValueError(
+                f"{stem} is not an AIST++ motion: expected smpl_poses + smpl_trans "
+                f"or joints, got {sorted(data)}"
+            )
+        trans = np.asarray(data["smpl_trans"], dtype=float)
+        if "smpl_scaling" in data:
+            scaling = float(np.ravel(data["smpl_scaling"])[0])
+            if scaling:
+                # Official AIST++ demo: transl = smpl_trans / smpl_scaling,
+                # in the generic SMPL model scale (metres); x1000 below.
+                trans = trans / scaling
+        world = fk(data["smpl_poses"], trans)
     kp = keypoints(world)
     return motion_file.motion_from_keypoints(
         kp,
         fps,
         rig.BASE_HEIGHT_MM,
-        id=path.stem,
-        name=path.stem,
+        id=stem,
+        name=stem,
         source="smpl",
         license=LICENSE,
         frame="capture",
         floor_points=floor_points(kp),
-        meta={"format": "aist-npz", "smpl_joints": 24},
+        meta={"format": fmt, "smpl_joints": 24},
     )

@@ -2037,3 +2037,17 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/scripts/library.check.ts` 9/9; `vue-tsc` clean; browser
   probe shows `CMU attribution` with the full CMU licence title and no
   page errors.
+
+## 2026-12-09 — AIST++ conversion CLI
+
+- `studio-motion-sources` 2.1. `bf motion aist <pkl> [--out]` converts an
+  AIST++ motion `.pkl` to a `motion-1` JSON. `bf.aist.load_pkl` pickles the
+  official dict format and shares one conversion path with `load` (npz)
+  via `_from_data`; the meta records `format: aist-pkl` vs `aist-npz`.
+- 2.2 verified on `gBR_sBM_cAll_d06_mBR2_ch02.pkl`: 25 joints, 576
+  frames, 60 fps, `source: smpl`, AIST-research licence, coordinates in
+  mm (-650..2646). Output went to the gitignored
+  `.data/aist/converted/`.
+- `uv run --project packages/bf pytest packages/bf/tests -q`: 133 passed.
+- The venv at `packages/bf/.venv` has no pytest; the suite runs through
+  `uv run --project packages/bf` (the pyenv shims have it too).

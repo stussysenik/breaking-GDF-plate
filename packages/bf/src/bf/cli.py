@@ -152,6 +152,21 @@ def cmd_motion(args) -> int:
         m.write(out)
         print(f"wrote {out} ({m.frames} frames, {out.stat().st_size / 1024.0:.0f} KB)")
         return 0
+    if args.motion_cmd == "aist":
+        from . import aist
+
+        try:
+            m = aist.load_pkl(args.file)
+        except (ValueError, OSError) as exc:  # noqa: BLE001 - report, never traceback
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        out = Path(args.out) if args.out else Path(args.file).with_suffix(".motion.json")
+        m.write(out)
+        print(
+            f"wrote {out} ({m.frames} frames · {m.fps:g} fps · {out.stat().st_size / 1024.0:.0f} KB)"
+        )
+        print(f"source {m.source} · license {m.license}")
+        return 0
     try:
         m = motion_file.read(args.file)
     except (ValueError, OSError) as exc:  # noqa: BLE001 - report, never traceback
@@ -410,6 +425,10 @@ def build_parser() -> argparse.ArgumentParser:
     moe.add_argument("--out")
     moe.add_argument("--id")
     moe.set_defaults(func=cmd_motion)
+    moa = mosub.add_parser("aist", help="convert an AIST++ .pkl capture to a motion file")
+    moa.add_argument("file")
+    moa.add_argument("--out")
+    moa.set_defaults(func=cmd_motion)
 
     vv = sub.add_parser(
         "vision", help="align imported camera motion to the deck and solve it into a record"
