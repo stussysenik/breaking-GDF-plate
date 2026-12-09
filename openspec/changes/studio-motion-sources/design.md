@@ -31,6 +31,8 @@ The Studio already plays `motion-1` records and the stage already ticks at `rec.
 
 **6. Licences travel in the record and show in the UI.** CMU: free with attribution. AIST++: research-only. The chip beside the name is the honest surface, and exports keep the field.
 
+**7. Dataset licences decide what may be kept locally.** Confirmed 2026-12-09 from the publishers' own pages: 100STYLE is CC BY 4.0 (credit "The 100STYLE Dataset - Ian Mason", cite the 2022 paper in academic work), so it may be used and redistributed with attribution; the Motorica Dance Dataset is non-commercial research use only with no redistribution, so conversions stay in gitignored `.data/` and are never committed. Both allow local use, so neither source is skipped.
+
 ## Risks / Trade-offs
 
 - **Large captures slow startup (5 × ~1 MB)** → parallel fetch, failures isolated, playback starts as soon as the first record is selected.
@@ -49,4 +51,3 @@ The Studio already plays `motion-1` records and the stage already ticks at `rec.
 ## Open Questions
 
 - Do the 17-joint COCO keypoints beat the SMPL retarget for fidelity? Measure on one sequence before building.
-- Do 100STYLE and Motorica licences allow local conversion? Check before downloading.

@@ -2106,3 +2106,16 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   CMU `85_05`, 38 AIST++ records are listed and three spot-checks plus
   the d06 record play (playhead advances). Only 4.3 (owner visual pass)
   remains in this change.
+
+## 2026-12-09 — 100STYLE and Motorica licences
+
+- `studio-motion-sources` 3.2, read from the publishers' own pages.
+- 100STYLE: Creative Commons Attribution 4.0 (ianxmason.com/100style);
+  credit "The 100STYLE Dataset - Ian Mason", cite the 2022 PACMCGIT
+  paper in academic work. Local use and redistribution allowed.
+- Motorica Dance Dataset: non-commercial research use by academic
+  institutes, companies and individuals; no redistribution without the
+  copyright holder's approval (simonalexanderson/MotoricaDanceDataset
+  LICENSE.txt). Local conversion only, output stays gitignored.
+- Both allow local use, so neither source is skipped; design.md decision
+  7 records the terms and the open question is closed.
