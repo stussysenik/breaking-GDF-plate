@@ -30,7 +30,7 @@
 
 ## 6. Panels and timeline
 
-- [ ] 6.1 Migrate Body, Key, Forces, Ghost, Music and Trail to registered panels swapped one at a time by the rail
+- [x] 6.1 Migrate Body, Key, Forces, Ghost, Music and Trail to registered panels swapped one at a time by the rail
 - [ ] 6.2 Register timeline children separately (playhead, key ticks, region handles, markers, transport) and move the transport onto them
 - [ ] 6.3 Make async work honest: bundle/rig/motion/solve states (`idle | loading | done | error`) visible in the status area and the log, never background-silent
 

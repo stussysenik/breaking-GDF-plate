@@ -1958,3 +1958,13 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Browser probe: Music panel shows `Load track · no track · Snap`, snap
   toggles aria-pressed, transport no longer contains "Music", no page
   errors.
+
+## 2026-12-09 — 6.1 closed
+
+- Every named sidebar block is a registered panel swapped by the rail:
+  Body (`sidebar.pose`), Key (`sidebar.authoring`), Forces (`sidebar.tiles`),
+  Ghost (`sidebar.ghost`), Music (`sidebar.music`), and Trail inside Stage
+  (`sidebar.stage` holding `stage.trail` + `stage.grid`), plus the rail
+  itself (`sidebar.rail`).
+- Trail shares the Stage tab with the CCTV grid because both are read-only
+  stage drawing toggles; each still has its own registry id.
