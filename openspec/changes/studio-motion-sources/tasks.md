@@ -15,7 +15,7 @@
 
 ## 3. More sources
 
-- [ ] 3.1 Convert a LAFAN1 BVH through `bf.bvh` and confirm it plays
+- [x] 3.1 Convert a LAFAN1 BVH through `bf.bvh` and confirm it plays
 - [x] 3.2 Confirm 100STYLE and Motorica licences before downloading; skip any that do not allow local use
 - [x] 3.3 Record DanceNet3D as unavailable (dataset page 404s) and revisit only when a real download exists
 

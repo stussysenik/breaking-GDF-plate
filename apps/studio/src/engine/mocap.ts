@@ -12,10 +12,10 @@ export const MOTION_FILES = [
   "/cmu-85-14.json",
 ] as const;
 
-// AIST++ conversions live in a gitignored apps/web/aist/ (research licence), so
-// they are discovered through a manifest written beside them. No manifest means
-// no AIST data installed, not an error.
-export const AIST_MANIFEST = "/aist/index.json";
+// Extra captures live in gitignored served folders (research licences), so
+// each one is discovered through a manifest written beside it. No manifest
+// means that dataset is not installed, which is not an error.
+export const EXTRA_MANIFESTS = ["/aist/index.json", "/lafan1/index.json"] as const;
 
 type MotionFile = {
   id?: string;
@@ -31,7 +31,8 @@ type MotionFile = {
 export function motionRecord(raw: unknown): RecordItem | null {
   const m = raw as MotionFile | null;
   if (!m || !Array.isArray(m.keypoints) || !m.keypoints.length) return null;
-  const label = (m.source || "").toLowerCase().includes("smpl") ? "AIST" : "CMU";
+  const src = (m.source || "").toLowerCase();
+  const label = src.includes("smpl") ? "AIST" : src.includes("lafan") ? "LAFAN1" : "CMU";
   return {
     id: m.id ?? "mocap",
     name: m.name ? `${label} ${m.name}` : m.id,
@@ -44,20 +45,25 @@ export function motionRecord(raw: unknown): RecordItem | null {
   };
 }
 
-// The manifest is local dev data, so its entries are only trusted as plain
-// file names under /aist/.
-async function aistFiles(): Promise<string[]> {
+// A manifest is local dev data, so its entries are only trusted as plain
+// file names inside the manifest's own folder.
+async function manifestFiles(manifest: string): Promise<string[]> {
   try {
-    const res = await fetch(AIST_MANIFEST);
+    const res = await fetch(manifest);
     if (!res.ok) return [];
     const list = (await res.json()) as unknown;
     if (!Array.isArray(list)) return [];
+    const dir = manifest.slice(0, manifest.lastIndexOf("/") + 1);
     return list
       .filter((f): f is string => typeof f === "string" && /^[\w.-]+\.json$/.test(f))
-      .map((f) => `/aist/${f}`);
+      .map((f) => `${dir}${f}`);
   } catch {
     return [];
   }
+}
+
+async function extraFiles(): Promise<string[]> {
+  return (await Promise.all(EXTRA_MANIFESTS.map(manifestFiles))).flat();
 }
 
 // A missing file is not a failure of the Studio: skip it and keep the rest.
@@ -65,7 +71,7 @@ async function aistFiles(): Promise<string[]> {
 // many clips did not load.
 export type MotionLoad = { records: RecordItem[]; failed: string[] };
 export async function loadMotion(urls: readonly string[] = MOTION_FILES): Promise<MotionLoad> {
-  const all = [...urls, ...(await aistFiles())];
+  const all = [...urls, ...(await extraFiles())];
   const results = await Promise.allSettled(
     all.map(async (url) => {
       const res = await fetch(url);

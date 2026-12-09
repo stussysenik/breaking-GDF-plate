@@ -31,7 +31,7 @@ The Studio already plays `motion-1` records and the stage already ticks at `rec.
 
 **6. Licences travel in the record and show in the UI.** CMU: free with attribution. AIST++: research-only. The chip beside the name is the honest surface, and exports keep the field.
 
-**7. Dataset licences decide what may be kept locally.** Confirmed 2026-12-09 from the publishers' own pages: 100STYLE is CC BY 4.0 (credit "The 100STYLE Dataset - Ian Mason", cite the 2022 paper in academic work), so it may be used and redistributed with attribution; the Motorica Dance Dataset is non-commercial research use only with no redistribution, so conversions stay in gitignored `.data/` and are never committed. Both allow local use, so neither source is skipped.
+**7. Dataset licences decide what may be kept locally.** Confirmed 2026-12-09 from the publishers' own pages: 100STYLE is CC BY 4.0 (credit "The 100STYLE Dataset - Ian Mason", cite the 2022 paper in academic work), so it may be used and redistributed with attribution; the Motorica Dance Dataset is non-commercial research use only with no redistribution, so conversions stay in gitignored `.data/` and are never committed; LAFAN1 is CC BY-NC-ND 4.0 (Ubisoft La Forge), so its converted material is produced and played locally but never shared or committed. All three allow local research use, so no source is skipped.
 
 ## Risks / Trade-offs
 

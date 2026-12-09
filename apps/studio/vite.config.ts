@@ -26,6 +26,7 @@ export default defineConfig({
       "/records.json": "http://127.0.0.1:8788",
       "/cmu-": "http://127.0.0.1:8765",
       "/aist/": "http://127.0.0.1:8765",
+      "/lafan1/": "http://127.0.0.1:8765",
       "/api": "http://127.0.0.1:8788",
     },
   },

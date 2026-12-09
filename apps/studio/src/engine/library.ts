@@ -36,6 +36,7 @@ export function provenanceOf(r: Sourced, bundleSource?: string): string {
   const src = (r.source || bundleSource || "unknown").toLowerCase();
   if (src.includes("aist")) return "AIST++ mocap";
   if (src.includes("smpl")) return "AIST++ mocap";
+  if (src.includes("lafan")) return "LAFAN1 mocap";
   if (src.includes("cmu") || src.includes("mocap") || src.includes("bvh")) return "CMU mocap";
   if (src.includes("lift") || src.includes("2d")) return "2D lift";
   if (src.includes("physics") || src.includes("solve")) return "Physics-solved";
@@ -54,6 +55,7 @@ export function licenseLabel(r: Licensed): string {
   const s = licenseOf(r).toLowerCase();
   if (s.includes("cmu")) return "CMU attribution";
   if (s.includes("aist")) return "AIST research-only";
+  if (s.includes("lafan")) return "LAFAN1 non-commercial";
   if (s.includes("cc-by") || s.includes("cc by")) return "CC BY";
   if (s.includes("mit")) return "MIT";
   if (s === "no licence declared") return "no licence";

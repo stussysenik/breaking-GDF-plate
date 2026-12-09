@@ -2119,3 +2119,23 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   LICENSE.txt). Local conversion only, output stays gitignored.
 - Both allow local use, so neither source is skipped; design.md decision
   7 records the terms and the open question is closed.
+
+## 2026-12-09 — LAFAN1 through the BVH adapter
+
+- `studio-motion-sources` 3.1. `.data/lafan1/lafan1.zip` (137 MB, LFS)
+  fetched from ubisoft/ubisoft-laforge-animation-dataset; licence is
+  CC BY-NC-ND 4.0, so the converted clip is local-only.
+- `bf.bvh` now maps skeletons by alias: `JOINT_ALIASES` prefers CMU's
+  names and falls back to LAFAN1's (`Neck`, `LeftToe`, `LeftHand_end`),
+  and `load(path, source, license)` no longer stamps CMU's licence on a
+  capture it did not see. CMU behavior is unchanged (`test_bvh.py` 6/6).
+- `dance1_subject1.bvh` -> `apps/web/lafan1/dance1_subject1.motion.json`
+  (3945 frames, 30 fps, 3.2 MB, gitignored) with source
+  `lafan1-bvh` and the LAFAN1 licence.
+- The Studio's extra-clip loader is now a manifest list
+  (`EXTRA_MANIFESTS`: `/aist/index.json`, `/lafan1/index.json`), so a
+  second dataset cost no new branch; `provenanceOf` says
+  `LAFAN1 mocap` and the chip `LAFAN1 non-commercial`.
+- Browser probe: `Mocap ✓ · 44 clips`, the LAFAN1 row opens with both
+  chips and its playhead advances on play (0% -> 0.61%), CMU `85_05`
+  stays the startup default, no page errors.

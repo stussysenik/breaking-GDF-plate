@@ -7,9 +7,10 @@ names onto the 25-joint rig, and hands the result to `bf vision` as a
 is scaled to the rig's nominal stature and `bf vision` re-scales to the
 subject height.
 
-CMU mocap (mocap.cs.cmu.edu) is the tier-1 source this was built against; its
-license allows research and commercial use with attribution, and the data
-itself may not be resold.
+CMU mocap (mocap.cs.cmu.edu) is the tier-1 source this was built against;
+its license allows research and commercial use with attribution, and the
+data itself may not be resold. The format carries no provenance, so `load`
+takes the source and licence from its caller.
 """
 
 from __future__ import annotations
@@ -22,31 +23,45 @@ import numpy as np
 from . import motion as motion_file
 from . import rig
 
-# CMU joint names -> rig joints. Toe and heel are derived, not mapped: the rig
-# has a rigid foot, so both contacts come from the foot's forward direction.
-JOINT_MAP = {
-    "pelvis": "Hips",
-    "spine": "Spine",
-    "chest": "Spine1",
-    "neck": "Neck1",
-    "head": "Head",
-    "l_clavicle": "LeftShoulder",
-    "l_shoulder": "LeftArm",
-    "l_elbow": "LeftForeArm",
-    "l_wrist": "LeftHand",
-    "l_hand": "LeftHandIndex1",
-    "r_clavicle": "RightShoulder",
-    "r_shoulder": "RightArm",
-    "r_elbow": "RightForeArm",
-    "r_wrist": "RightHand",
-    "r_hand": "RightHandIndex1",
-    "l_hip": "LeftUpLeg",
-    "l_knee": "LeftLeg",
-    "l_ankle": "LeftFoot",
-    "r_hip": "RightUpLeg",
-    "r_knee": "RightLeg",
-    "r_ankle": "RightFoot",
+# Rig joint -> the capture's joint names in preference order. The first name
+# is CMU's (the tier-1 source); later ones cover other skeletons (LAFAN1).
+# Toe and heel are derived, not mapped: the rig has a rigid foot, so both
+# contacts come from the foot's forward direction.
+JOINT_ALIASES = {
+    "pelvis": ("Hips",),
+    "spine": ("Spine",),
+    "chest": ("Spine1",),
+    "neck": ("Neck1", "Neck"),
+    "head": ("Head",),
+    "l_clavicle": ("LeftShoulder",),
+    "l_shoulder": ("LeftArm",),
+    "l_elbow": ("LeftForeArm",),
+    "l_wrist": ("LeftHand",),
+    "l_hand": ("LeftHandIndex1", "LeftHand_end"),
+    "r_clavicle": ("RightShoulder",),
+    "r_shoulder": ("RightArm",),
+    "r_elbow": ("RightForeArm",),
+    "r_wrist": ("RightHand",),
+    "r_hand": ("RightHandIndex1", "RightHand_end"),
+    "l_hip": ("LeftUpLeg",),
+    "l_knee": ("LeftLeg",),
+    "l_ankle": ("LeftFoot",),
+    "r_hip": ("RightUpLeg",),
+    "r_knee": ("RightLeg",),
+    "r_ankle": ("RightFoot",),
 }
+
+# The ankle and toe-base joints differ by skeleton too; the toe base sets the
+# derived heel/toe heading.
+FOOT = {"l": "LeftFoot", "r": "RightFoot"}
+TOE_BASE = {"l": ("LeftToeBase", "LeftToe"), "r": ("RightToeBase", "RightToe")}
+
+
+def _joint(joints: dict, aliases: tuple[str, ...]) -> str:
+    for name in aliases:
+        if name in joints:
+            return name
+    raise KeyError(f"none of {', '.join(aliases)} is in the BVH skeleton")
 
 
 @dataclass(frozen=True)
@@ -199,14 +214,12 @@ def keypoints(bvh: Bvh) -> np.ndarray:
     for t in range(len(bvh.frames)):
         world = {name: to_rig_frame(p) * scale for name, p in fk(bvh, t).items()}
         kp = np.zeros((rig.N, 3))
-        for rig_name, bvh_name in JOINT_MAP.items():
-            kp[rig.IDX[rig_name]] = world[bvh_name]
+        for rig_name, aliases in JOINT_ALIASES.items():
+            kp[rig.IDX[rig_name]] = world[_joint(world, aliases)]
         side_axis = kp[rig.IDX["l_hip"]] - kp[rig.IDX["r_hip"]]
         side_axis = side_axis / (np.linalg.norm(side_axis) or 1.0)
-        for side, toe_base, ankle_base in (
-            ("l", "LeftToeBase", "LeftFoot"),
-            ("r", "RightToeBase", "RightFoot"),
-        ):
+        for side, ankle_base in FOOT.items():
+            toe_base = _joint(world, TOE_BASE[side])
             ankle = kp[rig.IDX[f"{side}_ankle"]]
             toes = world[toe_base] - ankle
             if np.linalg.norm(toes) == 0:
@@ -268,8 +281,12 @@ def drop_init_frame(kp: np.ndarray) -> np.ndarray:
     return kp
 
 
-def load(path: str | Path) -> motion_file.Motion:
-    """A .bvh file as an unaligned capture motion."""
+def load(path: str | Path, source: str = "bvh", license: str = "") -> motion_file.Motion:
+    """A .bvh file as an unaligned capture motion.
+
+    The format says nothing about who made the capture, so provenance is
+    the caller's: a dataset loader passes its own source and licence.
+    """
     path = Path(path)
     b = parse(path.read_text())
     kp = drop_init_frame(keypoints(b))
@@ -279,8 +296,8 @@ def load(path: str | Path) -> motion_file.Motion:
         rig.BASE_HEIGHT_MM,
         id=path.stem,
         name=path.stem,
-        source="bvh",
-        license="CMU Graphics Lab Motion Capture Database: free with attribution (mocap.cs.cmu.edu)",
+        source=source,
+        license=license,
         frame="capture",
         floor_points=floor_points(kp),
         meta={"format": "bvh", "root": b.root.name, "channels": b.channel_count},
