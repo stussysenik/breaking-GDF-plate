@@ -1556,8 +1556,8 @@ onBeforeUnmount(() => {
     <main v-show="view === 'studio'" class="studio">
       <section class="stage block">
         <div class="block-head">
-          <h2>Studio · Upward-Facing Groove / Keyframe Authoring</h2>
-          <span class="muted">human-proportioned figure · onion-skin ghost · 3x3 force deck</span>
+          <!-- <h2>Studio · Upward-Facing Groove / Keyframe Authoring</h2>
+          <span class="muted">human-proportioned figure · onion-skin ghost · 3x3 force deck</span> -->
         </div>
         <div class="stage-row" :class="{ 'has-video': videoUrl && videoOn }">
           <div class="stage-wrap">
@@ -1673,7 +1673,7 @@ onBeforeUnmount(() => {
               <button class="cmd" @click="applyJoint">Apply</button>
               <span class="muted">{{ jointNote }}</span>
             </div>
-            <div class="muted">Nudge joint 10mm (local edit, XState edit/commit). No solver run.</div>
+            <!-- <div class="muted">Nudge joint 10mm (local edit, XState edit/commit). No solver run.</div> -->
             <div style="display:flex;gap:6px;align-items:center">
               <span class="muted">Brush</span>
               <input id="brush-falloff" name="brush-falloff" v-model.number="brush" type="number" min="0" max="30" step="1" aria-label="Brush falloff in frames" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @input="stage.setBrush(brush)" />
@@ -1773,7 +1773,7 @@ onBeforeUnmount(() => {
               <span class="tabular">{{ peels }}</span>
             </label>
           </div>
-          <div class="muted" style="margin-top:8px">Reference pose under the edits · peels follow the start/end ghosts</div>
+          <!-- <div class="muted" style="margin-top:8px">Reference pose under the edits · peels follow the start/end ghosts</div> -->
         </div>
         <div v-if="panelShown('stage')" class="block">
           <h2>Stage display</h2>
@@ -1860,7 +1860,7 @@ onBeforeUnmount(() => {
               <span v-if="rot">Rotation <b class="tabular">{{ (rot.omega / (2 * Math.PI)).toFixed(2) }}</b> rev/s · tangential <b class="tabular">{{ Math.round(rot.tangential) }}</b> · radial <b class="tabular">{{ Math.round(rot.radial) }}</b> · axial <b class="tabular">{{ Math.round(rot.axial) }}</b> mm/s · hip share <b class="tabular">{{ Math.round(rot.hipShare * 100) }}</b>%</span>
             </div>
           </div>
-          <div class="muted" style="margin-top:8px">What the stage draws around the figure · all are read-only views, the pose is unchanged</div>
+          <!-- <div class="muted" style="margin-top:8px">What the stage draws around the figure · all are read-only views, the pose is unchanged</div> -->
         </div>
         <div v-if="panelShown('music')" class="block">
           <h2>Music · rehearsal</h2>
@@ -1870,7 +1870,7 @@ onBeforeUnmount(() => {
             <button v-if="music" class="cmd" aria-label="clear the music track" @click="clearMusic">×</button>
             <button class="cmd" :aria-pressed="snapToBeat" title="Scrubbing lands on the track's beat grid" @click="snapToBeat = !snapToBeat">Snap</button>
           </div>
-          <div class="muted" style="margin-top:8px">Never part of the export · the waveform stays on the timeline</div>
+          <!-- <div class="muted" style="margin-top:8px">Never part of the export · the waveform stays on the timeline</div> -->
         </div>
       </aside>
     </main>
@@ -1952,7 +1952,7 @@ onBeforeUnmount(() => {
                 <span class="dot" :class="statusOf(r).toLowerCase()" role="img" :aria-label="statusOf(r)" :title="statusOf(r)"></span>
                 <span class="rname">{{ r.name || r.id }}</span>
                 <span class="row-meta">
-                  <span class="pill">{{ settingLabel(r, bundle?.source) }}</span>
+                  <!-- <span class="pill">{{ settingLabel(r, bundle?.source) }}</span> -->
                   <span v-for="c in danceChips(r)" :key="c" class="muted">{{ c }}</span>
                   <span class="muted">{{ regime(r) }}</span>
                   <span class="muted">{{ provenance(r) }}</span>
@@ -2119,6 +2119,22 @@ onBeforeUnmount(() => {
       <div class="block">
         <h2>CAD / hardware rig inspection</h2>
         <div class="muted">No CAD/mesh/photo assets bundled. Shows declared deck/camera constants only (honest).</div>
+      </div>
+    </main>
+    <main v-else-if="view === 'modeler'" class="page">
+      <div class="block">
+        <h2>Modeler · custom movement authoring</h2>
+        <div class="muted">Home for keyframed movement building and video export. Studio stays the viewing surface.</div>
+        <div class="kv" style="margin-top:10px">
+          <span>Record</span><span class="tabular">{{ selected?.id ?? '—' }}</span>
+          <span>Frames</span><span class="tabular">{{ total || '—' }}</span>
+          <span>Keyframes</span><span class="tabular">{{ keyframes.length }}</span>
+          <span>Joints</span><span class="tabular">{{ joints.length || '—' }}</span>
+        </div>
+      </div>
+      <div class="block">
+        <h2>Next</h2>
+        <div class="muted">Move keyframe editing, pose authoring, and export controls here. Keep Studio read-only for review and playback.</div>
       </div>
     </main>
     <UiConsole v-if="consoleOpen" />

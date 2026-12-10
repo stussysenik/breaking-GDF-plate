@@ -2560,3 +2560,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Evidence: `vue-tsc --noEmit` exit 0; `palette.check.ts` 90/90; live DOM at
   `127.0.0.1:5173` showed 11 `.chip-color` inputs and a saved palette with
   com/lead/flow*/laser/axis*/level* keys.
+
+## 2026-12-10 — Modeler tab wired
+
+- Added a real `modeler` view entry in `apps/studio/src/engine/views.ts` (own icon `◈`, panel `stage`) so the tab is not a rig duplicate.
+- Added a `#modeler` page branch in `apps/studio/src/App.vue` showing record/keyframe/joint context and the intended split: Modeler owns keyframe authoring + video export, Studio stays viewing/playback.
+- Authoring controls still live in Studio; the split is structural, not moved yet.
+- Evidence: `cd apps/studio && npx vue-tsc --noEmit -p tsconfig.json` exit 0.
