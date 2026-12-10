@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { comOf, support } from "../engine/balance";
+import { attachZoom, type ZoomView } from "../engine/canvasZoom";
 
 const props = defineProps<{
   keypoints?: number[][][];
@@ -11,6 +12,8 @@ const props = defineProps<{
   deckMm?: number;
 }>();
 const cv = ref<HTMLCanvasElement | null>(null);
+const view = ref<ZoomView>({ scale: 1, x: 0, y: 0 });
+let off: (() => void) | null = null;
 
 const at = computed(() => {
   const k = props.keypoints;
@@ -34,7 +37,9 @@ function draw() {
   const g = el.getContext("2d");
   if (!g) return;
   const W = el.width, H = el.height;
+  g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, W, H);
+  g.setTransform(view.value.scale, 0, 0, view.value.scale, view.value.x, view.value.y);
   const pad = 28;
   const size = props.deckMm ?? 904;
   const half = size / 2;
@@ -79,14 +84,19 @@ function draw() {
   g.fillText("COM", x(c[0]) + 6, y(c[1]) - 6);
 }
 
-onMounted(draw);
+onMounted(() => {
+  draw();
+  if (cv.value) off = attachZoom(cv.value, view, draw);
+});
+onBeforeUnmount(() => off?.());
 watch(() => [props.keypoints, props.frame, props.joints, props.jointR, props.massFraction, props.deckMm], draw, { deep: true });
 </script>
 
 <template>
   <div>
     <div class="muted" style="margin-bottom:6px">Support polygon · contacts + mass-weighted COM (derived from record keypoints)</div>
-    <canvas ref="cv" width="420" height="420" style="width:min(420px,100%);height:auto;border:1px solid var(--line);background:var(--bg);display:block"></canvas>
+    <canvas ref="cv" width="420" height="420" style="width:min(420px,100%);height:auto;border:1px solid var(--line);background:var(--bg);display:block;cursor:grab"></canvas>
     <div class="muted tabular" style="margin-top:6px">{{ marginText }}</div>
+    <div class="muted" style="margin-top:2px">wheel zooms · drag pans · double-click resets</div>
   </div>
 </template>

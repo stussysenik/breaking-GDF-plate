@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { attachZoom, type ZoomView } from "../engine/canvasZoom";
 
 const props = defineProps<{ dcop?: [number, number][]; deckMm?: number }>();
 const cv = ref<HTMLCanvasElement | null>(null);
+const view = ref<ZoomView>({ scale: 1, x: 0, y: 0 });
+let off: (() => void) | null = null;
 
 function draw() {
   const el = cv.value;
@@ -10,7 +13,9 @@ function draw() {
   const g = el.getContext("2d");
   if (!g) return;
   const W = el.width, H = el.height;
+  g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, W, H);
+  g.setTransform(view.value.scale, 0, 0, view.value.scale, view.value.x, view.value.y);
   const pad = 28;
   const size = props.deckMm ?? 904;
   const half = size / 2;
@@ -42,13 +47,18 @@ function draw() {
   g.fillStyle = acc; g.beginPath(); g.arc(x(last[0] || 0), y(last[1] || 0), 3.5, 0, Math.PI * 2); g.fill();
 }
 
-onMounted(draw);
+onMounted(() => {
+  draw();
+  if (cv.value) off = attachZoom(cv.value, view, draw);
+});
+onBeforeUnmount(() => off?.());
 watch(() => [props.dcop, props.deckMm], draw, { deep: true });
 </script>
 
 <template>
   <div>
     <div class="muted" style="margin-bottom:6px">Top-down orthographic · CoP trajectory (real dcop)</div>
-    <canvas ref="cv" width="420" height="420" style="width:min(420px,100%);height:auto;border:1px solid var(--line);background:var(--bg);display:block"></canvas>
+    <canvas ref="cv" width="420" height="420" style="width:min(420px,100%);height:auto;border:1px solid var(--line);background:var(--bg);display:block;cursor:grab"></canvas>
+    <div class="muted" style="margin-top:2px">wheel zooms · drag pans · double-click resets</div>
   </div>
 </template>

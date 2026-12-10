@@ -2260,3 +2260,18 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   lead runs, COM, flows, store round-trip); pixel diffs on the WebGL canvas
   with layers off/on: COM +6499 px, lead +1027 px, flow +20384 px;
   `pnpm --filter @breakfloor/studio typecheck` clean.
+
+## 2026-12-10 — Zoomable CCTV canvases
+
+- Owner: the CCTV grids are stuck at a constant size; they must zoom.
+- One shared view, `apps/studio/src/engine/canvasZoom.ts`: wheel zooms about
+  the cursor (0.5×–8×, factor `exp(-deltaY · 0.0015)`), drag pans,
+  double-click resets. It applies as a 2D transform, so each component keeps
+  its own millimetre mapping and only the viewport moves.
+- Both 420×420 canvases (`SupportPolygon.vue`, `CopCanvas.vue`) attach it on
+  mount and detach on unmount; a hint line names the gestures.
+- Evidence: live probe in #deck on the real canvases. Canvas A: ink 6380 px,
+  centroid (202.6, 221.1) at rest; one wheel step toward the cursor (240, 240)
+  moved the centroid to (277.9, 238.9); a 30/20 px drag moved it another
+  +22.3/+16 px; double-click restored exactly 6380 px at (202.6, 221.1).
+  Canvas B: 6441 px at rest, 6452 px after reset (±0.2%).
