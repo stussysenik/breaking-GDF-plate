@@ -1,7 +1,7 @@
 // Headless checks for table-derived hash routing: every view round-trips, an
 // unknown hash falls back to the first view and names itself in a note.
 // Run: bun apps/studio/scripts/routing.check.ts
-import { routeFromHash } from "../src/engine/routing";
+import { routeFromHash, recordFromQuery } from "../src/engine/routing";
 import { VIEWS } from "../src/engine/views";
 
 let checks = 0;
@@ -27,5 +27,11 @@ check("unknown hash falls back", bad.view === VIEWS[0].id);
 check("unknown note names the hash", bad.note?.includes("nope") === true);
 check("unknown note names the shown view", bad.note?.includes(VIEWS[0].label) === true);
 check("matching is case-sensitive", routeFromHash("#Library").note !== null);
+
+// The record handoff parameter: present and trimmed, absent, empty.
+check("record query parses", recordFromQuery("?record=cmu-85-10") === "cmu-85-10");
+check("record query trims", recordFromQuery("?record=%20cmu-85-10%20") === "cmu-85-10");
+check("record query absent", recordFromQuery("") === null && recordFromQuery("?view=library") === null);
+check("record query empty is absent", recordFromQuery("?record=") === null);
 
 console.log(`${checks}/${checks} checks passed`);

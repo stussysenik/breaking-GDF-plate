@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="studio-url" content="">
 <title>BREAKFLOOR — move workbench</title>
 <style>
 :root{--paper:#fbfaf7;--surface:#fff;--ink:#17181a;--muted:#6f6f68;--line:#c9c5bd;
@@ -3785,9 +3786,18 @@ function renderLibrary() {
   el.querySelectorAll('[data-rid]').forEach(btn => btn.onclick = () => {
     const r = S.bundle.records.find(x => x.id === btn.dataset.rid);
     if (!r) return;
+    // The Studio app is a separate surface, handed a record by URL. No base
+    // configured (and not local) keeps the in-page studio view.
+    const base = btn.dataset.go === 'studio' ? studioBase() : '';
+    if (base) { location.href = base + '?record=' + encodeURIComponent(r.id); return; }
     pick(r.id);
     renderLibrary(); showView(btn.dataset.go || 'studio');
   });
+}
+function studioBase() {
+  const meta = document.querySelector('meta[name="studio-url"]')?.content;
+  const raw = meta || (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? 'http://127.0.0.1:5173' : '');
+  return raw ? raw.replace(/\/+$/, '') + '/' : '';
 }
 function renderDeck() {
   const facts = $('deckFacts'), subj = $('deckSubject');

@@ -15,6 +15,13 @@ export function routeFromHash(hash: string): Route {
   return { view: VIEWS[0].id, note: `unknown view “${name}” · showing ${VIEWS[0].label}` };
 }
 
+// The record handoff from the web library: ?record=<id>. This only parses;
+// resolving the id against the bundle (and reporting a miss) is the shell's.
+export function recordFromQuery(search: string): string | null {
+  const id = new URLSearchParams(search).get("record")?.trim();
+  return id ? id : null;
+}
+
 // Legacy forces the plan preset when entering the deck view.
 export function viewPreset(name: string): ViewName | null {
   return name === "deck" ? "plan" : null;
