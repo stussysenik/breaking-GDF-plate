@@ -2499,3 +2499,19 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   layer is on.
 - Evidence: `vue-tsc` exit 0; live check on page 19 stored `coarse` then
   `fine` in localStorage.
+
+## 2026-12-10 — Floor plate toggle, stage compass, paired-bone facing
+
+- Floor plates became a Stage display checkbox (`stage.deck`) that toggles
+  grid, border and plate together through `setDeckVisible`, so the deck is one
+  layer rather than three independent switches.
+- The compass is a 2D SVG rose fed by a `bf:camera` CustomEvent from the
+  stage's camera writes (yaw/pitch), separate from the 3D gimbal that draws
+  world axes at the COM; `stage.compass` toggles it and it stays
+  `pointer-events: none`.
+- Paired bones (tibia/fibula, radius/ulna) now offset along the limb-local
+  hinge axis `cross(parentSegment, boneSegment)` instead of the torso side,
+  converging at the far joint so the ankle and wrist stay one knob.
+- Evidence: `vue-tsc` exit 0; live check on page 19 proved the compass axes
+  moved after an orbit drag (`[[0,-6.3],[26,0],[0,-25.2]]` →
+  `[[20.6,-5.8],[0,-24.2],[15.8,7.6]]`) and the Floor plates checkbox toggles.

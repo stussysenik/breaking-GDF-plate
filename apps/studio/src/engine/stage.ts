@@ -116,6 +116,11 @@ export type Stage = {
   // Laser lattice spacing: one density choice drives floor grid and level rings.
   setLaserDensity: (id: LaserDensityId) => void;
   laserDensity: () => LaserDensityId;
+  // Floor plates: the 3x3 deck under the figure, toggled like any stage layer.
+  setDeckVisible: (on: boolean) => void;
+  deckVisible: () => boolean;
+  // View compass: the camera's yaw/pitch so a corner rose can follow the view.
+  cameraAngles: () => { yaw: number; pitch: number };
   destroy: () => void;
 };
 
@@ -405,12 +410,27 @@ export function buildFigure(
       continue;
     }
     const v = new THREE.Vector3(pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]);
-    const perp = unit(new THREE.Vector3(0, 0, 1).cross(v), new THREE.Vector3(1, 0, 0)).multiplyScalar(Math.min(rA, rB) * 0.7 * H);
+    // The pair straddles the joint's hinge, not world up: the hinge axis is the
+    // cross of the segment into the joint and the paired segment, so radius and
+    // ulna (or tibia and fibula) stay in the limb's own plane on both sides.
+    const parent = at(baseName(na) === "knee" ? na.replace(/knee/, "hip") : na.replace(/elbow/, "shoulder"));
+    const hinge = new THREE.Vector3();
+    if (parent) {
+      hinge.crossVectors(
+        new THREE.Vector3(pa[0] - parent[0], pa[1] - parent[1], pa[2] - parent[2]),
+        v,
+      );
+    }
+    if (hinge.lengthSq() < 1e-6) hinge.copy(side);
+    const across = unit(hinge, side).multiplyScalar(Math.min(rA, rB) * 0.7 * H);
     for (const s of [-1, 1]) {
-      const o = perp.clone().multiplyScalar(s);
+      const o = across.clone().multiplyScalar(s);
+      // The pair converges at the far joint, so the ankle or wrist stays one
+      // knob instead of a forked stump.
+      const tip = o.clone().multiplyScalar(0.25);
       add(limbsG, boneMesh(
         [pa[0] + o.x, pa[1] + o.y, pa[2] + o.z],
-        [pb[0] + o.x, pb[1] + o.y, pb[2] + o.z],
+        [pb[0] + tip.x, pb[1] + tip.y, pb[2] + tip.z],
         f(rA) * 0.55, f(rB) * 0.55, mat), `bone:${na}-${nb}:${s}`);
     }
   }
@@ -588,6 +608,12 @@ export function createStage(): Stage {
     camera.position.set(...camPosition(cam));
     camera.up.set(0, 0, 1);
     camera.lookAt(cam.target[0], cam.target[1], cam.target[2]);
+    announceCam();
+  }
+  // The compass is a UI rose, so the stage publishes the view angles instead of
+  // drawing text in WebGL; every camera change goes through here or setView.
+  function announceCam() {
+    window.dispatchEvent(new CustomEvent("bf:camera", { detail: { yaw: cam.yaw, pitch: cam.pitch } }));
   }
   scene.add(new THREE.AmbientLight(0xffffff, 0.95));
   const dir = new THREE.DirectionalLight(0xffffff, 0.75);
@@ -1489,6 +1515,7 @@ export function createStage(): Stage {
       camera.lookAt(...p.target);
       // Hand the manual orbit the state the preset just showed.
       cam = camFrom([p.target[0], p.target[1], p.target[2]], p.position);
+      announceCam();
       show();
     },
     setGrid: (on) => {
@@ -1834,6 +1861,12 @@ export function createStage(): Stage {
       show();
     },
     laserDensity: () => laserId,
+    setDeckVisible: (on) => {
+      deck.visible = on;
+      render();
+    },
+    deckVisible: () => deck.visible,
+    cameraAngles: () => ({ yaw: cam.yaw, pitch: cam.pitch }),
     destroy() {
       this.pause();
       window.removeEventListener("resize", resize);

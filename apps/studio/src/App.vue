@@ -849,6 +849,46 @@ function toggleGrid() {
   ui.setVisible("stage.grid", !ui.visible("stage.grid"), "grid checkbox");
   if (!ui.visible("stage.grid")) { cctvFocus.value = null; stage.setGridFocus(null); }
 }
+function toggleDeck() {
+  const on = !ui.visible("stage.deck");
+  ui.setVisible("stage.deck", on, "floor plates checkbox");
+  stage.setDeckVisible(on);
+}
+function toggleCompass() {
+  ui.setVisible("stage.compass", !ui.visible("stage.compass"), "compass checkbox");
+}
+// The compass is a corner rose projected from the camera's yaw/pitch: the stage
+// announces each orbit, zoom or preset change and this keeps the last one.
+const camAngles = ref({ yaw: 0, pitch: 0 });
+function onCam(ev: Event) {
+  const d = (ev as CustomEvent<{ yaw: number; pitch: number }>).detail;
+  if (d) camAngles.value = d;
+}
+// World axes on the camera's screen plane, near axes drawn last so the rose
+// reads as the current view rather than a fixed map.
+const compassAxes = computed(() => {
+  const a = (camAngles.value.yaw * Math.PI) / 180;
+  const b = (camAngles.value.pitch * Math.PI) / 180;
+  const f = [-Math.sin(a) * Math.cos(b), Math.cos(a) * Math.cos(b), -Math.sin(b)];
+  const r = [f[1], -f[0], 0];
+  const rl = Math.hypot(r[0], r[1]) || 1;
+  r[0] /= rl; r[1] /= rl;
+  const u = [r[1] * f[2], -r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const R = 26;
+  return [
+    { k: "X", v: [1, 0, 0], c: palette.value.axisX },
+    { k: "Y", v: [0, 1, 0], c: palette.value.axisY },
+    { k: "Z", v: [0, 0, 1], c: palette.value.axisZ },
+  ].map(({ k, v, c }) => {
+    const d = v[0] * f[0] + v[1] * f[1] + v[2] * f[2];
+    return {
+      k, c, d,
+      x: (v[0] * r[0] + v[1] * r[1]) * R,
+      y: -(v[0] * u[0] + v[1] * u[1] + v[2] * u[2]) * R,
+      o: d <= 0 ? 1 : 0.35,
+    };
+  }).sort((p, q) => q.d - p.d);
+});
 // CCTV panes are four independent cameras: each can be reassigned, reset to
 // its preset, or focused full-stage. The pane controls mirror the stage API.
 function setPaneView(i: number, v: ViewName) {
@@ -969,6 +1009,8 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "stage.ghostPrev", region: "stage", owner: "body", label: "Ghost · start pose", priority: 35, defaultVisible: false },
   { id: "stage.ghostNext", region: "stage", owner: "body", label: "Ghost · end pose", priority: 36, defaultVisible: false },
   { id: "stage.grid", region: "stage", owner: "stage", label: "CCTV grid", priority: 40, defaultVisible: false },
+  { id: "stage.deck", region: "stage", owner: "stage", label: "Floor plates", priority: 41 },
+  { id: "stage.compass", region: "stage", owner: "stage", label: "View compass", priority: 42 },
   { id: "timeline.transport", region: "timeline", owner: "shell", label: "Transport bar", priority: 10 },
   { id: "timeline.stepback", region: "timeline", owner: "shell", label: "Step back", priority: 11 },
   { id: "timeline.play", region: "timeline", owner: "shell", label: "Play / pause", priority: 12 },
@@ -1345,6 +1387,9 @@ onMounted(async () => {
     stage.setAnalytics(ana.value);
     stage.setLaserDensity(laserId.value);
     stage.setColors(palette.value);
+    stage.setDeckVisible(ui.visible("stage.deck"));
+    camAngles.value = stage.cameraAngles();
+    window.addEventListener("bf:camera", onCam);
   }
   // A deep link wins over the default view before anything renders.
   applyHash();
@@ -1467,6 +1512,7 @@ function applyHash() {
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKey);
   window.removeEventListener("hashchange", applyHash);
+  window.removeEventListener("bf:camera", onCam);
   window.clearInterval(poll);
   if (videoUrl.value) URL.revokeObjectURL(videoUrl.value);
   stage.destroy();
@@ -1510,7 +1556,17 @@ onBeforeUnmount(() => {
           <span class="muted">human-proportioned figure · onion-skin ghost · 3x3 force deck</span>
         </div>
         <div class="stage-row" :class="{ 'has-video': videoUrl && videoOn }">
-          <div ref="stageEl" class="stage-box"></div>
+          <div class="stage-wrap">
+            <div ref="stageEl" class="stage-box"></div>
+            <svg v-if="shown('stage.compass')" class="compass" viewBox="-38 -38 76 76" width="76" height="76" role="img" aria-label="View compass: world axes as the camera sees them">
+              <circle r="34" fill="none" stroke="var(--hair)" />
+              <g v-for="ax in compassAxes" :key="ax.k" :opacity="ax.o">
+                <line x1="0" y1="0" :x2="ax.x" :y2="ax.y" :stroke="ax.c" stroke-width="1.5" />
+                <circle :cx="ax.x" :cy="ax.y" r="2.2" :fill="ax.c" />
+                <text :x="ax.x * 1.3" :y="ax.y * 1.3 + 2.6" :fill="ax.c" font-size="8" text-anchor="middle">{{ ax.k }}</text>
+              </g>
+            </svg>
+          </div>
           <div v-if="videoUrl && videoOn" class="video-box">
             <div class="video-head">
               <span class="name muted" :title="videoName">{{ videoName }}</span>
@@ -1722,6 +1778,8 @@ onBeforeUnmount(() => {
             <label class="muted" title="Blue ghost of the previous key pose and the peels behind the playhead"><input type="checkbox" :checked="shown('stage.ghostPrev')" @change="toggleGhost('prev')" /> Ghost · start</label>
             <label class="muted" title="Blue ghost of the next key pose and the peels ahead of the playhead"><input type="checkbox" :checked="shown('stage.ghostNext')" @change="toggleGhost('next')" /> Ghost · end</label>
             <label class="muted" title="Four projections at once; each pane drags, zooms and can be reassigned"><input type="checkbox" :checked="shown('stage.grid')" @change="toggleGrid" /> CCTV grid</label>
+            <label class="muted" title="Show the 3x3 force deck under the figure"><input type="checkbox" :checked="shown('stage.deck')" @change="toggleDeck" /> Floor plates</label>
+            <label class="muted" title="Corner compass: world axes as the camera sees them"><input type="checkbox" :checked="shown('stage.compass')" @change="toggleCompass" /> Compass</label>
             <label class="muted" title="Draw the moldable figurine points on the stage; drag a point to mold it (mirror-aware)"><input id="stage-figurine" name="stage-figurine" type="checkbox" :checked="figInStage" @change="toggleFigurineStage" /> Figurine points</label>
             <label class="muted" style="cursor:pointer" title="Load a local source video; it stays on this machine and is never exported">
               <input type="file" accept="video/*" style="display:none" @change="onVideoInput" /> Load video
