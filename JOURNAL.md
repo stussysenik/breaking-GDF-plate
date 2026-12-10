@@ -2336,3 +2336,27 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   controls.
 - Evidence: browser readback on #studio: ghosts on 48051 px vs off 47343 px,
   10699 px differ. Typecheck clean.
+
+## 2026-12-10 — Rotation instrument from the breaking corpus
+
+- Mined the local bboy corpus (`autoresearch-playground/experiments/bboy-battle-analysis/`,
+  994M): `BREAKING_PHYSICS_MODEL.md`, `BREAKING_KINETIC_CHAIN.md`, `ANALYSIS_v2.md`
+  (379 KB), `analyze_track.py` and `data/results`. The motion math worth
+  extracting is the radial-tangential-axial decomposition
+  (`v_t = (v·t̂)t̂`, `v_r = (v·R̂)R̂`, `v_a = (v·â)â`, `t̂ = â × R̂`), the
+  contact signature, the wobble spectrum and hip dominance (`L = Iω`,
+  `I = Σ m r²`). `analyze_track.py` is audio-side, so it informs musicality
+  only. Wobble, contact classification and TRIVIUM weights stay unbuilt.
+- New pure module `apps/studio/src/engine/rotation.ts`: `decompose` is the
+  perpendicular split; `rotationAt` takes the pivot at the support centroid
+  (COM when airborne, reusing `jointContacts`), the axis vertical by default,
+  and returns signed ω `(R × v)·â / r⊥²`, mass-weighted tangential/radial/axial
+  speeds and the hips' share of `|L·â|`. One readout line joins the level
+  instrument in the Stage panel.
+- Evidence: `bun -e` on the module - a pure tangential velocity reads
+  (10, 0, 0), pure radial (0, 10, 0), pure axial (0, 0, 5); a quarter turn in
+  one second reads ω = 1.000 rad/s; an airborne vertical rise is pure axial
+  (60 mm/s). In the browser, frame 120 read "Rotation 0.00 rev/s · tangential
+  13 · radial -8 · axial 12 mm/s · hip share 19%", and during playback
+  successive samples moved (radial -8 → 6 → 8 → 7, hip share 19 → 6 → 12 → 14).
+  `vue-tsc` clean.

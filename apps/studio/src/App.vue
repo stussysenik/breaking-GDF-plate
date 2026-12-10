@@ -49,6 +49,7 @@ import { jobs } from "./engine/jobStatus";
 import { loadPanel, savePanel, SIDEBAR_PANELS, type SidebarPanelId } from "./engine/panels";
 import { leadRuns, loadLayers, saveLayers, type AnalyticsLayers } from "./engine/analytics";
 import { readingOf } from "./engine/levels";
+import { rotationAt } from "./engine/rotation";
 import type { UiElement } from "./engine/uiRegistry";
 import FrameMarkers from "./components/FrameMarkers.vue";
 import MuReqChart from "./components/MuReqChart.vue";
@@ -688,6 +689,18 @@ const reading = computed(() => {
   return readingOf(k[f], j, JOINT_R, rig.value?.mass_fraction);
 });
 const deg = (v: number | null | undefined) => (v == null ? "–" : `${v.toFixed(1)}°`);
+// Rotation instrument: the tangential/radial/axial split of this frame's motion
+// about the support pivot - the physics vocabulary the breaking corpus uses.
+const rot = computed(() => {
+  const k = selected.value?.keypoints as number[][][] | undefined;
+  const j = rig.value?.joints;
+  if (!k?.length || !j?.length) return null;
+  return rotationAt(k, j, frameIndex.value, {
+    fps: selected.value?.fps ?? 60,
+    radius: JOINT_R,
+    massFraction: rig.value?.mass_fraction,
+  });
+});
 const bubbleColor = computed(() => {
   const s = reading.value?.bubble?.state;
   return s === "out" ? "#da1e28" : s === "near" ? "#d97706" : "#0a7f5a";
@@ -1482,6 +1495,7 @@ onBeforeUnmount(() => {
               <span>Torso lean <b class="tabular">{{ deg(reading.tilt?.lean) }}</b> · roll <b class="tabular">{{ deg(reading.tilt?.roll) }}</b> · pitch <b class="tabular">{{ deg(reading.tilt?.pitch) }}</b></span>
               <span>Hips <b class="tabular">{{ deg(reading.hipRoll) }}</b> · shoulders <b class="tabular">{{ deg(reading.shoulderRoll) }}</b> · COM height <b class="tabular">{{ Math.round(reading.com[2]) }}</b> mm</span>
               <span>Margin <b class="tabular">{{ reading.bubble ? Math.round(reading.bubble.margin) : "–" }}</b> mm · {{ reading.bubble?.state ?? "no contact" }}</span>
+              <span v-if="rot">Rotation <b class="tabular">{{ (rot.omega / (2 * Math.PI)).toFixed(2) }}</b> rev/s · tangential <b class="tabular">{{ Math.round(rot.tangential) }}</b> · radial <b class="tabular">{{ Math.round(rot.radial) }}</b> · axial <b class="tabular">{{ Math.round(rot.axial) }}</b> mm/s · hip share <b class="tabular">{{ Math.round(rot.hipShare * 100) }}</b>%</span>
             </div>
           </div>
           <div class="muted" style="margin-top:8px">What the stage draws around the figure · all are read-only views, the pose is unchanged</div>
