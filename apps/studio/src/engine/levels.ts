@@ -71,3 +71,26 @@ export function latticeLevels(topMm: number, step = 500): number[] {
   for (let z = step; z <= top; z += step) out.push(z);
   return out;
 }
+
+// Laser lattice density: floor-grid spacing paired with the level-ring step,
+// so one choice keeps the two readouts in proportion.
+export type LaserDensityId = "coarse" | "normal" | "fine";
+export type LaserDensity = { id: LaserDensityId; label: string; floor: number; level: number };
+export const LASER_DENSITIES: LaserDensity[] = [
+  { id: "coarse", label: "Coarse", floor: 500, level: 1000 },
+  { id: "normal", label: "Normal", floor: 200, level: 500 },
+  { id: "fine", label: "Fine", floor: 100, level: 250 },
+];
+export function laserDensity(id: string): LaserDensity {
+  return LASER_DENSITIES.find((d) => d.id === id) ?? LASER_DENSITIES[1];
+}
+
+const LASER_KEY = "bf.laserDensity";
+const store = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
+export function loadLaserDensity(s: Storage | null = store()): LaserDensityId {
+  const raw = s?.getItem(LASER_KEY);
+  return LASER_DENSITIES.some((d) => d.id === raw) ? (raw as LaserDensityId) : "normal";
+}
+export function saveLaserDensity(id: LaserDensityId, s: Storage | null = store()): void {
+  s?.setItem(LASER_KEY, id);
+}

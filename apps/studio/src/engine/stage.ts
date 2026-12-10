@@ -20,7 +20,7 @@ import { jointContacts } from "./contacts";
 import { neutralFootprint } from "./footprint";
 import { loadFigurine, moldTo, saveFigurine, validate, type Figurine } from "./figurine";
 import { comTrack, flowTracks, leadAt, leadRuns, limbOf, type AnalyticsLayers, type FlowTrack, type LeadRun } from "./analytics";
-import { latticeLevels } from "./levels";
+import { laserDensity, latticeLevels, type LaserDensityId } from "./levels";
 import { DEFAULT_PALETTE, hexToNum, type StagePalette } from "./palette";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
@@ -113,6 +113,9 @@ export type Stage = {
   // Analytics overlays: read-only layers over the record's own motion.
   setAnalytics: (v: Partial<AnalyticsLayers>) => void;
   analytics: () => AnalyticsLayers;
+  // Laser lattice spacing: one density choice drives floor grid and level rings.
+  setLaserDensity: (id: LaserDensityId) => void;
+  laserDensity: () => LaserDensityId;
   destroy: () => void;
 };
 
@@ -660,6 +663,7 @@ export function createStage(): Stage {
   let showOrig = false;
   // Analytics: record-level tracks computed once per record, then drawn.
   let ana: AnalyticsLayers = { com: false, lead: false, flow: false, grid: false, gimbal: false };
+  let laserId: LaserDensityId = "normal";
   let anaData: { key: RecordItem | null; com: number[][]; flow: FlowTrack[]; runs: LeadRun[] } = { key: null, com: [], flow: [], runs: [] };
   function ghostRecord(): RecordItem | null {
     if (!ghostId || !bundle) return null;
@@ -1218,8 +1222,9 @@ export function createStage(): Stage {
     }
   }
   // Laser lattice: a measured box of light. The deck is the datum; every
-  // 500 mm a brighter ring marks a level, with a tick cross on the centre
-  // axis so height and alignment read straight off the stage.
+  // level-ring step a brighter ring marks a level, with a tick cross on the
+  // centre axis so height and alignment read straight off the stage. Densities
+  // pair floor spacing with ring step so the two readouts stay in proportion.
   const laserLine = (g: THREE.Group, a: number[], b: number[], opacity: number) => {
     const geo = new THREE.BufferGeometry().setFromPoints([a, b].map((p) => new THREE.Vector3(p[0], p[1], p[2])));
     g.add(new THREE.Line(geo, lineMat(C.laser, opacity)));
@@ -1227,7 +1232,8 @@ export function createStage(): Stage {
   function drawLattice() {
     clearGroup(laserG);
     if (!ana.grid) return;
-    const ext = 1600, minor = 200;
+    const { floor: minor, level } = laserDensity(laserId);
+    const ext = 1600;
     const k0 = (rec?.keypoints as number[][][] | undefined)?.[0];
     const top = k0?.length ? Math.max(...k0.map((p) => p[2] ?? 0)) : 2000;
     for (let i = -ext; i <= ext; i += minor) {
@@ -1235,7 +1241,7 @@ export function createStage(): Stage {
       laserLine(laserG, [i, -ext, 0], [i, ext, 0], o);
       laserLine(laserG, [-ext, i, 0], [ext, i, 0], o);
     }
-    const levels = latticeLevels(top);
+    const levels = latticeLevels(top, level);
     const corners: [number, number][] = [[-ext, -ext], [ext, -ext], [ext, ext], [-ext, ext]];
     for (const z of levels) {
       const o = z % 1000 === 0 ? 0.28 : 0.14;
@@ -1822,6 +1828,12 @@ export function createStage(): Stage {
       show();
     },
     analytics: () => ({ ...ana }),
+    setLaserDensity: (id) => {
+      laserId = id;
+      drawLattice();
+      show();
+    },
+    laserDensity: () => laserId,
     destroy() {
       this.pause();
       window.removeEventListener("resize", resize);

@@ -50,7 +50,7 @@ import { ui } from "./engine/ui";
 import { jobs } from "./engine/jobStatus";
 import { loadPanel, savePanel, SIDEBAR_PANELS, type SidebarPanelId } from "./engine/panels";
 import { leadRuns, loadLayers, saveLayers, type AnalyticsLayers } from "./engine/analytics";
-import { readingOf } from "./engine/levels";
+import { LASER_DENSITIES, loadLaserDensity, readingOf, saveLaserDensity, type LaserDensityId } from "./engine/levels";
 import { rotationAt } from "./engine/rotation";
 import type { UiElement } from "./engine/uiRegistry";
 import FrameMarkers from "./components/FrameMarkers.vue";
@@ -894,6 +894,9 @@ const ANA_ITEMS: { id: keyof AnalyticsLayers; label: string; hint: string }[] = 
 ];
 const ana = ref<AnalyticsLayers>(loadLayers());
 watch(ana, (v) => { saveLayers(v); stage.setAnalytics(v); }, { deep: true });
+// Lattice spacing is a persisted preference, applied like the layer toggles.
+const laserId = ref<LaserDensityId>(loadLaserDensity());
+watch(laserId, (id) => { saveLaserDensity(id); stage.setLaserDensity(id); });
 function setAna(id: keyof AnalyticsLayers, on: boolean) {
   ana.value = { ...ana.value, [id]: on };
 }
@@ -1340,6 +1343,7 @@ onMounted(async () => {
   if (stageEl.value) {
     stage.mount(stageEl.value);
     stage.setAnalytics(ana.value);
+    stage.setLaserDensity(laserId.value);
     stage.setColors(palette.value);
   }
   // A deep link wins over the default view before anything renders.
@@ -1766,6 +1770,12 @@ onBeforeUnmount(() => {
               <span>{{ a.label }}</span>
             </label>
           </div>
+          <label v-if="ana.grid" class="muted" style="display:flex;gap:6px;align-items:center;margin-top:4px">
+            <span>Lattice spacing</span>
+            <select :value="laserId" aria-label="Laser lattice spacing" @change="laserId = ($event.target as HTMLSelectElement).value as LaserDensityId">
+              <option v-for="d in LASER_DENSITIES" :key="d.id" :value="d.id">{{ d.label }}</option>
+            </select>
+          </label>
           <div class="muted" style="margin-top:6px">Lead sequence · <span class="tabular">{{ leadSummary }}</span></div>
           <div v-if="reading" style="display:flex;gap:14px;align-items:center;margin-top:8px">
             <svg width="68" height="68" viewBox="-34 -34 68 68" role="img" aria-label="Spirit level over the support base">

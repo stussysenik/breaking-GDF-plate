@@ -2488,3 +2488,14 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Evidence: `vue-tsc` exit 0; live check on page 20 proved paused snap
   (frame 0 → t 0) and playing follow (frame 73 → t 0.67, pause frame 81 →
   t 0.69).
+
+## 2026-12-10 — Laser lattice density
+
+- The lattice's floor spacing and level-ring step are one density choice
+  (`coarse` 500/1000, `normal` 200/500, `fine` 100/250) in `levels.ts`, so the
+  two readouts stay in proportion; persisted under `bf.laserDensity`.
+- The stage owns the choice (`setLaserDensity`), redrawing only the lattice;
+  the picker sits beside the Laser lattice checkbox and appears only when the
+  layer is on.
+- Evidence: `vue-tsc` exit 0; live check on page 19 stored `coarse` then
+  `fine` in localStorage.
