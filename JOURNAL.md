@@ -2515,3 +2515,20 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Evidence: `vue-tsc` exit 0; live check on page 19 proved the compass axes
   moved after an orbit drag (`[[0,-6.3],[26,0],[0,-25.2]]` →
   `[[20.6,-5.8],[0,-24.2],[15.8,7.6]]`) and the Floor plates checkbox toggles.
+
+## 2026-12-10 — Analytics palette legend and level colors
+
+- The spirit-level bubble now draws from its own palette roles (`levelOk`,
+  `levelNear`, `levelOut`) instead of borrowing axis colors, so the instrument
+  follows theme and preset like every other mark.
+- `ANA_ITEMS` declares the palette roles each analytics layer draws with, so
+  the toggle list doubles as a live legend: each item shows its color strip and
+  the hints no longer name hardcoded colors.
+- The palette check gates level-state separation like the other mark groups;
+  identical hexes are deduped (force/ghost are aliases) so an alias never
+  fails a separation threshold it cannot influence.
+- `solvePreset` is memoized: a preset resolves 12 bisection probes per palette
+  change once, not per render.
+- Evidence: `bun apps/studio/scripts/palette.check.ts` 90/90 pass; live check
+  on page 24 tracked Ember → Synth → Okabe–Ito with `aria-pressed`, and the
+  "out" level bubble read `#D55E00` = Okabe–Ito's solved `levelOut`.

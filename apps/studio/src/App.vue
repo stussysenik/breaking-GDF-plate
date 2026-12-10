@@ -925,12 +925,14 @@ function toggleFigurineStage() {
   stage.showFigurine(figInStage.value);
 }
 // Analytics overlays: a persisted toggle list over the record's own motion.
-const ANA_ITEMS: { id: keyof AnalyticsLayers; label: string; hint: string }[] = [
-  { id: "com", label: "COM trail", hint: "Mass-weighted centre of mass across the record, with its deck shadow (blue)" },
-  { id: "lead", label: "Leading limb", hint: "The limb carrying the most speed at this frame (red)" },
-  { id: "flow", label: "Limb flow", hint: "Each limb's centroid path: arm.L blue · arm.R red · leg.L green · leg.R amber" },
-  { id: "grid", label: "Laser lattice", hint: "Measured light: floor grid plus a 500 mm level ring around the figure, with tick crosses on the centre axis" },
-  { id: "gimbal", label: "XYZ gimbal", hint: "World axes at the COM (X red · Y green · Z blue), a plumb line to the deck and the torso axis" },
+// Each item names the palette roles its marks draw with, so the list doubles
+// as the legend for the stage and follows any preset.
+const ANA_ITEMS: { id: keyof AnalyticsLayers; label: string; hint: string; colors: (keyof StagePalette)[] }[] = [
+  { id: "com", label: "COM trail", hint: "Mass-weighted centre of mass across the record, with its deck shadow", colors: ["com"] },
+  { id: "lead", label: "Leading limb", hint: "The limb carrying the most speed at this frame", colors: ["lead"] },
+  { id: "flow", label: "Limb flow", hint: "Each limb's centroid path, coloured per limb", colors: ["flowArmL", "flowArmR", "flowLegL", "flowLegR", "flowOther"] },
+  { id: "grid", label: "Laser lattice", hint: "Measured light: floor grid plus a level ring around the figure, with tick crosses on the centre axis", colors: ["laser"] },
+  { id: "gimbal", label: "XYZ gimbal", hint: "World axes at the COM (X · Y · Z), a plumb line to the deck and the torso axis", colors: ["axisX", "axisY", "axisZ"] },
 ];
 const ana = ref<AnalyticsLayers>(loadLayers());
 watch(ana, (v) => { saveLayers(v); stage.setAnalytics(v); }, { deep: true });
@@ -971,7 +973,7 @@ const rot = computed(() => {
 });
 const bubbleColor = computed(() => {
   const s = reading.value?.bubble?.state;
-  return s === "out" ? "#da1e28" : s === "near" ? "#d97706" : "#0a7f5a";
+  return s === "out" ? palette.value.levelOut : s === "near" ? palette.value.levelNear : palette.value.levelOk;
 });
 function setGhostMove(id: string) {
   ghostId.value = id;
@@ -1825,6 +1827,9 @@ onBeforeUnmount(() => {
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 12px;margin-top:4px">
             <label v-for="a in ANA_ITEMS" :key="a.id" class="muted" :title="a.hint" style="display:flex;gap:6px;align-items:center">
               <input type="checkbox" :checked="ana[a.id]" @change="setAna(a.id, ($event.target as HTMLInputElement).checked)" />
+              <span style="display:inline-flex;flex:none;border-radius:2px;overflow:hidden" aria-hidden="true">
+                <span v-for="c in a.colors" :key="c" :style="{ width: '5px', height: '10px', background: palette[c] }" />
+              </span>
               <span>{{ a.label }}</span>
             </label>
           </div>

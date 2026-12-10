@@ -52,6 +52,7 @@ function minGap(colors: string[]): number {
 const groups: [string, (keyof StagePalette)[], number][] = [
   ["flow limbs", ["flowArmL", "flowArmR", "flowLegL", "flowLegR", "flowOther"], 0.03],
   ["readings", ["force", "cop", "dcop", "com", "lead"], 0.05],
+  ["level states", ["levelOk", "levelNear", "levelOut"], 0.04],
   ["pose overlays", ["ghost", "refGhost", "orig", "trail"], 0.02],
 ];
 
