@@ -584,6 +584,7 @@ export function createStage(): Stage {
   let playing = false;
   let raf = 0;
   let last = 0;
+  let stepAcc = 0;
   // A one-shot stop frame for recording; null means the normal loop.
   let stopAt: number | null = null;
   let stopResolve: (() => void) | null = null;
@@ -1280,6 +1281,7 @@ export function createStage(): Stage {
   function getTotal() { return totalOverride ?? (rec?.keypoints as unknown[] | undefined)?.length ?? rec?.frames ?? 0; }
   function stopPlaying() {
     playing = false;
+    stepAcc = 0;
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     stopAt = null;
@@ -1291,20 +1293,30 @@ export function createStage(): Stage {
     if (!playing) return;
     const fps = rec?.fps ?? 30;
     if (!last) last = ts;
-    const dt = ts - last;
-    if (dt >= 1000 / fps && dragJ < 0) {
-      last = ts;
-      if (stopAt !== null) {
-        frame = Math.min(frame + 1, stopAt);
-        refreshWorking();
-        show();
-        // One extra tick so the final frame is captured before the stop.
-        if (frame >= stopAt) { raf = requestAnimationFrame(stopPlaying); return; }
-      } else {
-        const total = getTotal();
-        frame = loopFrame(frame, total, region ? [region.a, region.b] : loopRange);
-        refreshWorking();
-        show();
+    // A record faster than the display advances several frames per tick; the
+    // accumulator keeps playback at the record's real rate instead of halving
+    // a 120 fps clip on a 60 Hz screen. A backgrounded tab must not jump.
+    const dt = Math.min(250, ts - last);
+    last = ts;
+    if (dragJ < 0) {
+      stepAcc += (dt * fps) / 1000;
+      const step = Math.floor(stepAcc);
+      if (step > 0) {
+        stepAcc -= step;
+        if (stopAt !== null) {
+          frame = Math.min(frame + step, stopAt);
+          refreshWorking();
+          show();
+          // One extra tick so the final frame is captured before the stop.
+          if (frame >= stopAt) { raf = requestAnimationFrame(stopPlaying); return; }
+        } else {
+          const total = getTotal();
+          // loopFrame advances one frame per call and owns the wrap/clamp
+          // rules, so a multi-frame step replays it rather than duplicating them.
+          for (let s = 0; s < step; s++) frame = loopFrame(frame, total, region ? [region.a, region.b] : loopRange);
+          refreshWorking();
+          show();
+        }
       }
     }
     raf = requestAnimationFrame(tick);
@@ -1349,9 +1361,9 @@ export function createStage(): Stage {
       refreshAnalytics();
       show();
     },
-    load(b, id) { bundle = b; rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null; frame = 0; last = 0; totalOverride = null; keys.clear(); curves.clear(); refreshScale(); drawDeck(); refreshWorking(); if (working) keys.set(0, clonePose(working)); refreshAnalytics(); show(); },
+    load(b, id) { bundle = b; rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null; frame = 0; last = 0; stepAcc = 0; totalOverride = null; keys.clear(); curves.clear(); refreshScale(); drawDeck(); refreshWorking(); if (working) keys.set(0, clonePose(working)); refreshAnalytics(); show(); },
     setFrame(i) { frame = Math.max(0, Math.min(Math.max(0, getTotal() - 1), i)); refreshWorking(); show(); },
-    play() { if (playing || getTotal() < 2) return; stopAt = null; playing = true; last = 0; raf = requestAnimationFrame(tick); },
+    play() { if (playing || getTotal() < 2) return; stopAt = null; playing = true; last = 0; stepAcc = 0; raf = requestAnimationFrame(tick); },
     pause: stopPlaying,
     playOnce: (lo, hi) => {
       stopPlaying();
@@ -1364,6 +1376,7 @@ export function createStage(): Stage {
       stopAt = b;
       playing = true;
       last = 0;
+      stepAcc = 0;
       raf = requestAnimationFrame(tick);
       return new Promise<void>((res) => { stopResolve = res; });
     },

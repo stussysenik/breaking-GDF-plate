@@ -2379,3 +2379,18 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   (was 38-42.9), 58.8 fps with all five analytics layers on, 59.9 fps with
   ghosts. Selection highlight still isolates: canvas readback diff of one
   selected joint = 133 px, adding a second = +186 px. `vue-tsc` clean.
+
+## 2026-12-10 — Playback rate: 120 fps records played at half speed
+
+- Symptom: after the shader fix, 85_05 (120 fps) still advanced exactly one
+  frame per 60 Hz tick, so a 120 fps record played at half speed; measured
+  effective 179.9 fps after a naive accumulator edit, which exposed that
+  `loopFrame` (`frames.ts:76`) already advances by one.
+- Fix (`engine/stage.ts`): the tick keeps a fractional `stepAcc` fed by
+  `dt * fps / 1000`, so a fast record advances several frames per tick and a
+  slow one skips ticks; the loop path replays `loopFrame` once per step
+  instead of pre-advancing the frame, keeping its tested wrap/clamp rules.
+  `stepAcc` resets on play, pause and load.
+- Evidence: fresh reload, AIST 60 fps record played at 60.7 fps, CMU 85_05
+  (120 fps) at 120.7 fps; wrap check parked 5 frames before the end returned
+  to frame 63 of 1634. `vue-tsc` clean.
