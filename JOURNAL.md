@@ -2582,3 +2582,13 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `views.check.ts` failed "panels are unique" since the modeler tab reused the studio's `stage` panel id; the modeler page routes on `view === 'modeler'` and no consumer read the panel field.
 - Modeler now names its own `modeler` panel.
 - Evidence: `bun apps/studio/scripts/views.check.ts` 7/7.
+
+## 2026-12-10 — Library regime reads tags and pose
+
+- Every library row read `downward / inverted`: `regimeOf` matched only a name
+  regex (`toprock|groove|lock|pop`), ignoring the tags the records carry
+  (`upright`, `floor`, `powermove`) and the pose itself.
+- Regime now: an `upright` tag wins, `floor`/`powermove`/`inverted`/`hand-plant`
+  reads down, a pose whose head drops below the pelvis at any frame vetoes to
+  down, and a never-inverting unmarked move reads upright instead of down.
+- Evidence: `bun apps/studio/scripts/library.check.ts` 46/46; `vue-tsc --noEmit` exit 0.

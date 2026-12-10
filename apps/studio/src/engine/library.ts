@@ -1,22 +1,39 @@
-// Legacy library classification (apps/web/index.html `regimeOf`): the id and
-// name together decide whether a move reads as upright groove or downward
-// work. Pure, so the filter and the row label share one answer.
+// Library classification: is a move upright groove or downward / inverted
+// work? The tags an author set are the evidence (floor, powermove, inverted),
+// and the pose can veto an untagged move (head below the pelvis at any frame).
+// Pure, so the filter and the row label share one answer.
 export type Regime = "up" | "down";
 export type LibraryFilter = "all" | Regime;
 
-const UP = /toprock|groove|uprock|bounce|lock|pop/;
+const DOWN_TAGS = new Set(["floor", "powermove", "inverted", "hand-plant"]);
 
 type Named = { id?: string; name?: string };
 
-export function regimeOf(r: Named): Regime {
-  return UP.test(`${r.id || ""} ${r.name || ""}`.toLowerCase()) ? "up" : "down";
+type Classified = Named & { tags?: string[]; keypoints?: unknown[] };
+
+// Head and pelvis are the fixed first five joints (0 pelvis, 4 head); every
+// served record uses the solver's 25-joint order.
+const invertedPose = (keypoints: unknown[] | undefined): boolean => {
+  const frames = keypoints as number[][][] | undefined;
+  if (!frames?.length) return false;
+  return frames.some((k) => k[4] && k[0] && k[4][2] < k[0][2]);
+};
+
+export function regimeOf(r: Classified): Regime {
+  const tags = (r.tags || []).map((t) => t.toLowerCase());
+  if (tags.includes("upright")) return "up";
+  if (tags.some((t) => DOWN_TAGS.has(t))) return "down";
+  if (invertedPose(r.keypoints)) return "down";
+  // Nothing says otherwise: a move that never inverts and touches no floor
+  // reads upright, whatever its name.
+  return "up";
 }
 
-export function regimeLabel(r: Named): string {
+export function regimeLabel(r: Classified): string {
   return regimeOf(r) === "up" ? "upward groove" : "downward / inverted";
 }
 
-export function filterRecords<T extends Named>(records: T[], filter: LibraryFilter): T[] {
+export function filterRecords<T extends Classified>(records: T[], filter: LibraryFilter): T[] {
   return filter === "all" ? records : records.filter((r) => regimeOf(r) === filter);
 }
 

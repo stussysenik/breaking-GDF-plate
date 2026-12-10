@@ -1,6 +1,6 @@
 // Headless checks for the licence chip: short label for the pill, full text
 // kept for the title. Run: bun apps/studio/scripts/library.check.ts
-import { battleGroups, battleOf, danceMetaOf, licenseLabel, licenseOf, provenanceOf } from "../src/engine/library";
+import { battleGroups, battleOf, danceMetaOf, filterRecords, licenseLabel, licenseOf, provenanceOf, regimeLabel, regimeOf } from "../src/engine/library";
 import { addTag, loadTags, parseTags, removeTag, saveTags, tagCounts, tagsOf } from "../src/engine/tags";
 
 let checks = 0;
@@ -78,5 +78,19 @@ check("tags round-trip", saveTags(tags, storage) && Object.keys(loadTags(storage
 check("tags absent storage", loadTags(null) && saveTags(tags, null) === false);
 storage.setItem("breakfloor.tags", "{not json");
 check("tags corrupt storage", Object.keys(loadTags(storage)).length === 0);
+
+// Regime: the tags decide, the pose can veto, and an unmarked never-inverting
+// move reads upright instead of the old everything-is-down default.
+check("upright tag", regimeOf({ tags: ["upright"] }) === "up");
+check("floor tag", regimeOf({ tags: ["floor", "hand-plant"] }) === "down");
+check("powermove tag", regimeOf({ tags: ["powermove", "rotation"] }) === "down");
+check("untagged stays up", regimeOf({}) === "up");
+const uprightPose = [[[0, 0, 900], [0, 0, 1200], [0, 0, 1280], [0, 0, 1540], [0, 0, 1650]]];
+const invertedPose = [[[0, 0, 900], [0, 0, 600], [0, 0, 500], [0, 0, 300], [0, 0, 100]]];
+check("upright pose", regimeOf({ keypoints: uprightPose }) === "up");
+check("inverted pose", regimeOf({ keypoints: invertedPose }) === "down");
+check("freeze reads its pose", regimeOf({ tags: ["freeze"], keypoints: invertedPose }) === "down");
+check("regime label", regimeLabel({ tags: ["floor"] }) === "downward / inverted" && regimeLabel({ tags: ["upright"] }) === "upward groove");
+check("regime filter", filterRecords([{ tags: ["upright"] }, { tags: ["floor"] }], "down").length === 1);
 
 console.log(`${checks}/${checks} checks passed`);
