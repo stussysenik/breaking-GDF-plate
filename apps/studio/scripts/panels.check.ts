@@ -25,8 +25,10 @@ check("every panel names an element", SIDEBAR_PANELS.every((p) => p.element.star
 check("no saved choice is the first panel", loadPanel(mem()) === SIDEBAR_PANELS[0].id);
 
 const s = mem();
-savePanel("forces", s);
-check("saved choice round-trips", loadPanel(s) === "forces");
+savePanel("stage", s);
+check("saved choice round-trips", loadPanel(s) === "stage");
+s.setItem("bf.panel", "forces");
+check("a folded panel keeps the user nearby", loadPanel(s) === "stage");
 s.setItem("bf.panel", "nope");
 check("unknown saved value falls back", loadPanel(s) === SIDEBAR_PANELS[0].id);
 

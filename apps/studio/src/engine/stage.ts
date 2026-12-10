@@ -8,6 +8,8 @@ import { plantRuns } from "./plant";
 import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, loopFrame, moveKey as moveKeyFrame, regionOf, repeatSpan as repeatSpanKeys, retimeKeys, shiftRegion, trimCheck } from "./frames";
 import { mirrorKeys, mirrorPose } from "./mirror";
 import { cameraFor, VIEW_PRESETS, type ViewName } from "./views";
+import { tileCentre } from "./deck";
+import type { Activation } from "./activation";
 import { tweenPose, type CurveName } from "./easing";
 import { ikPlan, ikSolve } from "./ik";
 import { createSmplx, type BodyModelId } from "./smplx";
@@ -55,6 +57,8 @@ export type Stage = {
   // rig, or one of the SMPL-X templates.
   setBodyRig: (id: BodyRigId) => void;
   bodyRig: () => BodyRigId;
+  // Muscle volumes from the plate's attributed limb shares; null is rest.
+  setActivation: (a: Activation | null) => void;
   getFrame: () => number;
   getTotal: () => number;
   isPlaying: () => boolean;
@@ -558,7 +562,7 @@ export function ghostKeys(keys: Iterable<number>, frame: number): number[] {
 
 // Tile t is row-major on the 3x3 deck, the same order the force grid is read
 // in: T00 is (-pitch, -pitch), T04 the centre, T08 (+pitch, +pitch).
-export const tileCentre = (t: number, pitch = 300): [number, number] => [((t % 3) - 1) * pitch, (Math.floor(t / 3) - 1) * pitch];
+export { tileCentre } from "./deck";
 
 // Cell c of a tile is offset by one quadrant, in bf's own order
 // (record.QUADRANTS): c0 (+x,+y), c1 (-x,+y), c2 (-x,-y), c3 (+x,-y).
@@ -796,12 +800,18 @@ export function createStage(): Stage {
 
   // The SMPL-X model is a template swap, not a rebuild: same bones, same skin
   // indices, so only the geometry and the rest shape change.
+  let activation: Activation | null = null;
+  function setActivation(a: Activation | null) {
+    activation = a;
+    rigify.setActivation(a);
+  }
   function setBodyRig(id: BodyRigId) {
     bodyRig = id;
     const model = smplxOf(id);
     bodyG.visible = model !== null;
     rigify.group.visible = id === "skeleton" || id === "rigify";
     rigify.setMuscles(id === "rigify");
+    rigify.setActivation(activation);
     if (model && model !== bodyModel) {
       bodyModel = model;
       bodyG.remove(body.mesh);
@@ -1651,6 +1661,7 @@ export function createStage(): Stage {
     colors: () => ({ ...palette }),
     setBodyRig,
     bodyRig: () => bodyRig,
+    setActivation,
     getFrame: () => frame,
     getTotal,
     isPlaying: () => playing,

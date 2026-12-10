@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { createRigify, DRIVE } from "../src/engine/rigify";
+import { limbActivation } from "../src/engine/activation";
 
 let checks = 0;
 function check(name: string, ok: boolean, detail = "") {
@@ -107,5 +108,51 @@ for (const [bone, [a, b]] of Object.entries(DRIVE)) {
   drift = Math.max(drift, off(p.head), off(p.tail));
 }
 check("bones stay on their segments across poses", drift < 1e-6, `${drift.toExponential(2)} mm`);
+
+// Activation attribution: a loaded tile goes to the nearest planted limb and
+// shares normalise; an empty frame (no load or no contact) is rest.
+const flat = (n: number) => Array.from({ length: n }, () => [0, 0, 0]);
+const limbNames = ["l_heel", "l_toe", "r_heel", "r_toe", "l_hand", "r_hand"];
+const planted = flat(6).map((p, i) => (i < 2 ? [0, 0, 0] : [0, 0, 500]));
+const airborne = flat(6).map(() => [0, 0, 500]);
+const tiles = (loads: Record<number, number[]>) => {
+  const out = Array.from({ length: 9 }, () => [0, 0, 0, 0]);
+  for (const [t, v] of Object.entries(loads)) out[+t] = v;
+  return out;
+};
+const aLeg = limbActivation(tiles({ 4: [100, 100, 0, 0] }), planted, limbNames);
+check("centre load goes to the planted leg", aLeg.l_leg === 1 && aLeg.l_hand === 0, JSON.stringify(aLeg));
+check("no load is rest", Object.values(limbActivation(undefined, planted, limbNames)).every((v) => v === 0));
+check("no contact is rest", Object.values(limbActivation(tiles({ 4: [100, 0, 0, 0] }), airborne, limbNames)).every((v) => v === 0));
+const handNear = planted.map((p, i) => (i === 4 ? [50, 0, 0] : i < 2 ? [900, 900, 0] : [0, 0, 500]));
+const aHand = limbActivation(tiles({ 4: [100, 0, 0, 0] }), handNear, limbNames);
+check("the nearest planted limb takes the tile", aHand.l_hand === 1 && aHand.l_leg === 0, JSON.stringify(aHand));
+const atCorners = planted.map((p, i) => (i === 4 ? [-300, -300, 0] : i < 2 ? [300, 300, 0] : [0, 0, 500]));
+const aSplit = limbActivation(tiles({ 0: [100, 0, 0, 0], 8: [300, 0, 0, 0] }), atCorners, limbNames);
+check("shares normalise per limb", Math.abs(aSplit.l_hand - 0.25) < 1e-9 && Math.abs(aSplit.l_leg - 0.75) < 1e-9, JSON.stringify(aSplit));
+
+// The mannequin: a loaded limb's volume thickens, null is rest, and every
+// scale stays finite and positive.
+const meshOf = (name: string) => {
+  let found: THREE.Mesh | null = null;
+  rig.group.traverse((o) => { if ((o as THREE.Mesh).name === name) found = o as THREE.Mesh; });
+  if (!found) throw new Error(`missing mesh ${name}`);
+  return found;
+};
+const thighL = meshOf("muscle:thigh.L");
+const thighR = meshOf("muscle:thigh.R");
+rig.setActivation({ l_leg: 1, r_leg: 0, l_hand: 0, r_hand: 0 });
+check("a loaded limb thickens", thighL.scale.x > 1.4 && thighR.scale.x === 1, `${thighL.scale.x} / ${thighR.scale.x}`);
+rig.setActivation(null);
+check("an empty frame is rest", thighL.scale.x === 1 && thighL.scale.z === 1 && thighR.scale.x === 1);
+rig.setActivation({ l_leg: 1, r_leg: 1, l_hand: 1, r_hand: 1 });
+let badScale = 0;
+rig.group.traverse((o) => {
+  const m = o as THREE.Mesh;
+  if (!m.isMesh) return;
+  const s = m.scale;
+  if (![s.x, s.y, s.z].every((v) => Number.isFinite(v) && v > 0)) badScale++;
+});
+check("activation scales stay finite", badScale === 0, String(badScale));
 
 console.log(`${checks}/${checks} rigify checks pass`);

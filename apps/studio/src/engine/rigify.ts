@@ -6,6 +6,7 @@
 // from the record, so the rig dances on the same evidence as the SMPL-X body.
 import * as THREE from "three";
 import rigifyData from "../assets/rigify-human.json";
+import { LIMB_KEYS, type Activation, type LimbKey } from "./activation";
 
 type RigifyJoint = { name: string; parent: string | null; head: number[]; tail: number[] };
 
@@ -103,6 +104,21 @@ const TORSO: { bone: string; t: number; r: [number, number, number] }[] = [
   { bone: "spine", t: 0.3, r: [118, 96, 76] },        // pelvis
 ];
 
+// Which contact limb each mannequin bone belongs to: activation is a share of
+// the plate load, and a limb's volume grows with its share. Torso and head
+// belong to no limb and stay at rest.
+const LIMB_BONES: Record<LimbKey, string[]> = {
+  l_hand: ["shoulder.L", "upper_arm.L", "forearm.L", "hand.L"],
+  r_hand: ["shoulder.R", "upper_arm.R", "forearm.R", "hand.R"],
+  l_leg: ["thigh.L", "shin.L", "foot.L", "toe.L"],
+  r_leg: ["thigh.R", "shin.R", "foot.R", "toe.R"],
+};
+const BONE_LIMB = new Map<string, LimbKey>(
+  LIMB_KEYS.flatMap((k) => LIMB_BONES[k].map((b) => [b, k] as [string, LimbKey])),
+);
+// A full share grows a limb's cross-section by half; rest is 1x.
+const ACTIVATION_GAIN = 0.5;
+
 const UP = new THREE.Vector3(0, 1, 0);
 
 export type RigifyRig = {
@@ -113,6 +129,7 @@ export type RigifyRig = {
   setSkin(color: number): void;
   setMuscles(on: boolean): void;
   muscles(): boolean;
+  setActivation(a: Activation | null): void;
   posed(name: string): { head: THREE.Vector3; tail: THREE.Vector3 } | null;
 };
 
@@ -197,9 +214,17 @@ export function createRigify(color: number, skin: number): RigifyRig {
   // Mannequin layer: one skin material, many primitives, transforms updated in
   // place per pose so playback never rebuilds geometry.
   const skinMat = new THREE.MeshStandardMaterial({ color: skin, roughness: 0.62, metalness: 0.02 });
+  // Per-limb activation multipliers, 1 at rest. They scale a limb's
+  // cross-section only; the posed length stays the bone's.
+  const mul = new Map<LimbKey, number>(LIMB_KEYS.map((k) => [k, 1]));
+  const limbScale = (bone: string) => {
+    const g = BONE_LIMB.get(bone);
+    return g ? mul.get(g)! : 1;
+  };
   const limbs = LIMBS.map((m) => {
     const t0 = m.t0 ?? 0, t1 = m.t1 ?? 1;
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(m.r1, m.r0, 1, 16, 1), skinMat);
+    mesh.name = `muscle:${m.bone}`;
     mesh.scale.x = m.sx ?? 1;
     mesh.scale.z = m.sz ?? 1;
     muscleG.add(mesh);
@@ -282,7 +307,7 @@ export function createRigify(color: number, skin: number): RigifyRig {
       const h = heads.get(j.bone);
       if (!h) continue;
       j.mesh.position.copy(h);
-      j.mesh.scale.setScalar(j.r);
+      j.mesh.scale.setScalar(j.r * limbScale(j.bone));
     }
     for (const t of torsos) {
       const h = heads.get(t.bone), tl = tails.get(t.bone);
@@ -310,6 +335,16 @@ export function createRigify(color: number, skin: number): RigifyRig {
       skelG.visible = !on;
     },
     muscles: () => muscleG.visible,
+    // Shares arrive already normalised per limb; null is rest. The next pose
+    // re-reads the multipliers for the joint spheres, the limb meshes here.
+    setActivation: (a: Activation | null) => {
+      for (const k of LIMB_KEYS) mul.set(k, 1 + ACTIVATION_GAIN * (a?.[k] ?? 0));
+      for (const m of limbs) {
+        const f = limbScale(m.bone);
+        m.mesh.scale.x = (m.sx ?? 1) * f;
+        m.mesh.scale.z = (m.sz ?? 1) * f;
+      }
+    },
     posed: (name) => {
       const headV = heads.get(name), tailV = tails.get(name);
       return headV && tailV ? { head: headV, tail: tailV } : null;
