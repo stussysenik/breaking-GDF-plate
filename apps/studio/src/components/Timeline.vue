@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import type { Mark } from "../engine/feedback";
+import type { Clip } from "../engine/edits";
 import { useShown } from "../engine/useShown";
-const props = defineProps<{ frame: number; total: number; keys: number[]; marks?: Mark[]; beats?: number[]; regionA?: number | null; regionB?: number | null }>();
+const props = defineProps<{ frame: number; total: number; keys: number[]; marks?: Mark[]; beats?: number[]; regionA?: number | null; regionB?: number | null; clips?: Clip[] }>();
 const emit = defineEmits<{
   (e: "seek", frame: number): void;
   (e: "movekey", from: number, to: number): void;
@@ -53,6 +54,13 @@ function onHandleUp() {
 }
 const lo = () => (props.regionA == null || props.regionB == null ? null : Math.min(props.regionA, props.regionB));
 const hi = () => (props.regionA == null || props.regionB == null ? null : Math.max(props.regionA, props.regionB));
+// A clip runs to the next clip's start or the last frame: spans never overlap.
+const sortedClips = computed(() => [...(props.clips ?? [])].sort((a, b) => a.start - b.start));
+function clipSpan(i: number): { left: number; width: number } {
+  const c = sortedClips.value[i];
+  const end = i + 1 < sortedClips.value.length ? sortedClips.value[i + 1].start : Math.max(0, props.total - 1);
+  return { left: pct(c.start), width: Math.max(0, pct(end) - pct(c.start)) };
+}
 // Arrow keys move a focused handle one frame; Home/End jump to the ends.
 function onHandleKey(ev: KeyboardEvent, which: "a" | "b") {
   const cur = (which === "a" ? props.regionA : props.regionB) ?? 0;
@@ -87,6 +95,15 @@ function onHandleKey(ev: KeyboardEvent, which: "a" | "b") {
     </template>
     <template v-if="shown('timeline.markers')">
       <div v-for="(m, idx) in (marks || [])" :key="'m'+idx" :title="`frame ${m.i} · ${m.kind === 'mu' ? 'mu_req > μ' : 'zero support (total force 0 N)'}`" :style="{ position: 'absolute', left: pct(m.i) + '%', bottom: '0', width: '3px', height: m.kind === 'mu' ? '12px' : '8px', background: m.kind === 'mu' ? 'var(--color-accentWarm)' : 'var(--color-warn)', opacity: 0.9 }"></div>
+    </template>
+    <template v-if="shown('timeline.clips')">
+      <div
+        v-for="(c, i) in sortedClips" :key="'c'+c.start"
+        class="timeline-clip" :title="`${c.name} · frame ${c.start}`"
+        :style="{ left: clipSpan(i).left + '%', width: clipSpan(i).width + '%' }"
+      >
+        <span class="timeline-clip-name">{{ c.name }}</span>
+      </div>
     </template>
     <div v-if="shown('timeline.playhead')" class="timeline-playhead" :style="{ left: total > 1 ? ((frame/(total-1))*100)+'%' : '0%' }"></div>
     <template v-if="shown('timeline.region')">

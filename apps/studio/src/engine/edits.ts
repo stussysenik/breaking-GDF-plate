@@ -21,7 +21,21 @@ export function parseCurves(v: unknown): CurveEdit[] | undefined {
   return c.length ? c : undefined;
 }
 
-export type StoredEdit = { joints: string[]; keys: KeyEdit[]; curves?: CurveEdit[] };
+export type StoredEdit = { joints: string[]; keys: KeyEdit[]; curves?: CurveEdit[]; clips?: Clip[] };
+
+// A named clip span: starts at `start` and runs to the next clip or the end.
+// Clips are annotations, not keys: they share the envelope so they reload with
+// the record, and clearing keys must never erase them.
+export type Clip = { start: number; name: string };
+
+export function parseClips(v: unknown): Clip[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const c = v
+    .filter((x): x is Clip => !!x && typeof x === "object" && Number.isInteger((x as Clip).start) && (x as Clip).start >= 0 && typeof (x as Clip).name === "string")
+    .map((x) => ({ start: x.start, name: x.name }))
+    .sort((a, b) => a.start - b.start);
+  return c.length ? c : undefined;
+}
 
 export const EDIT_PREFIX = "breakfloor.edits:";
 export const editKey = (id: string): string => `${EDIT_PREFIX}${id}`;
@@ -51,9 +65,10 @@ export function parseStoredEdit(v: unknown): StoredEdit | null {
   if (!isEnvelope(v)) return null;
   const joints = v.joints;
   const keys = v.keys.filter((k): k is KeyEdit => isKeyEdit(k) && k.pose.length === joints.length);
-  if (!keys.length) return null;
   const curves = parseCurves((v as { curves?: unknown }).curves);
-  return curves ? { joints, keys, curves } : { joints, keys };
+  const clips = parseClips((v as { clips?: unknown }).clips);
+  if (!keys.length && !clips) return null;
+  return { joints, keys, ...(curves ? { curves } : {}), ...(clips ? { clips } : {}) };
 }
 
 export function loadEdits(id: string, store: Storage | null = defaultStore()): StoredEdit | null {
@@ -66,15 +81,52 @@ export function loadEdits(id: string, store: Storage | null = defaultStore()): S
 }
 
 // Empty keys remove the entry: a record the user cleared must not resurrect.
+// Clips survive a key clear: they are annotations, not edits.
 export function saveEdits(id: string, joints: string[], keys: KeyEdit[], curves: CurveEdit[] = [], store: Storage | null = defaultStore()): boolean {
   if (!store) return false;
   try {
-    if (!keys.length) store.removeItem(editKey(id));
-    else store.setItem(editKey(id), JSON.stringify({ joints, keys, ...(curves.length ? { curves } : {}) }));
+    const prev = readEnvelope(id, store);
+    const clips = prev ? parseClips(prev.clips) : undefined;
+    if (!keys.length && !clips) store.removeItem(editKey(id));
+    else store.setItem(editKey(id), JSON.stringify({ joints, keys, ...(curves.length ? { curves } : {}), ...(clips ? { clips } : {}) }));
     return true;
   } catch {
     return false;
   }
+}
+
+function readEnvelope(id: string, store: Storage): { joints?: unknown; keys?: unknown; curves?: unknown; clips?: unknown } | null {
+  const raw = store.getItem(editKey(id));
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as unknown;
+    return v && typeof v === "object" ? (v as { joints?: unknown; keys?: unknown; curves?: unknown; clips?: unknown }) : null;
+  } catch {
+    return null;
+  }
+}
+
+// Clips merge into the envelope without touching keys or curves. No keys and
+// no clips is the only state that drops the entry.
+export function saveClips(id: string, joints: string[], clips: Clip[], store: Storage | null = defaultStore()): boolean {
+  if (!store) return false;
+  try {
+    const prev = readEnvelope(id, store);
+    const parsed = prev ? parseStoredEdit(prev) : null;
+    const kept = parsed ? parsed : null;
+    const keys = kept?.keys ?? [];
+    const curves = kept?.curves ?? [];
+    if (!keys.length && !clips.length) store.removeItem(editKey(id));
+    else store.setItem(editKey(id), JSON.stringify({ joints: kept?.joints ?? joints, keys, ...(curves.length ? { curves } : {}), ...(clips.length ? { clips } : {}) }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadClips(id: string, store: Storage | null = defaultStore()): Clip[] {
+  const e = loadEdits(id, store);
+  return e?.clips ?? [];
 }
 
 // A stored pose is joint-ordered: restoring it onto another rig would silently
