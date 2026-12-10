@@ -2576,3 +2576,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - The live figure projects onto its own silhouette from the +Y camera: 23/25 joints hit dark pixels exactly, head 8 px, r_toe 56 px (toe digits extend past the joint).
 - figure.check.ts gates the facing cues: sternum and jaw must lie on the heel→toe side of the spine.
 - Evidence: `bun apps/studio/scripts/figure.check.ts` 47/47; `bun apps/studio/scripts/views.check.ts` 7/7; `vue-tsc --noEmit` exit 0; live `#studio` at 127.0.0.1:5173.
+
+## 2026-12-10 — Modeler panel id made unique
+
+- `views.check.ts` failed "panels are unique" since the modeler tab reused the studio's `stage` panel id; the modeler page routes on `view === 'modeler'` and no consumer read the panel field.
+- Modeler now names its own `modeler` panel.
+- Evidence: `bun apps/studio/scripts/views.check.ts` 7/7.
