@@ -2532,3 +2532,19 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Evidence: `bun apps/studio/scripts/palette.check.ts` 90/90 pass; live check
   on page 24 tracked Ember → Synth → Okabe–Ito with `aria-pressed`, and the
   "out" level bubble read `#D55E00` = Okabe–Ito's solved `levelOut`.
+
+## 2026-12-10 — Paired limb bone geometry check
+
+- The doubled shin and forearm shafts are now gated headlessly instead of by
+  eye: `apps/studio/scripts/figure.check.ts` builds the figure from a real
+  record frame and asserts each pair exists, is centred on its joint, straddles
+  the hinge perpendicular to both the incoming segment and the limb segment,
+  aims its mean axis at the far joint, and shares one shaft shape.
+- The perpendicularity predicate carries its own control (world up against a
+  45° axis must fail, against world x must pass), so the gate proves it can
+  fail before it certifies the build.
+- The visual verdict on limbs and ankles stays owner-owned: a screenshot cannot
+  be self-graded from a text readback, so no tick is claimed for it.
+- Evidence: `bun apps/studio/scripts/figure.check.ts` 42/42 pass;
+  `bun apps/studio/scripts/palette.check.ts` 90/90 pass;
+  `vue-tsc --noEmit` exit 0.
