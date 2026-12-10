@@ -2675,3 +2675,15 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   typecheck 0.
 - Asset sizes: y-bot 2.3M, ch14 524K, ch33 2.6M, ch42 2.3M; vertices 27850 /
   6109 / 31611 / 29192.
+
+## 2026-12-11 — Source video: the record names its footage
+
+- `RecordItem` gains an optional `video` file name beside `source` (metadata
+  only, never bytes, a path or a URL); a legacy record without it reads
+  unchanged, and `webexport` drops it on write so dataset footage never ships.
+- The Studio video pane pairs a locally picked file to the record by exact
+  case-insensitive name for the session; a mismatch keeps showing the expected
+  name. The stage stays the master clock; manual load stays for records that
+  name none.
+- Ledgered in `openspec/changes/studio-source-video/` (`openspec validate`
+  passes); the pane mock and the owner's yes gate production code.
