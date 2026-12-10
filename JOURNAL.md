@@ -2234,3 +2234,29 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   measured 52 rows, 0 overlapping boxes, 0 boxes outside the row, row width
   1062px, height 46px, button widths [72, 57, 85, 56] on every row.
   `pnpm --filter @breakfloor/studio typecheck` clean.
+
+## 2026-12-10 — Analytics layers: COM, leading limb, limb flow
+
+- Owner asked for per-dataset analytics in the visualization: motion flows,
+  which limb leads, COM "and such", as a toggle-able list of controls.
+- New pure module `apps/studio/src/engine/analytics.ts`: `limbOf` (solver and
+  Rigify joint names), `speedOf` (mm/s), `leadAt`/`leadRuns` (the limb carrying
+  the most speed, runs collapsed), `comTrack` (reuses `comOf` from
+  `balance.ts`), `flowTracks` (per-limb centroid path), and `loadLayers`/
+  `saveLayers` over `bf.analytics`.
+- Stage: two groups. `anaG` holds record-level trails, rebuilt only on load or
+  toggle; `anaM` holds per-frame markers, so playback never rebuilds a
+  4000-point buffer. Tracks read `rec`, never `working`: editing keys must not
+  rewrite the dataset's own story.
+- Lead markers draw over the body (`depthTest:false`, renderOrder 999) as dots
+  plus the limb's bone chain; at body depth they were fully occluded.
+- Panel: the toggle list lives in the existing Stage panel, not a sixth
+  sidebar panel, keeping the 7 → 5 consolidation. Two toggles are persisted
+  booleans; the lead sequence reads out as `arm.R 1–7 · arm.L 8–11 · …`.
+- Bug found in the browser probe: with nothing saved, every layer came up off
+  because `loadLayers` parsed `null`. It now returns `DEFAULT_LAYERS` for a
+  missing key; a broken value still falls back to defaults.
+- Evidence: `bun -e` on the pure module (limb mapping for both name styles,
+  lead runs, COM, flows, store round-trip); pixel diffs on the WebGL canvas
+  with layers off/on: COM +6499 px, lead +1027 px, flow +20384 px;
+  `pnpm --filter @breakfloor/studio typecheck` clean.
