@@ -2431,3 +2431,24 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   across 10 genre groups, CMU · Break 5, LAFAN1 1, Studio 8; filtering CMU
   narrows genres to CMU · Break and footage capture yields exactly the 6
   mocap rows.
+
+## 2026-12-10 — Library organized into battles, dance criteria, custom tags
+
+- The AIST++ filename is the database row, not a second metadata file:
+  gXX genre, sBM/sFM sex, cAll camera, dNN dancer, mXXN music, chNN round.
+  `danceMetaOf` parses it; `battleOf` keys a battle as one music track in one
+  genre (`gBR:mBR0`), which is why the same dancer repeats across rounds
+  inside a battle.
+- The Library filters by dancer, round, sex and free-text search, and groups
+  either by catalog (existing headers) or by battle via a toggle. Non-AIST
+  rows keep catalog headers in battle mode: 63 groups = 60 AIST++ battles +
+  3 fallback headers.
+- Custom tags live per record id in `localStorage` under `breakfloor.tags`
+  (`tags.ts`): normalized once (lowercase, `#` stripped), injectable
+  `Storage`, corrupt or foreign data tolerated. Dataset tags display beside
+  them; only custom tags are editable.
+- A string ref inside `v-for` collects an array even when `v-if` leaves one
+  mounted, so the tag input's focus ref is typed `HTMLInputElement[]`.
+- Evidence: `bun apps/studio/scripts/library.check.ts` 37/37; `vue-tsc`
+  exit 0; browser on 127.0.0.1:5173 shows 31 dancer options, 21 rounds,
+  battle toggle grouping, and tag add/remove round-tripping in storage.

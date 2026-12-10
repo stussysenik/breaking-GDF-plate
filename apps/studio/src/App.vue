@@ -20,13 +20,14 @@ import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
 import { cameraFacts, deckFacts, loadFacts, plateFacts } from "./engine/facts";
 import { recordIdentity, subjectFacts } from "./engine/subject";
-import { catalogOf, familyOf, filterRecords, genreOf, licenseLabel, licenseOf, provenanceOf, regimeLabel, SETTING_ORDER, settingLabel, settingName, settingOf, statusOf, type Family, type Setting } from "./engine/library";
+import { battleGroups, battleOf, catalogOf, danceMetaOf, familyOf, filterRecords, genreOf, licenseLabel, licenseOf, provenanceOf, regimeLabel, SEX_LABEL, SETTING_ORDER, settingLabel, settingName, settingOf, statusOf, type DanceMeta, type Family, type Setting } from "./engine/library";
 import { shortcutFor, SHORTCUT_HELP } from "./engine/shortcuts";
 import { restoreLayout, watchLayout } from "./engine/layout";
 import { jointDelta } from "./engine/joints";
 import { jointContacts } from "./engine/contacts";
 import { editsMatchJoints, clearRecordData, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
 import { authoredRecord, duplicateRecord, isAuthored, loadAuthored, mergeAuthored, mirrorRecord, saveAuthored, type MetaRecord } from "./engine/authored";
+import { addTag, loadTags, normalizeTag, removeTag, saveTags, tagCounts, tagsOf, type TagStore } from "./engine/tags";
 import { buildCombo, type ComboPick } from "./engine/combo";
 import { mirrorPartners, mirrorPose as mirrorPoseRows } from "./engine/mirror";
 import { beatFrames, detectTempo, snapFrame, waveformPeaks } from "./engine/music";
@@ -68,6 +69,19 @@ const libFilter = ref<"all" | "up" | "down">("all");
 const libFamily = ref<"all" | Family>("all");
 const libGenre = ref<string>("all");
 const libSetting = ref<"all" | Setting>("all");
+// The AIST++ database row is a set of fields, so each one is a criterion.
+const libDancer = ref<string>("all");
+const libRound = ref<string>("all");
+const libSex = ref<string>("all");
+const libTag = ref<string>("all");
+const libQuery = ref<string>("");
+const libGroup = ref<"catalog" | "battle">("catalog");
+const customTags = ref<TagStore>(loadTags());
+const tagEditId = ref<string>("");
+const tagDraft = ref<string>("");
+// A string ref inside v-for collects an array of elements, even when v-if
+// leaves exactly one mounted.
+const tagInput = ref<HTMLInputElement[] | null>(null);
 const err = ref<string>("");
 const theme = ref<"light" | "dark">("light");
 const frame = ref(0);
@@ -190,27 +204,77 @@ const settingCounts = computed(() => {
   }
   return SETTING_ORDER.filter((s) => m.has(s)).map((s) => ({ setting: s, label: settingName(s), count: m.get(s) ?? 0 }));
 });
+// Each AIST++ criterion is one field of the name, counted for the pickers.
+const danceMetas = computed(() => records.value.map((r) => danceMetaOf(r)).filter((m): m is DanceMeta => m !== null));
+function counted(values: string[]): { value: string; count: number }[] {
+  const m = new Map<string, number>();
+  for (const v of values) m.set(v, (m.get(v) ?? 0) + 1);
+  return [...m].map(([value, count]) => ({ value, count })).sort((a, b) => a.value.localeCompare(b.value, undefined, { numeric: true }));
+}
+const dancerOptions = computed(() => counted(danceMetas.value.map((m) => m.dancer)));
+const roundOptions = computed(() => counted(danceMetas.value.map((m) => m.round)));
+const sexOptions = computed(() => counted(danceMetas.value.map((m) => SEX_LABEL[m.sex])));
+const tagOptions = computed(() => tagCounts(customTags.value));
+function rowTags(r: RecordItem): string[] {
+  return [...new Set([...(r.tags ?? []), ...tagsOf(customTags.value, r.id)])];
+}
+function danceChips(r: RecordItem): string[] {
+  const m = danceMetaOf(r);
+  return m ? [m.music, m.round, m.dancer, SEX_LABEL[m.sex]] : [];
+}
+function setTags(next: TagStore) {
+  customTags.value = next;
+  if (!saveTags(next)) evalNote.value = "tags not saved · storage unavailable or full";
+}
+function startTag(id: string) {
+  tagEditId.value = id;
+  tagDraft.value = "";
+  void nextTick(() => tagInput.value?.[0]?.focus());
+}
+function commitTag(id: string) {
+  const tag = normalizeTag(tagDraft.value);
+  if (tag) setTags(addTag(customTags.value, id, tag));
+  tagEditId.value = "";
+  tagDraft.value = "";
+}
+function dropTag(id: string, tag: string) {
+  setTags(removeTag(customTags.value, id, tag));
+}
 const filtered = computed(() => {
   const src = bundle.value?.source;
   let list = filterRecords(records.value, libFilter.value);
   if (libFamily.value !== "all") list = list.filter((r) => familyOf(r, src) === libFamily.value);
   if (libGenre.value !== "all") list = list.filter((r) => genreOf(r, src)?.code === libGenre.value);
   if (libSetting.value !== "all") list = list.filter((r) => settingOf(r, src) === libSetting.value);
+  if (libDancer.value !== "all") list = list.filter((r) => danceMetaOf(r)?.dancer === libDancer.value);
+  if (libRound.value !== "all") list = list.filter((r) => danceMetaOf(r)?.round === libRound.value);
+  if (libSex.value !== "all") list = list.filter((r) => { const m = danceMetaOf(r); return m ? SEX_LABEL[m.sex] === libSex.value : false; });
+  if (libTag.value !== "all") list = list.filter((r) => rowTags(r).includes(libTag.value));
+  const q = libQuery.value.trim().toLowerCase();
+  if (q) list = list.filter((r) => `${r.id} ${r.name ?? ""} ${rowTags(r).join(" ")}`.toLowerCase().includes(q));
   return [...list].sort((a, b) =>
     FAMILY_ORDER.indexOf(familyOf(a, src)) - FAMILY_ORDER.indexOf(familyOf(b, src)) ||
     catalogOf(a, src).localeCompare(catalogOf(b, src)) ||
     (a.name || a.id || "").localeCompare(b.name || b.id || ""));
 });
-const grouped = computed(() => {
+function groupCatalog(list: RecordItem[]): { head: string; recs: RecordItem[] }[] {
   const src = bundle.value?.source;
   const out: { head: string; recs: RecordItem[] }[] = [];
   let last = "";
-  for (const r of filtered.value) {
+  for (const r of list) {
     const head = catalogOf(r, src);
     if (head !== last) { last = head; out.push({ head, recs: [] }); }
     out[out.length - 1].recs.push(r);
   }
   return out;
+}
+const grouped = computed(() => {
+  if (libGroup.value !== "battle") return groupCatalog(filtered.value);
+  const battles = battleGroups(filtered.value).map((b) => ({
+    head: `${b.label} · ${b.clips.length} clips · ${b.rounds.length} rounds · ${b.dancers.length} dancers`,
+    recs: b.clips,
+  }));
+  return [...battles, ...groupCatalog(filtered.value.filter((r) => !battleOf(r)))];
 });
 // A motion file says where it came from; BRACE-derived motion is S-Lab 1.0
 // non-commercial, so the chip shows it and every export keeps the field.
@@ -1602,6 +1666,26 @@ onBeforeUnmount(() => {
             <span class="muted" style="align-self:center">{{ filtered.length }} of {{ records.length }}</span>
           </div>
         </div>
+        <div class="filters" role="group" aria-label="Motion criteria" style="margin:0 0 8px">
+          <select id="lib-dancer" name="lib-dancer" aria-label="Dancer filter" :value="libDancer" @change="libDancer = ($event.target as HTMLSelectElement).value" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
+            <option value="all">All dancers</option>
+            <option v-for="d in dancerOptions" :key="d.value" :value="d.value">{{ d.value }} · {{ d.count }}</option>
+          </select>
+          <select id="lib-round" name="lib-round" aria-label="Round filter" :value="libRound" @change="libRound = ($event.target as HTMLSelectElement).value" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
+            <option value="all">All rounds</option>
+            <option v-for="x in roundOptions" :key="x.value" :value="x.value">{{ x.value }} · {{ x.count }}</option>
+          </select>
+          <select id="lib-sex" name="lib-sex" aria-label="Sex filter" :value="libSex" @change="libSex = ($event.target as HTMLSelectElement).value" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
+            <option value="all">All sexes</option>
+            <option v-for="s in sexOptions" :key="s.value" :value="s.value">{{ s.value }} · {{ s.count }}</option>
+          </select>
+          <select id="lib-tag" name="lib-tag" aria-label="Tag filter" :value="libTag" @change="libTag = ($event.target as HTMLSelectElement).value" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
+            <option value="all">All tags</option>
+            <option v-for="t in tagOptions" :key="t.tag" :value="t.tag">{{ t.tag }} · {{ t.count }}</option>
+          </select>
+          <input id="lib-search" name="lib-search" v-model="libQuery" aria-label="Search the library" placeholder="Search id · name · tag" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px;font:inherit" />
+          <button class="cmd" :aria-pressed="libGroup === 'battle'" @click="libGroup = libGroup === 'battle' ? 'catalog' : 'battle'">Group · {{ libGroup === "battle" ? "battles" : "catalog" }}</button>
+        </div>
         <div class="filters" style="margin:0 0 8px">
           <button class="cmd" @click="newMove">New move</button>
           <button class="cmd" @click="duplicateMove">Duplicate</button>
@@ -1635,10 +1719,17 @@ onBeforeUnmount(() => {
                 <span class="rname">{{ r.name || r.id }}</span>
                 <span class="row-meta">
                   <span class="pill">{{ settingLabel(r, bundle?.source) }}</span>
+                  <span v-for="c in danceChips(r)" :key="c" class="muted">{{ c }}</span>
                   <span class="muted">{{ regime(r) }}</span>
                   <span class="muted">{{ provenance(r) }}</span>
                   <span v-if="licences.get(r.id)" class="muted" :title="licences.get(r.id)?.title">{{ licences.get(r.id)?.text }}</span>
                   <span v-if="isAuthored(r)" class="muted">authored</span>
+                  <span v-for="t in rowTags(r)" :key="t" class="pill tag">
+                    {{ t }}
+                    <button v-if="tagsOf(customTags, r.id).includes(t)" class="tag-x" :aria-label="`remove tag ${t}`" @click="dropTag(r.id, t)">×</button>
+                  </span>
+                  <input v-if="tagEditId === r.id" ref="tagInput" v-model="tagDraft" class="tag-input" aria-label="New tag" placeholder="tag" @keydown.enter.prevent="commitTag(r.id)" @keydown.esc="tagEditId = ''" />
+                  <button v-else class="cmd" @click="startTag(r.id)">+ tag</button>
                 </span>
               </div>
               <div class="row-actions">

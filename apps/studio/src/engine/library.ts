@@ -92,14 +92,44 @@ export function familyOf(r: Categorized, bundleSource?: string): Family {
   return "Studio";
 }
 
+// The AIST++ file name is the dataset's database row:
+// g<genre>_s<sex>_c<camera>_d<dancer>_m<music>_ch<round>. Reading it is how a
+// clip knows its battle, dancer and round without a second metadata file.
+export type DanceMeta = {
+  genre: string;
+  genreLabel: string;
+  sex: "BM" | "FM";
+  camera: string;
+  dancer: string;
+  music: string;
+  round: string;
+};
+
+export const SEX_LABEL: Record<DanceMeta["sex"], string> = { BM: "male", FM: "female" };
+
+const AIST_NAME = /(?:^|[\s_-])g([A-Z]{2})_s(BM|FM)_c([A-Za-z0-9]+)_d(\d+)_m([A-Z]{2}\d+)_ch(\d+)/;
+
+export function danceMetaOf(r: Named): DanceMeta | null {
+  const m = AIST_NAME.exec(`${r.id || ""} ${r.name || ""}`);
+  if (!m) return null;
+  return {
+    genre: m[1],
+    genreLabel: AIST_GENRES[m[1]] ?? m[1],
+    sex: m[2] as DanceMeta["sex"],
+    camera: m[3],
+    dancer: `d${m[4]}`,
+    music: `m${m[5]}`,
+    round: `ch${m[6]}`,
+  };
+}
+
 // Only sources with a real style code get a genre: AIST++'s gXX prefix and the
 // CMU subject 85 breaking capture. Everything else says its family and stops.
 export function genreOf(r: Categorized, bundleSource?: string): Genre | null {
   const family = familyOf(r, bundleSource);
   if (family === "AIST++") {
-    const m = /(?:^|[\s_-])g([A-Z]{2})_/.exec(`${r.id || ""} ${r.name || ""}`);
-    const label = m ? AIST_GENRES[m[1]] : undefined;
-    return m && label ? { code: `g${m[1]}`, label, family } : null;
+    const meta = danceMetaOf(r);
+    return meta ? { code: `g${meta.genre}`, label: meta.genreLabel, family } : null;
   }
   if (family === "CMU" && /(^|\D)85[_-]/.test(`${r.id || ""} ${r.name || ""}`)) {
     return { code: "85", label: "Break", family };
@@ -111,6 +141,46 @@ export function catalogOf(r: Categorized, bundleSource?: string): string {
   const family = familyOf(r, bundleSource);
   const genre = genreOf(r, bundleSource);
   return genre ? `${family} · ${genre.label}` : family;
+}
+
+// A battle is one music track in one genre: every AIST++ dancer who moves to
+// that track is in it, and the ch numbers are the choreography's rounds.
+export type Battle = { key: string; genre: Genre; music: string; label: string };
+
+export function battleOf(r: Named): Battle | null {
+  const meta = danceMetaOf(r);
+  if (!meta) return null;
+  const genre: Genre = { code: `g${meta.genre}`, label: meta.genreLabel, family: "AIST++" };
+  return { key: `${genre.code}:${meta.music}`, genre, music: meta.music, label: `${meta.genreLabel} · ${meta.music}` };
+}
+
+export type BattleGroup<T> = Battle & { clips: T[]; rounds: string[]; dancers: string[] };
+
+const natural = (a: string, b: string): number => a.localeCompare(b, undefined, { numeric: true });
+
+// Battle order is the datasheet's: genre, then track, then round, then dancer.
+export function battleGroups<T extends Named>(records: T[]): BattleGroup<T>[] {
+  const groups = new Map<string, BattleGroup<T>>();
+  for (const r of records) {
+    const battle = battleOf(r);
+    const meta = danceMetaOf(r);
+    if (!battle || !meta) continue;
+    const g = groups.get(battle.key) ?? { ...battle, clips: [], rounds: [], dancers: [] };
+    g.clips.push(r);
+    if (!g.rounds.includes(meta.round)) g.rounds.push(meta.round);
+    if (!g.dancers.includes(meta.dancer)) g.dancers.push(meta.dancer);
+    groups.set(battle.key, g);
+  }
+  const out = [...groups.values()];
+  for (const g of out) {
+    g.rounds.sort(natural);
+    g.dancers.sort(natural);
+    g.clips.sort((a, b) => {
+      const ma = danceMetaOf(a)!, mb = danceMetaOf(b)!;
+      return natural(ma.round, mb.round) || natural(ma.dancer, mb.dancer) || natural(ma.sex, mb.sex);
+    });
+  }
+  return out.sort((a, b) => a.genre.label.localeCompare(b.genre.label) || natural(a.music, b.music));
 }
 
 // How a clip was recorded. AIST++ is studio choreography by construction and

@@ -1,6 +1,7 @@
 // Headless checks for the licence chip: short label for the pill, full text
 // kept for the title. Run: bun apps/studio/scripts/library.check.ts
-import { licenseLabel, licenseOf, provenanceOf } from "../src/engine/library";
+import { battleGroups, battleOf, danceMetaOf, licenseLabel, licenseOf, provenanceOf } from "../src/engine/library";
+import { addTag, loadTags, parseTags, removeTag, saveTags, tagCounts, tagsOf } from "../src/engine/tags";
 
 let checks = 0;
 function check(name: string, ok: boolean) {
@@ -22,5 +23,60 @@ check("missing licence", licenseLabel({}) === "no licence");
 check("missing licence text", licenseOf({}) === "no licence declared");
 check("blank licence", licenseLabel({ license: "   " }) === "no licence");
 check("unknown licence", licenseLabel({ license: "Some custom terms" }) === "see licence");
+
+// The AIST++ name is the database row: every field parses out of it.
+const clip = { id: "gBR_sBM_cAll_d04_mBR0_ch01", name: "break male d04" };
+const meta = danceMetaOf(clip);
+check("meta parses", meta !== null);
+check("meta genre", meta?.genre === "BR" && meta?.genreLabel === "Break");
+check("meta sex", meta?.sex === "BM");
+check("meta camera", meta?.camera === "All");
+check("meta dancer", meta?.dancer === "d04");
+check("meta music", meta?.music === "mBR0");
+check("meta round", meta?.round === "ch01");
+check("meta rejects non-aist", danceMetaOf({ id: "cmu-85-01" }) === null);
+check("battle key", battleOf(clip)?.key === "gBR:mBR0");
+check("battle label", battleOf(clip)?.label === "Break · mBR0");
+
+const clips = [
+  { id: "gBR_sBM_cAll_d05_mBR0_ch02" },
+  { id: "gBR_sBM_cAll_d04_mBR0_ch10" },
+  { id: "gBR_sBM_cAll_d04_mBR0_ch02" },
+  { id: "gBR_sBM_cAll_d06_mBR1_ch01" },
+  { id: "cmu-85-01" },
+];
+const battles = battleGroups(clips);
+check("battles group by track", battles.length === 2);
+check("battle clips only aist", battles[0].clips.length === 3);
+check("battle rounds deduped", battles[0].rounds.join(",") === "ch02,ch10");
+check("battle dancers sorted", battles[0].dancers.join(",") === "d04,d05");
+check("battle round natural order", battles[0].clips.map((c) => c.id).join(" ") === "gBR_sBM_cAll_d04_mBR0_ch02 gBR_sBM_cAll_d05_mBR0_ch02 gBR_sBM_cAll_d04_mBR0_ch10");
+check("battle track order", battles[0].music === "mBR0" && battles[1].music === "mBR1");
+
+// Tags: normalized once, stored per id, and tolerant of junk in storage.
+let tags = addTag({}, "a", "  #Fast Spin ");
+check("tag normalized", tagsOf(tags, "a").join(",") === "fast spin");
+tags = addTag(tags, "a", "fast spin");
+check("tag deduped", tagsOf(tags, "a").length === 1);
+tags = addTag(tags, "b", "footwork");
+check("tag counts", tagCounts(tags).map((t) => `${t.tag}:${t.count}`).join(",") === "fast spin:1,footwork:1");
+tags = removeTag(tags, "a", "fast spin");
+check("tag removed", tagsOf(tags, "a").length === 0 && !("a" in tags));
+check("parse rejects junk", Object.keys(parseTags({ a: "x", b: [1, "OK", "ok"], c: [] })).join(",") === "b");
+check("parse normalizes", parseTags({ b: [" OK "] }).b.join(",") === "ok");
+
+const mem = new Map<string, string>();
+const storage = {
+  get length() { return mem.size; },
+  clear: () => mem.clear(),
+  getItem: (k: string) => mem.get(k) ?? null,
+  key: (i: number) => [...mem.keys()][i] ?? null,
+  removeItem: (k: string) => { mem.delete(k); },
+  setItem: (k: string, v: string) => { mem.set(k, v); },
+} satisfies Storage;
+check("tags round-trip", saveTags(tags, storage) && Object.keys(loadTags(storage)).length === Object.keys(tags).length);
+check("tags absent storage", loadTags(null) && saveTags(tags, null) === false);
+storage.setItem("breakfloor.tags", "{not json");
+check("tags corrupt storage", Object.keys(loadTags(storage)).length === 0);
 
 console.log(`${checks}/${checks} checks passed`);

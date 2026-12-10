@@ -23,6 +23,11 @@ code { font-family: var(--mono); font-size: 11px; }
 .navbtn[aria-current="true"] { color: var(--ink); border-bottom: 2px solid var(--blue); color: var(--ink); background: transparent; }
 .meta { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 .pill { border: 1px solid var(--line); padding: 4px 8px; border-radius: 999px; font-size: 11px; color: var(--muted); background: var(--bg); font-family: var(--mono); }
+/* Custom tags: a pill you can edit, unlike the dataset's own tags. */
+.tag { display: inline-flex; align-items: center; gap: 2px; }
+.tag-x { border: 0; padding: 0 0 0 4px; color: var(--muted); font-size: 12px; line-height: 1; }
+.tag-x:hover { color: var(--ink); background: transparent; }
+.tag-input { background: var(--bg); color: var(--ink); border: 1px solid var(--line); padding: 3px 6px; font: 11px var(--mono); width: 110px; }
 .muted { color: var(--muted); font-size: 12px; }
 /* One control per line, readable in order; the list is the layout until a
    better grouping is decided. */
