@@ -16,7 +16,7 @@ import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/work
 import { VIEWS, VIEW_PRESETS, type StudioViewId, type ViewName } from "./engine/views";
 import { PALETTE_GROUPS, PALETTE_PRESETS, STAGE_BG, findPreset, hasPalette, loadPalette, savePalette, solvePreset, type PalettePreset, type StagePalette } from "./engine/palette";
 import { BODY_RIGS, type BodyRigId } from "./engine/body";
-import { routeFromHash, viewPreset } from "./engine/routing";
+import { recordFromQuery, routeFromHash, viewPreset } from "./engine/routing";
 import { keyPath, plotScale, plotX, plotY } from "./engine/curvePlot";
 import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
@@ -27,10 +27,11 @@ import { shortcutFor, SHORTCUT_HELP } from "./engine/shortcuts";
 import { restoreLayout, watchLayout } from "./engine/layout";
 import { jointDelta } from "./engine/joints";
 import { jointContacts } from "./engine/contacts";
-import { editsMatchJoints, clearRecordData, loadEdits, loadHistory, saveEdits, saveHistory } from "./engine/edits";
+import { LIMB_KEYS, limbActivation } from "./engine/activation";
+import { editsMatchJoints, clearRecordData, loadEdits, loadHistory, saveClips, saveEdits, saveHistory, type Clip } from "./engine/edits";
 import { authoredRecord, duplicateRecord, isAuthored, loadAuthored, mergeAuthored, mirrorRecord, saveAuthored, type MetaRecord } from "./engine/authored";
 import { addTag, loadTags, normalizeTag, removeTag, saveTags, tagCounts, tagsOf, type TagStore } from "./engine/tags";
-import { buildCombo, type ComboPick } from "./engine/combo";
+import { buildCombo, duplicatePick, movePick, type ComboPick } from "./engine/combo";
 import { mirrorPartners, mirrorPose as mirrorPoseRows } from "./engine/mirror";
 import { beatFrames, detectTempo, snapFrame, waveformPeaks } from "./engine/music";
 import { fileMeta, intake, isTextIntake } from "./engine/intake";
@@ -188,6 +189,23 @@ const peakTiles = computed(() => {
 const hasDcop = computed(() => !!((selected.value as any)?.dcop?.length));
 const hasForce = computed(() => !!((selected.value as any)?.force?.length));
 const frameIndex = computed(() => Math.max(0, Math.min(frame.value, Math.max(0, total.value - 1))));
+// Rigify muscle volumes read the plate: each loaded tile is attributed to the
+// nearest contacting limb. A proximity heuristic, labelled as such on the
+// readout, never a measured per-muscle force.
+const activation = computed(() => {
+  if (bodyRig.value !== "rigify") return null;
+  const p = poseNow.value, names = joints.value;
+  const r = selected.value as any;
+  const force = r?.force?.[Math.max(0, Math.min(frameIndex.value, (r?.force?.length ?? 1) - 1))] as number[][] | undefined;
+  if (!p || !names.length || !force) return null;
+  return limbActivation(force, p, names, { radius: JOINT_R });
+});
+const activationText = computed(() => {
+  const a = activation.value;
+  if (!a) return "";
+  return LIMB_KEYS.filter((k) => a[k] > 0).map((k) => `${k} ${Math.round(a[k] * 100)}%`).join(" · ");
+});
+watch(activation, (a) => stage.setActivation(a));
 const frictionLimit = computed<number | undefined>(() => {
   const v = (selected.value as any)?.gates?.gate1?.numbers?.friction;
   return v == null ? undefined : Number(v);
@@ -347,10 +365,14 @@ function keepEdits() {
   if (!id) return;
   const joints = rig.value?.joints ?? [];
   saveEdits(id, joints, stage.exportKeys(), stage.exportCurves());
+  saveClips(id, joints, clips.value);
   saveHistory(id, joints, stage.exportHistory());
 }
 function restoreEdits(id: string) {
   const stored = loadEdits(id);
+  // Clips are annotations, not joint-dependent keys: they restore even when
+  // the envelope's keys came from another rig.
+  clips.value = stored?.clips ?? [];
   if (!stored) return;
   if (!editsMatchJoints(stored, rig.value?.joints ?? [])) {
     evalNote.value = `stored edits for ${id} are from another rig; not restored`;
@@ -448,6 +470,14 @@ function addToCombo(r: RecordItem) {
 }
 function removeCombo(i: number) {
   combo.value = combo.value.filter((_, k) => k !== i);
+  refreshComboNote();
+}
+function reorderCombo(i: number, delta: number) {
+  combo.value = movePick(combo.value, i, delta);
+  refreshComboNote();
+}
+function duplicateCombo(i: number) {
+  combo.value = duplicatePick(combo.value, i);
   refreshComboNote();
 }
 function clearCombo() {
@@ -1043,6 +1073,7 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "timeline.beats", region: "timeline", owner: "music", label: "Beat marks", priority: 23 },
   { id: "timeline.markers", region: "timeline", owner: "contacts", label: "Feedback markers", priority: 24 },
   { id: "timeline.region", region: "timeline", owner: "shell", label: "Region handles", priority: 25 },
+  { id: "timeline.clips", region: "timeline", owner: "shell", label: "Clip spans", priority: 26 },
   { id: "timeline.waveform", region: "timeline", owner: "music", label: "Music waveform", priority: 30 },
   { id: "timeline.contacts", region: "timeline", owner: "contacts", label: "Contact rows", priority: 40 },
   { id: "sidebar.rail", region: "sidebar", owner: "shell", label: "Panel rail", priority: 5 },
@@ -1236,6 +1267,30 @@ function repeatSpan() { evalNote.value = stage.repeatSpan(); syncTransport(); }
 // Legacy region: two handles set on the scrub, normalized by the stage.
 const regionA = ref<number | null>(null);
 const regionB = ref<number | null>(null);
+// Named clip spans: annotations in the record's edit envelope, not keys.
+const clips = ref<Clip[]>([]);
+const clipSpanNote = ref("no clips");
+function addClip() {
+  const start = frame.value;
+  if (clips.value.some((c) => c.start === start)) { clipSpanNote.value = `a clip already starts at ${start}`; return; }
+  clips.value = [...clips.value, { start, name: `clip ${clips.value.length + 1}` }].sort((a, b) => a.start - b.start);
+  saveClips(selectedId.value, rig.value?.joints ?? [], clips.value);
+  clipSpanNote.value = `clip at ${start}`;
+}
+function renameClip(i: number, name: string) {
+  const c = clips.value[i];
+  if (!c) return;
+  clips.value = clips.value.map((x, k) => (k === i ? { ...x, name } : x));
+  saveClips(selectedId.value, rig.value?.joints ?? [], clips.value);
+  clipSpanNote.value = `renamed to ${name}`;
+}
+function deleteClip(i: number) {
+  const c = clips.value[i];
+  if (!c) return;
+  clips.value = clips.value.filter((_, k) => k !== i);
+  saveClips(selectedId.value, rig.value?.joints ?? [], clips.value);
+  clipSpanNote.value = `deleted ${c.name}`;
+}
 const regionNote = ref("no region");
 function setRegion(which: "a" | "b", at: number = frame.value) {
   if (which === "a") regionA.value = at;
@@ -1437,7 +1492,12 @@ onMounted(async () => {
   );
   if (motion.records.length && bundle.value) {
     bundle.value.records = [...motion.records, ...bundle.value.records.filter((r) => !motion.records.some((m) => m.id === r.id))];
-    openRecord(motion.records[0], view.value);
+    // A record handed over by the web library (?record=) wins over bundle
+    // order; a miss keeps the default and says so, never a silent wrong clip.
+    const want = recordFromQuery(location.search);
+    const hit = want ? bundle.value.records.find((r) => r.id === want) : undefined;
+    openRecord(hit ?? motion.records[0], view.value);
+    if (want && !hit) routeNote.value = `no record “${want}” · opened ${motion.records[0].id}`;
     jobs.set("bundle", "done", `${bundle.value.records.length} moves`);
   }
   poll = window.setInterval(() => {
@@ -1557,8 +1617,8 @@ onBeforeUnmount(() => {
         </button>
       </nav>
       <div class="meta">
-        <!-- <span v-if="routeNote" class="pill muted" role="status">{{ routeNote }}</span>
-        <span v-if="shown('hud.record')" class="pill">{{ selected?.id ?? "no record" }}</span>
+        <span v-if="routeNote" class="pill muted" role="status">{{ routeNote }}</span>
+        <!-- <span v-if="shown('hud.record')" class="pill">{{ selected?.id ?? "no record" }}</span>
         <span v-if="shown('hud.provenance')" class="pill muted">{{ provenance(selected) }}</span>
         <span v-if="shown('hud.license') && selected" class="pill muted" :title="licenseOf(selected)">{{ licenseLabel(selected) }}</span> -->
         <!-- <JobStrip v-if="shown('hud.jobs')" /> -->
@@ -1605,8 +1665,17 @@ onBeforeUnmount(() => {
             <button v-if="shown('timeline.pastekey')" class="cmd" title="Paste the copied pose at this frame" @click="pasteKey">Paste key</button>
             <button v-if="shown('timeline.evaluate')" class="cmd" @click="evaluatePhysics">Evaluate</button>
           </template>
-          <Timeline v-if="shown('timeline.timeline')" :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
+          <Timeline v-if="shown('timeline.timeline')" :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
+        </div>
+        <div v-if="shown('timeline.clips')" class="filters" style="margin:0">
+          <button class="cmd" @click="addClip">Add clip</button>
+          <span v-for="(c, i) in clips" :key="c.start" class="chip" style="display:inline-flex;gap:4px;align-items:center">
+            <input :value="c.name" aria-label="Clip name" style="width:9ch;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px;font:inherit" @change="renameClip(i, ($event.target as HTMLInputElement).value)" />
+            <span class="muted tabular">{{ c.start }}</span>
+            <button class="cmd" :aria-label="`delete ${c.name}`" @click="deleteClip(i)">×</button>
+          </span>
+          <span class="muted">{{ clipSpanNote }}</span>
         </div>
         <div v-if="recordNote" class="muted">{{ recordNote }}</div>
         <Waveform v-if="music && shown('timeline.waveform')" :peaks="music.peaks" :dur="music.dur" :frames="total" :fps="selected?.fps ?? 30" />
@@ -1797,6 +1866,7 @@ onBeforeUnmount(() => {
                 <option v-for="m in BODY_RIGS" :key="m.id" :value="m.id">{{ m.label }}</option>
               </select>
             </label>
+            <span v-if="bodyRig === 'rigify' && activationText" class="muted" style="flex-basis:100%" title="Each loaded plate tile is attributed to the nearest contacting limb and normalised into a share: a proximity heuristic, not a measured per-muscle force">Muscle activation · {{ activationText }} · attributed by tile proximity, not measured per muscle</span>
             <label class="muted" title="Dots of the interpolated path between neighbouring keys; a drag snaps onto them (t)"><input type="checkbox" :checked="trail" @change="toggleTrail" /> Trail dots</label>
             <label class="muted" title="Blue ghost of the previous key pose and the peels behind the playhead"><input type="checkbox" :checked="shown('stage.ghostPrev')" @change="toggleGhost('prev')" /> Ghost · start</label>
             <label class="muted" title="Blue ghost of the next key pose and the peels ahead of the playhead"><input type="checkbox" :checked="shown('stage.ghostNext')" @change="toggleGhost('next')" /> Ghost · end</label>
@@ -1950,6 +2020,9 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="clearCombo">Clear combo</button>
           <span v-for="(id, i) in combo" :key="i" class="chip" style="display:inline-flex;gap:4px;align-items:center">
             {{ i + 1 }}. {{ id }}
+            <button class="cmd" :aria-label="`move ${id} up`" :disabled="i === 0" @click="reorderCombo(i, -1)">↑</button>
+            <button class="cmd" :aria-label="`move ${id} down`" :disabled="i === combo.length - 1" @click="reorderCombo(i, 1)">↓</button>
+            <button class="cmd" :aria-label="`duplicate ${id}`" @click="duplicateCombo(i)">⧉</button>
             <button class="cmd" :aria-label="`remove ${id}`" @click="removeCombo(i)">×</button>
           </span>
           <span class="muted">{{ comboNote }}</span>
