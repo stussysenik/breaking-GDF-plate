@@ -61,3 +61,89 @@ export function licenseLabel(r: Licensed): string {
   if (s === "no licence declared") return "no licence";
   return "see licence";
 }
+
+// AIST++ names every clip gXX_..., and XX is its dance genre: the dataset's
+// own datasheet, read from the id instead of a second metadata file.
+export const AIST_GENRES: Record<string, string> = {
+  BR: "Break",
+  HO: "House",
+  JB: "Ballet Jazz",
+  JS: "Street Jazz",
+  KR: "Krump",
+  LH: "LA-style Hip-hop",
+  LO: "Lock",
+  MH: "Middle Hip-hop",
+  PO: "Pop",
+  WA: "Waack",
+};
+
+export type Family = "AIST++" | "CMU" | "LAFAN1" | "Studio";
+export type Genre = { code: string; label: string; family: Family };
+
+type Categorized = Named & { source?: string };
+
+// The dataset a record came from, reusing the provenance labels so the chip
+// and the filter never disagree.
+export function familyOf(r: Categorized, bundleSource?: string): Family {
+  const p = provenanceOf(r, bundleSource);
+  if (p.startsWith("AIST")) return "AIST++";
+  if (p.startsWith("LAFAN")) return "LAFAN1";
+  if (p.startsWith("CMU")) return "CMU";
+  return "Studio";
+}
+
+// Only sources with a real style code get a genre: AIST++'s gXX prefix and the
+// CMU subject 85 breaking capture. Everything else says its family and stops.
+export function genreOf(r: Categorized, bundleSource?: string): Genre | null {
+  const family = familyOf(r, bundleSource);
+  if (family === "AIST++") {
+    const m = /(?:^|[\s_-])g([A-Z]{2})_/.exec(`${r.id || ""} ${r.name || ""}`);
+    const label = m ? AIST_GENRES[m[1]] : undefined;
+    return m && label ? { code: `g${m[1]}`, label, family } : null;
+  }
+  if (family === "CMU" && /(^|\D)85[_-]/.test(`${r.id || ""} ${r.name || ""}`)) {
+    return { code: "85", label: "Break", family };
+  }
+  return null;
+}
+
+export function catalogOf(r: Categorized, bundleSource?: string): string {
+  const family = familyOf(r, bundleSource);
+  const genre = genreOf(r, bundleSource);
+  return genre ? `${family} · ${genre.label}` : family;
+}
+
+// How a clip was recorded. AIST++ is studio choreography by construction and
+// mocap sources are captures; a name or tag that says cypher / battle /
+// performance wins over that default, so footage is labelled the day it lands.
+export type Setting = "choreography" | "cypher" | "battle" | "performance" | "capture" | "authored";
+
+export const SETTING_ORDER: Setting[] = ["choreography", "cypher", "battle", "performance", "capture", "authored"];
+
+export function settingOf(r: Categorized & { tags?: string[] }, bundleSource?: string): Setting {
+  const text = `${r.id || ""} ${r.name || ""} ${(r.tags || []).join(" ")}`.toLowerCase();
+  if (/cypher/.test(text)) return "cypher";
+  if (/battle|competition/.test(text)) return "battle";
+  if (/performance|showcase/.test(text)) return "performance";
+  const family = familyOf(r, bundleSource);
+  if (family === "AIST++") return "choreography";
+  if (family === "Studio") return "authored";
+  return "capture";
+}
+
+const SETTING_LABEL: Record<Setting, string> = {
+  choreography: "choreography",
+  cypher: "cypher",
+  battle: "battle",
+  performance: "performance",
+  capture: "mocap capture",
+  authored: "authored",
+};
+
+export function settingName(s: Setting): string {
+  return SETTING_LABEL[s];
+}
+
+export function settingLabel(r: Categorized & { tags?: string[] }, bundleSource?: string): string {
+  return settingName(settingOf(r, bundleSource));
+}

@@ -20,7 +20,7 @@ import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
 import { cameraFacts, deckFacts, loadFacts, plateFacts } from "./engine/facts";
 import { recordIdentity, subjectFacts } from "./engine/subject";
-import { filterRecords, licenseLabel, licenseOf, provenanceOf, regimeLabel, statusOf } from "./engine/library";
+import { catalogOf, familyOf, filterRecords, genreOf, licenseLabel, licenseOf, provenanceOf, regimeLabel, SETTING_ORDER, settingLabel, settingName, settingOf, statusOf, type Family, type Setting } from "./engine/library";
 import { shortcutFor, SHORTCUT_HELP } from "./engine/shortcuts";
 import { restoreLayout, watchLayout } from "./engine/layout";
 import { jointDelta } from "./engine/joints";
@@ -65,6 +65,9 @@ const rig = ref<Rig | null>(null);
 const rigErr = ref<string>("");
 const selectedId = ref<string>("");
 const libFilter = ref<"all" | "up" | "down">("all");
+const libFamily = ref<"all" | Family>("all");
+const libGenre = ref<string>("all");
+const libSetting = ref<"all" | Setting>("all");
 const err = ref<string>("");
 const theme = ref<"light" | "dark">("light");
 const frame = ref(0);
@@ -152,7 +155,63 @@ const frameTiles = computed(() => {
   if (!fr) return Array(9).fill(null);
   return fr.slice(0,9).map((tile: number[]) => Math.round((tile||[]).reduce((a:number,v:number)=>a+(+v||0),0)));
 });
-const filtered = computed(() => filterRecords(records.value, libFilter.value));
+// The Library is the dataset's front page: filter by source, by the genre code
+// the source itself carries, and by regime; rows group under those headers.
+const FAMILY_ORDER: Family[] = ["AIST++", "CMU", "LAFAN1", "Studio"];
+const familyCounts = computed(() => {
+  const m = new Map<Family, number>();
+  for (const r of records.value) {
+    const f = familyOf(r, bundle.value?.source);
+    m.set(f, (m.get(f) ?? 0) + 1);
+  }
+  return FAMILY_ORDER.filter((f) => m.has(f)).map((f) => ({ family: f, count: m.get(f) ?? 0 }));
+});
+const genreOptions = computed(() => {
+  const m = new Map<string, { code: string; label: string; family: Family; count: number }>();
+  for (const r of records.value) {
+    const g = genreOf(r, bundle.value?.source);
+    if (!g) continue;
+    const cur = m.get(g.code) ?? { ...g, count: 0 };
+    cur.count++;
+    m.set(g.code, cur);
+  }
+  return [...m.values()].sort((a, b) => FAMILY_ORDER.indexOf(a.family) - FAMILY_ORDER.indexOf(b.family) || a.label.localeCompare(b.label));
+});
+const visibleGenres = computed(() => libFamily.value === "all" ? genreOptions.value : genreOptions.value.filter((g) => g.family === libFamily.value));
+function setFamily(v: string) {
+  libFamily.value = v as "all" | Family;
+  if (libGenre.value !== "all" && !visibleGenres.value.some((g) => g.code === libGenre.value)) libGenre.value = "all";
+}
+const settingCounts = computed(() => {
+  const m = new Map<Setting, number>();
+  for (const r of records.value) {
+    const s = settingOf(r, bundle.value?.source);
+    m.set(s, (m.get(s) ?? 0) + 1);
+  }
+  return SETTING_ORDER.filter((s) => m.has(s)).map((s) => ({ setting: s, label: settingName(s), count: m.get(s) ?? 0 }));
+});
+const filtered = computed(() => {
+  const src = bundle.value?.source;
+  let list = filterRecords(records.value, libFilter.value);
+  if (libFamily.value !== "all") list = list.filter((r) => familyOf(r, src) === libFamily.value);
+  if (libGenre.value !== "all") list = list.filter((r) => genreOf(r, src)?.code === libGenre.value);
+  if (libSetting.value !== "all") list = list.filter((r) => settingOf(r, src) === libSetting.value);
+  return [...list].sort((a, b) =>
+    FAMILY_ORDER.indexOf(familyOf(a, src)) - FAMILY_ORDER.indexOf(familyOf(b, src)) ||
+    catalogOf(a, src).localeCompare(catalogOf(b, src)) ||
+    (a.name || a.id || "").localeCompare(b.name || b.id || ""));
+});
+const grouped = computed(() => {
+  const src = bundle.value?.source;
+  const out: { head: string; recs: RecordItem[] }[] = [];
+  let last = "";
+  for (const r of filtered.value) {
+    const head = catalogOf(r, src);
+    if (head !== last) { last = head; out.push({ head, recs: [] }); }
+    out[out.length - 1].recs.push(r);
+  }
+  return out;
+});
 // A motion file says where it came from; BRACE-derived motion is S-Lab 1.0
 // non-commercial, so the chip shows it and every export keeps the field.
 function licenceChip(r: RecordItem): { text: string; title: string } | null {
@@ -1322,6 +1381,8 @@ onBeforeUnmount(() => {
           <h2>Pose controls</h2>
           <div class="kv">
             <span>Record</span><span>{{ selected?.name || selected?.id || "—" }}</span>
+            <span>Catalog</span><span>{{ selected ? catalogOf(selected, bundle?.source) : "—" }}</span>
+            <span>Footage</span><span>{{ selected ? settingLabel(selected, bundle?.source) : "—" }}</span>
             <span>Licence</span><span :title="licences.get(selected?.id ?? '')?.title">{{ licences.get(selected?.id ?? '')?.text ?? "—" }}</span>
             <span>Regime</span><span>{{ selected ? regime(selected) : "—" }}</span>
             <span>Frames</span><span class="tabular">{{ selected?.frames ?? "—" }}</span>
@@ -1520,10 +1581,25 @@ onBeforeUnmount(() => {
       <div class="block">
         <div class="block-head">
           <h2>Library · Moves &amp; Provenance</h2>
-          <div class="filters">
-            <button class="navbtn" :aria-current="libFilter==='all'" @click="libFilter='all'">All</button>
-            <button class="navbtn" :aria-current="libFilter==='up'" @click="libFilter='up'">Upward groove</button>
-            <button class="navbtn" :aria-current="libFilter==='down'" @click="libFilter='down'">Downward / inverted</button>
+          <div class="filters" role="group" aria-label="Library filters">
+            <select id="lib-family" name="lib-family" aria-label="Source filter" :value="libFamily" @change="setFamily(($event.target as HTMLSelectElement).value)" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
+              <option value="all">All sources · {{ records.length }}</option>
+              <option v-for="f in familyCounts" :key="f.family" :value="f.family">{{ f.family }} · {{ f.count }}</option>
+            </select>
+            <select id="lib-genre" name="lib-genre" aria-label="Genre filter" :value="libGenre" @change="libGenre = ($event.target as HTMLSelectElement).value" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
+              <option value="all">All genres</option>
+              <option v-for="g in visibleGenres" :key="g.code" :value="g.code">{{ g.family }} · {{ g.label }} · {{ g.count }}</option>
+            </select>
+            <select id="lib-setting" name="lib-setting" aria-label="Footage type filter" :value="libSetting" @change="libSetting = ($event.target as HTMLSelectElement).value as 'all' | Setting" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
+              <option value="all">All footage</option>
+              <option v-for="s in settingCounts" :key="s.setting" :value="s.setting">{{ s.label }} · {{ s.count }}</option>
+            </select>
+            <select id="lib-regime" name="lib-regime" aria-label="Regime filter" :value="libFilter" @change="libFilter = ($event.target as HTMLSelectElement).value as 'all' | 'up' | 'down'" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
+              <option value="all">All regimes</option>
+              <option value="up">Upward groove</option>
+              <option value="down">Downward / inverted</option>
+            </select>
+            <span class="muted" style="align-self:center">{{ filtered.length }} of {{ records.length }}</span>
           </div>
         </div>
         <div class="filters" style="margin:0 0 8px">
@@ -1548,24 +1624,31 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="err" class="err">Load error: {{ err }} (run <code>make dev</code> / <code>bf serve</code>)</div>
         <div class="rows">
-          <div v-for="r in filtered" :key="r.id" class="row">
-            <div class="row-main">
-              <span class="dot" :class="statusOf(r).toLowerCase()"></span>
-              <span class="rname">{{ r.name || r.id }}</span>
-              <span class="row-meta">
-                <span class="muted">{{ regime(r) }}</span>
-                <span class="muted">{{ provenance(r) }}</span>
-                <span v-if="licences.get(r.id)" class="muted" :title="licences.get(r.id)?.title">{{ licences.get(r.id)?.text }}</span>
-                <span v-if="isAuthored(r)" class="muted">authored</span>
-              </span>
+          <template v-for="grp in grouped" :key="grp.head">
+            <div class="lib-group">
+              <span>{{ grp.head }}</span>
+              <span class="n">{{ grp.recs.length }}</span>
             </div>
-            <div class="row-actions">
-              <button class="cmd" @click="addToCombo(r)">+ Combo</button>
-              <button class="cmd" @click="openRecord(r,'studio')">Studio</button>
-              <button class="cmd" @click="openRecord(r,'diagnostics')">Diagnostics</button>
-              <button class="cmd" @click="deleteMove(r)">Delete</button>
+            <div v-for="r in grp.recs" :key="r.id" class="row">
+              <div class="row-main">
+                <span class="dot" :class="statusOf(r).toLowerCase()" role="img" :aria-label="statusOf(r)" :title="statusOf(r)"></span>
+                <span class="rname">{{ r.name || r.id }}</span>
+                <span class="row-meta">
+                  <span class="pill">{{ settingLabel(r, bundle?.source) }}</span>
+                  <span class="muted">{{ regime(r) }}</span>
+                  <span class="muted">{{ provenance(r) }}</span>
+                  <span v-if="licences.get(r.id)" class="muted" :title="licences.get(r.id)?.title">{{ licences.get(r.id)?.text }}</span>
+                  <span v-if="isAuthored(r)" class="muted">authored</span>
+                </span>
+              </div>
+              <div class="row-actions">
+                <button class="cmd" @click="addToCombo(r)">+ Combo</button>
+                <button class="cmd" @click="openRecord(r,'studio')">Studio</button>
+                <button class="cmd" @click="openRecord(r,'diagnostics')">Diagnostics</button>
+                <button class="cmd" @click="deleteMove(r)">Delete</button>
+              </div>
             </div>
-          </div>
+          </template>
           <div v-if="!filtered.length" class="muted">no moves</div>
         </div>
       </div>
@@ -1625,6 +1708,8 @@ onBeforeUnmount(() => {
           <template v-for="[k, v] in recordIdentity(selected)" :key="k">
             <span>{{ k }}</span><span class="tabular">{{ v }}</span>
           </template>
+          <span>Catalog</span><span>{{ selected ? catalogOf(selected, bundle?.source) : "—" }}</span>
+          <span>Footage</span><span>{{ selected ? settingLabel(selected, bundle?.source) : "—" }}</span>
           <span>Provenance</span><span>{{ provenance(selected) }}</span>
           <template v-for="[k, v] in loadFacts(selected)" :key="k">
             <span>{{ k }}</span><span class="tabular">{{ v }}</span>

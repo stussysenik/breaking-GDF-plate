@@ -56,6 +56,10 @@ code { font-family: var(--mono); font-size: 11px; }
 .tile .k { font-size: 10px; color: var(--muted); font-family: var(--mono); }
 .tile .v { margin-top: 6px; font-size: 12px; }
 .rows { display: flex; flex-direction: column; }
+/* Library group header: the source + genre a run of rows belongs to. */
+.lib-group { display: flex; align-items: baseline; gap: 8px; padding: 12px 0 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.lib-group:first-child { padding-top: 0; }
+.lib-group .n { font-family: var(--mono); font-weight: 400; }
 .row { display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "main actions"; column-gap: 12px; row-gap: 6px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--hair); font-size: 12px; }
 .row:last-child { border-bottom: 0; }
 .row-main { grid-area: main; display: flex; align-items: center; gap: 10px; min-width: 0; flex-wrap: wrap; }

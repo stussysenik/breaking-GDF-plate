@@ -2411,3 +2411,23 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   Ghost · end.
 - Evidence: `vue-tsc` clean; Vite serves both modules 200 with the new ids
   (`/src/App.vue`, `/src/engine/stage.ts` on 127.0.0.1:5173).
+
+## 2026-12-10 — Library classified by dataset, genre and footage type
+
+- AIST++ names every clip gXX_..., and XX is its dance genre (BR Break, PO
+  Pop, LO Lock, MH Middle Hip-hop, LH LA-style Hip-hop, HO House, WA Waack,
+  KR Krump, JS Street Jazz, JB Ballet Jazz): the dataset's own datasheet,
+  read from the id instead of a second metadata file.
+- `library.ts` gains `familyOf` (AIST++ / CMU / LAFAN1 / Studio, reusing the
+  provenance labels), `genreOf` (AIST++ gXX prefix; CMU subject 85 = Break),
+  `catalogOf` ("AIST++ · Break") and `settingOf` (cypher / battle /
+  performance when a name or tag says so, else choreography for AIST++,
+  capture for mocap, authored for Studio moves).
+- The Library filters by source, genre and footage type with live counts,
+  groups rows under catalog headers, and each row carries its footage pill.
+  The viewer's Pose controls and Diagnostics blocks show Catalog and Footage
+  for the selected record.
+- Evidence: `vue-tsc` clean; browser at 127.0.0.1:5173 shows 411 AIST++ clips
+  across 10 genre groups, CMU · Break 5, LAFAN1 1, Studio 8; filtering CMU
+  narrows genres to CMU · Break and footage capture yields exactly the 6
+  mocap rows.
