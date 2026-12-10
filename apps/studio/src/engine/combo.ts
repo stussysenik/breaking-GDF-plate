@@ -24,6 +24,23 @@ export type Combo = {
 
 export type ComboResult = Combo | { error: string };
 
+// Queue edits are pure list moves: an end move is a no-op (never wraps), a
+// duplicate lands directly after its source. The queue is ids only.
+export function movePick(ids: string[], i: number, delta: number): string[] {
+  const j = i + delta;
+  if (i < 0 || i >= ids.length || j < 0 || j >= ids.length) return ids;
+  const next = [...ids];
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
+}
+
+export function duplicatePick(ids: string[], i: number): string[] {
+  if (ids[i] === undefined) return ids;
+  const next = [...ids];
+  next.splice(i + 1, 0, ids[i]);
+  return next;
+}
+
 // Two moves minimum: a one-move combo is a copy with a worse name. The joined
 // record claims no physics: its gate says the motion was concatenated.
 export function buildCombo(picks: ComboPick[]): ComboResult {
