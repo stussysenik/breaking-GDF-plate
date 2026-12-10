@@ -20,6 +20,7 @@ import { jointContacts } from "./contacts";
 import { neutralFootprint } from "./footprint";
 import { loadFigurine, moldTo, saveFigurine, validate, type Figurine } from "./figurine";
 import { comTrack, flowTracks, leadAt, leadRuns, limbOf, type AnalyticsLayers, type FlowTrack, type LeadRun } from "./analytics";
+import { latticeLevels } from "./levels";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; curves?: [number, CurveName][] };
@@ -60,6 +61,7 @@ export type Stage = {
   pose: () => number[][] | null;
   setGhostMove: (id: string | null) => void;
   setPeels: (n: number) => void;
+  setGhosts: (on: boolean) => void;
   setShowOrig: (on: boolean) => void;
   setTrail: (on: boolean) => void;
   isTrail: () => boolean;
@@ -507,7 +509,11 @@ export function createStage(): Stage {
   // markers move every frame, so playback never rebuilds a 4000-point buffer.
   const anaG = new THREE.Group();
   const anaM = new THREE.Group();
-  scene.add(deck, marks, ghost, figure, figurineG, anaG, anaM);
+  // Laser lattice is measured light: static per record, so it lives apart
+  // from the per-frame marks and the trails.
+  const laserG = new THREE.Group();
+  const gimbalG = new THREE.Group();
+  scene.add(deck, marks, ghost, figure, figurineG, anaG, anaM, laserG, gimbalG);
 
   let bundle: Bundle | null = null;
   let rec: RecordItem | null = null;
@@ -549,12 +555,15 @@ export function createStage(): Stage {
   // frame, the frames around the playhead, and the record before edits.
   let ghostId: string | null = null;
   let peels = 0;
+  // Master switch for the blue ghost layer (neighbour keys + onion peels);
+  // the amber reference ghost and the grey orig pose have their own controls.
+  let ghosts = true;
   // Motion trail: dots along the interpolation between the neighbouring keys,
   // for the selected (or dragged) joints, so the next key is trackable in 3D.
   let trail = true;
   let showOrig = false;
   // Analytics: record-level tracks computed once per record, then drawn.
-  let ana: AnalyticsLayers = { com: false, lead: false, flow: false };
+  let ana: AnalyticsLayers = { com: false, lead: false, flow: false, grid: false, gimbal: false };
   let anaData: { key: RecordItem | null; com: number[][]; flow: FlowTrack[]; runs: LeadRun[] } = { key: null, com: [], flow: [], runs: [] };
   function ghostRecord(): RecordItem | null {
     if (!ghostId || !bundle) return null;
@@ -999,11 +1008,29 @@ export function createStage(): Stage {
     const fps = rec.fps ?? 60;
     anaData = { key: rec, com: comTrack(k, massFrac), flow: flowTracks(k, jointNames), runs: leadRuns(k, jointNames, fps) };
     drawAnaStatic();
+    drawLattice();
   }
   function drawAnaStatic() {
     clearGroup(anaG);
-    if (ana.com) anaLine(anaG, anaData.com, 0x0f62fe, 0.4);
-    if (ana.flow) for (const ft of anaData.flow) anaLine(anaG, ft.track, FLOW_COLOR[ft.limb] ?? 0x777777, 0.3);
+    // Whole record stays as a faint path; the bright part is a moving tail
+    // drawn per frame, so time reads as light instead of one frozen line.
+    if (ana.com) anaLine(anaG, anaData.com, 0x0f62fe, 0.12);
+    if (ana.flow) for (const ft of anaData.flow) anaLine(anaG, ft.track, FLOW_COLOR[ft.limb] ?? 0x777777, 0.1);
+  }
+  const TAIL = 48; // frames: one second at 60 fps
+  function tailLine(g: THREE.Group, pts: number[][], f: number, color: number, base: number) {
+    const to = Math.min(pts.length - 1, f);
+    const from = Math.max(0, to - TAIL);
+    if (to - from < 2) return;
+    // Five opacity buckets approximate a fade with plain line materials;
+    // each slice overlaps its neighbour by one point so the tail stays joined.
+    const buckets = 5;
+    for (let b = 0; b < buckets; b++) {
+      const a = from + Math.floor(((to - from) * b) / buckets);
+      const z = from + Math.ceil(((to - from) * (b + 1)) / buckets);
+      const seg = pts.slice(Math.max(0, a - 1), z + 1);
+      if (seg.length >= 2) anaLine(g, seg, color, base * ((b + 1) / buckets));
+    }
   }
   function drawAnaMarks() {
     clearGroup(anaM);
@@ -1015,6 +1042,7 @@ export function createStage(): Stage {
       const c = anaData.com[f] ?? anaData.com[0];
       anaDot(anaM, c, 0x0f62fe, 15);
       anaLine(anaM, [[c[0], c[1], 0], c], 0x0f62fe, 0.25);
+      tailLine(anaM, anaData.com, f, 0x0f62fe, 0.5);
     }
     if (ana.lead && pose && jointNames.length) {
       const run = anaData.runs.find((r) => f >= r.from && f <= r.to);
@@ -1032,7 +1060,61 @@ export function createStage(): Stage {
     if (ana.flow) for (const ft of anaData.flow) {
       const p = ft.track[f];
       if (p) anaDot(anaM, p, FLOW_COLOR[ft.limb] ?? 0x777777, 8);
+      tailLine(anaM, ft.track, f, FLOW_COLOR[ft.limb] ?? 0x777777, 0.55);
     }
+  }
+  // Laser lattice: a measured box of light. The deck is the datum; every
+  // 500 mm a brighter ring marks a level, with a tick cross on the centre
+  // axis so height and alignment read straight off the stage.
+  const LASER = 0x39ff14;
+  function laserLine(g: THREE.Group, a: number[], b: number[], opacity: number) {
+    const geo = new THREE.BufferGeometry().setFromPoints([a, b].map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+    g.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color: LASER, transparent: true, opacity })));
+  }
+  function drawLattice() {
+    clearGroup(laserG);
+    if (!ana.grid) return;
+    const ext = 1600, minor = 200;
+    const k0 = (rec?.keypoints as number[][][] | undefined)?.[0];
+    const top = k0?.length ? Math.max(...k0.map((p) => p[2] ?? 0)) : 2000;
+    for (let i = -ext; i <= ext; i += minor) {
+      const o = i % 1000 === 0 ? 0.3 : 0.1;
+      laserLine(laserG, [i, -ext, 0], [i, ext, 0], o);
+      laserLine(laserG, [-ext, i, 0], [ext, i, 0], o);
+    }
+    const levels = latticeLevels(top);
+    const corners: [number, number][] = [[-ext, -ext], [ext, -ext], [ext, ext], [-ext, ext]];
+    for (const z of levels) {
+      const o = z % 1000 === 0 ? 0.28 : 0.14;
+      corners.forEach(([x, y], i) => {
+        const [nx, ny] = corners[(i + 1) % corners.length];
+        laserLine(laserG, [x, y, z], [nx, ny, z], o);
+      });
+      laserLine(laserG, [-60, 0, z], [60, 0, z], 0.6);
+      laserLine(laserG, [0, -60, z], [0, 60, z], 0.6);
+    }
+    const topZ = levels.at(-1) ?? 2000;
+    for (const [x, y] of corners) laserLine(laserG, [x, y, 0], [x, y, topZ], 0.16);
+    laserLine(laserG, [0, 0, 0], [0, 0, topZ], 0.35);
+  }
+  // XYZ gimbal at the COM: world axes in their own colours plus a plumb line,
+  // so the pose's orientation is readable while airborne.
+  function drawGimbal() {
+    clearGroup(gimbalG);
+    if (!ana.gimbal) return;
+    const pose = working ?? recordPose(frame);
+    if (!pose?.length) return;
+    const c = comOf(pose, massFrac);
+    const L = 320;
+    const axes: [number[], number][] = [[[c[0] + L, c[1], c[2]], 0xda1e28], [[c[0], c[1] + L, c[2]], 0x0a7f5a], [[c[0], c[1], c[2] + L], 0x0f62fe]];
+    for (const [tip, color] of axes) {
+      const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(c[0], c[1], c[2]), new THREE.Vector3(tip[0], tip[1], tip[2])]);
+      gimbalG.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color, depthTest: false })));
+      anaDot(gimbalG, tip, color, 12, true);
+    }
+    anaLine(gimbalG, [[c[0], c[1], 0], c], 0x39ff14, 0.35);
+    const p = jointNames.indexOf("pelvis"), ch = jointNames.indexOf("chest");
+    if (pose[p] && pose[ch]) anaLine(gimbalG, [pose[p], pose[ch]], 0xffffff, 0.9);
   }
   // The figure is rebuilt on every frame change, so the old tree's GPU buffers
   // are released before it is dropped; otherwise every past pose stays resident.
@@ -1091,18 +1173,20 @@ export function createStage(): Stage {
     // copies show where the pose comes from and goes to, and nothing when no
     // key is set (the moving figure is the motion).
     clearGroup(ghost);
-    for (const k of ghostKeys(keys.keys(), frame)) {
-      const p = keys.get(k);
-      if (p) drawFigure(ghost, p, 0x0f62fe, 0.12);
-    }
-    // Onion peels: the frames around the playhead, faded by distance.
-    for (let k = 1; k <= peels; k++) {
-      const o = 0.12 * (1 - k / (peels + 1));
-      for (const d of [-k, k]) {
-        const n = Math.round(frame) + d;
-        if (n < 0 || n >= getTotal()) continue;
-        const p = poseAt(n);
-        if (p) drawFigure(ghost, p, 0x0f62fe, o);
+    if (ghosts) {
+      for (const k of ghostKeys(keys.keys(), frame)) {
+        const p = keys.get(k);
+        if (p) drawFigure(ghost, p, 0x0f62fe, 0.12);
+      }
+      // Onion peels: the frames around the playhead, faded by distance.
+      for (let k = 1; k <= peels; k++) {
+        const o = 0.12 * (1 - k / (peels + 1));
+        for (const d of [-k, k]) {
+          const n = Math.round(frame) + d;
+          if (n < 0 || n >= getTotal()) continue;
+          const p = poseAt(n);
+          if (p) drawFigure(ghost, p, 0x0f62fe, o);
+        }
       }
     }
     // Reference ghost move: another record's pose at this frame, in amber so
@@ -1124,6 +1208,7 @@ export function createStage(): Stage {
     }
     drawOverlay();
     drawAnaMarks();
+    drawGimbal();
     render();
   }
   function getTotal() { return totalOverride ?? (rec?.keypoints as unknown[] | undefined)?.length ?? rec?.frames ?? 0; }
@@ -1364,6 +1449,7 @@ export function createStage(): Stage {
     pose: () => working,
     setGhostMove: (id) => { ghostId = id; show(); },
     setPeels: (n) => { peels = Math.max(0, Math.min(8, Math.round(n))); show(); },
+    setGhosts: (on) => { ghosts = on; show(); },
     setShowOrig: (on) => { showOrig = on; show(); },
     setTrail: (on) => { trail = on; show(); },
     isTrail: () => trail,
@@ -1538,6 +1624,7 @@ export function createStage(): Stage {
     setAnalytics: (v) => {
       ana = { ...ana, ...v };
       drawAnaStatic();
+      drawLattice();
       show();
     },
     analytics: () => ({ ...ana }),

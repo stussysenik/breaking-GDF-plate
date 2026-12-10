@@ -8,7 +8,7 @@ export const LIMBS: readonly Limb[] = ["arm.L", "arm.R", "leg.L", "leg.R", "tors
 
 export type LeadRun = { limb: Limb; from: number; to: number };
 export type FlowTrack = { limb: Limb; track: number[][] };
-export type AnalyticsLayers = { com: boolean; lead: boolean; flow: boolean };
+export type AnalyticsLayers = { com: boolean; lead: boolean; flow: boolean; grid: boolean; gimbal: boolean };
 
 const ARM = /(clavicle|shoulder|elbow|wrist|hand|upper_arm|forearm)/;
 const LEG = /(hip|knee|ankle|heel|toe|thigh|shin|foot)/;
@@ -96,7 +96,7 @@ export function flowTracks(kp: number[][][], joints: string[]): FlowTrack[] {
   }));
 }
 
-export const DEFAULT_LAYERS: AnalyticsLayers = { com: true, lead: true, flow: false };
+export const DEFAULT_LAYERS: AnalyticsLayers = { com: true, lead: true, flow: false, grid: true, gimbal: true };
 
 const STORE_KEY = "bf.analytics";
 const store = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
@@ -105,8 +105,11 @@ export function loadLayers(s: Storage | null = store()): AnalyticsLayers {
   try {
     const raw = s?.getItem(STORE_KEY);
     if (!raw) return { ...DEFAULT_LAYERS };
-    const v = JSON.parse(raw);
-    return { com: !!v?.com, lead: !!v?.lead, flow: !!v?.flow };
+    const v = JSON.parse(raw) ?? {};
+    // Merge per key: a value saved before a layer existed must not switch it off.
+    const out = { ...DEFAULT_LAYERS };
+    for (const k of Object.keys(out) as (keyof AnalyticsLayers)[]) if (typeof v[k] === "boolean") out[k] = v[k];
+    return out;
   } catch {
     return { ...DEFAULT_LAYERS };
   }

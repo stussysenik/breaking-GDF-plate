@@ -48,6 +48,7 @@ import { ui } from "./engine/ui";
 import { jobs } from "./engine/jobStatus";
 import { loadPanel, savePanel, SIDEBAR_PANELS, type SidebarPanelId } from "./engine/panels";
 import { leadRuns, loadLayers, saveLayers, type AnalyticsLayers } from "./engine/analytics";
+import { readingOf } from "./engine/levels";
 import type { UiElement } from "./engine/uiRegistry";
 import FrameMarkers from "./components/FrameMarkers.vue";
 import MuReqChart from "./components/MuReqChart.vue";
@@ -647,6 +648,9 @@ function toggleTrail() {
 function toggleGrid() {
   ui.setVisible("stage.grid", !ui.visible("stage.grid"), "grid checkbox");
 }
+function toggleGhosts() {
+  ui.setVisible("stage.ghosts", !ui.visible("stage.ghosts"), "ghost checkbox");
+}
 // The figurine overlay is a stage drawing mode, not a stored preference: it
 // loads the saved figurine when switched on and mirrors sidebar edits while on.
 const figInStage = ref(false);
@@ -659,6 +663,8 @@ const ANA_ITEMS: { id: keyof AnalyticsLayers; label: string; hint: string }[] = 
   { id: "com", label: "COM trail", hint: "Mass-weighted centre of mass across the record, with its deck shadow (blue)" },
   { id: "lead", label: "Leading limb", hint: "The limb carrying the most speed at this frame (red)" },
   { id: "flow", label: "Limb flow", hint: "Each limb's centroid path: arm.L blue · arm.R red · leg.L green · leg.R amber" },
+  { id: "grid", label: "Laser lattice", hint: "Measured light: floor grid plus a 500 mm level ring around the figure, with tick crosses on the centre axis" },
+  { id: "gimbal", label: "XYZ gimbal", hint: "World axes at the COM (X red · Y green · Z blue), a plumb line to the deck and the torso axis" },
 ];
 const ana = ref<AnalyticsLayers>(loadLayers());
 watch(ana, (v) => { saveLayers(v); stage.setAnalytics(v); }, { deep: true });
@@ -672,6 +678,19 @@ const leadSummary = computed(() => {
   if (!runs.length) return "no motion data";
   const shown = runs.slice(0, 4).map((r) => `${r.limb} ${r.from}–${r.to}`);
   return shown.join(" · ") + (runs.length > 4 ? ` · +${runs.length - 4}` : "");
+});
+// Level instrument: one pure reading per frame, drawn as a bubble plus numbers.
+const reading = computed(() => {
+  const k = selected.value?.keypoints as number[][][] | undefined;
+  const j = rig.value?.joints;
+  if (!k?.length || !j?.length) return null;
+  const f = Math.max(0, Math.min(k.length - 1, frameIndex.value));
+  return readingOf(k[f], j, JOINT_R, rig.value?.mass_fraction);
+});
+const deg = (v: number | null | undefined) => (v == null ? "–" : `${v.toFixed(1)}°`);
+const bubbleColor = computed(() => {
+  const s = reading.value?.bubble?.state;
+  return s === "out" ? "#da1e28" : s === "near" ? "#d97706" : "#0a7f5a";
 });
 function setGhostMove(id: string) {
   ghostId.value = id;
@@ -706,6 +725,7 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "stage.trail", region: "stage", owner: "body", label: "Trail dots", priority: 10 },
   { id: "stage.orig", region: "stage", owner: "body", label: "Original pose", priority: 20, defaultVisible: false },
   { id: "stage.peels", region: "stage", owner: "body", label: "Onion peels", priority: 30, defaultVisible: false },
+  { id: "stage.ghosts", region: "stage", owner: "body", label: "Ghost poses", priority: 35 },
   { id: "stage.grid", region: "stage", owner: "stage", label: "CCTV grid", priority: 40, defaultVisible: false },
   { id: "timeline.transport", region: "timeline", owner: "shell", label: "Transport bar", priority: 10 },
   { id: "timeline.stepback", region: "timeline", owner: "shell", label: "Step back", priority: 11 },
@@ -787,6 +807,7 @@ ui.subscribe(() => {
   if (showOrig.value !== o) { showOrig.value = o; stage.setShowOrig(o); }
   if ((peels.value > 0) !== p) { peels.value = p ? Math.max(1, peels.value) : 0; stage.setPeels(peels.value); }
   stage.setGrid(ui.visible("stage.grid"));
+  stage.setGhosts(ui.visible("stage.ghosts"));
 });
 // Recipes: movements as plain JSON with joint names. Built-ins ship in
 // apps/studio/recipes; any recipe file loads through the same parser.
@@ -1438,6 +1459,7 @@ onBeforeUnmount(() => {
           <h2>Stage display</h2>
           <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
             <label class="muted" title="Dots of the interpolated path between neighbouring keys; a drag snaps onto them (t)"><input type="checkbox" :checked="trail" @change="toggleTrail" /> Trail dots</label>
+            <label class="muted" title="Blue ghost copies: the neighbouring key poses and the onion peels around the playhead"><input type="checkbox" :checked="shown('stage.ghosts')" @change="toggleGhosts" /> Ghost poses</label>
             <label class="muted" title="Four fixed projections at once (CCTV); read-only"><input type="checkbox" :checked="shown('stage.grid')" @change="toggleGrid" /> CCTV grid</label>
             <label class="muted" title="Draw the moldable figurine points on the stage; drag a point to mold it (mirror-aware)"><input id="stage-figurine" name="stage-figurine" type="checkbox" :checked="figInStage" @change="toggleFigurineStage" /> Figurine points</label>
           </div>
@@ -1449,6 +1471,19 @@ onBeforeUnmount(() => {
             </label>
           </div>
           <div class="muted" style="margin-top:6px">Lead sequence · <span class="tabular">{{ leadSummary }}</span></div>
+          <div v-if="reading" style="display:flex;gap:14px;align-items:center;margin-top:8px">
+            <svg width="68" height="68" viewBox="-34 -34 68 68" role="img" aria-label="Spirit level over the support base">
+              <circle r="30" fill="none" stroke="currentColor" opacity=".35" />
+              <circle r="15" fill="none" stroke="currentColor" opacity=".18" />
+              <path d="M-32 0H32M0 -32V32" stroke="currentColor" opacity=".16" />
+              <circle v-if="reading.bubble" :cx="reading.bubble.x * 26" :cy="-reading.bubble.y * 26" r="6.5" :fill="bubbleColor" />
+            </svg>
+            <div class="muted" style="display:grid;gap:2px">
+              <span>Torso lean <b class="tabular">{{ deg(reading.tilt?.lean) }}</b> · roll <b class="tabular">{{ deg(reading.tilt?.roll) }}</b> · pitch <b class="tabular">{{ deg(reading.tilt?.pitch) }}</b></span>
+              <span>Hips <b class="tabular">{{ deg(reading.hipRoll) }}</b> · shoulders <b class="tabular">{{ deg(reading.shoulderRoll) }}</b> · COM height <b class="tabular">{{ Math.round(reading.com[2]) }}</b> mm</span>
+              <span>Margin <b class="tabular">{{ reading.bubble ? Math.round(reading.bubble.margin) : "–" }}</b> mm · {{ reading.bubble?.state ?? "no contact" }}</span>
+            </div>
+          </div>
           <div class="muted" style="margin-top:8px">What the stage draws around the figure · all are read-only views, the pose is unchanged</div>
         </div>
         <div v-if="panelShown('music')" class="block">

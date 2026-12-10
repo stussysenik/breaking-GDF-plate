@@ -2285,3 +2285,54 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   as datasets convert and must never come from cache.
 - Evidence: the served index lists 411 entries and AIST clips (gBR, gHO, gJB,
   gJS, gKR, gLH, gLO, gMH, gPO, gWA prefixes) play in the Studio browser.
+
+## 2026-12-10 — Laser lattice, level instrument, XYZ gimbal
+
+- Owner asked for laser-level instrumentation: levels, XYZ gimbal indicators
+  and horizontal/vertical readouts like a water level, toggleable with the
+  other analytics.
+- New pure module `apps/studio/src/engine/levels.ts`: `tiltOf` (lean/roll/pitch
+  from three body points), `lineTilt` (hip and shoulder lines), `bubble`
+  (offset clamped to the support margin, state near/out), `latticeLevels`
+  (500 mm rings up to the first kilometre above the figure's top).
+- Stage: `laserG` and `gimbalG` are separate from the trails; the lattice is
+  rebuilt only on record load or toggle, the gimbal per frame. The lattice is
+  a ±1600 mm box on the deck datum: 200 mm floor grid, 500 mm rings (brighter
+  every 1000), tick crosses on the centre axis, corner verticals and a plumb.
+  The gimbal draws world X/Y/Z in red/green/blue at the COM with a deck plumb
+  and the pelvis→chest axis, depthTest off so it reads through the body.
+- Analytics grew `grid` and `gimbal`; `loadLayers` now merges per key over
+  the defaults, so a store saved before a layer existed cannot switch the new
+  layer off.
+- Evidence: browser probe on #studio painted 25,421 px of lattice and 794 px
+  of gimbal with no console errors; readouts rendered "Torso lean 0.0° · roll
+  0.0° · pitch 0.0°", "Hips 0.0° · shoulders 0.0° · COM height 1093 mm",
+  "Margin 66 mm · near", bubble circle cx 2.807 cy 3.952 r 6.5. `bun -e` on
+  the pure module: tilt 45/45/0, lineTilt 0/90, bubble out at margin −183,
+  latticeLevels(2100) = 500..2500. Typecheck clean.
+
+## 2026-12-10 — Flow and COM trails carry time
+
+- Owner: the limb-flow lines were frozen; the layer must show time and
+  trailing, not one static path.
+- The whole record stays as a faint static path (COM 0.12, flow 0.1). A
+  bright tail over the last 48 frames (1 s at 60 fps) is drawn per frame in
+  five opacity buckets, each slice overlapping its neighbour by one point so
+  the tail stays joined.
+- The tail lives in the per-frame group `anaM`, so playback rebuilds only the
+  small tail, never the record-length path.
+- Evidence: WebGL readback in the browser, render and readPixels in the same
+  task. Flow-only mask: frame 60 against its own control overlaps 8110/8110
+  px; across frames 0→60, 8040 px are shared while 121/70 px differ exactly
+  where the tail moved. COM across 0→120: 2639 shared, 308/261 differ.
+
+## 2026-12-10 — Ghost layer switch
+
+- Owner: "give us a way how to also checkbox the blue one" — the blue ghost
+  copies had no control.
+- `stage.ghosts` joins the UI registry (default on). The stage keeps a
+  `ghosts` master gating the neighbouring-key copies and the onion peels
+  together; the amber reference ghost and the grey orig pose keep their own
+  controls.
+- Evidence: browser readback on #studio: ghosts on 48051 px vs off 47343 px,
+  10699 px differ. Typecheck clean.
