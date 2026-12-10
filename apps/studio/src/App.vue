@@ -646,6 +646,13 @@ function toggleTrail() {
 function toggleGrid() {
   ui.setVisible("stage.grid", !ui.visible("stage.grid"), "grid checkbox");
 }
+// The figurine overlay is a stage drawing mode, not a stored preference: it
+// loads the saved figurine when switched on and mirrors sidebar edits while on.
+const figInStage = ref(false);
+function toggleFigurineStage() {
+  figInStage.value = !figInStage.value;
+  stage.showFigurine(figInStage.value);
+}
 function setGhostMove(id: string) {
   ghostId.value = id;
   stage.setGhostMove(id || null);
@@ -739,7 +746,8 @@ function shown(id: string) {
   return ui.visible(id);
 }
 const panelEl = (id: SidebarPanelId) => SIDEBAR_PANELS.find((p) => p.id === id)!;
-const panelShown = (id: SidebarPanelId) => activePanel.value === id && shown(panelEl(id).element);
+const panelActive = (id: SidebarPanelId) => activePanel.value === id;
+const panelShown = (id: SidebarPanelId) => panelActive(id) && shown(panelEl(id).element);
 // Arrow keys move the rail like a toolbar; focus follows the selection.
 function swapPanel(i: number, d: number) {
   const n = SIDEBAR_PANELS.length;
@@ -1252,7 +1260,7 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="restoreSaved">Restore</button>
           <button class="cmd" @click="discardSaved">Discard</button>
         </div>
-        <FigurineEditor v-if="panelShown('figurine')" class="block" />
+        <FigurineEditor v-if="panelActive('body') && shown('sidebar.figurine')" class="block" />
         <div v-if="panelShown('body')" class="block">
           <h2>Pose controls</h2>
           <div class="kv">
@@ -1311,7 +1319,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
-        <div v-if="panelShown('forces')" class="block">
+        <div v-if="panelActive('stage') && shown('sidebar.tiles')" class="block">
           <h2>Tile load · N (3x3, current frame)</h2>
           <div class="tiles">
             <div v-for="(v, t) in frameTiles" :key="t" class="tile">
@@ -1410,8 +1418,9 @@ onBeforeUnmount(() => {
           <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
             <label class="muted" title="Dots of the interpolated path between neighbouring keys; a drag snaps onto them (t)"><input type="checkbox" :checked="trail" @change="toggleTrail" /> Trail dots</label>
             <label class="muted" title="Four fixed projections at once (CCTV); read-only"><input type="checkbox" :checked="shown('stage.grid')" @change="toggleGrid" /> CCTV grid</label>
+            <label class="muted" title="Draw the moldable figurine points on the stage; drag a point to mold it (mirror-aware)"><input id="stage-figurine" name="stage-figurine" type="checkbox" :checked="figInStage" @change="toggleFigurineStage" /> Figurine points</label>
           </div>
-          <div class="muted" style="margin-top:8px">What the stage draws around the figure · both are read-only views, the pose is unchanged</div>
+          <div class="muted" style="margin-top:8px">What the stage draws around the figure · all are read-only views, the pose is unchanged</div>
         </div>
         <div v-if="panelShown('music')" class="block">
           <h2>Music · rehearsal</h2>

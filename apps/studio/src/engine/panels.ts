@@ -5,12 +5,10 @@ export type SidebarPanel = { id: string; label: string; icon: string; element: s
 
 export const SIDEBAR_PANELS = [
   { id: "body", label: "Body", icon: "◉", element: "sidebar.pose" },
-  { id: "figurine", label: "Figurine", icon: "✧", element: "sidebar.figurine" },
   { id: "key", label: "Key", icon: "◇", element: "sidebar.authoring" },
   { id: "ghost", label: "Ghost", icon: "◌", element: "sidebar.ghost" },
   { id: "stage", label: "Stage", icon: "▭", element: "sidebar.stage" },
   { id: "music", label: "Music", icon: "♫", element: "sidebar.music" },
-  { id: "forces", label: "Forces", icon: "▦", element: "sidebar.tiles" },
 ] as const satisfies readonly SidebarPanel[];
 
 export type SidebarPanelId = (typeof SIDEBAR_PANELS)[number]["id"];
@@ -18,9 +16,13 @@ export type SidebarPanelId = (typeof SIDEBAR_PANELS)[number]["id"];
 const STORE_KEY = "bf.panel";
 const store = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
 
+// Panels that were folded into a neighbour keep the user where they were.
+const MOVED: Record<string, SidebarPanelId> = { figurine: "body", forces: "stage" };
+
 export function loadPanel(s: Storage | null = store()): SidebarPanelId {
-  const saved = s?.getItem(STORE_KEY);
-  return SIDEBAR_PANELS.find((p) => p.id === saved)?.id ?? SIDEBAR_PANELS[0].id;
+  const saved = s?.getItem(STORE_KEY) ?? "";
+  const id = MOVED[saved] ?? saved;
+  return SIDEBAR_PANELS.find((p) => p.id === id)?.id ?? SIDEBAR_PANELS[0].id;
 }
 
 export function savePanel(id: SidebarPanelId, s: Storage | null = store()): void {

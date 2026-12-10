@@ -2198,3 +2198,22 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Live check of the banner: after reload it shows `Autosaved: 5 keys
   (CMU 85_05) · autosave paused` with the Figurine panel active, and Discard
   clears it. Console still only Vite's connect messages; `vue-tsc` clean.
+
+## 2026-12-10 — Figurine points draggable on the 3D stage; panels folded to five
+
+- The figurine overlay is now part of the stage: `stage.ts` draws named knobs
+  plus parent links, picks them before body joints, and drags in the camera
+  plane with the mm↔m conversion only at the seam. A 9 mm knob is unhittable
+  at track distance, so an invisible 26 mm sphere carries the pick and the
+  visible dot stays small. Commits go through `saveFigurine`, and a `bf:figurine`
+  event keeps the sidebar editor in sync.
+- Synthetic-pointer guards: `setPointerCapture` is try/catch on both the
+  figurine and orbit branches, because probe events carry no active pointer.
+- `mirrorName` only understood a trailing `.L`/`.R`, so Rigify's
+  `thigh.L.001` never matched `thigh.R.001` and stage drags broke symmetry.
+  It now swaps the side token wherever it sits in the name.
+- Evidence: bun check (mid-name twin, suffix twin, unpaired, no-side, and
+  `moldTo` mirroring L 0.15 → R −0.15), live drag at [535, 463] moved both
+  `thigh.L.001` (79 mm) and `thigh.R.001` (183 mm) to a symmetric pose,
+  `vue-tsc` clean. Sidebar panels are five (`body, key, ghost, stage, music`)
+  with `figurine → body` and `forces → stage` migrated on load.

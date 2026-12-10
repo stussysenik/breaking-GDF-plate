@@ -135,10 +135,15 @@ export function moveTo(fig: Figurine, name: string, pos: Vec3): Figurine | null 
   return replace(fig, name, { ...p, pos: [pos[0], pos[1], pos[2]] });
 }
 
-// The L/R twin of a point, when one exists: `upper_arm.L` <-> `upper_arm.R`.
+// The L/R twin of a point, when one exists: `upper_arm.L` <-> `upper_arm.R`,
+// and Rigify's `thigh.L.001` <-> `thigh.R.001` where the side sits mid-name.
 export function mirrorName(fig: Figurine, name: string): string | null {
-  const twin = name.endsWith(".L") ? `${name.slice(0, -2)}.R` : name.endsWith(".R") ? `${name.slice(0, -2)}.L` : null;
-  return twin && fig.points.some((p) => p.name === twin) ? twin : null;
+  const parts = name.split(".");
+  const side = parts.findIndex((s) => s === "L" || s === "R");
+  if (side < 0) return null;
+  parts[side] = parts[side] === "L" ? "R" : "L";
+  const twin = parts.join(".");
+  return twin !== name && fig.points.some((p) => p.name === twin) ? twin : null;
 }
 
 // Mold with symmetry kept: the twin lands at the mirrored spot, so a single
@@ -188,6 +193,9 @@ export function reparent(fig: Figurine, name: string, parent: string | null): Fi
 
 export function saveFigurine(fig: Figurine, s: Storage | null = store()): void {
   s?.setItem(STORE_KEY, JSON.stringify(fig));
+  // Same-tab localStorage writes fire no storage event; the stage overlay
+  // listens for this one so both surfaces always show the same figurine.
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("bf:figurine", { detail: fig }));
 }
 
 export function loadFigurine(s: Storage | null = store()): Figurine {

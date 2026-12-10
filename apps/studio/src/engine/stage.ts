@@ -18,6 +18,7 @@ import { pinDeltas } from "./pin";
 import { nearestDot, trailFrames, trailSpan, type Dot } from "./trails";
 import { jointContacts } from "./contacts";
 import { neutralFootprint } from "./footprint";
+import { loadFigurine, moldTo, saveFigurine, validate, type Figurine } from "./figurine";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; curves?: [number, CurveName][] };
@@ -92,6 +93,11 @@ export type Stage = {
   curveOf: (j: number) => CurveName | undefined;
   smoothSelected: () => string;
   plantSelected: () => string;
+  // Figurine overlay: the molded point tree drawn on the stage, edited by drag.
+  showFigurine: (on: boolean) => void;
+  isFigurineShown: () => boolean;
+  figurine: () => Figurine | null;
+  refreshFigurine: () => void;
   destroy: () => void;
 };
 
@@ -490,7 +496,10 @@ export function createStage(): Stage {
   const figure = new THREE.Group();
   const ghost = new THREE.Group();
   const marks = new THREE.Group();
-  scene.add(deck, marks, ghost, figure);
+  // The figurine point tree is its own overlay: it is authored independently of
+  // the solved 25-joint body and must never be swept up by figure rebuilds.
+  const figurineG = new THREE.Group();
+  scene.add(deck, marks, ghost, figure, figurineG);
 
   let bundle: Bundle | null = null;
   let rec: RecordItem | null = null;
@@ -518,6 +527,10 @@ export function createStage(): Stage {
   let tween = false;
   let working: number[][] | null = null;
   let clip: number[][] | null = null;
+  // Figurine overlay state: off by default, loaded from its store when shown.
+  let figOn = false;
+  let fig: Figurine | null = null;
+  let dragFig: string | null = null;
   let loopRange: [number, number] | null = null;
   // The user-set region (legacy `S.region`): Repeat prefers it over the loop
   // range, so a phrase can be repeated without re-keying its ends.
@@ -682,8 +695,30 @@ export function createStage(): Stage {
     }
     return -1;
   }
+  // Figurine knobs win over the body joints: they are small and deliberately
+  // placed on top of the body, so a hit there is always meant for them.
+  function pickFigurine(ev: PointerEvent): string | null {
+    if (!figOn) return null;
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((ev.clientX - r.left) / Math.max(1, r.width)) * 2 - 1, -((ev.clientY - r.top) / Math.max(1, r.height)) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    for (const hit of ray.intersectObjects(figurineG.children, true)) {
+      const n = hit.object.userData?.fig;
+      if (typeof n === "string") return n;
+    }
+    return null;
+  }
   function onPointerDown(ev: PointerEvent) {
     if (grid) return; // CCTV is read-only: nothing to drag when four views disagree on where a ray lands
+    const fname = pickFigurine(ev);
+    if (fname) {
+      dragFig = fname;
+      lastX = ev.clientX;
+      lastY = ev.clientY;
+      drawFigurine();
+      try { renderer.domElement.setPointerCapture(ev.pointerId); } catch { /* synthetic pointer: capture unavailable, drag still works */ }
+      return;
+    }
     const j = pickJoint(ev);
     downX = ev.clientX;
     downY = ev.clientY;
@@ -692,7 +727,7 @@ export function createStage(): Stage {
       // and a guarded press (playing, no record, non-left) still orbits; a
       // short pointer-up turns it into a click selection instead.
       orb = { x: ev.clientX, y: ev.clientY, pan: ev.shiftKey || ev.button === 2 };
-      renderer.domElement.setPointerCapture(ev.pointerId);
+      try { renderer.domElement.setPointerCapture(ev.pointerId); } catch { /* synthetic pointer: capture unavailable, orbit still works */ }
       return;
     }
     // A grab keeps a multi-selection; a joint outside it becomes the selection.
@@ -720,6 +755,33 @@ export function createStage(): Stage {
     renderer.domElement.setPointerCapture(ev.pointerId);
   }
   function onPointerMove(ev: PointerEvent) {
+    if (dragFig) {
+      const p = fig?.points.find((q) => q.name === dragFig);
+      if (!p) return;
+      const at = new THREE.Vector3(p.pos[0] * 1000, p.pos[1] * 1000, p.pos[2] * 1000);
+      const h = Math.max(1, renderer.domElement.clientHeight);
+      const dist = camera.position.distanceTo(at);
+      const wpp = (2 * Math.tan((camera.fov * Math.PI) / 360) * dist) / h;
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      const dx = (ev.clientX - lastX) * wpp;
+      const dy = -(ev.clientY - lastY) * wpp;
+      lastX = ev.clientX;
+      lastY = ev.clientY;
+      // Stage is mm, the figurine stores meters: convert only at this seam.
+      const pos: [number, number, number] = [
+        p.pos[0] + (right.x * dx + up.x * dy) / 1000,
+        p.pos[1] + (right.y * dx + up.y * dy) / 1000,
+        p.pos[2] + (right.z * dx + up.z * dy) / 1000,
+      ];
+      const next = moldTo(fig!, dragFig, pos, true);
+      if (next && validate(next).ok) {
+        fig = next;
+        drawFigurine();
+        render();
+      }
+      return;
+    }
     if (orb && dragJ < 0) {
       const dx = ev.clientX - orb.x, dy = ev.clientY - orb.y;
       orb.x = ev.clientX;
@@ -791,6 +853,16 @@ export function createStage(): Stage {
     render();
   }
   function onPointerUp(ev: PointerEvent) {
+    if (dragFig) {
+      // Commit once per gesture: the store write is the save, the moves were
+      // only previews that passed validation.
+      if (fig) saveFigurine(fig);
+      dragFig = null;
+      drawFigurine();
+      render();
+      if (renderer.domElement.hasPointerCapture(ev.pointerId)) renderer.domElement.releasePointerCapture(ev.pointerId);
+      return;
+    }
     if (orb) {
       orb = null;
       // Legacy click: with the pointer barely moved, select what is under it;
@@ -899,6 +971,42 @@ export function createStage(): Stage {
     });
     g.clear();
   }
+  // Small knobs plus the parent links: the tree reads as a skeleton, and each
+  // knob carries its name for the pick pass.
+  function drawFigurine() {
+    clearFigure(figurineG);
+    if (!figOn || !fig) return;
+    const mat = new THREE.MeshStandardMaterial({ color: 0x8a5cf6, roughness: 0.5 });
+    // A 9mm knob is a few pixels at track distance, unhittable with a mouse:
+    // an invisible wider sphere carries the pick, the visible dot stays small.
+    const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+    const at = new Map(fig.points.map((p) => [p.name, p]));
+    const segs: THREE.Vector3[] = [];
+    for (const p of fig.points) {
+      const par = p.parent ? at.get(p.parent) : null;
+      if (par) segs.push(new THREE.Vector3(par.pos[0] * 1000, par.pos[1] * 1000, par.pos[2] * 1000), new THREE.Vector3(p.pos[0] * 1000, p.pos[1] * 1000, p.pos[2] * 1000));
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(9, 8, 6), mat);
+      dot.position.set(p.pos[0] * 1000, p.pos[1] * 1000, p.pos[2] * 1000);
+      if (p.name === dragFig) dot.scale.setScalar(1.8);
+      figurineG.add(dot);
+      const hit = new THREE.Mesh(new THREE.SphereGeometry(26, 6, 4), hitMat);
+      hit.position.copy(dot.position);
+      hit.userData.fig = p.name;
+      figurineG.add(hit);
+    }
+    figurineG.add(new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints(segs),
+      new THREE.LineBasicMaterial({ color: 0x8a5cf6, transparent: true, opacity: 0.35 }),
+    ));
+  }
+  // The sidebar editor writes the same store; a save there is a redraw here.
+  function onFigurineStore(ev: Event) {
+    if (!figOn) return;
+    const detail = (ev as CustomEvent).detail;
+    fig = detail && typeof detail === "object" ? (detail as Figurine) : loadFigurine();
+    drawFigurine();
+    render();
+  }
   function show() {
     clearFigure(figure);
     drawFigure(figure, working ?? recordPose(frame), 0x1b1c1e, 1);
@@ -1005,6 +1113,7 @@ export function createStage(): Stage {
       // Legacy: right-drag pans, so the context menu must not interrupt it.
       renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault());
       window.addEventListener("resize", resize);
+      window.addEventListener("bf:figurine", onFigurineStore);
     },
     setRig(r) {
       jointNames = r.joints;
@@ -1337,9 +1446,24 @@ export function createStage(): Stage {
       show();
       return `planted ${r.runs} contact run${r.runs === 1 ? "" : "s"} · ${r.keyDeltas.length} keys`;
     },
+    showFigurine: (on) => {
+      figOn = on;
+      if (on) fig = loadFigurine();
+      drawFigurine();
+      render();
+    },
+    isFigurineShown: () => figOn,
+    figurine: () => fig,
+    refreshFigurine: () => {
+      if (!figOn) return;
+      fig = loadFigurine();
+      drawFigurine();
+      render();
+    },
     destroy() {
       this.pause();
       window.removeEventListener("resize", resize);
+      window.removeEventListener("bf:figurine", onFigurineStore);
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
