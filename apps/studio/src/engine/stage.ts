@@ -19,6 +19,7 @@ import { nearestDot, trailFrames, trailSpan, type Dot } from "./trails";
 import { jointContacts } from "./contacts";
 import { neutralFootprint } from "./footprint";
 import { loadFigurine, moldTo, saveFigurine, validate, type Figurine } from "./figurine";
+import { comTrack, flowTracks, leadAt, leadRuns, limbOf, type AnalyticsLayers, type FlowTrack, type LeadRun } from "./analytics";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; curves?: [number, CurveName][] };
@@ -98,6 +99,9 @@ export type Stage = {
   isFigurineShown: () => boolean;
   figurine: () => Figurine | null;
   refreshFigurine: () => void;
+  // Analytics overlays: read-only layers over the record's own motion.
+  setAnalytics: (v: Partial<AnalyticsLayers>) => void;
+  analytics: () => AnalyticsLayers;
   destroy: () => void;
 };
 
@@ -499,7 +503,11 @@ export function createStage(): Stage {
   // The figurine point tree is its own overlay: it is authored independently of
   // the solved 25-joint body and must never be swept up by figure rebuilds.
   const figurineG = new THREE.Group();
-  scene.add(deck, marks, ghost, figure, figurineG);
+  // Analytics splits in two: trails change only with the record or a toggle,
+  // markers move every frame, so playback never rebuilds a 4000-point buffer.
+  const anaG = new THREE.Group();
+  const anaM = new THREE.Group();
+  scene.add(deck, marks, ghost, figure, figurineG, anaG, anaM);
 
   let bundle: Bundle | null = null;
   let rec: RecordItem | null = null;
@@ -545,6 +553,9 @@ export function createStage(): Stage {
   // for the selected (or dragged) joints, so the next key is trackable in 3D.
   let trail = true;
   let showOrig = false;
+  // Analytics: record-level tracks computed once per record, then drawn.
+  let ana: AnalyticsLayers = { com: false, lead: false, flow: false };
+  let anaData: { key: RecordItem | null; com: number[][]; flow: FlowTrack[]; runs: LeadRun[] } = { key: null, com: [], flow: [], runs: [] };
   function ghostRecord(): RecordItem | null {
     if (!ghostId || !bundle) return null;
     const g = bundle.records.find((r) => r.id === ghostId);
@@ -961,9 +972,71 @@ export function createStage(): Stage {
       lines([[[x - 45, y, 6], [x, y + 45, 6]], [[x, y + 45, 6], [x + 45, y, 6]], [[x + 45, y, 6], [x, y - 45, 6]], [[x, y - 45, 6], [x - 45, y, 6]], [[x, y, 0], [x, y, 70]], ...tie], dcopMat);
     }
   }
+  const FLOW_COLOR: Record<string, number> = { "arm.L": 0x0f62fe, "arm.R": 0xda1e28, "leg.L": 0x0a7f5a, "leg.R": 0xd97706 };
+  function anaLine(g: THREE.Group, pts: number[][], color: number, opacity: number, over = false) {
+    if (pts.length < 2) return;
+    const geo = new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity, depthTest: !over }));
+    if (over) line.renderOrder = 999;
+    g.add(line);
+  }
+  function anaDot(g: THREE.Group, p: number[], color: number, r: number, over = false) {
+    const mat = new THREE.MeshBasicMaterial({ color, depthTest: !over });
+    const d = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), mat);
+    d.position.set(p[0], p[1], p[2]);
+    if (over) d.renderOrder = 999;
+    g.add(d);
+  }
+  // Tracks describe the record as captured: editing keys must not rewrite the
+  // dataset's own story, so they are read from `rec`, never from `working`.
+  function refreshAnalytics() {
+    const k = rec?.keypoints as number[][][] | undefined;
+    if (!rec || !k?.length || !jointNames.length) {
+      anaData = { key: rec, com: [], flow: [], runs: [] };
+      drawAnaStatic();
+      return;
+    }
+    const fps = rec.fps ?? 60;
+    anaData = { key: rec, com: comTrack(k, massFrac), flow: flowTracks(k, jointNames), runs: leadRuns(k, jointNames, fps) };
+    drawAnaStatic();
+  }
+  function drawAnaStatic() {
+    clearGroup(anaG);
+    if (ana.com) anaLine(anaG, anaData.com, 0x0f62fe, 0.4);
+    if (ana.flow) for (const ft of anaData.flow) anaLine(anaG, ft.track, FLOW_COLOR[ft.limb] ?? 0x777777, 0.3);
+  }
+  function drawAnaMarks() {
+    clearGroup(anaM);
+    const k = rec?.keypoints as number[][][] | undefined;
+    if (!rec || !k?.length || (!ana.com && !ana.lead && !ana.flow)) return;
+    const f = Math.max(0, Math.min(k.length - 1, Math.round(frame)));
+    const pose = working ?? recordPose(f) ?? k[f];
+    if (ana.com && anaData.com.length) {
+      const c = anaData.com[f] ?? anaData.com[0];
+      anaDot(anaM, c, 0x0f62fe, 15);
+      anaLine(anaM, [[c[0], c[1], 0], c], 0x0f62fe, 0.25);
+    }
+    if (ana.lead && pose && jointNames.length) {
+      const run = anaData.runs.find((r) => f >= r.from && f <= r.to);
+      const limb = run?.limb ?? leadAt(k, jointNames, f, rec.fps ?? 60);
+      jointNames.forEach((j, i) => {
+        if (limbOf(j) !== limb || !pose[i]) return;
+        anaDot(anaM, pose[i], 0xda1e28, 15, true);
+      });
+      for (const bone of skeleton) {
+        if (!pose[bone.a] || !pose[bone.b]) continue;
+        if (limbOf(jointNames[bone.a] ?? "") !== limb || limbOf(jointNames[bone.b] ?? "") !== limb) continue;
+        anaLine(anaM, [pose[bone.a], pose[bone.b]], 0xda1e28, 1, true);
+      }
+    }
+    if (ana.flow) for (const ft of anaData.flow) {
+      const p = ft.track[f];
+      if (p) anaDot(anaM, p, FLOW_COLOR[ft.limb] ?? 0x777777, 8);
+    }
+  }
   // The figure is rebuilt on every frame change, so the old tree's GPU buffers
   // are released before it is dropped; otherwise every past pose stays resident.
-  function clearFigure(g: THREE.Group) {
+  function clearGroup(g: THREE.Group) {
     g.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();
@@ -974,7 +1047,7 @@ export function createStage(): Stage {
   // Small knobs plus the parent links: the tree reads as a skeleton, and each
   // knob carries its name for the pick pass.
   function drawFigurine() {
-    clearFigure(figurineG);
+    clearGroup(figurineG);
     if (!figOn || !fig) return;
     const mat = new THREE.MeshStandardMaterial({ color: 0x8a5cf6, roughness: 0.5 });
     // A 9mm knob is a few pixels at track distance, unhittable with a mouse:
@@ -1008,7 +1081,7 @@ export function createStage(): Stage {
     render();
   }
   function show() {
-    clearFigure(figure);
+    clearGroup(figure);
     drawFigure(figure, working ?? recordPose(frame), 0x1b1c1e, 1);
     if (selection.targets.length) figure.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -1017,7 +1090,7 @@ export function createStage(): Stage {
     // Ghosts are the neighbouring keyframes, not a motion trail: two faint
     // copies show where the pose comes from and goes to, and nothing when no
     // key is set (the moving figure is the motion).
-    clearFigure(ghost);
+    clearGroup(ghost);
     for (const k of ghostKeys(keys.keys(), frame)) {
       const p = keys.get(k);
       if (p) drawFigure(ghost, p, 0x0f62fe, 0.12);
@@ -1050,6 +1123,7 @@ export function createStage(): Stage {
       ghost.add(new THREE.Points(geo, mat));
     }
     drawOverlay();
+    drawAnaMarks();
     render();
   }
   function getTotal() { return totalOverride ?? (rec?.keypoints as unknown[] | undefined)?.length ?? rec?.frames ?? 0; }
@@ -1121,9 +1195,10 @@ export function createStage(): Stage {
       skeleton = buildSkeleton(r);
       rigBaseMm = r.base_height_mm ?? 0;
       refreshScale();
+      refreshAnalytics();
       show();
     },
-    load(b, id) { bundle = b; rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null; frame = 0; last = 0; totalOverride = null; keys.clear(); curves.clear(); refreshScale(); drawDeck(); refreshWorking(); if (working) keys.set(0, clonePose(working)); show(); },
+    load(b, id) { bundle = b; rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null; frame = 0; last = 0; totalOverride = null; keys.clear(); curves.clear(); refreshScale(); drawDeck(); refreshWorking(); if (working) keys.set(0, clonePose(working)); refreshAnalytics(); show(); },
     setFrame(i) { frame = Math.max(0, Math.min(Math.max(0, getTotal() - 1), i)); refreshWorking(); show(); },
     play() { if (playing || getTotal() < 2) return; stopAt = null; playing = true; last = 0; raf = requestAnimationFrame(tick); },
     pause: stopPlaying,
@@ -1460,6 +1535,12 @@ export function createStage(): Stage {
       drawFigurine();
       render();
     },
+    setAnalytics: (v) => {
+      ana = { ...ana, ...v };
+      drawAnaStatic();
+      show();
+    },
+    analytics: () => ({ ...ana }),
     destroy() {
       this.pause();
       window.removeEventListener("resize", resize);

@@ -47,6 +47,7 @@ import JobStrip from "./components/JobStrip.vue";
 import { ui } from "./engine/ui";
 import { jobs } from "./engine/jobStatus";
 import { loadPanel, savePanel, SIDEBAR_PANELS, type SidebarPanelId } from "./engine/panels";
+import { leadRuns, loadLayers, saveLayers, type AnalyticsLayers } from "./engine/analytics";
 import type { UiElement } from "./engine/uiRegistry";
 import FrameMarkers from "./components/FrameMarkers.vue";
 import MuReqChart from "./components/MuReqChart.vue";
@@ -653,6 +654,25 @@ function toggleFigurineStage() {
   figInStage.value = !figInStage.value;
   stage.showFigurine(figInStage.value);
 }
+// Analytics overlays: a persisted toggle list over the record's own motion.
+const ANA_ITEMS: { id: keyof AnalyticsLayers; label: string; hint: string }[] = [
+  { id: "com", label: "COM trail", hint: "Mass-weighted centre of mass across the record, with its deck shadow (blue)" },
+  { id: "lead", label: "Leading limb", hint: "The limb carrying the most speed at this frame (red)" },
+  { id: "flow", label: "Limb flow", hint: "Each limb's centroid path: arm.L blue · arm.R red · leg.L green · leg.R amber" },
+];
+const ana = ref<AnalyticsLayers>(loadLayers());
+watch(ana, (v) => { saveLayers(v); stage.setAnalytics(v); }, { deep: true });
+function setAna(id: keyof AnalyticsLayers, on: boolean) {
+  ana.value = { ...ana.value, [id]: on };
+}
+const leadSummary = computed(() => {
+  const k = selected.value?.keypoints as number[][][] | undefined;
+  if (!k?.length || !rig.value?.joints.length) return "no motion data";
+  const runs = leadRuns(k, rig.value.joints, selected.value?.fps ?? 60);
+  if (!runs.length) return "no motion data";
+  const shown = runs.slice(0, 4).map((r) => `${r.limb} ${r.from}–${r.to}`);
+  return shown.join(" · ") + (runs.length > 4 ? ` · +${runs.length - 4}` : "");
+});
 function setGhostMove(id: string) {
   ghostId.value = id;
   stage.setGhostMove(id || null);
@@ -1056,6 +1076,7 @@ onMounted(async () => {
   document.documentElement.dataset.theme = theme.value;
   if (stageEl.value) {
     stage.mount(stageEl.value);
+    stage.setAnalytics(ana.value);
   }
   // A deep link wins over the default view before anything renders.
   applyHash();
@@ -1420,6 +1441,14 @@ onBeforeUnmount(() => {
             <label class="muted" title="Four fixed projections at once (CCTV); read-only"><input type="checkbox" :checked="shown('stage.grid')" @change="toggleGrid" /> CCTV grid</label>
             <label class="muted" title="Draw the moldable figurine points on the stage; drag a point to mold it (mirror-aware)"><input id="stage-figurine" name="stage-figurine" type="checkbox" :checked="figInStage" @change="toggleFigurineStage" /> Figurine points</label>
           </div>
+          <div class="muted" style="margin-top:10px">Analytics layers · read-only views of the record's motion</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 12px;margin-top:4px">
+            <label v-for="a in ANA_ITEMS" :key="a.id" class="muted" :title="a.hint" style="display:flex;gap:6px;align-items:center">
+              <input type="checkbox" :checked="ana[a.id]" @change="setAna(a.id, ($event.target as HTMLInputElement).checked)" />
+              <span>{{ a.label }}</span>
+            </label>
+          </div>
+          <div class="muted" style="margin-top:6px">Lead sequence · <span class="tabular">{{ leadSummary }}</span></div>
           <div class="muted" style="margin-top:8px">What the stage draws around the figure · all are read-only views, the pose is unchanged</div>
         </div>
         <div v-if="panelShown('music')" class="block">
