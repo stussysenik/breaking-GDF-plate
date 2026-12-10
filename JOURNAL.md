@@ -2473,3 +2473,18 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   0.05, overlays 0.02 OKLab).
 - Evidence: `bun apps/studio/scripts/palette.check.ts` 78/78; `vue-tsc`
   exit 0; live browser check on light and dark for Tide and Floor.
+
+## 2026-12-10 — Source video comparison pane beside the stage
+
+- The original clip sits beside the stage as a comparison aid: a local file
+  loaded into an object URL, session-only like the music track, never part of
+  the export. Replacing or clearing revokes the old URL.
+- The stage stays the master clock. Sync maps `frame / fps` onto the video's
+  `currentTime`, snaps when paused, and pauses past the clip's end instead of
+  restart-looping.
+- Layout is a `.stage-row.has-video` grid (1.6fr / 1fr) stacking under 980px;
+  the stage resizes after the pane mounts so the canvas never keeps a stale
+  size.
+- Evidence: `vue-tsc` exit 0; live check on page 20 proved paused snap
+  (frame 0 → t 0) and playing follow (frame 73 → t 0.67, pause frame 81 →
+  t 0.69).

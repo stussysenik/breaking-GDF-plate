@@ -567,6 +567,56 @@ function musicTracks(): MediaStreamTrack[] {
   if (m.ctx.state === "suspended") void m.ctx.resume();
   return m.dest!.stream.getAudioTracks();
 }
+
+// The source video is a comparison aid, session-only like the music track:
+// an object URL over a local file, never part of the export.
+const videoEl = ref<HTMLVideoElement | null>(null);
+const videoUrl = ref("");
+const videoName = ref("");
+const videoOn = ref(true);
+const videoSyncOn = ref(true);
+function loadVideo(f: File) {
+  clearVideo();
+  videoUrl.value = URL.createObjectURL(f);
+  videoName.value = f.name;
+  videoOn.value = true;
+}
+function clearVideo() {
+  videoEl.value?.pause();
+  const old = videoUrl.value;
+  videoUrl.value = "";
+  videoName.value = "";
+  videoOn.value = false;
+  // The element still holds the URL until Vue patches src away.
+  if (old) void nextTick(() => URL.revokeObjectURL(old));
+}
+function onVideoInput(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const f = input.files?.[0];
+  input.value = "";
+  if (f) loadVideo(f);
+}
+// The stage is the master clock, like musicSync: playback drives the clip and
+// a paused scrub still moves it to the playhead's second.
+function videoFollow() {
+  const el = videoEl.value;
+  if (!el || !videoSyncOn.value || !videoOn.value) return;
+  const want = Math.max(0, frame.value / (selected.value?.fps ?? 30));
+  const dur = Number.isFinite(el.duration) ? el.duration : Infinity;
+  if (!playing.value) {
+    if (!el.paused) el.pause();
+    const t = Math.min(want, dur);
+    if (Math.abs(el.currentTime - t) > 0.1) el.currentTime = t;
+    return;
+  }
+  // Past the clip's end there is nothing to play; pausing beats a restart loop.
+  if (want > dur) { if (!el.paused) el.pause(); return; }
+  if (el.paused) { el.currentTime = want; void el.play().catch(() => {}); }
+  else if (Math.abs(el.currentTime - want) > 0.25) el.currentTime = want;
+}
+// The stage sizes its canvas from the host box; the video pane changes it.
+watch([videoOn, videoUrl], async () => { await nextTick(); stage.resize(); });
+
 // One pass of the region as WebM: the canvas is captured at the record's own
 // fps while the stage plays lo→hi once, so the clip is exactly what the
 // viewport showed. The button is the only entry point; a drag would capture
@@ -683,6 +733,10 @@ async function handleFile(f: File) {
   const r = intake(f.name, isTextIntake(f.name) ? await f.text() : undefined, f.size);
   importMeta.value = fileMeta(r, f);
   importNote.value = r.note;
+  if (r.kind === "2d-video") {
+    loadVideo(f);
+    importNote.value = `${r.note} "${f.name}" is open beside the stage for comparison.`;
+  }
   if (r.sketch) {
     const n = stage.importKeys(r.sketch.keys);
     keyframes.value = stage.keyframes();
@@ -1326,6 +1380,7 @@ onMounted(async () => {
     poseNow.value = stage.pose()?.map((q) => q.slice()) ?? null;
     locked.value = stage.lockedJoints();
     musicSync();
+    videoFollow();
     autosaveTick();
   }, 100);
   const saved = restoreSketch();
@@ -1409,6 +1464,7 @@ onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKey);
   window.removeEventListener("hashchange", applyHash);
   window.clearInterval(poll);
+  if (videoUrl.value) URL.revokeObjectURL(videoUrl.value);
   stage.destroy();
   actor.stop();
 });
@@ -1449,7 +1505,16 @@ onBeforeUnmount(() => {
           <h2>Studio · Upward-Facing Groove / Keyframe Authoring</h2>
           <span class="muted">human-proportioned figure · onion-skin ghost · 3x3 force deck</span>
         </div>
-        <div ref="stageEl" class="stage-box"></div>
+        <div class="stage-row" :class="{ 'has-video': videoUrl && videoOn }">
+          <div ref="stageEl" class="stage-box"></div>
+          <div v-if="videoUrl && videoOn" class="video-box">
+            <div class="video-head">
+              <span class="name muted" :title="videoName">{{ videoName }}</span>
+              <button class="cmd" aria-label="close the source video" @click="clearVideo">×</button>
+            </div>
+            <video ref="videoEl" :src="videoUrl" controls muted playsinline preload="metadata" />
+          </div>
+        </div>
         <div v-if="rigErr" class="err">Rig contract unavailable: {{ rigErr }} (figure draws joints without bones)</div>
         <div class="transport">
           <template v-if="shown('timeline.transport')">
@@ -1654,6 +1719,13 @@ onBeforeUnmount(() => {
             <label class="muted" title="Blue ghost of the next key pose and the peels ahead of the playhead"><input type="checkbox" :checked="shown('stage.ghostNext')" @change="toggleGhost('next')" /> Ghost · end</label>
             <label class="muted" title="Four projections at once; each pane drags, zooms and can be reassigned"><input type="checkbox" :checked="shown('stage.grid')" @change="toggleGrid" /> CCTV grid</label>
             <label class="muted" title="Draw the moldable figurine points on the stage; drag a point to mold it (mirror-aware)"><input id="stage-figurine" name="stage-figurine" type="checkbox" :checked="figInStage" @change="toggleFigurineStage" /> Figurine points</label>
+            <label class="muted" style="cursor:pointer" title="Load a local source video; it stays on this machine and is never exported">
+              <input type="file" accept="video/*" style="display:none" @change="onVideoInput" /> Load video
+            </label>
+            <template v-if="videoUrl">
+              <label class="muted" title="Show the source video beside the stage"><input type="checkbox" :checked="videoOn" @change="videoOn = ($event.target as HTMLInputElement).checked" /> Source video</label>
+              <label class="muted" title="The stage is the master clock; the video follows the playhead"><input type="checkbox" :checked="videoSyncOn" @change="videoSyncOn = ($event.target as HTMLInputElement).checked" /> Sync video</label>
+            </template>
           </div>
           <div v-if="shown('stage.grid')" style="margin-top:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:6px 12px">
             <div v-for="(v, i) in cctvViews" :key="i" class="muted" style="display:flex;gap:6px;align-items:center">
