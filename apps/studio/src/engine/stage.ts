@@ -11,6 +11,8 @@ import { cameraFor, VIEW_PRESETS, type ViewName } from "./views";
 import { tweenPose, type CurveName } from "./easing";
 import { ikPlan, ikSolve } from "./ik";
 import { createSmplx, type BodyModelId } from "./smplx";
+import { smplxOf, type BodyRigId } from "./body";
+import { createRigify } from "./rigify";
 import { mirrorDeltas } from "./symmetry";
 import { canPose, chainDeltas, depthDelta } from "./drag";
 import { camFrom, camPosition, orbit, pan, zoom, type Cam } from "./camera";
@@ -49,9 +51,10 @@ export type Stage = {
   // Every drawn colour, per element; a partial update keeps the rest.
   setColors: (p: Partial<StagePalette>) => void;
   colors: () => StagePalette;
-  // Dancer body: the SMPL-X template variant worn by the joint rig.
-  setBodyModel: (id: BodyModelId) => void;
-  bodyModel: () => BodyModelId;
+  // Dancer surface: joint points, the anatomical skeleton, the basic rigify
+  // rig, or one of the SMPL-X templates.
+  setBodyRig: (id: BodyRigId) => void;
+  bodyRig: () => BodyRigId;
   getFrame: () => number;
   getTotal: () => number;
   isPlaying: () => boolean;
@@ -696,10 +699,14 @@ export function createStage(): Stage {
   // SMPL-X is Y-up; the stage is Z-up-mm. toSmplx maps stage (x,y,z) to
   // (x, z, -y), so its inverse is +90deg about X: (x, y, z) -> (x, -z, y).
   bodyG.rotation.x = Math.PI / 2;
+  let bodyRig: BodyRigId = "skeleton";
   let bodyModel: BodyModelId = "neutral";
   let body = createSmplx(C.skin, 1, bodyModel);
   bodyG.add(body.mesh);
-  scene.add(deck, marks, ghost, figure, figurineG, anaG, anaM, laserG, gimbalG, bodyG);
+  // Basic rig: the same pose as a plain bone-and-point skeleton.
+  const rigify = createRigify(C.body, C.skin);
+  rigify.group.visible = false;
+  scene.add(deck, marks, ghost, figure, figurineG, anaG, anaM, laserG, gimbalG, bodyG, rigify.group);
 
   let bundle: Bundle | null = null;
   let rec: RecordItem | null = null;
@@ -779,24 +786,31 @@ export function createStage(): Stage {
     palette = { ...palette, ...p };
     for (const k of Object.keys(C) as (keyof StagePalette)[]) C[k] = hexToNum(palette[k]);
     (body.mesh.material as THREE.MeshStandardMaterial).color.setHex(C.skin);
+    rigify.setColor(C.body);
+    rigify.setSkin(C.skin);
     drawDeck();
     drawFigurine();
     refreshAnalytics();
     show();
   }
 
-  // The model is a template swap, not a rebuild: same bones, same skin
+  // The SMPL-X model is a template swap, not a rebuild: same bones, same skin
   // indices, so only the geometry and the rest shape change.
-  function setBodyModel(id: BodyModelId) {
-    if (id === bodyModel) return;
-    bodyModel = id;
-    bodyG.remove(body.mesh);
-    body.mesh.geometry.dispose();
-    (body.mesh.material as THREE.Material).dispose();
-    body = createSmplx(C.skin, 1, id);
-    bodyG.add(body.mesh);
-    const pose = working ?? recordPose(frame);
-    if (pose && jointNames.length) body.setPose(pose, jointNames);
+  function setBodyRig(id: BodyRigId) {
+    bodyRig = id;
+    const model = smplxOf(id);
+    bodyG.visible = model !== null;
+    rigify.group.visible = id === "skeleton" || id === "rigify";
+    rigify.setMuscles(id === "rigify");
+    if (model && model !== bodyModel) {
+      bodyModel = model;
+      bodyG.remove(body.mesh);
+      body.mesh.geometry.dispose();
+      (body.mesh.material as THREE.Material).dispose();
+      body = createSmplx(C.skin, 1, model);
+      bodyG.add(body.mesh);
+    }
+    show();
   }
 
   function drawDeck() {
@@ -895,9 +909,9 @@ export function createStage(): Stage {
   function drawFigure(target: THREE.Group, pose: number[][] | null, color: number, opacity = 1) {
     if (!pose) return;
     const g = buildFigure(pose, skeleton, jointNames, bodyScale, color, opacity, target === figure);
-    // The main figure is the pick rig under the SMPL-X body: keep only the
-    // joint knobs, which carry userData.j, so the body is the only visible
-    // surface while every joint stays grabbable.
+    // The main figure is the pick rig under every other surface: keep only the
+    // joint knobs, which carry userData.j, so the chosen rig is the visible
+    // body while every joint stays grabbable.
     if (target === figure) g.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh && typeof m.userData?.j !== "number") m.visible = false;
@@ -1443,7 +1457,10 @@ export function createStage(): Stage {
     clearGroup(figure);
     const pose = working ?? recordPose(frame);
     drawFigure(figure, pose, C.body, 1);
-    if (pose && jointNames.length) body.setPose(pose, jointNames);
+    if (pose && jointNames.length) {
+      body.setPose(pose, jointNames);
+      if (bodyRig === "rigify") rigify.setPose(pose, jointNames);
+    }
     if (selection.targets.length) figure.traverse((o) => {
       const m = o as THREE.Mesh;
       if (typeof m.userData?.j === "number" && selection.targets.includes(m.userData.j) && m.material instanceof THREE.MeshStandardMaterial) m.material.color.setHex(C.select);
@@ -1632,8 +1649,8 @@ export function createStage(): Stage {
     },
     setColors: setPalette,
     colors: () => ({ ...palette }),
-    setBodyModel,
-    bodyModel: () => bodyModel,
+    setBodyRig,
+    bodyRig: () => bodyRig,
     getFrame: () => frame,
     getTotal,
     isPlaying: () => playing,

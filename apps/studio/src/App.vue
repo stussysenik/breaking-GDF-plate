@@ -15,7 +15,7 @@ import { copyPose, pastePose, type PoseClip } from "./engine/clipboard";
 import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/workspace";
 import { VIEWS, VIEW_PRESETS, type StudioViewId, type ViewName } from "./engine/views";
 import { PALETTE_GROUPS, PALETTE_PRESETS, STAGE_BG, findPreset, hasPalette, loadPalette, savePalette, solvePreset, type PalettePreset, type StagePalette } from "./engine/palette";
-import { BODY_MODELS, type BodyModelId } from "./engine/smplx";
+import { BODY_RIGS, type BodyRigId } from "./engine/body";
 import { routeFromHash, viewPreset } from "./engine/routing";
 import { keyPath, plotScale, plotX, plotY } from "./engine/curvePlot";
 import { bakeKeys } from "./engine/bake";
@@ -140,12 +140,15 @@ const stage = createStage();
 const palette = ref<StagePalette>(hasPalette() ? loadPalette() : solvePreset(PALETTE_PRESETS[0], STAGE_BG.light));
 // Dancer body template: a setting, not a document fact, so it persists on this
 // machine the same way the palette does.
-const BODY_KEY = "bf.bodyModel";
-const savedBody = localStorage.getItem(BODY_KEY) as BodyModelId | null;
-const bodyModel = ref<BodyModelId>(BODY_MODELS.some((m) => m.id === savedBody) ? savedBody! : "neutral");
-watch(bodyModel, (id) => {
+const BODY_KEY = "bf.bodyRig";
+// The old setting stored a bare SMPL-X model id; carry it over as its rig id
+// so a saved choice survives the rename.
+const LEGACY: Record<string, BodyRigId> = { neutral: "smplx-neutral", female: "smplx-female", male: "smplx-male" };
+const savedRig = localStorage.getItem(BODY_KEY) ?? LEGACY[localStorage.getItem("bf.bodyModel") ?? ""] ?? null;
+const bodyRig = ref<BodyRigId>(BODY_RIGS.some((r) => r.id === savedRig) ? (savedRig as BodyRigId) : "skeleton");
+watch(bodyRig, (id) => {
   localStorage.setItem(BODY_KEY, id);
-  stage.setBodyModel(id);
+  stage.setBodyRig(id);
 });
 // The stage canvas is transparent over the page, so the palette solves against
 // the page background: white in light, black in dark.
@@ -1401,7 +1404,7 @@ onMounted(async () => {
     stage.setAnalytics(ana.value);
     stage.setLaserDensity(laserId.value);
     stage.setColors(palette.value);
-    stage.setBodyModel(bodyModel.value);
+    stage.setBodyRig(bodyRig.value);
     stage.setDeckVisible(ui.visible("stage.deck"));
     camAngles.value = stage.cameraAngles();
     window.addEventListener("bf:camera", onCam);
@@ -1789,9 +1792,9 @@ onBeforeUnmount(() => {
         <div v-if="panelShown('stage')" class="block">
           <h2>Stage display</h2>
           <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-            <label class="muted" title="Dancer body template: same skeleton, different SMPL-X shape">Body
-              <select id="body-model" name="body-model" :value="bodyModel" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="bodyModel = ($event.target as HTMLSelectElement).value as BodyModelId">
-                <option v-for="m in BODY_MODELS" :key="m.id" :value="m.id">{{ m.label }}</option>
+            <label class="muted" title="Dancer surface: joint points, the anatomical skeleton, the muscular rigify rig, or a SMPL-X template">Body
+              <select id="body-rig" name="body-rig" :value="bodyRig" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="bodyRig = ($event.target as HTMLSelectElement).value as BodyRigId">
+                <option v-for="m in BODY_RIGS" :key="m.id" :value="m.id">{{ m.label }}</option>
               </select>
             </label>
             <label class="muted" title="Dots of the interpolated path between neighbouring keys; a drag snaps onto them (t)"><input type="checkbox" :checked="trail" @change="toggleTrail" /> Trail dots</label>

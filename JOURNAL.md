@@ -2612,3 +2612,27 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   7/7, `library.check.ts` 46/46, `palette.check.ts` 90/90, `vue-tsc --noEmit`
   exit 0; the live page switches neutral→female (height 1721→1659 mm) with a
   clean console.
+
+## 2026-12-11 — Body surface picker and the rigify mannequin
+
+- The `Body` setting is now a surface picker, not a SMPL-X template choice:
+  Points, Skeleton, Rigify, or one of the three SMPL-X meshes. It persists at
+  `bf.bodyRig` and migrates a saved `bf.bodyModel` value on read.
+- `rigify.ts` poses the local Blender metarig's humanoid chain from the
+  solver's 25 joints. Each solver segment is tiled by the bones that share it
+  in the rig's rest proportions, twist bones (`.001`) are folded into their
+  parent, and hand/toe leaves continue past the last joint by the rig length.
+  The first version used only each kept bone's own span, so every limb was
+  half length and the figure came out stunted with a floating head.
+- Two layers over the same pose: the anatomical skeleton (bone lines, joint
+  dots, skull) and the athletic mannequin (tapered limbs, joint spheres,
+  ribcage, pelvis, head). Every volume is centred on its bone; off-axis muscle
+  bellies were dropped because a bone frame has no roll control, so "front"
+  was arbitrary and the build read as a pile of blobs.
+- `drawFigure` now keeps only the joint knobs for the pick rig in every
+  surface mode, so the chosen rig is the only visible body.
+- Evidence: `rigify.check.ts` 63/63, `smplx.check.ts` 17/17,
+  `figure.check.ts` 47/47, `views.check.ts` 7/7, `library.check.ts` 46/46,
+  `palette.check.ts` 90/90, `vue-tsc --noEmit` exit 0; the live mannequin
+  silhouette matches the SMPL-X body band for band (shoulders, hips, legs,
+  feet) and the select swaps all six surfaces with a clean console.
