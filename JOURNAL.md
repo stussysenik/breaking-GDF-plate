@@ -2655,3 +2655,23 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   combo 12/12, edits 7/7, panels 7/7). Browser: deep link + miss note, combo
   reorder/duplicate, clip add/rename/reload, activation `l_leg 72% · r_leg 28%`
   on Toprock frame 87.
+
+## 2026-12-11 — Mixamo bodies: FBX to solver-driven options
+
+- `assets/body-models/mixamo_dump.py` imports each Mixamo FBX headless and
+  writes `apps/studio/src/assets/mixamo-<slug>.json` in the SMPL-X asset shape:
+  merged mesh, top-4 skin weights, rest joints and the bone tree, Y-up meters.
+  The bone namespace is per-file (`mixamorig:` / `mixamorig7:`), so names are
+  stripped after the last colon.
+- `humanoid.ts` now owns the skinned-body builder: one mesh, one bone tree, a
+  joint map and 16 segment drives; `smplx.ts` and `mixamo.ts` are asset + map.
+  `body.ts` lists `mixamo-<model>` beside the SMPL-X ids and `stage.ts` swaps
+  the mounted body by `<kind>:<model>`.
+- Mixamo keeps CMU bone names, so the joint map reuses `bvh.py`'s aliases;
+  chest maps to Spine2 (Mixamo has three spine bones to CMU's two).
+- Evidence: `mixamo.check.ts` 34/34 (4 assets consistent, 11 drive directions
+  within dot 0.999 of the solver pose, pelvis lands on the record);
+  `smplx.check.ts` 17/17 and `rigify.check.ts` 71/71 after the extraction;
+  typecheck 0.
+- Asset sizes: y-bot 2.3M, ch14 524K, ch33 2.6M, ch42 2.3M; vertices 27850 /
+  6109 / 31611 / 29192.

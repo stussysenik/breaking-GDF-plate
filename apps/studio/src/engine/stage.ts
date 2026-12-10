@@ -12,8 +12,10 @@ import { tileCentre } from "./deck";
 import type { Activation } from "./activation";
 import { tweenPose, type CurveName } from "./easing";
 import { ikPlan, ikSolve } from "./ik";
-import { createSmplx, type BodyModelId } from "./smplx";
-import { smplxOf, type BodyRigId } from "./body";
+import { createSmplx } from "./smplx";
+import { createMixamo } from "./mixamo";
+import { bodyOf, type BodyRigId } from "./body";
+import type { Humanoid } from "./humanoid";
 import { createRigify } from "./rigify";
 import { mirrorDeltas } from "./symmetry";
 import { canPose, chainDeltas, depthDelta } from "./drag";
@@ -704,8 +706,10 @@ export function createStage(): Stage {
   // (x, z, -y), so its inverse is +90deg about X: (x, y, z) -> (x, -z, y).
   bodyG.rotation.x = Math.PI / 2;
   let bodyRig: BodyRigId = "skeleton";
-  let bodyModel: BodyModelId = "neutral";
-  let body = createSmplx(C.skin, 1, bodyModel);
+  // The mounted body is keyed "<kind>:<model>"; the default is the neutral
+  // SMPL-X template, hidden until its rig id is chosen.
+  let bodyKey = "smplx:neutral";
+  let body: Humanoid = createSmplx(C.skin, 1);
   bodyG.add(body.mesh);
   // Basic rig: the same pose as a plain bone-and-point skeleton.
   const rigify = createRigify(C.body, C.skin);
@@ -807,17 +811,18 @@ export function createStage(): Stage {
   }
   function setBodyRig(id: BodyRigId) {
     bodyRig = id;
-    const model = smplxOf(id);
-    bodyG.visible = model !== null;
+    const src = bodyOf(id);
+    bodyG.visible = src !== null;
     rigify.group.visible = id === "skeleton" || id === "rigify";
     rigify.setMuscles(id === "rigify");
     rigify.setActivation(activation);
-    if (model && model !== bodyModel) {
-      bodyModel = model;
+    const key = src ? `${src.kind}:${src.model}` : "";
+    if (src && key !== bodyKey) {
+      bodyKey = key;
       bodyG.remove(body.mesh);
       body.mesh.geometry.dispose();
       (body.mesh.material as THREE.Material).dispose();
-      body = createSmplx(C.skin, 1, model);
+      body = src.kind === "mixamo" ? createMixamo(C.skin, 1, src.model) : createSmplx(C.skin, 1, src.model);
       bodyG.add(body.mesh);
     }
     show();
