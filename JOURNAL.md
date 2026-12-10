@@ -2394,3 +2394,20 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Evidence: fresh reload, AIST 60 fps record played at 60.7 fps, CMU 85_05
   (120 fps) at 120.7 fps; wrap check parked 5 frames before the end returned
   to frame 63 of 1634. `vue-tsc` clean.
+
+## 2026-12-10 — Blue ghost explained and split into start/end toggles
+
+- The blue skeleton is the neighbour-key ghost (`ghostKeys`, `stage.ts:460`):
+  the nearest key pose before and after the playhead, plus onion peels. Keys
+  store root translation, so a far key draws the figure metres away from the
+  body, which reads as a stray skeleton in the screenshot.
+- Owner ask: temporarily disable it and add separate start (origin) and end
+  toggles. `stage.ghosts` is replaced by `stage.ghostPrev` and
+  `stage.ghostNext`, both `defaultVisible: false`, so the old persisted
+  master flag is no longer consulted and ghosts start off.
+- `stage.ts` gates the previous key and the negative peels on `ghostPrev`,
+  the next key and the positive peels on `ghostNext`; `setGhosts(prev, next)`
+  carries both. Stage display now shows two checkboxes, Ghost · start and
+  Ghost · end.
+- Evidence: `vue-tsc` clean; Vite serves both modules 200 with the new ids
+  (`/src/App.vue`, `/src/engine/stage.ts` on 127.0.0.1:5173).

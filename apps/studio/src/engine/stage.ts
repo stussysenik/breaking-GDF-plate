@@ -61,7 +61,7 @@ export type Stage = {
   pose: () => number[][] | null;
   setGhostMove: (id: string | null) => void;
   setPeels: (n: number) => void;
-  setGhosts: (on: boolean) => void;
+  setGhosts: (prev: boolean, next: boolean) => void;
   setShowOrig: (on: boolean) => void;
   setTrail: (on: boolean) => void;
   isTrail: () => boolean;
@@ -618,9 +618,11 @@ export function createStage(): Stage {
   // frame, the frames around the playhead, and the record before edits.
   let ghostId: string | null = null;
   let peels = 0;
-  // Master switch for the blue ghost layer (neighbour keys + onion peels);
-  // the amber reference ghost and the grey orig pose have their own controls.
-  let ghosts = true;
+  // Blue ghost layer split by direction: the previous key pose and the next
+  // one toggle independently, and the onion peels follow their side. Both off
+  // by default; the amber reference ghost and grey orig pose have own controls.
+  let ghostPrev = false;
+  let ghostNext = false;
   // Motion trail: dots along the interpolation between the neighbouring keys,
   // for the selected (or dragged) joints, so the next key is trackable in 3D.
   let trail = true;
@@ -1240,8 +1242,9 @@ export function createStage(): Stage {
     // copies show where the pose comes from and goes to, and nothing when no
     // key is set (the moving figure is the motion).
     clearGroup(ghost);
-    if (ghosts) {
+    if (ghostPrev || ghostNext) {
       for (const k of ghostKeys(keys.keys(), frame)) {
+        if ((k < frame && !ghostPrev) || (k > frame && !ghostNext)) continue;
         const p = keys.get(k);
         if (p) drawFigure(ghost, p, 0x0f62fe, 0.12);
       }
@@ -1249,6 +1252,7 @@ export function createStage(): Stage {
       for (let k = 1; k <= peels; k++) {
         const o = 0.12 * (1 - k / (peels + 1));
         for (const d of [-k, k]) {
+          if ((d < 0 && !ghostPrev) || (d > 0 && !ghostNext)) continue;
           const n = Math.round(frame) + d;
           if (n < 0 || n >= getTotal()) continue;
           const p = poseAt(n);
@@ -1528,7 +1532,7 @@ export function createStage(): Stage {
     pose: () => working,
     setGhostMove: (id) => { ghostId = id; show(); },
     setPeels: (n) => { peels = Math.max(0, Math.min(8, Math.round(n))); show(); },
-    setGhosts: (on) => { ghosts = on; show(); },
+    setGhosts: (prev, next) => { ghostPrev = prev; ghostNext = next; show(); },
     setShowOrig: (on) => { showOrig = on; show(); },
     setTrail: (on) => { trail = on; show(); },
     isTrail: () => trail,
