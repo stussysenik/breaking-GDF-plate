@@ -2452,3 +2452,24 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Evidence: `bun apps/studio/scripts/library.check.ts` 37/37; `vue-tsc`
   exit 0; browser on 127.0.0.1:5173 shows 31 dancer options, 21 rounds,
   battle toggle grouping, and tag add/remove round-tripping in storage.
+
+## 2026-12-10 — Stage palette and CCTV panes made per-element and adjustable
+
+- Every drawn element reads its colour from a 25-role `StagePalette`
+  (`engine/palette.ts`); presets are hue schemes solved against the stage
+  background, so each role clears its WCAG floor on both `#ffffff` and
+  `#000000` (body 7, primary marks 4.5, non-text 3).
+- A preset owns the palette only while untouched; a hand edit frees it from
+  theme re-solving, and `findPreset` also matches a raw unsolved scheme
+  because storage can hold a preset picked before solving. The palette
+  persists in `localStorage` under `bf.stageColors`.
+- The CCTV grid gives each pane its own camera state (`{ view, cam }`): wheel
+  zooms, left-drag orbits, shift/right-drag pans, double-click resets, and a
+  pane can be reassigned or focused full-stage. Pane views are session-only;
+  posing stays read-only.
+- Dichromacy is not gated: the Okabe–Ito flow group measures 0.017 OKLab
+  under deuteranopia on white, so a universal CVD gate would be unpassable.
+  Separation stays a per-preset design property (flow limbs 0.03, readings
+  0.05, overlays 0.02 OKLab).
+- Evidence: `bun apps/studio/scripts/palette.check.ts` 78/78; `vue-tsc`
+  exit 0; live browser check on light and dark for Tide and Floor.

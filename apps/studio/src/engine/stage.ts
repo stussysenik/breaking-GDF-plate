@@ -21,6 +21,7 @@ import { neutralFootprint } from "./footprint";
 import { loadFigurine, moldTo, saveFigurine, validate, type Figurine } from "./figurine";
 import { comTrack, flowTracks, leadAt, leadRuns, limbOf, type AnalyticsLayers, type FlowTrack, type LeadRun } from "./analytics";
 import { latticeLevels } from "./levels";
+import { DEFAULT_PALETTE, hexToNum, type StagePalette } from "./palette";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; curves?: [number, CurveName][] };
@@ -37,8 +38,16 @@ export type Stage = {
   canvas: () => HTMLCanvasElement;
   resize: () => void;
   setView: (name: ViewName) => void;
-  // CCTV: the same scene through four fixed projections at once.
+  // CCTV: the same scene through four projections at once, each pane its own
+  // camera (zoomable, pannable, reassignable) and focusable full-stage.
   setGrid: (on: boolean) => void;
+  gridViews: () => ViewName[];
+  setGridPane: (i: number, view: ViewName) => void;
+  resetGridPane: (i: number) => void;
+  setGridFocus: (i: number | null) => void;
+  // Every drawn colour, per element; a partial update keeps the rest.
+  setColors: (p: Partial<StagePalette>) => void;
+  colors: () => StagePalette;
   getFrame: () => number;
   getTotal: () => number;
   isPlaying: () => boolean;
@@ -520,6 +529,11 @@ export function deckVectors(opts: { force?: number[][]; shear?: number[][][] }):
 }
 
 export function createStage(): Stage {
+  // The palette as strings (the UI's truth) and as numbers (the renderer's).
+  let palette: StagePalette = { ...DEFAULT_PALETTE };
+  const C = Object.fromEntries(
+    (Object.keys(DEFAULT_PALETTE) as (keyof StagePalette)[]).map((k) => [k, hexToNum(DEFAULT_PALETTE[k])]),
+  ) as Record<keyof StagePalette, number>;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, 10, 30000);
@@ -531,22 +545,39 @@ export function createStage(): Stage {
   // you see instead of snapping somewhere else.
   let cam: Cam = camFrom([0, 0, 850], [0, -2200, 1400]);
   let grid = false;
-  // Four fixed projections for CCTV mode, one scissored viewport each. They
-  // share the scene and lights; only the camera differs.
-  const gridViews: ViewName[] = ["track", "front", "side", "plan"];
-  const gridCams = gridViews.map(() => new THREE.PerspectiveCamera(40, 1, 10, 30000));
+  // Four CCTV panes, each an independent camera over the shared scene: a view
+  // name plus orbit state, so a pane can be zoomed, panned or reassigned
+  // without touching the others. Focus renders one pane full-stage.
+  const GRID_VIEWS: ViewName[] = ["track", "front", "side", "plan"];
+  type GridPane = { view: ViewName; cam: Cam };
+  function presetCam(v: ViewName): Cam {
+    const p = cameraFor(VIEW_PRESETS[v]);
+    return camFrom([p.target[0], p.target[1], p.target[2]], p.position);
+  }
+  const gridPanes: GridPane[] = GRID_VIEWS.map((view) => ({ view, cam: presetCam(view) }));
+  const gridCams = GRID_VIEWS.map(() => new THREE.PerspectiveCamera(40, 1, 10, 30000));
+  let gridFocus: number | null = null;
   function aimGrid(w: number, h: number) {
-    gridViews.forEach((v, i) => {
+    gridPanes.forEach((pane, i) => {
       const c = gridCams[i];
-      const pose = cameraFor(VIEW_PRESETS[v]);
-      c.position.set(...pose.position);
+      c.position.set(...camPosition(pane.cam));
       c.up.set(0, 0, 1);
-      c.lookAt(pose.target[0], pose.target[1], pose.target[2]);
+      c.lookAt(...pane.cam.target);
       c.aspect = w / h;
       c.updateProjectionMatrix();
     });
   }
   let orb: { x: number; y: number; pan: boolean } | null = null;
+  // A press inside a CCTV pane orbits or pans exactly that pane.
+  let gridDrag: { i: number; x: number; y: number; pan: boolean } | null = null;
+  // Which pane a pointer is over; focus turns every event into that pane.
+  function paneAt(ev: { clientX: number; clientY: number }): number {
+    if (gridFocus !== null) return gridFocus;
+    const r = renderer.domElement.getBoundingClientRect();
+    const x = (ev.clientX - r.left) / Math.max(1, r.width);
+    const y = (ev.clientY - r.top) / Math.max(1, r.height);
+    return (y < 0.5 ? 0 : 2) + (x < 0.5 ? 0 : 1);
+  }
   // Pointer-down position: legacy's 5 px slop decides click vs drag on up.
   let downX = 0;
   let downY = 0;
@@ -645,6 +676,20 @@ export function createStage(): Stage {
     if (loopRange) loopRange = keys.size >= 2 ? [Math.min(...keys.keys()), Math.max(...keys.keys())] : null;
   }
 
+  // A palette change is a redraw, not a rebuild: materials are cached by
+  // colour, so the new hex lands in fresh cached materials and every layer
+  // that reads C at draw time picks it up. The old ones stay cached (bounded
+  // by how many colours a session tries) rather than risk disposing a
+  // material still referenced by the scene.
+  function setPalette(p: Partial<StagePalette>) {
+    palette = { ...palette, ...p };
+    for (const k of Object.keys(C) as (keyof StagePalette)[]) C[k] = hexToNum(palette[k]);
+    drawDeck();
+    drawFigurine();
+    refreshAnalytics();
+    show();
+  }
+
   function drawDeck() {
     deck.clear();
     const hardware = bundle?.deck_mm ?? 904;
@@ -655,7 +700,7 @@ export function createStage(): Stage {
     const side = fp?.sideMm ?? hardware;
     const [cx, cy] = fp?.centerMm ?? [0, 0];
     const half = side / 2;
-    const grid = new THREE.GridHelper(hardware, 3, 0x9a9a9a, 0xc8c8c8);
+    const grid = new THREE.GridHelper(hardware, 3, C.deckGrid, C.deckCell);
     grid.rotation.x = Math.PI / 2;
     deck.add(grid);
     const borderGeo = new THREE.BufferGeometry().setFromPoints([
@@ -663,10 +708,10 @@ export function createStage(): Stage {
       new THREE.Vector3(cx + half, cy + half, 0), new THREE.Vector3(cx - half, cy + half, 0),
       new THREE.Vector3(cx - half, cy - half, 0),
     ]);
-    deck.add(new THREE.Line(borderGeo, new THREE.LineBasicMaterial({ color: 0x777777 })));
+    deck.add(new THREE.Line(borderGeo, new THREE.LineBasicMaterial({ color: C.deckBorder })));
     const plate = new THREE.Mesh(
       new THREE.PlaneGeometry(side, side),
-      new THREE.MeshBasicMaterial({ color: 0xdedede, transparent: true, opacity: 0.18, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: C.deckPlate, transparent: true, opacity: 0.18, side: THREE.DoubleSide }),
     );
     plate.position.set(cx, cy, -1);
     deck.add(plate);
@@ -794,7 +839,13 @@ export function createStage(): Stage {
     return null;
   }
   function onPointerDown(ev: PointerEvent) {
-    if (grid) return; // CCTV is read-only: nothing to drag when four views disagree on where a ray lands
+    if (grid) {
+      // CCTV is read-only for posing, never for looking: each pane owns its
+      // camera, so a drag orbits (shift or right button pans) that pane alone.
+      gridDrag = { i: paneAt(ev), x: ev.clientX, y: ev.clientY, pan: ev.shiftKey || ev.button === 2 };
+      try { renderer.domElement.setPointerCapture(ev.pointerId); } catch { /* synthetic pointer: capture unavailable, drag still works */ }
+      return;
+    }
     const fname = pickFigurine(ev);
     if (fname) {
       dragFig = fname;
@@ -840,6 +891,15 @@ export function createStage(): Stage {
     renderer.domElement.setPointerCapture(ev.pointerId);
   }
   function onPointerMove(ev: PointerEvent) {
+    if (gridDrag) {
+      const dx = ev.clientX - gridDrag.x, dy = ev.clientY - gridDrag.y;
+      gridDrag.x = ev.clientX;
+      gridDrag.y = ev.clientY;
+      const pane = gridPanes[gridDrag.i];
+      pane.cam = gridDrag.pan ? pan(pane.cam, dx, dy) : orbit(pane.cam, dx, dy);
+      render();
+      return;
+    }
     if (dragFig) {
       const p = fig?.points.find((q) => q.name === dragFig);
       if (!p) return;
@@ -933,11 +993,29 @@ export function createStage(): Stage {
   }
   function onWheel(ev: WheelEvent) {
     ev.preventDefault();
+    if (grid) {
+      const i = paneAt(ev);
+      gridPanes[i].cam = zoom(gridPanes[i].cam, ev.deltaY);
+      render();
+      return;
+    }
     cam = zoom(cam, ev.deltaY);
     applyCam();
     render();
   }
+  // Double-click resets just that pane's camera, the way the 2D canvases reset.
+  function onDblClick(ev: MouseEvent) {
+    if (!grid) return;
+    const pane = gridPanes[paneAt(ev)];
+    pane.cam = presetCam(pane.view);
+    render();
+  }
   function onPointerUp(ev: PointerEvent) {
+    if (gridDrag) {
+      gridDrag = null;
+      if (renderer.domElement.hasPointerCapture(ev.pointerId)) renderer.domElement.releasePointerCapture(ev.pointerId);
+      return;
+    }
     if (dragFig) {
       // Commit once per gesture: the store write is the save, the moves were
       // only previews that passed validation.
@@ -978,16 +1056,24 @@ export function createStage(): Stage {
     const h = renderer.domElement.clientHeight;
     if (!w || !h) return;
     aimGrid(w, h);
-    const hw = Math.floor(w / 2);
-    const hh = Math.floor(h / 2);
     renderer.setScissorTest(true);
-    gridCams.forEach((c, i) => {
-      const x = (i % 2) * hw;
-      const y = (1 - Math.floor(i / 2)) * hh;
-      renderer.setViewport(x, y, hw, hh);
-      renderer.setScissor(x, y, hw, hh);
-      renderer.render(scene, c);
-    });
+    // Focus is the same pane, drawn once at full size: the camera keeps the
+    // state the 2x2 drag left it in, so zooming in never loses the framing.
+    if (gridFocus !== null) {
+      renderer.setViewport(0, 0, w, h);
+      renderer.setScissor(0, 0, w, h);
+      renderer.render(scene, gridCams[gridFocus]);
+    } else {
+      const hw = Math.floor(w / 2);
+      const hh = Math.floor(h / 2);
+      gridCams.forEach((c, i) => {
+        const x = (i % 2) * hw;
+        const y = (1 - Math.floor(i / 2)) * hh;
+        renderer.setViewport(x, y, hw, hh);
+        renderer.setScissor(x, y, hw, hh);
+        renderer.render(scene, c);
+      });
+    }
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, w, h);
   }
@@ -995,12 +1081,9 @@ export function createStage(): Stage {
   // One fixed scale for every arrow, so length and tilt are the record's real
   // numbers and frames compare; warm marks the current reaction.
   const ARROW_MM_PER_N = 0.15;
-  const arrowMat = lineMat(0xda1e28);
-  const tipMat = basicMat(0xda1e28);
   // Legacy deck colours: the static CoP cross is the run green, the dynamic
-  // CoP diamond the accent rust, so the two never read as one marker.
-  const copMat = lineMat(0x0a7f5a);
-  const dcopMat = lineMat(0xa6402c);
+  // CoP diamond the accent rust, so the two never read as one marker. Every
+  // colour is read from the palette at draw time.
   function lines(segs: [number, number, number][][], mat: THREE.LineBasicMaterial) {
     for (const s of segs) {
       const geo = new THREE.BufferGeometry().setFromPoints(s.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
@@ -1025,8 +1108,8 @@ export function createStage(): Stage {
       const [x, y] = tileCentre(v.t, pitch);
       const tip = new THREE.Vector3(x + v.fx * ARROW_MM_PER_N, y + v.fy * ARROW_MM_PER_N, v.fz * ARROW_MM_PER_N);
       const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, y, 0), tip]);
-      marks.add(new THREE.Line(geo, arrowMat));
-      const dot = new THREE.Mesh(sphereGeo(7, 8, 8), tipMat);
+      marks.add(new THREE.Line(geo, lineMat(C.force)));
+      const dot = new THREE.Mesh(sphereGeo(7, 8, 8), basicMat(C.force));
       dot.position.copy(tip);
       marks.add(dot);
     }
@@ -1034,7 +1117,7 @@ export function createStage(): Stage {
     const cop = force ? copPoint(force, pitch, off) : null;
     if (cop) {
       const [x, y] = cop;
-      lines([[[x - 55, y, 6], [x + 55, y, 6]], [[x, y - 55, 6], [x, y + 55, 6]], [[x, y, 0], [x, y, 70]]], copMat);
+      lines([[[x - 55, y, 6], [x + 55, y, 6]], [[x, y - 55, 6], [x, y + 55, 6]], [[x, y, 0], [x, y, 70]]], lineMat(C.cop));
     }
     // Dynamic CoP is a record field (the net reaction once inertia and spin
     // are accounted for), drawn as a diamond tied to the COM shadow.
@@ -1043,10 +1126,17 @@ export function createStage(): Stage {
     if (d && d[0] != null) {
       const [x, y] = d;
       const tie: [number, number, number][][] = com ? [[[com[0], com[1], 2], [x, y, 2]]] : [];
-      lines([[[x - 45, y, 6], [x, y + 45, 6]], [[x, y + 45, 6], [x + 45, y, 6]], [[x + 45, y, 6], [x, y - 45, 6]], [[x, y - 45, 6], [x - 45, y, 6]], [[x, y, 0], [x, y, 70]], ...tie], dcopMat);
+      lines([[[x - 45, y, 6], [x, y + 45, 6]], [[x, y + 45, 6], [x + 45, y, 6]], [[x + 45, y, 6], [x, y - 45, 6]], [[x, y - 45, 6], [x - 45, y, 6]], [[x, y, 0], [x, y, 70]], ...tie], lineMat(C.dcop));
     }
   }
-  const FLOW_COLOR: Record<string, number> = { "arm.L": 0x0f62fe, "arm.R": 0xda1e28, "leg.L": 0x0a7f5a, "leg.R": 0xd97706 };
+  // Limb identity is carried by colour everywhere it appears: flow tracks,
+  // their dots and tails all read this one map.
+  const flowColor = (limb: string) =>
+    limb === "arm.L" ? C.flowArmL
+      : limb === "arm.R" ? C.flowArmR
+        : limb === "leg.L" ? C.flowLegL
+          : limb === "leg.R" ? C.flowLegR
+            : C.flowOther;
   function anaLine(g: THREE.Group, pts: number[][], color: number, opacity: number, over = false) {
     if (pts.length < 2) return;
     const geo = new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
@@ -1078,8 +1168,8 @@ export function createStage(): Stage {
     clearGroup(anaG);
     // Whole record stays as a faint path; the bright part is a moving tail
     // drawn per frame, so time reads as light instead of one frozen line.
-    if (ana.com) anaLine(anaG, anaData.com, 0x0f62fe, 0.12);
-    if (ana.flow) for (const ft of anaData.flow) anaLine(anaG, ft.track, FLOW_COLOR[ft.limb] ?? 0x777777, 0.1);
+    if (ana.com) anaLine(anaG, anaData.com, C.com, 0.12);
+    if (ana.flow) for (const ft of anaData.flow) anaLine(anaG, ft.track, flowColor(ft.limb), 0.1);
   }
   const TAIL = 48; // frames: one second at 60 fps
   function tailLine(g: THREE.Group, pts: number[][], f: number, color: number, base: number) {
@@ -1104,37 +1194,36 @@ export function createStage(): Stage {
     const pose = working ?? recordPose(f) ?? k[f];
     if (ana.com && anaData.com.length) {
       const c = anaData.com[f] ?? anaData.com[0];
-      anaDot(anaM, c, 0x0f62fe, 15);
-      anaLine(anaM, [[c[0], c[1], 0], c], 0x0f62fe, 0.25);
-      tailLine(anaM, anaData.com, f, 0x0f62fe, 0.5);
+      anaDot(anaM, c, C.com, 15);
+      anaLine(anaM, [[c[0], c[1], 0], c], C.com, 0.25);
+      tailLine(anaM, anaData.com, f, C.com, 0.5);
     }
     if (ana.lead && pose && jointNames.length) {
       const run = anaData.runs.find((r) => f >= r.from && f <= r.to);
       const limb = run?.limb ?? leadAt(k, jointNames, f, rec.fps ?? 60);
       jointNames.forEach((j, i) => {
         if (limbOf(j) !== limb || !pose[i]) return;
-        anaDot(anaM, pose[i], 0xda1e28, 15, true);
+        anaDot(anaM, pose[i], C.lead, 15, true);
       });
       for (const bone of skeleton) {
         if (!pose[bone.a] || !pose[bone.b]) continue;
         if (limbOf(jointNames[bone.a] ?? "") !== limb || limbOf(jointNames[bone.b] ?? "") !== limb) continue;
-        anaLine(anaM, [pose[bone.a], pose[bone.b]], 0xda1e28, 1, true);
+        anaLine(anaM, [pose[bone.a], pose[bone.b]], C.lead, 1, true);
       }
     }
     if (ana.flow) for (const ft of anaData.flow) {
       const p = ft.track[f];
-      if (p) anaDot(anaM, p, FLOW_COLOR[ft.limb] ?? 0x777777, 8);
-      tailLine(anaM, ft.track, f, FLOW_COLOR[ft.limb] ?? 0x777777, 0.55);
+      if (p) anaDot(anaM, p, flowColor(ft.limb), 8);
+      tailLine(anaM, ft.track, f, flowColor(ft.limb), 0.55);
     }
   }
   // Laser lattice: a measured box of light. The deck is the datum; every
   // 500 mm a brighter ring marks a level, with a tick cross on the centre
   // axis so height and alignment read straight off the stage.
-  const LASER = 0x39ff14;
-  function laserLine(g: THREE.Group, a: number[], b: number[], opacity: number) {
+  const laserLine = (g: THREE.Group, a: number[], b: number[], opacity: number) => {
     const geo = new THREE.BufferGeometry().setFromPoints([a, b].map((p) => new THREE.Vector3(p[0], p[1], p[2])));
-    g.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color: LASER, transparent: true, opacity })));
-  }
+    g.add(new THREE.Line(geo, lineMat(C.laser, opacity)));
+  };
   function drawLattice() {
     clearGroup(laserG);
     if (!ana.grid) return;
@@ -1170,13 +1259,13 @@ export function createStage(): Stage {
     if (!pose?.length) return;
     const c = comOf(pose, massFrac);
     const L = 320;
-    const axes: [number[], number][] = [[[c[0] + L, c[1], c[2]], 0xda1e28], [[c[0], c[1] + L, c[2]], 0x0a7f5a], [[c[0], c[1], c[2] + L], 0x0f62fe]];
+    const axes: [number[], number][] = [[[c[0] + L, c[1], c[2]], C.axisX], [[c[0], c[1] + L, c[2]], C.axisY], [[c[0], c[1], c[2] + L], C.axisZ]];
     for (const [tip, color] of axes) {
       const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(c[0], c[1], c[2]), new THREE.Vector3(tip[0], tip[1], tip[2])]);
       gimbalG.add(new THREE.Line(geo, lineMat(color, 1, true)));
       anaDot(gimbalG, tip, color, 12, true);
     }
-    anaLine(gimbalG, [[c[0], c[1], 0], c], 0x39ff14, 0.35);
+    anaLine(gimbalG, [[c[0], c[1], 0], c], C.laser, 0.35);
     const p = jointNames.indexOf("pelvis"), ch = jointNames.indexOf("chest");
     if (pose[p] && pose[ch]) anaLine(gimbalG, [pose[p], pose[ch]], 0xffffff, 0.9);
   }
@@ -1200,7 +1289,7 @@ export function createStage(): Stage {
   function drawFigurine() {
     clearGroup(figurineG);
     if (!figOn || !fig) return;
-    const mat = new THREE.MeshStandardMaterial({ color: 0x8a5cf6, roughness: 0.5 });
+    const mat = new THREE.MeshStandardMaterial({ color: C.figurine, roughness: 0.5 });
     // A 9mm knob is a few pixels at track distance, unhittable with a mouse:
     // an invisible wider sphere carries the pick, the visible dot stays small.
     const hitMat = basicMat(0xffffff, true, 0);
@@ -1220,7 +1309,7 @@ export function createStage(): Stage {
     }
     figurineG.add(new THREE.LineSegments(
       new THREE.BufferGeometry().setFromPoints(segs),
-      new THREE.LineBasicMaterial({ color: 0x8a5cf6, transparent: true, opacity: 0.35 }),
+      new THREE.LineBasicMaterial({ color: C.figurine, transparent: true, opacity: 0.35 }),
     ));
   }
   // The sidebar editor writes the same store; a save there is a redraw here.
@@ -1233,10 +1322,10 @@ export function createStage(): Stage {
   }
   function show() {
     clearGroup(figure);
-    drawFigure(figure, working ?? recordPose(frame), 0x1b1c1e, 1);
+    drawFigure(figure, working ?? recordPose(frame), C.body, 1);
     if (selection.targets.length) figure.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (typeof m.userData?.j === "number" && selection.targets.includes(m.userData.j) && m.material instanceof THREE.MeshStandardMaterial) m.material.color.setHex(0xf1c21b);
+      if (typeof m.userData?.j === "number" && selection.targets.includes(m.userData.j) && m.material instanceof THREE.MeshStandardMaterial) m.material.color.setHex(C.select);
     });
     // Ghosts are the neighbouring keyframes, not a motion trail: two faint
     // copies show where the pose comes from and goes to, and nothing when no
@@ -1246,7 +1335,7 @@ export function createStage(): Stage {
       for (const k of ghostKeys(keys.keys(), frame)) {
         if ((k < frame && !ghostPrev) || (k > frame && !ghostNext)) continue;
         const p = keys.get(k);
-        if (p) drawFigure(ghost, p, 0x0f62fe, 0.12);
+        if (p) drawFigure(ghost, p, C.ghost, 0.12);
       }
       // Onion peels: the frames around the playhead, faded by distance.
       for (let k = 1; k <= peels; k++) {
@@ -1256,25 +1345,25 @@ export function createStage(): Stage {
           const n = Math.round(frame) + d;
           if (n < 0 || n >= getTotal()) continue;
           const p = poseAt(n);
-          if (p) drawFigure(ghost, p, 0x0f62fe, o);
+          if (p) drawFigure(ghost, p, C.ghost, o);
         }
       }
     }
     // Reference ghost move: another record's pose at this frame, in amber so
     // it never reads as a neighbour of this record.
     const gp = ghostPose();
-    if (gp) drawFigure(ghost, gp, 0xd97706, 0.14);
+    if (gp) drawFigure(ghost, gp, C.refGhost, 0.14);
     // Orig: this record's own pose before edits, grey beside the live body.
     if (showOrig) {
       const op = recordPose(Math.round(frame));
-      if (op) drawFigure(ghost, op, 0x6b7280, 0.18);
+      if (op) drawFigure(ghost, op, C.orig, 0.18);
     }
     // Trail dots: where the selected joints travel between the neighbouring
     // keys. Constant screen size, so they stay readable at any zoom.
     const dots = trailDots(selection.targets.length ? selection.targets : dragJ >= 0 ? [dragJ] : []);
     if (dots.length) {
       const geo = new THREE.BufferGeometry().setFromPoints(dots.map((d) => new THREE.Vector3(d.p[0], d.p[1], d.p[2])));
-      const mat = new THREE.PointsMaterial({ color: 0x0f62fe, size: 5, sizeAttenuation: false, transparent: true, opacity: 0.9 });
+      const mat = new THREE.PointsMaterial({ color: C.trail, size: 5, sizeAttenuation: false, transparent: true, opacity: 0.9 });
       ghost.add(new THREE.Points(geo, mat));
     }
     drawOverlay();
@@ -1351,6 +1440,7 @@ export function createStage(): Stage {
       renderer.domElement.addEventListener("pointerup", onPointerUp);
       renderer.domElement.addEventListener("pointercancel", onPointerUp);
       renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
+      renderer.domElement.addEventListener("dblclick", onDblClick);
       // Legacy: right-drag pans, so the context menu must not interrupt it.
       renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault());
       window.addEventListener("resize", resize);
@@ -1397,8 +1487,29 @@ export function createStage(): Stage {
     },
     setGrid: (on) => {
       grid = on;
+      if (!on) gridFocus = null;
       show();
     },
+    gridViews: () => gridPanes.map((p) => p.view),
+    setGridPane: (i, view) => {
+      const pane = gridPanes[i];
+      if (!pane) return;
+      pane.view = view;
+      pane.cam = presetCam(view);
+      render();
+    },
+    resetGridPane: (i) => {
+      const pane = gridPanes[i];
+      if (!pane) return;
+      pane.cam = presetCam(pane.view);
+      render();
+    },
+    setGridFocus: (i) => {
+      gridFocus = i !== null && gridPanes[i] ? i : null;
+      render();
+    },
+    setColors: setPalette,
+    colors: () => ({ ...palette }),
     getFrame: () => frame,
     getTotal,
     isPlaying: () => playing,

@@ -14,6 +14,7 @@ import { clearVersions, deleteVersion, loadVersions, pushVersion, versionName, t
 import { copyPose, pastePose, type PoseClip } from "./engine/clipboard";
 import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/workspace";
 import { VIEWS, VIEW_PRESETS, type StudioViewId, type ViewName } from "./engine/views";
+import { PALETTE_GROUPS, PALETTE_PRESETS, STAGE_BG, findPreset, hasPalette, loadPalette, savePalette, solvePreset, type PalettePreset, type StagePalette } from "./engine/palette";
 import { routeFromHash, viewPreset } from "./engine/routing";
 import { keyPath, plotScale, plotX, plotY } from "./engine/curvePlot";
 import { bakeKeys } from "./engine/bake";
@@ -131,6 +132,24 @@ const rigAudit = computed(() => {
 
 const keyframes = ref<number[]>([0]);
 const stage = createStage();
+// Stage colours and the CCTV pane assignment are UI state: the stage draws
+// them, localStorage keeps the colours across reloads.
+// A fresh install starts from the floor preset solved for the current theme,
+// so the palette is always preset-owned until the first hand edit.
+const palette = ref<StagePalette>(hasPalette() ? loadPalette() : solvePreset(PALETTE_PRESETS[0], STAGE_BG.light));
+// The stage canvas is transparent over the page, so the palette solves against
+// the page background: white in light, black in dark.
+const stageBg = computed(() => STAGE_BG[theme.value]);
+const activePreset = computed(() => findPreset(palette.value)?.preset.id ?? null);
+const presetSwatches = computed(() =>
+  PALETTE_PRESETS.map((preset) => {
+    const s = solvePreset(preset, stageBg.value);
+    return { preset, colors: [s.force, s.cop, s.com, s.select, s.ghost, s.figurine] };
+  }),
+);
+const CCTV_VIEWS: ViewName[] = ["track", "front", "side", "plan", "force"];
+const cctvViews = ref<ViewName[]>(["track", "front", "side", "plan"]);
+const cctvFocus = ref<number | null>(null);
 const actor = createActor(transportMachine);
 actor.subscribe((snap) => {
   playing.value = snap.matches("playing");
@@ -298,6 +317,9 @@ function regime(r: RecordItem): string {
 function toggleTheme() {
   theme.value = theme.value === "light" ? "dark" : "light";
   document.documentElement.dataset.theme = theme.value;
+  // A preset-owned palette re-solves for the new background; hand edits stay.
+  const owned = findPreset(palette.value);
+  if (owned) palette.value = { ...solvePreset(owned.preset, stageBg.value) };
 }
 function syncTransport() {
   total.value = stage.getTotal();
@@ -771,7 +793,32 @@ function toggleTrail() {
 }
 function toggleGrid() {
   ui.setVisible("stage.grid", !ui.visible("stage.grid"), "grid checkbox");
+  if (!ui.visible("stage.grid")) { cctvFocus.value = null; stage.setGridFocus(null); }
 }
+// CCTV panes are four independent cameras: each can be reassigned, reset to
+// its preset, or focused full-stage. The pane controls mirror the stage API.
+function setPaneView(i: number, v: ViewName) {
+  cctvViews.value = cctvViews.value.map((x, k) => (k === i ? v : x));
+  stage.setGridPane(i, v);
+}
+function resetPane(i: number) {
+  stage.resetGridPane(i);
+}
+function togglePaneFocus(i: number) {
+  cctvFocus.value = cctvFocus.value === i ? null : i;
+  stage.setGridFocus(cctvFocus.value);
+}
+// Stage colours: one ref is the whole palette; every change redraws and saves.
+function setColor(id: keyof StagePalette, value: string) {
+  palette.value = { ...palette.value, [id]: value };
+}
+function applyPreset(p: PalettePreset) {
+  palette.value = { ...solvePreset(p, stageBg.value) };
+}
+function resetColors() {
+  applyPreset(PALETTE_PRESETS[0]);
+}
+watch(palette, (p) => { savePalette(p); stage.setColors(p); }, { deep: true });
 function toggleGhost(dir: "prev" | "next") {
   const id = dir === "prev" ? "stage.ghostPrev" : "stage.ghostNext";
   ui.setVisible(id, !ui.visible(id), `ghost ${dir} checkbox`);
@@ -1233,9 +1280,13 @@ const plot = computed(() => {
 let poll = 0;
 onMounted(async () => {
   document.documentElement.dataset.theme = theme.value;
+  // The theme starts light; a palette saved from a dark session is re-solved.
+  const owned = findPreset(palette.value);
+  if (owned && owned.bg !== stageBg.value) palette.value = { ...solvePreset(owned.preset, stageBg.value) };
   if (stageEl.value) {
     stage.mount(stageEl.value);
     stage.setAnalytics(ana.value);
+    stage.setColors(palette.value);
   }
   // A deep link wins over the default view before anything renders.
   applyHash();
@@ -1601,9 +1652,41 @@ onBeforeUnmount(() => {
             <label class="muted" title="Dots of the interpolated path between neighbouring keys; a drag snaps onto them (t)"><input type="checkbox" :checked="trail" @change="toggleTrail" /> Trail dots</label>
             <label class="muted" title="Blue ghost of the previous key pose and the peels behind the playhead"><input type="checkbox" :checked="shown('stage.ghostPrev')" @change="toggleGhost('prev')" /> Ghost · start</label>
             <label class="muted" title="Blue ghost of the next key pose and the peels ahead of the playhead"><input type="checkbox" :checked="shown('stage.ghostNext')" @change="toggleGhost('next')" /> Ghost · end</label>
-            <label class="muted" title="Four fixed projections at once (CCTV); read-only"><input type="checkbox" :checked="shown('stage.grid')" @change="toggleGrid" /> CCTV grid</label>
+            <label class="muted" title="Four projections at once; each pane drags, zooms and can be reassigned"><input type="checkbox" :checked="shown('stage.grid')" @change="toggleGrid" /> CCTV grid</label>
             <label class="muted" title="Draw the moldable figurine points on the stage; drag a point to mold it (mirror-aware)"><input id="stage-figurine" name="stage-figurine" type="checkbox" :checked="figInStage" @change="toggleFigurineStage" /> Figurine points</label>
           </div>
+          <div v-if="shown('stage.grid')" style="margin-top:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:6px 12px">
+            <div v-for="(v, i) in cctvViews" :key="i" class="muted" style="display:flex;gap:6px;align-items:center">
+              <span class="tabular" style="min-width:46px">Pane {{ i + 1 }}</span>
+              <select :value="v" :aria-label="`CCTV pane ${i + 1} view`" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="setPaneView(i, ($event.target as HTMLSelectElement).value as ViewName)">
+                <option v-for="p in CCTV_VIEWS" :key="p" :value="p">{{ p }}</option>
+              </select>
+              <button class="cmd" :aria-pressed="cctvFocus === i" @click="togglePaneFocus(i)">{{ cctvFocus === i ? 'Unfocus' : 'Focus' }}</button>
+              <button class="cmd" @click="resetPane(i)">Reset</button>
+            </div>
+          </div>
+          <details style="margin-top:10px">
+            <summary class="muted">Stage colors · per element, saved on this machine</summary>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
+              <button v-for="p in presetSwatches" :key="p.preset.id" class="cmd" :title="p.preset.hint" :aria-pressed="activePreset === p.preset.id" style="display:flex;align-items:center;gap:6px;padding:4px 8px" @click="applyPreset(p.preset)">
+                <span style="display:inline-flex;border-radius:2px;overflow:hidden" aria-hidden="true">
+                  <span v-for="(c, i) in p.colors" :key="i" :style="{ width: '7px', height: '10px', background: c }" />
+                </span>
+                {{ p.preset.name }}
+              </button>
+            </div>
+            <div class="muted" style="margin-top:6px">Presets re-solve for the current theme · palettes that clear WCAG contrast on both backgrounds</div>
+            <div v-for="g in PALETTE_GROUPS" :key="g.label" style="margin-top:6px">
+              <div class="muted">{{ g.label }}</div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:2px 10px">
+                <label v-for="item in g.items" :key="item.id" class="muted" style="display:flex;gap:6px;align-items:center">
+                  <input type="color" :value="palette[item.id]" :aria-label="item.label" style="width:26px;height:18px;padding:0;border:1px solid var(--line);background:none" @change="setColor(item.id, ($event.target as HTMLInputElement).value)" />
+                  <span>{{ item.label }}</span>
+                </label>
+              </div>
+            </div>
+            <button class="cmd" style="margin-top:8px" @click="resetColors">Reset colors</button>
+          </details>
           <div class="muted" style="margin-top:10px">Analytics layers · read-only views of the record's motion</div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 12px;margin-top:4px">
             <label v-for="a in ANA_ITEMS" :key="a.id" class="muted" :title="a.hint" style="display:flex;gap:6px;align-items:center">
