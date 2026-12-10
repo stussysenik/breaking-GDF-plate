@@ -3,6 +3,7 @@
 // stage owns the drawing; this module owns the names and their defaults.
 export type StagePalette = {
   body: string;
+  skin: string;
   select: string;
   ghost: string;
   refGhost: string;
@@ -34,6 +35,7 @@ export type StagePalette = {
 
 export const DEFAULT_PALETTE: StagePalette = {
   body: "#1b1c1e",
+  skin: "#D9C7B4",
   select: "#f1c21b",
   ghost: "#0f62fe",
   refGhost: "#d97706",
@@ -69,35 +71,35 @@ export const DEFAULT_PALETTE: StagePalette = {
 export type PalettePreset = { id: string; name: string; hint: string; scheme: StagePalette };
 
 const okabeIto: StagePalette = {
-  body: "#000000", select: "#F0E442", ghost: "#56B4E9", refGhost: "#CC79A7", orig: "#999999", trail: "#56B4E9",
+  body: "#000000", skin: "#D9C7B4", select: "#F0E442", ghost: "#56B4E9", refGhost: "#CC79A7", orig: "#999999", trail: "#56B4E9",
   deckGrid: "#999999", deckCell: "#BBBBBB", deckBorder: "#666666", deckPlate: "#DDDDDD",
   force: "#D55E00", cop: "#009E73", dcop: "#CC79A7", com: "#0072B2", lead: "#D55E00",
   flowArmL: "#56B4E9", flowArmR: "#D55E00", flowLegL: "#009E73", flowLegR: "#E69F00", flowOther: "#999999",
   laser: "#F0E442", axisX: "#D55E00", axisY: "#009E73", axisZ: "#0072B2", levelOk: "#009E73", levelNear: "#F0E442", levelOut: "#D55E00", figurine: "#CC79A7",
 };
 const ember: StagePalette = {
-  body: "#2B1A12", select: "#FFB000", ghost: "#FF8A5C", refGhost: "#FFD166", orig: "#A1846F", trail: "#FF8A5C",
+  body: "#2B1A12", skin: "#D9C7B4", select: "#FFB000", ghost: "#FF8A5C", refGhost: "#FFD166", orig: "#A1846F", trail: "#FF8A5C",
   deckGrid: "#B08968", deckCell: "#DDC4AC", deckBorder: "#8A6A4F", deckPlate: "#EADBC8",
   force: "#E63946", cop: "#F4A261", dcop: "#B23A48", com: "#FFB000", lead: "#E63946",
   flowArmL: "#F4A261", flowArmR: "#E63946", flowLegL: "#C1121F", flowLegR: "#FFB000", flowOther: "#8A6A4F",
   laser: "#FFD166", axisX: "#E63946", axisY: "#F4A261", axisZ: "#FFB000", levelOk: "#2A9D8F", levelNear: "#FFB000", levelOut: "#E63946", figurine: "#D4A373",
 };
 const tide: StagePalette = {
-  body: "#16232B", select: "#7CFFCB", ghost: "#5AD1E6", refGhost: "#B39DDB", orig: "#7A8C99", trail: "#5AD1E6",
+  body: "#16232B", skin: "#D9C7B4", select: "#7CFFCB", ghost: "#5AD1E6", refGhost: "#B39DDB", orig: "#7A8C99", trail: "#5AD1E6",
   deckGrid: "#8FA6B3", deckCell: "#C5D5DD", deckBorder: "#68808C", deckPlate: "#DDE9EE",
   force: "#FF6B6B", cop: "#2A9D8F", dcop: "#D65DB1", com: "#3A86FF", lead: "#FF6B6B",
   flowArmL: "#5AD1E6", flowArmR: "#FF8FA3", flowLegL: "#2EC4B6", flowLegR: "#B39DDB", flowOther: "#7A8C99",
   laser: "#7CFFCB", axisX: "#FF6B6B", axisY: "#2EC4B6", axisZ: "#4EA8DE", levelOk: "#2EC4B6", levelNear: "#F4A261", levelOut: "#FF6B6B", figurine: "#B39DDB",
 };
 const blueprint: StagePalette = {
-  body: "#0B2E59", select: "#FFB703", ghost: "#6A9BC7", refGhost: "#D0DCE3", orig: "#2F6690", trail: "#6A9BC7",
+  body: "#0B2E59", skin: "#D9C7B4", select: "#FFB703", ghost: "#6A9BC7", refGhost: "#D0DCE3", orig: "#2F6690", trail: "#6A9BC7",
   deckGrid: "#9DB4C0", deckCell: "#C9D6DF", deckBorder: "#5D7E99", deckPlate: "#E3EBF0",
   force: "#E63946", cop: "#2A9D8F", dcop: "#9D4EDD", com: "#1D6FB8", lead: "#E63946",
   flowArmL: "#6A9BC7", flowArmR: "#E63946", flowLegL: "#2A9D8F", flowLegR: "#9D4EDD", flowOther: "#5D7E99",
   laser: "#00B4D8", axisX: "#E63946", axisY: "#2A9D8F", axisZ: "#1D6FB8", levelOk: "#2A9D8F", levelNear: "#FFB703", levelOut: "#E63946", figurine: "#9D4EDD",
 };
 const synth: StagePalette = {
-  body: "#231542", select: "#FF2A6D", ghost: "#05D9E8", refGhost: "#F4B6FF", orig: "#7A6A99", trail: "#05D9E8",
+  body: "#231542", skin: "#D9C7B4", select: "#FF2A6D", ghost: "#05D9E8", refGhost: "#F4B6FF", orig: "#7A6A99", trail: "#05D9E8",
   deckGrid: "#6B5B95", deckCell: "#B8A9D9", deckBorder: "#4A3F6B", deckPlate: "#D6CCEB",
   force: "#FF2A6D", cop: "#39FF14", dcop: "#FF9E00", com: "#05D9E8", lead: "#FF2A6D",
   flowArmL: "#05D9E8", flowArmR: "#FF2A6D", flowLegL: "#39FF14", flowLegR: "#FF9E00", flowOther: "#7A6A99",
@@ -121,6 +123,7 @@ export const PALETTE_GROUPS: { label: string; items: PaletteItem[] }[] = [
     label: "Figure",
     items: [
       { id: "body", label: "Body" },
+      { id: "skin", label: "Body skin" },
       { id: "select", label: "Selected joint" },
       { id: "ghost", label: "Key ghost" },
       { id: "refGhost", label: "Reference ghost" },
@@ -217,6 +220,8 @@ function hslToHex({ h, s, l }: Hsl): string {
 const PRIMARY_MARKS = new Set<keyof StagePalette>(["select", "force", "cop", "dcop", "com", "lead", "trail", "ghost", "refGhost", "orig", "flowArmL", "flowArmR", "flowLegL", "flowLegR", "flowOther", "axisX", "axisY", "axisZ"]);
 export function contrastFloor(id: keyof StagePalette): number {
   if (id === "body") return 7;
+  // Skin is a surface, not a mark: it must read as a body tone, not clear 4.5.
+  if (id === "skin") return 1.5;
   return PRIMARY_MARKS.has(id) ? 4.5 : 3;
 }
 

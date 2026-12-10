@@ -10,6 +10,7 @@ import { mirrorKeys, mirrorPose } from "./mirror";
 import { cameraFor, VIEW_PRESETS, type ViewName } from "./views";
 import { tweenPose, type CurveName } from "./easing";
 import { ikPlan, ikSolve } from "./ik";
+import { createSmplx, type BodyModelId } from "./smplx";
 import { mirrorDeltas } from "./symmetry";
 import { canPose, chainDeltas, depthDelta } from "./drag";
 import { camFrom, camPosition, orbit, pan, zoom, type Cam } from "./camera";
@@ -48,6 +49,9 @@ export type Stage = {
   // Every drawn colour, per element; a partial update keeps the rest.
   setColors: (p: Partial<StagePalette>) => void;
   colors: () => StagePalette;
+  // Dancer body: the SMPL-X template variant worn by the joint rig.
+  setBodyModel: (id: BodyModelId) => void;
+  bodyModel: () => BodyModelId;
   getFrame: () => number;
   getTotal: () => number;
   isPlaying: () => boolean;
@@ -165,7 +169,9 @@ const jointMats: THREE.MeshStandardMaterial[] = [];
 function jointMat(i: number, color: number, opacity: number): THREE.MeshStandardMaterial {
   let m = jointMats[i];
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05 });
+    // Drawn through the SMPL-X body: the knobs are the editing affordances,
+    // so a joint inside the torso must stay visible and grabbable.
+    m = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05, depthTest: false, depthWrite: false });
     jointMats[i] = m;
     shared.add(m);
   }
@@ -263,9 +269,9 @@ function boneMesh(a: number[], b: number[], rA: number, rB: number, mat: THREE.M
   return mesh;
 }
 
-// The visible dancer over the physics rig, built as a skeleton: a skull with a
-// jaw as the facing cue, a vertebral column, a ribcage with a sternum, iliac
-// wings around the sacrum, knob-ended limb bones (radius+ulna and tibia+fibula
+// The visible dancer over the physics rig: a skull with a jaw as the facing
+// cue, a vertebral column, a ribcage with a sternum, iliac wings around the
+// sacrum, muscle masses over the limb bones (radius+ulna and tibia+fibula
 // doubled), fingers and toes. Render-only; rig proportions stay in rig.py.
 export function buildFigure(
   pose: number[][], skeleton: Bone[], jointNames: string[], bodyScale: number, color: number, opacity = 1, perJoint = false,
@@ -445,6 +451,43 @@ export function buildFigure(
     }
   }
 
+  // Muscle masses: a tapered volume over each limb bone and the neck, so the
+  // figure reads as a body with a skeleton inside it instead of loose sticks.
+  // Radii are stature fractions of a person's limb girths; the joint knobs and
+  // epiphyses stay proud of them.
+  const MUSCLE: Record<string, [number, number]> = {
+    "shoulder-elbow": [0.023, 0.016],
+    "elbow-wrist": [0.017, 0.010],
+    "hip-knee": [0.032, 0.018],
+    "knee-ankle": [0.021, 0.009],
+  };
+  const musclesG = new THREE.Group(); musclesG.name = "muscles"; group.add(musclesG);
+  for (const { a, b } of skeleton) {
+    const na = jointNames[a] ?? "", nb = jointNames[b] ?? "";
+    const pa = pose[a], pb = pose[b];
+    const m = MUSCLE[`${baseName(na)}-${baseName(nb)}`];
+    if (!m || !pa || !pb) continue;
+    add(musclesG, boneMesh(pa, pb, f(m[0]), f(m[1]), mat), `muscle:${na}-${nb}`);
+  }
+  if (neck && head) add(musclesG, boneMesh(neck, head, f(0.017), f(0.013), mat), "muscle:neck");
+  // Torso: one shell under the ribs from pelvis to neck, so the ribcage reads
+  // as surface detail on a body and the waist has width.
+  if (pelvisV && neck) {
+    const shoulders = span(at("l_shoulder"), at("r_shoulder")) || f(0.23);
+    const torso = new THREE.Mesh(sphereGeo(1, 20, 14), mat);
+    torso.position.copy(pelvisV).lerp(new THREE.Vector3(...neck), 0.5);
+    torso.quaternion.setFromUnitVectors(UP3, up);
+    torso.scale.set(shoulders * 0.36, span(at("pelvis"), neck) * 0.55, shoulders * 0.21);
+    torso.name = "torso";
+    musclesG.add(torso);
+  }
+  for (const sh of [at("l_shoulder"), at("r_shoulder")]) {
+    if (!sh) continue;
+    const deltoid = new THREE.Mesh(sphereGeo(f(0.028), 12, 10), mat);
+    deltoid.position.set(sh[0], sh[1], sh[2]);
+    musclesG.add(deltoid);
+  }
+
   // Hands: a palm plus four digits, fanned around the wrist-hand axis.
   for (const [wr, hnd] of [["l_wrist", "l_hand"], ["r_wrist", "r_hand"]] as const) {
     const w = at(wr), h = at(hnd);
@@ -465,10 +508,11 @@ export function buildFigure(
     }
   }
 
-  // Toes: three short digits continuing the heel-toe line.
+  // Toes: three short digits continuing the heel-toe line over a foot volume.
   for (const [hel, toe] of [["l_heel", "l_toe"], ["r_heel", "r_toe"]] as const) {
     const hl = at(hel), t = at(toe);
     if (!hl || !t) continue;
+    add(musclesG, boneMesh(hl, t, f(0.013), f(0.008), mat));
     const d = new THREE.Vector3(t[0] - hl[0], t[1] - hl[1], t[2] - hl[2]);
     if (d.lengthSq() < 1e-9) continue;
     d.normalize();
@@ -645,7 +689,17 @@ export function createStage(): Stage {
   // from the per-frame marks and the trails.
   const laserG = new THREE.Group();
   const gimbalG = new THREE.Group();
-  scene.add(deck, marks, ghost, figure, figurineG, anaG, anaM, laserG, gimbalG);
+  // SMPL-X body: the human surface over the solver joints. It is posed, never
+  // rebuilt, so it lives outside the per-frame figure tree; the primitive
+  // figure stays underneath as the pick rig with only its joint knobs drawn.
+  const bodyG = new THREE.Group();
+  // SMPL-X is Y-up; the stage is Z-up-mm. toSmplx maps stage (x,y,z) to
+  // (x, z, -y), so its inverse is +90deg about X: (x, y, z) -> (x, -z, y).
+  bodyG.rotation.x = Math.PI / 2;
+  let bodyModel: BodyModelId = "neutral";
+  let body = createSmplx(C.skin, 1, bodyModel);
+  bodyG.add(body.mesh);
+  scene.add(deck, marks, ghost, figure, figurineG, anaG, anaM, laserG, gimbalG, bodyG);
 
   let bundle: Bundle | null = null;
   let rec: RecordItem | null = null;
@@ -724,10 +778,25 @@ export function createStage(): Stage {
   function setPalette(p: Partial<StagePalette>) {
     palette = { ...palette, ...p };
     for (const k of Object.keys(C) as (keyof StagePalette)[]) C[k] = hexToNum(palette[k]);
+    (body.mesh.material as THREE.MeshStandardMaterial).color.setHex(C.skin);
     drawDeck();
     drawFigurine();
     refreshAnalytics();
     show();
+  }
+
+  // The model is a template swap, not a rebuild: same bones, same skin
+  // indices, so only the geometry and the rest shape change.
+  function setBodyModel(id: BodyModelId) {
+    if (id === bodyModel) return;
+    bodyModel = id;
+    bodyG.remove(body.mesh);
+    body.mesh.geometry.dispose();
+    (body.mesh.material as THREE.Material).dispose();
+    body = createSmplx(C.skin, 1, id);
+    bodyG.add(body.mesh);
+    const pose = working ?? recordPose(frame);
+    if (pose && jointNames.length) body.setPose(pose, jointNames);
   }
 
   function drawDeck() {
@@ -825,7 +894,15 @@ export function createStage(): Stage {
 
   function drawFigure(target: THREE.Group, pose: number[][] | null, color: number, opacity = 1) {
     if (!pose) return;
-    target.add(buildFigure(pose, skeleton, jointNames, bodyScale, color, opacity, target === figure));
+    const g = buildFigure(pose, skeleton, jointNames, bodyScale, color, opacity, target === figure);
+    // The main figure is the pick rig under the SMPL-X body: keep only the
+    // joint knobs, which carry userData.j, so the body is the only visible
+    // surface while every joint stays grabbable.
+    if (target === figure) g.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && typeof m.userData?.j !== "number") m.visible = false;
+    });
+    target.add(g);
   }
 
   let dragJ = -1;
@@ -1364,7 +1441,9 @@ export function createStage(): Stage {
   }
   function show() {
     clearGroup(figure);
-    drawFigure(figure, working ?? recordPose(frame), C.body, 1);
+    const pose = working ?? recordPose(frame);
+    drawFigure(figure, pose, C.body, 1);
+    if (pose && jointNames.length) body.setPose(pose, jointNames);
     if (selection.targets.length) figure.traverse((o) => {
       const m = o as THREE.Mesh;
       if (typeof m.userData?.j === "number" && selection.targets.includes(m.userData.j) && m.material instanceof THREE.MeshStandardMaterial) m.material.color.setHex(C.select);
@@ -1553,6 +1632,8 @@ export function createStage(): Stage {
     },
     setColors: setPalette,
     colors: () => ({ ...palette }),
+    setBodyModel,
+    bodyModel: () => bodyModel,
     getFrame: () => frame,
     getTotal,
     isPlaying: () => playing,

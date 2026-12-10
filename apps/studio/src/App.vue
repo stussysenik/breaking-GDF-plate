@@ -15,6 +15,7 @@ import { copyPose, pastePose, type PoseClip } from "./engine/clipboard";
 import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/workspace";
 import { VIEWS, VIEW_PRESETS, type StudioViewId, type ViewName } from "./engine/views";
 import { PALETTE_GROUPS, PALETTE_PRESETS, STAGE_BG, findPreset, hasPalette, loadPalette, savePalette, solvePreset, type PalettePreset, type StagePalette } from "./engine/palette";
+import { BODY_MODELS, type BodyModelId } from "./engine/smplx";
 import { routeFromHash, viewPreset } from "./engine/routing";
 import { keyPath, plotScale, plotX, plotY } from "./engine/curvePlot";
 import { bakeKeys } from "./engine/bake";
@@ -137,6 +138,15 @@ const stage = createStage();
 // A fresh install starts from the floor preset solved for the current theme,
 // so the palette is always preset-owned until the first hand edit.
 const palette = ref<StagePalette>(hasPalette() ? loadPalette() : solvePreset(PALETTE_PRESETS[0], STAGE_BG.light));
+// Dancer body template: a setting, not a document fact, so it persists on this
+// machine the same way the palette does.
+const BODY_KEY = "bf.bodyModel";
+const savedBody = localStorage.getItem(BODY_KEY) as BodyModelId | null;
+const bodyModel = ref<BodyModelId>(BODY_MODELS.some((m) => m.id === savedBody) ? savedBody! : "neutral");
+watch(bodyModel, (id) => {
+  localStorage.setItem(BODY_KEY, id);
+  stage.setBodyModel(id);
+});
 // The stage canvas is transparent over the page, so the palette solves against
 // the page background: white in light, black in dark.
 const stageBg = computed(() => STAGE_BG[theme.value]);
@@ -1391,6 +1401,7 @@ onMounted(async () => {
     stage.setAnalytics(ana.value);
     stage.setLaserDensity(laserId.value);
     stage.setColors(palette.value);
+    stage.setBodyModel(bodyModel.value);
     stage.setDeckVisible(ui.visible("stage.deck"));
     camAngles.value = stage.cameraAngles();
     window.addEventListener("bf:camera", onCam);
@@ -1778,6 +1789,11 @@ onBeforeUnmount(() => {
         <div v-if="panelShown('stage')" class="block">
           <h2>Stage display</h2>
           <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+            <label class="muted" title="Dancer body template: same skeleton, different SMPL-X shape">Body
+              <select id="body-model" name="body-model" :value="bodyModel" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="bodyModel = ($event.target as HTMLSelectElement).value as BodyModelId">
+                <option v-for="m in BODY_MODELS" :key="m.id" :value="m.id">{{ m.label }}</option>
+              </select>
+            </label>
             <label class="muted" title="Dots of the interpolated path between neighbouring keys; a drag snaps onto them (t)"><input type="checkbox" :checked="trail" @change="toggleTrail" /> Trail dots</label>
             <label class="muted" title="Blue ghost of the previous key pose and the peels behind the playhead"><input type="checkbox" :checked="shown('stage.ghostPrev')" @change="toggleGhost('prev')" /> Ghost · start</label>
             <label class="muted" title="Blue ghost of the next key pose and the peels ahead of the playhead"><input type="checkbox" :checked="shown('stage.ghostNext')" @change="toggleGhost('next')" /> Ghost · end</label>

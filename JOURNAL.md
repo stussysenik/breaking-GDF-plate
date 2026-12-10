@@ -2592,3 +2592,23 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   reads down, a pose whose head drops below the pelvis at any frame vetoes to
   down, and a never-inverting unmarked move reads upright instead of down.
 - Evidence: `bun apps/studio/scripts/library.check.ts` 46/46; `vue-tsc --noEmit` exit 0.
+
+## 2026-12-11 — SMPL-X body with model variants
+
+- The stick figure now wears a real human mesh: `smplx.ts` builds a skinned
+  SMPL-X body from the exported template (10,475 verts, 20,908 faces, 55 joints,
+  top-4 skin weights) and maps the solver's 25 joints onto the SMPL-X joint tree
+  as bone directions; linear blend skinning does the rest on the GPU.
+- SMPL-X is Y-up metres and the stage is Z-up millimetres: `bodyG.rotation.x =
+  +90°` is the exact inverse of `toSmplx`'s `(x,y,z) -> (x,z,-y)`; the first
+  attempt used −90° and laid the body below the deck.
+- Body model is a setting: Neutral / Female / Male SMPL-X templates (one
+  topology) exported from the local `models_smplx_v1_1.zip`, a `Body` select in
+  the Stage display panel, persisted at `bf.bodyModel`.
+- Look: warm skin tone (`skin` palette key, `#D9C7B4`, roughness 0.7) instead of
+  the flat dark body colour; skin is a surface, so its contrast floor is 1.5,
+  not a mark's 4.5.
+- Evidence: `smplx.check.ts` 17/17, `figure.check.ts` 47/47, `views.check.ts`
+  7/7, `library.check.ts` 46/46, `palette.check.ts` 90/90, `vue-tsc --noEmit`
+  exit 0; the live page switches neutral→female (height 1721→1659 mm) with a
+  clean console.
