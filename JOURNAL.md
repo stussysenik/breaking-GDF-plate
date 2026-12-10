@@ -2548,3 +2548,15 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Evidence: `bun apps/studio/scripts/figure.check.ts` 42/42 pass;
   `bun apps/studio/scripts/palette.check.ts` 90/90 pass;
   `vue-tsc --noEmit` exit 0.
+
+## 2026-12-10 — Editable analytics chips and hex readout
+
+- The analytics legend swatches are now colour inputs: each chip edits the
+  palette role it draws from, so the layer list customizes colours in place
+  instead of pointing at the Stage colors panel.
+- Every palette entry in the Stage colors panel shows its hex value.
+- Persistence was already whole-palette: one `bf.stageColors` localStorage
+  record covers all analytics roles, so hot reload keeps every choice.
+- Evidence: `vue-tsc --noEmit` exit 0; `palette.check.ts` 90/90; live DOM at
+  `127.0.0.1:5173` showed 11 `.chip-color` inputs and a saved palette with
+  com/lead/flow*/laser/axis*/level* keys.

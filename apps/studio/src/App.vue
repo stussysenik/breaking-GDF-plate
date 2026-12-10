@@ -927,6 +927,8 @@ function toggleFigurineStage() {
 // Analytics overlays: a persisted toggle list over the record's own motion.
 // Each item names the palette roles its marks draw with, so the list doubles
 // as the legend for the stage and follows any preset.
+// Palette role → human label, so an inline swatch names the colour it edits.
+const PALETTE_LABELS: Record<string, string> = Object.fromEntries(PALETTE_GROUPS.flatMap((g) => g.items.map((i) => [i.id, i.label])));
 const ANA_ITEMS: { id: keyof AnalyticsLayers; label: string; hint: string; colors: (keyof StagePalette)[] }[] = [
   { id: "com", label: "COM trail", hint: "Mass-weighted centre of mass across the record, with its deck shadow", colors: ["com"] },
   { id: "lead", label: "Leading limb", hint: "The limb carrying the most speed at this frame", colors: ["lead"] },
@@ -1814,10 +1816,11 @@ onBeforeUnmount(() => {
             <div class="muted" style="margin-top:6px">Presets re-solve for the current theme · palettes that clear WCAG contrast on both backgrounds</div>
             <div v-for="g in PALETTE_GROUPS" :key="g.label" style="margin-top:6px">
               <div class="muted">{{ g.label }}</div>
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:2px 10px">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:2px 10px">
                 <label v-for="item in g.items" :key="item.id" class="muted" style="display:flex;gap:6px;align-items:center">
                   <input type="color" :value="palette[item.id]" :aria-label="item.label" style="width:26px;height:18px;padding:0;border:1px solid var(--line);background:none" @change="setColor(item.id, ($event.target as HTMLInputElement).value)" />
                   <span>{{ item.label }}</span>
+                  <span class="tabular" style="font-size:10px;opacity:.65">{{ palette[item.id] }}</span>
                 </label>
               </div>
             </div>
@@ -1825,13 +1828,16 @@ onBeforeUnmount(() => {
           </details>
           <div class="muted" style="margin-top:10px">Analytics layers · read-only views of the record's motion</div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 12px;margin-top:4px">
-            <label v-for="a in ANA_ITEMS" :key="a.id" class="muted" :title="a.hint" style="display:flex;gap:6px;align-items:center">
-              <input type="checkbox" :checked="ana[a.id]" @change="setAna(a.id, ($event.target as HTMLInputElement).checked)" />
-              <span style="display:inline-flex;flex:none;border-radius:2px;overflow:hidden" aria-hidden="true">
-                <span v-for="c in a.colors" :key="c" :style="{ width: '5px', height: '10px', background: palette[c] }" />
+            <div v-for="a in ANA_ITEMS" :key="a.id" class="muted" :title="a.hint" style="display:flex;gap:6px;align-items:center">
+              <input :id="`ana-${a.id}`" type="checkbox" :checked="ana[a.id]" @change="setAna(a.id, ($event.target as HTMLInputElement).checked)" />
+              <span style="display:inline-flex;flex:none;border-radius:2px;overflow:hidden">
+                <label v-for="c in a.colors" :key="c" :title="`${PALETTE_LABELS[c] ?? c} · ${palette[c]}`" style="display:inline-flex;position:relative;cursor:pointer">
+                  <input class="chip-color" type="color" :value="palette[c]" :aria-label="PALETTE_LABELS[c] ?? c" @change="setColor(c, ($event.target as HTMLInputElement).value)" />
+                  <span :style="{ width: '8px', height: '11px', background: palette[c], pointerEvents: 'none' }" />
+                </label>
               </span>
-              <span>{{ a.label }}</span>
-            </label>
+              <label :for="`ana-${a.id}`" style="cursor:pointer">{{ a.label }}</label>
+            </div>
           </div>
           <label v-if="ana.grid" class="muted" style="display:flex;gap:6px;align-items:center;margin-top:4px">
             <span>Lattice spacing</span>
