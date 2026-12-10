@@ -2275,3 +2275,13 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   moved the centroid to (277.9, 238.9); a 30/20 px drag moved it another
   +22.3/+16 px; double-click restored exactly 6380 px at (202.6, 221.1).
   Canvas B: 6441 px at rest, 6452 px after reset (±0.2%).
+
+## 2026-12-10 — AIST motions served without a stale manifest
+
+- AIST converted to 411 motion files (187M) under `apps/web/aist/`
+  (gitignored) and its `index.json` regenerated 38 → 411.
+- The browser kept serving the old 38-file list from its heuristic cache, so
+  `manifestFiles` now fetches with `cache: "no-store"`: local dev data changes
+  as datasets convert and must never come from cache.
+- Evidence: the served index lists 411 entries and AIST clips (gBR, gHO, gJB,
+  gJS, gKR, gLH, gLO, gMH, gPO, gWA prefixes) play in the Studio browser.

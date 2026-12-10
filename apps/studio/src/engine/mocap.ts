@@ -49,7 +49,9 @@ export function motionRecord(raw: unknown): RecordItem | null {
 // file names inside the manifest's own folder.
 async function manifestFiles(manifest: string): Promise<string[]> {
   try {
-    const res = await fetch(manifest);
+    // Manifests are local dev data that changes as datasets convert; the
+    // browser's heuristic cache would otherwise serve a stale list.
+    const res = await fetch(manifest, { cache: "no-store" });
     if (!res.ok) return [];
     const list = (await res.json()) as unknown;
     if (!Array.isArray(list)) return [];
