@@ -2636,3 +2636,22 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   `palette.check.ts` 90/90, `vue-tsc --noEmit` exit 0; the live mannequin
   silhouette matches the SMPL-X body band for band (shoulders, hips, legs,
   feet) and the select swaps all six surfaces with a clean console.
+
+## 2026-12-11 — studio workflow polish: handoff, combos, clips, activation
+
+- `?record=<id>` opens that record at startup (`recordFromQuery`); an unknown
+  id keeps the default and shows the miss in the route pill. The web library's
+  Studio button forwards the id read from a `studio-url` meta tag.
+- Combo picks reorder and duplicate in memory (`movePick`/`duplicatePick`);
+  moving against an end is a no-op.
+- Clips are `{ start, name }[]` inside the edits envelope: labelled spans on
+  the Timeline, each ending at the next clip or the last frame, and an old
+  envelope reads as no clips.
+- Muscle activation is attributed, never measured: each loaded tile goes to
+  the nearest contacting limb, the limb's share scales its Rigify muscle
+  volumes (`1 + 0.5*share`), and the readout says so. `deck.ts` shares the
+  tile pitch so the pure attribution never imports the renderer.
+- Gates: typecheck 0; 14 check scripts green (rigify 71/71, routing 12/12,
+  combo 12/12, edits 7/7, panels 7/7). Browser: deep link + miss note, combo
+  reorder/duplicate, clip add/rename/reload, activation `l_leg 72% · r_leg 28%`
+  on Toprock frame 87.
