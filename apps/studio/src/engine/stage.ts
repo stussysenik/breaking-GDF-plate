@@ -289,15 +289,24 @@ export function buildFigure(
     g.add(m);
   };
 
-  // Torso frame: up the spine, side across the hips, front where the sternum is.
+  // Torso frame: up the spine, side across the hips, front from the feet. The
+  // hip labels are viewer-relative in the solver data (l_hip sits on the
+  // figure's right), so a cross product off them can point backwards; the
+  // heel-to-toe line is the facing cue the data states directly.
   const chestV = vec(at("chest")), pelvisV = vec(at("pelvis")), neck = at("neck"), head = at("head");
   const up = chestV && pelvisV ? unit(chestV.clone().sub(pelvisV), new THREE.Vector3(0, 0, 1)) : new THREE.Vector3(0, 0, 1);
   const hipLv = vec(at("l_hip")), hipRv = vec(at("r_hip"));
   const sideRaw = hipLv && hipRv ? hipLv.clone().sub(hipRv) : new THREE.Vector3(1, 0, 0);
   sideRaw.addScaledVector(up, -sideRaw.dot(up));
   const side = unit(sideRaw, new THREE.Vector3(1, 0, 0));
-  const back = unit(new THREE.Vector3().crossVectors(up, side), new THREE.Vector3(0, 1, 0));
-  const front = back.clone().negate();
+  const toeLine = new THREE.Vector3();
+  for (const [toe, heel] of [[at("l_toe"), at("l_heel")], [at("r_toe"), at("r_heel")]] as const) {
+    const t = vec(toe), h = vec(heel);
+    if (t && h) toeLine.add(t.sub(h));
+  }
+  toeLine.addScaledVector(up, -toeLine.dot(up));
+  const front = unit(toeLine, unit(new THREE.Vector3().crossVectors(side, up), new THREE.Vector3(0, 1, 0)));
+  const back = front.clone().negate();
 
   // Spine: a column of disc-shaped vertebrae, tapering from lumbar to cervical.
   const spineG = new THREE.Group(); spineG.name = "spine"; group.add(spineG);
@@ -387,6 +396,7 @@ export function buildFigure(
     cranium.scale.set(r * 0.94, r * 1.08, r);
     skullG.add(cranium);
     const jaw = new THREE.Mesh(sphereGeo(1, 12, 8), mat);
+    jaw.name = "jaw";
     jaw.position.copy(hv).addScaledVector(unit(hUp, up), -r * 0.55).addScaledVector(front, r * 0.42);
     jaw.quaternion.copy(hq);
     jaw.scale.set(r * 0.66, r * 0.4, r * 0.56);
@@ -560,13 +570,13 @@ export function createStage(): Stage {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, 10, 30000);
-  camera.position.set(0, -2200, 1400);
+  camera.position.set(0, 2200, 1400);
   camera.up.set(0, 0, 1);
   camera.lookAt(0, 0, 850);
   // Legacy orbit state: yaw/pitch/dist around a target, z-up. Presets and
   // manual orbit share it, so a drag after a preset continues from what
   // you see instead of snapping somewhere else.
-  let cam: Cam = camFrom([0, 0, 850], [0, -2200, 1400]);
+  let cam: Cam = camFrom([0, 0, 850], [0, 2200, 1400]);
   let grid = false;
   // Four CCTV panes, each an independent camera over the shared scene: a view
   // name plus orbit state, so a pane can be zoomed, panned or reassigned

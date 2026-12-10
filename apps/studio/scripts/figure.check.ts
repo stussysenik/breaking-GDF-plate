@@ -87,5 +87,27 @@ for (const [na, nb] of PAIRS) {
   check(same, `${tag}: both shafts share one shape`, `bbox Δ ${near(Math.max(b1.min.distanceTo(b2.min), b1.max.distanceTo(b2.max)))}`);
 }
 
+// Facing: the sternum and the jaw are the front cues, so both must sit on the
+// heel->toe side of the spine. The hip labels are viewer-relative in the data,
+// so a cross product off them can point backwards; the feet cannot.
+const named = new Map<string, THREE.Object3D>();
+group.traverse((o) => { if (o.name) named.set(o.name, o); });
+const sternum = named.get("sternum") ?? null;
+const jaw = named.get("jaw") ?? null;
+const upTorso = at("chest").sub(at("pelvis")).normalize();
+const toeDir = at("l_toe").sub(at("l_heel")).add(at("r_toe").sub(at("r_heel")));
+const toeFlat = toeDir.clone().addScaledVector(upTorso, -toeDir.dot(upTorso));
+check(toeFlat.length() > 1e-3, "facing: feet give a front direction", `|toe| ${near(toeFlat.length())} mm`);
+check(!!sternum, "facing: sternum drawn", sternum ? "ok" : "missing");
+check(!!jaw, "facing: jaw drawn", jaw ? "ok" : "missing");
+if (sternum) {
+  const d = sternum.position.clone().sub(at("chest")).dot(toeFlat);
+  check(d > 0, "facing: sternum on the toe side", `dot ${near(d)}`);
+}
+if (jaw) {
+  const d = jaw.position.clone().sub(at("head")).dot(toeFlat);
+  check(d > 0, "facing: jaw on the toe side", `dot ${near(d)}`);
+}
+
 console.log(`${pass}/${pass + fail} figure checks pass`);
 if (fail > 0) process.exit(1);

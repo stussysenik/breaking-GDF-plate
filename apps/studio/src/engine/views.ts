@@ -41,7 +41,7 @@ export function cameraFor(p: ViewPreset): CameraPose {
   return {
     position: [
       p.target[0] + p.dist * Math.sin(a) * Math.cos(b),
-      p.target[1] - p.dist * Math.cos(a) * Math.cos(b),
+      p.target[1] + p.dist * Math.cos(a) * Math.cos(b),
       p.target[2] + p.dist * Math.sin(b),
     ],
     target: [...p.target],

@@ -2567,3 +2567,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Added a `#modeler` page branch in `apps/studio/src/App.vue` showing record/keyframe/joint context and the intended split: Modeler owns keyframe authoring + video export, Studio stays viewing/playback.
 - Authoring controls still live in Studio; the split is structural, not moved yet.
 - Evidence: `cd apps/studio && npx vue-tsc --noEmit -p tsconfig.json` exit 0.
+
+## 2026-12-10 — Figure faces front, camera on the front side
+
+- `buildFigure` derived `front` as `-(up × side)`; with `side = l_hip - r_hip` and standing hips along +X that yields −Y, while the feet put the toes at +Y. The sternum and jaw were drawn behind the body.
+- Front now comes from the summed heel→toe line (flattened against the torso up), with `side × up` as fallback; hip labels are viewer-relative in the solver data, the feet are not.
+- `cameraFor` put yaw 0 on −Y (`camera.position.y = target - dist·cos`), so the "front" preset and the default orbit looked at the dancer's back; the sign is now +, matching a +Y-facing subject. Side (yaw 90) and plan (pitch 89) are unchanged.
+- The live figure projects onto its own silhouette from the +Y camera: 23/25 joints hit dark pixels exactly, head 8 px, r_toe 56 px (toe digits extend past the joint).
+- figure.check.ts gates the facing cues: sternum and jaw must lie on the heel→toe side of the spine.
+- Evidence: `bun apps/studio/scripts/figure.check.ts` 47/47; `bun apps/studio/scripts/views.check.ts` 7/7; `vue-tsc --noEmit` exit 0; live `#studio` at 127.0.0.1:5173.
