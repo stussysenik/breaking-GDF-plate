@@ -1468,17 +1468,22 @@ onBeforeUnmount(() => {
         <div v-if="err" class="err">Load error: {{ err }} (run <code>make dev</code> / <code>bf serve</code>)</div>
         <div class="rows">
           <div v-for="r in filtered" :key="r.id" class="row">
-            <span class="dot" :class="statusOf(r).toLowerCase()"></span>
-            <span class="rname">{{ r.name || r.id }}</span>
-            <span class="muted">{{ regime(r) }}</span>
-            <span class="muted">{{ provenance(r) }}</span>
-            <span v-if="licences.get(r.id)" class="muted" :title="licences.get(r.id)?.title">{{ licences.get(r.id)?.text }}</span>
-            <span v-if="isAuthored(r)" class="muted">authored</span>
-            <span class="spacer"></span>
-            <button class="cmd" @click="addToCombo(r)">+ Combo</button>
-            <button class="cmd" @click="openRecord(r,'studio')">Studio</button>
-            <button class="cmd" @click="openRecord(r,'diagnostics')">Diagnostics</button>
-            <button class="cmd" @click="deleteMove(r)">Delete</button>
+            <div class="row-main">
+              <span class="dot" :class="statusOf(r).toLowerCase()"></span>
+              <span class="rname">{{ r.name || r.id }}</span>
+              <span class="row-meta">
+                <span class="muted">{{ regime(r) }}</span>
+                <span class="muted">{{ provenance(r) }}</span>
+                <span v-if="licences.get(r.id)" class="muted" :title="licences.get(r.id)?.title">{{ licences.get(r.id)?.text }}</span>
+                <span v-if="isAuthored(r)" class="muted">authored</span>
+              </span>
+            </div>
+            <div class="row-actions">
+              <button class="cmd" @click="addToCombo(r)">+ Combo</button>
+              <button class="cmd" @click="openRecord(r,'studio')">Studio</button>
+              <button class="cmd" @click="openRecord(r,'diagnostics')">Diagnostics</button>
+              <button class="cmd" @click="deleteMove(r)">Delete</button>
+            </div>
           </div>
           <div v-if="!filtered.length" class="muted">no moves</div>
         </div>

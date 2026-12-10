@@ -2217,3 +2217,20 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   `thigh.L.001` (79 mm) and `thigh.R.001` (183 mm) to a symmetric pose,
   `vue-tsc` clean. Sidebar panels are five (`body, key, ghost, stage, music`)
   with `figurine → body` and `forces → stage` migrated on load.
+
+## 2026-12-10 — Library rows: two-area grid, no overlap
+
+- The Library row was a fixed 7-column grid (`10px` dot + 6 tracks) but the
+  markup could emit 11 children once metadata and buttons were present, so
+  controls wrapped into the dot column and overlapped.
+- The row is now two named areas, `main` and `actions`: identity (dot,
+  name, regime, provenance, licence, authored) groups in `.row-meta`, and the
+  four buttons group in `.row-actions` with `justify-content: flex-end`.
+  Under 980px the actions stack under the identity instead of squeezing.
+- `.row` in `style.css` is global, so the scoped `.row` rules in
+  `PoseShelf.vue`, `FigurineEditor.vue` and `primitives/Row.vue` keep their
+  own layouts; only Library rows changed.
+- Evidence: live probe scoped to `.rows .row` on http://127.0.0.1:5173/#library
+  measured 52 rows, 0 overlapping boxes, 0 boxes outside the row, row width
+  1062px, height 46px, button widths [72, 57, 85, 56] on every row.
+  `pnpm --filter @breakfloor/studio typecheck` clean.
