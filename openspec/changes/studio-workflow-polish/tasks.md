@@ -44,4 +44,5 @@
   - evidence: typecheck 0; combo 12/12, contacts 8/8, edits 7/7, figure 47/47, footprint 13/13, jobs 14/14, library 46/46, palette 90/90, panels 7/7, rigify 71/71, routing 12/12, smplx 17/17, uiRegistry 13, views 7/7
 - [x] 5.2 Browser pass on each capability: deep link, combo reorder, clip span, activation; screenshots kept
   - evidence: deep link + miss note, combo reorder/duplicate, clip add/rename/reload, activation readout `l_leg 72% · r_leg 28%` on Toprock frame 87
-- [ ] 5.3 Append the dated `JOURNAL.md` entry and commit each capability separately
+- [x] 5.3 Append the dated `JOURNAL.md` entry and commit each capability separately
+  - evidence: `4501d40` `6ea9c84` `353bebf` `9b9c718` `8945b0c` `8a00ad1`; journal entry staged line-by-line over another agent's unstaged entry
