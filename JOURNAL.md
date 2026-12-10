@@ -2360,3 +2360,22 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   13 · radial -8 · axial 12 mm/s · hip share 19%", and during playback
   successive samples moved (radial -8 → 6 → 8 → 7, hip share 19 → 6 → 12 → 14).
   `vue-tsc` clean.
+
+## 2026-12-10 — Playback stutter: shader recompiles per frame
+
+- Symptom: 120 fps record (85_05, 1634 frames) played at 38-42 effective fps; idle
+  rAF was a clean 60. Per-layer attribution showed every analytics config at the
+  same ~40 fps, so the overlays were innocent.
+- Cause: `show()` rebuilds the whole figure tree on every frame change, and
+  `clearGroup` disposed every material in the old tree. Disposing a material
+  evicts its compiled shader program, so three.js relinked the same programs
+  every frame - the trace showed `getProgramInfoLog` 23.3%, `(program)` 17.7%,
+  `shaderSource`, `cloneUniforms`, plus `SphereGeometry`/`bufferData` churn.
+- Fix (`engine/stage.ts`): materials, joint knobs (per joint, colour reset on
+  rebuild so the amber selection never sticks) and unit spheres are cached for
+  the stage's lifetime and never disposed; `clearGroup` disposes only
+  non-shared buffers. The overlay marks group is now released properly too.
+- Evidence: same 2 s playback loop on 85_05 measured 60.0 fps after the fix
+  (was 38-42.9), 58.8 fps with all five analytics layers on, 59.9 fps with
+  ghosts. Selection highlight still isolates: canvas readback diff of one
+  selected joint = 133 px, adding a second = +186 px. `vue-tsc` clean.

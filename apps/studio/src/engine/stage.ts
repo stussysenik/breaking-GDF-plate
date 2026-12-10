@@ -125,8 +125,70 @@ export function buildSkeleton(rig: Rig): Bone[] {
     .filter((x) => x.a >= 0 && x.b >= 0);
 }
 
+// The figure tree is rebuilt on every frame change, so materials and unit
+// primitives are cached for the stage's lifetime: disposing a material evicts
+// its compiled shader program, and recompiling every shader every frame was
+// the playback cost. Cached resources are never disposed (see clearGroup).
+const shared = new Set<THREE.BufferGeometry | THREE.Material>();
+const matCache = new Map<string, THREE.MeshStandardMaterial>();
 function meshMat(color: number, opacity: number): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.55, metalness: 0.05 });
+  const k = `${color}:${opacity}`;
+  let m = matCache.get(k);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.55, metalness: 0.05 });
+    matCache.set(k, m);
+    shared.add(m);
+  }
+  return m;
+}
+// Joint knobs need one material per joint (selection recolours a single knob),
+// so they are cached by joint index and reset to the body colour on every
+// rebuild - a material left amber by the last selection must not stick.
+const jointMats: THREE.MeshStandardMaterial[] = [];
+function jointMat(i: number, color: number, opacity: number): THREE.MeshStandardMaterial {
+  let m = jointMats[i];
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05 });
+    jointMats[i] = m;
+    shared.add(m);
+  }
+  m.color.setHex(color);
+  m.transparent = opacity < 1;
+  m.opacity = opacity;
+  return m;
+}
+const sphereCache = new Map<string, THREE.SphereGeometry>();
+function sphereGeo(r: number, ws: number, hs: number): THREE.SphereGeometry {
+  const k = `${r}:${ws}:${hs}`;
+  let g = sphereCache.get(k);
+  if (!g) {
+    g = new THREE.SphereGeometry(r, ws, hs);
+    sphereCache.set(k, g);
+    shared.add(g);
+  }
+  return g;
+}
+const lineMatCache = new Map<string, THREE.LineBasicMaterial>();
+function lineMat(color: number, opacity = 1, over = false): THREE.LineBasicMaterial {
+  const k = `${color}:${opacity}:${over}`;
+  let m = lineMatCache.get(k);
+  if (!m) {
+    m = new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity, depthTest: !over });
+    lineMatCache.set(k, m);
+    shared.add(m);
+  }
+  return m;
+}
+const basicMatCache = new Map<string, THREE.MeshBasicMaterial>();
+function basicMat(color: number, depthTest = true, opacity = 1): THREE.MeshBasicMaterial {
+  const k = `${color}:${depthTest}:${opacity}`;
+  let m = basicMatCache.get(k);
+  if (!m) {
+    m = new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthTest, depthWrite: opacity > 0 });
+    basicMatCache.set(k, m);
+    shared.add(m);
+  }
+  return m;
 }
 
 const UP3 = new THREE.Vector3(0, 1, 0);
@@ -189,7 +251,7 @@ function boneMesh(a: number[], b: number[], rA: number, rB: number, mat: THREE.M
 // wings around the sacrum, knob-ended limb bones (radius+ulna and tibia+fibula
 // doubled), fingers and toes. Render-only; rig proportions stay in rig.py.
 export function buildFigure(
-  pose: number[][], skeleton: Bone[], jointNames: string[], bodyScale: number, color: number, opacity = 1,
+  pose: number[][], skeleton: Bone[], jointNames: string[], bodyScale: number, color: number, opacity = 1, perJoint = false,
 ): THREE.Group {
   const group = new THREE.Group();
   const H = 1750 * bodyScale;   // stature the fractions are of
@@ -229,7 +291,7 @@ export function buildFigure(
     for (let i = 0; i < n; i++) {
       const t = (i + 0.5) / n;
       const r = r0 + (r1 - r0) * t;
-      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), mat);
+      const m = new THREE.Mesh(sphereGeo(1, 10, 8), mat);
       m.position.copy(a).lerp(b, t);
       m.quaternion.setFromUnitVectors(UP3, dir);
       m.scale.set(r * 1.3, r * 0.62, r * 1.05);
@@ -282,13 +344,13 @@ export function buildFigure(
       const axis = hip.clone().sub(pelvisV);
       const len = axis.length();
       if (len < 1) continue;
-      const wing = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), mat);
+      const wing = new THREE.Mesh(sphereGeo(1, 14, 10), mat);
       wing.position.copy(pelvisV).lerp(hip, 0.45).addScaledVector(up, f(0.018));
       wing.quaternion.setFromUnitVectors(UP3, axis.normalize());
       wing.scale.set(f(FIG.iliac), len * 0.5, f(FIG.iliac) * 0.62);
       pelvisG.add(wing);
     }
-    const sacrum = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), mat);
+    const sacrum = new THREE.Mesh(sphereGeo(1, 12, 8), mat);
     sacrum.position.copy(pelvisV);
     sacrum.quaternion.setFromUnitVectors(UP3, up);
     sacrum.scale.set(f(FIG.sacrum) * 0.9, f(FIG.sacrum), f(FIG.sacrum) * 0.7);
@@ -302,12 +364,12 @@ export function buildFigure(
     const hUp = neck ? hv.clone().sub(new THREE.Vector3(...neck)) : up.clone();
     const hq = new THREE.Quaternion().setFromUnitVectors(UP3, unit(hUp, up));
     const r = f(FIG.skull);
-    const cranium = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), mat);
+    const cranium = new THREE.Mesh(sphereGeo(1, 18, 14), mat);
     cranium.position.copy(hv).addScaledVector(unit(hUp, up), r * 0.3);
     cranium.quaternion.copy(hq);
     cranium.scale.set(r * 0.94, r * 1.08, r);
     skullG.add(cranium);
-    const jaw = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), mat);
+    const jaw = new THREE.Mesh(sphereGeo(1, 12, 8), mat);
     jaw.position.copy(hv).addScaledVector(unit(hUp, up), -r * 0.55).addScaledVector(front, r * 0.42);
     jaw.quaternion.copy(hq);
     jaw.scale.set(r * 0.66, r * 0.4, r * 0.56);
@@ -349,7 +411,7 @@ export function buildFigure(
     if (d.lengthSq() < 1e-9) continue;
     d.normalize();
     const fan = unit(new THREE.Vector3(0, 0, 1).cross(d), new THREE.Vector3(1, 0, 0));
-    const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), mat);
+    const palm = new THREE.Mesh(sphereGeo(1, 10, 8), mat);
     palm.position.set(h[0], h[1], h[2]);
     palm.quaternion.setFromUnitVectors(UP3, d);
     palm.scale.set(f(FIG.palm), f(FIG.palm) * 1.3, f(FIG.palm) * 0.55);
@@ -382,8 +444,8 @@ export function buildFigure(
     const p = pose[i];
     if (!p) continue;
     const joint = new THREE.Mesh(
-      new THREE.SphereGeometry((JOINT_R[jointNames[i] ?? ""] ?? 16) * bodyScale, 12, 10),
-      meshMat(color, opacity),
+      sphereGeo((JOINT_R[jointNames[i] ?? ""] ?? 16) * bodyScale, 12, 10),
+      perJoint ? jointMat(i, color, opacity) : meshMat(color, opacity),
     );
     joint.position.set(p[0], p[1], p[2]);
     joint.userData.j = i;
@@ -675,7 +737,7 @@ export function createStage(): Stage {
 
   function drawFigure(target: THREE.Group, pose: number[][] | null, color: number, opacity = 1) {
     if (!pose) return;
-    target.add(buildFigure(pose, skeleton, jointNames, bodyScale, color, opacity));
+    target.add(buildFigure(pose, skeleton, jointNames, bodyScale, color, opacity, target === figure));
   }
 
   let dragJ = -1;
@@ -930,12 +992,12 @@ export function createStage(): Stage {
   // One fixed scale for every arrow, so length and tilt are the record's real
   // numbers and frames compare; warm marks the current reaction.
   const ARROW_MM_PER_N = 0.15;
-  const arrowMat = new THREE.LineBasicMaterial({ color: 0xda1e28 });
-  const tipMat = new THREE.MeshBasicMaterial({ color: 0xda1e28 });
+  const arrowMat = lineMat(0xda1e28);
+  const tipMat = basicMat(0xda1e28);
   // Legacy deck colours: the static CoP cross is the run green, the dynamic
   // CoP diamond the accent rust, so the two never read as one marker.
-  const copMat = new THREE.LineBasicMaterial({ color: 0x0a7f5a });
-  const dcopMat = new THREE.LineBasicMaterial({ color: 0xa6402c });
+  const copMat = lineMat(0x0a7f5a);
+  const dcopMat = lineMat(0xa6402c);
   function lines(segs: [number, number, number][][], mat: THREE.LineBasicMaterial) {
     for (const s of segs) {
       const geo = new THREE.BufferGeometry().setFromPoints(s.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
@@ -943,7 +1005,7 @@ export function createStage(): Stage {
     }
   }
   function drawOverlay() {
-    marks.clear();
+    clearGroup(marks);
     const series = rec as unknown as { force?: number[][][]; shear?: number[][][][] } | null;
     const force = series?.force?.[frame];
     // The plate is a reaction, so it turns on only at contact: with nothing
@@ -961,7 +1023,7 @@ export function createStage(): Stage {
       const tip = new THREE.Vector3(x + v.fx * ARROW_MM_PER_N, y + v.fy * ARROW_MM_PER_N, v.fz * ARROW_MM_PER_N);
       const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, y, 0), tip]);
       marks.add(new THREE.Line(geo, arrowMat));
-      const dot = new THREE.Mesh(new THREE.SphereGeometry(7, 8, 8), tipMat);
+      const dot = new THREE.Mesh(sphereGeo(7, 8, 8), tipMat);
       dot.position.copy(tip);
       marks.add(dot);
     }
@@ -985,13 +1047,12 @@ export function createStage(): Stage {
   function anaLine(g: THREE.Group, pts: number[][], color: number, opacity: number, over = false) {
     if (pts.length < 2) return;
     const geo = new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
-    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity, depthTest: !over }));
+    const line = new THREE.Line(geo, lineMat(color, opacity, over));
     if (over) line.renderOrder = 999;
     g.add(line);
   }
   function anaDot(g: THREE.Group, p: number[], color: number, r: number, over = false) {
-    const mat = new THREE.MeshBasicMaterial({ color, depthTest: !over });
-    const d = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), mat);
+    const d = new THREE.Mesh(sphereGeo(r, 8, 6), basicMat(color, !over));
     d.position.set(p[0], p[1], p[2]);
     if (over) d.renderOrder = 999;
     g.add(d);
@@ -1109,7 +1170,7 @@ export function createStage(): Stage {
     const axes: [number[], number][] = [[[c[0] + L, c[1], c[2]], 0xda1e28], [[c[0], c[1] + L, c[2]], 0x0a7f5a], [[c[0], c[1], c[2] + L], 0x0f62fe]];
     for (const [tip, color] of axes) {
       const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(c[0], c[1], c[2]), new THREE.Vector3(tip[0], tip[1], tip[2])]);
-      gimbalG.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color, depthTest: false })));
+      gimbalG.add(new THREE.Line(geo, lineMat(color, 1, true)));
       anaDot(gimbalG, tip, color, 12, true);
     }
     anaLine(gimbalG, [[c[0], c[1], 0], c], 0x39ff14, 0.35);
@@ -1118,11 +1179,16 @@ export function createStage(): Stage {
   }
   // The figure is rebuilt on every frame change, so the old tree's GPU buffers
   // are released before it is dropped; otherwise every past pose stays resident.
+  // Cached materials and primitives outlive every rebuild and are never freed.
   function clearGroup(g: THREE.Group) {
     g.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.geometry) m.geometry.dispose();
-      if (m.material) (m.material as THREE.Material).dispose();
+      if (m.geometry && !shared.has(m.geometry)) m.geometry.dispose();
+      if (m.material) {
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+          if (!shared.has(mat)) mat.dispose();
+        }
+      }
     });
     g.clear();
   }
@@ -1134,17 +1200,17 @@ export function createStage(): Stage {
     const mat = new THREE.MeshStandardMaterial({ color: 0x8a5cf6, roughness: 0.5 });
     // A 9mm knob is a few pixels at track distance, unhittable with a mouse:
     // an invisible wider sphere carries the pick, the visible dot stays small.
-    const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+    const hitMat = basicMat(0xffffff, true, 0);
     const at = new Map(fig.points.map((p) => [p.name, p]));
     const segs: THREE.Vector3[] = [];
     for (const p of fig.points) {
       const par = p.parent ? at.get(p.parent) : null;
       if (par) segs.push(new THREE.Vector3(par.pos[0] * 1000, par.pos[1] * 1000, par.pos[2] * 1000), new THREE.Vector3(p.pos[0] * 1000, p.pos[1] * 1000, p.pos[2] * 1000));
-      const dot = new THREE.Mesh(new THREE.SphereGeometry(9, 8, 6), mat);
+      const dot = new THREE.Mesh(sphereGeo(9, 8, 6), mat);
       dot.position.set(p.pos[0] * 1000, p.pos[1] * 1000, p.pos[2] * 1000);
       if (p.name === dragFig) dot.scale.setScalar(1.8);
       figurineG.add(dot);
-      const hit = new THREE.Mesh(new THREE.SphereGeometry(26, 6, 4), hitMat);
+      const hit = new THREE.Mesh(sphereGeo(26, 6, 4), hitMat);
       hit.position.copy(dot.position);
       hit.userData.fig = p.name;
       figurineG.add(hit);
