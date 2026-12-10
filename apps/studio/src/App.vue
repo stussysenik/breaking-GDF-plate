@@ -21,7 +21,7 @@ import { stepKey } from "./engine/frames";
 import { cameraFacts, deckFacts, loadFacts, plateFacts } from "./engine/facts";
 import { recordIdentity, subjectFacts } from "./engine/subject";
 import { filterRecords, licenseLabel, licenseOf, provenanceOf, regimeLabel, statusOf } from "./engine/library";
-import { shortcutFor } from "./engine/shortcuts";
+import { shortcutFor, SHORTCUT_HELP } from "./engine/shortcuts";
 import { restoreLayout, watchLayout } from "./engine/layout";
 import { jointDelta } from "./engine/joints";
 import { jointContacts } from "./engine/contacts";
@@ -1247,6 +1247,11 @@ onBeforeUnmount(() => {
           </button>
         </nav>
         <div v-if="!shown(panelEl(activePanel).element)" class="block muted">{{ panelEl(activePanel).label }} panel hidden · Windows console (⌘/Ctrl+Shift+U)</div>
+        <div v-if="savedSketch" class="block restore" role="status">
+          <span class="muted">Autosaved: <span class="tabular">{{ savedSketch.keys.length }}</span> keys ({{ savedSketch.name || savedSketch.record || 'untitled' }}) · autosave paused</span>
+          <button class="cmd" @click="restoreSaved">Restore</button>
+          <button class="cmd" @click="discardSaved">Discard</button>
+        </div>
         <FigurineEditor v-if="panelShown('figurine')" class="block" />
         <div v-if="panelShown('body')" class="block">
           <h2>Pose controls</h2>
@@ -1320,24 +1325,10 @@ onBeforeUnmount(() => {
           <h2>Keyframe authoring</h2>
           <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose.</div>
           <ul class="keylist muted" aria-label="Stage shortcuts">
-            <li><kbd>Space</kbd> play / pause</li>
-            <li><kbd>←</kbd> <kbd>→</kbd> step frame (<kbd>shift</kbd> ×10)</li>
-            <li><kbd>K</kbd> add key</li>
-            <li><kbd>,</kbd> <kbd>.</kbd> previous / next key</li>
-            <li>drag a joint in 3D to pose</li>
-            <li><kbd>⌥</kbd>-drag a joint for depth</li>
-            <li>drag empty space to orbit</li>
-            <li><kbd>shift</kbd>-drag to pan</li>
-            <li>wheel to zoom</li>
-            <li><kbd>⌘</kbd><kbd>Z</kbd> undo · <kbd>⌘</kbd><kbd>⇧</kbd><kbd>Z</kbd> redo</li>
+            <li v-for="h in SHORTCUT_HELP" :key="h.keys"><kbd>{{ h.keys }}</kbd> {{ h.what }}</li>
           </ul>
           <div class="muted" style="margin-top:8px">State: <span class="tabular">{{ playing ? 'playing' : (evalState==='running' ? 'evaluatingPhysics' : 'idle/scrub') }}</span> (XState)</div>
           <div class="muted" style="margin-top:4px">Evaluate: <span class="tabular">{{ evalState }}</span> <span v-if="evalNote">· {{ evalNote }}</span></div>
-          <div v-if="savedSketch" style="display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap">
-            <span class="muted">Autosaved: <span class="tabular">{{ savedSketch.keys.length }}</span> keys ({{ savedSketch.name || savedSketch.record || 'untitled' }})</span>
-            <button class="cmd" @click="restoreSaved">Restore</button>
-            <button class="cmd" @click="discardSaved">Discard</button>
-          </div>
           <div class="muted" style="margin-top:8px">Keys:</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center">
             <span v-for="k in keyframes" :key="k" class="keychip" :data-current="k === frame">

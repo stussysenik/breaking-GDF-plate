@@ -52,3 +52,25 @@ export function shortcutFor(key: string, mods: Mods): Intent | null {
   if (lower === "t") return { type: "trail" };
   return null;
 }
+
+// The help list lives beside the map so a rebind edits one file. The first two
+// are the global pair: they fire even from a text field.
+export const SHORTCUT_HELP = [
+  { keys: "⌘⇧P", what: "command palette" },
+  { keys: "⌘⇧U", what: "windows console" },
+  { keys: "Space", what: "play / pause" },
+  { keys: "← →", what: "step frame (shift ×10)" },
+  { keys: "Home End", what: "first / last frame" },
+  { keys: "K", what: "add key" },
+  { keys: ", .", what: "previous / next key" },
+  { keys: "[ ]", what: "region A / B at the frame" },
+  { keys: "Esc", what: "clear region" },
+  { keys: "A D W S Q E", what: "nudge joint on a world axis" },
+  { keys: "M", what: "mirror pose" },
+  { keys: "Y", what: "symmetry drag on / off" },
+  { keys: "L", what: "lock joint" },
+  { keys: "T", what: "trail dots" },
+  { keys: "⌘Z ⌘⇧Z", what: "undo / redo" },
+  { keys: "drag", what: "pose a joint in 3D (⌥ for depth)" },
+  { keys: "drag empty", what: "orbit · shift-drag pan · wheel zoom" },
+] as const;

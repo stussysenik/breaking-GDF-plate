@@ -2181,3 +2181,20 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Evidence: bun check (`moldTo` mirror on -> validate ok, worst mirror
   1e-4 m; mirror off -> fails), synthetic pointer drag moved breast.L to
   (170, 49, 1400) mm with breast.R at (-170, 49, 1400) mm, `vue-tsc` clean.
+
+## 2026-12-10 — Shortcut help from one table; pending restore always visible
+
+- The shortcut help list drifted from the real keymap (10 listed, 15+ bound),
+  because it was hand-written HTML. It is now `SHORTCUT_HELP` beside
+  `shortcutFor` in `engine/shortcuts.ts`, rendered with `v-for`: 17 entries,
+  one control per line, and a rebind edits one file.
+- A pending autosave restore silently paused autosave while its prompt only
+  rendered inside the Key panel. The prompt now sits at the top of the
+  inspector on every panel, says "autosave paused", and keeps Restore /
+  Discard.
+- Copy/paste key loop verified in the live app: key at frame 4 copied, pasted
+  at frame 5, 25 joints, maxDiff 0 across 75 values (deep compare of
+  `breakfloor.sketch.autosave`).
+- Live check of the banner: after reload it shows `Autosaved: 5 keys
+  (CMU 85_05) · autosave paused` with the Figurine panel active, and Discard
+  clears it. Console still only Vite's connect messages; `vue-tsc` clean.
