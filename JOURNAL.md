@@ -2796,3 +2796,19 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   and the two Studio screenshots in `docs/assets/`.
 - Pushed the 21-commit backlog plus these commits to `origin/main`; tip read
   back with `git ls-remote origin refs/heads/main`.
+
+## 2026-12-11 — Studio controls: 2D toggles, cursor, modeler desk
+
+- 2D view gains its own switches: `stage.setOverlay2d` toggles the flat
+  drawing layer independently of the flat camera, and a Reference video
+  checkbox shows the loaded clip beside the drawing (auto-checked when the
+  flat view opens with a video loaded).
+- The stage canvas now reads grab/grabbing, since orbiting is a drag.
+- `/modeler` is no longer a stub: transport, the Timeline strip, the key
+  list with seek/delete, insert/cut/repeat/retime/mirror, region marks, and
+  a keys-file export/import (frames, poses, curves) reusing the studio's
+  own undo-tracked functions.
+- Evidence: `vue-tsc --noEmit` exit 0; rigify 71/71, mixamo 45/45, figure
+  47/47; live page - canvas cursor `grab`, video checkbox hides/shows the
+  pane, modeler desk renders with the timeline. Commits `5223818`,
+  `d156f54`, `0fcbe89`.
