@@ -2812,3 +2812,24 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   47/47; live page - canvas cursor `grab`, video checkbox hides/shows the
   pane, modeler desk renders with the timeline. Commits `5223818`,
   `d156f54`, `0fcbe89`.
+
+## 2026-12-11 — Motion overlay: colour role, off switch, exact pose placement
+
+- The blue skeleton lying on the deck in a 2D record is the motion overlay
+  (`draw2d()`), not a rig. It painted from `C.body`; it now has its own
+  palette role `overlay` (default `#0f62fe`) listed as "Motion skeleton"
+  under Overlays, so the chip recolours it and the existing "2D overlay"
+  checkbox turns it off. The checkbox was gated on flat view, but
+  `draw2d()` also runs in orbit view, so it now shows for every 2D record.
+- The XYZ gimbal already had X/Y/Z colour chips and an Analytics toggle;
+  no new control was added for it.
+- `humanoid.setPose` places each mapped solver joint exactly at its solver
+  point; unmapped bones inherit parent orientation and rest offset. The
+  branch-fitting variant was reverted because it broke arm-chain
+  orientation bookkeeping.
+- The Mixamo body default stays house black `#1b1c1e` (`skin`/`body`); the
+  "Body skin" control still lets the user choose another colour.
+- Evidence: `palette.check` 90/90, `mixamo.check` 45/45, `rigify.check`
+  71/71, `smplx.check` 17/17; `vue-tsc --noEmit` zero diagnostics; live page
+  - the Motion skeleton chip persists `#ff2a6d` into `bf.stageColors`, the
+  2D overlay checkbox toggles the drawing off and back on.
