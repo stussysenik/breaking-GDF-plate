@@ -1702,7 +1702,7 @@ onBeforeUnmount(() => {
         <div class="block-head">
           <Segmented :model-value="flatView ? '2d' : '3d'" label="Viewport projection" name="space-mode" :options="SPACE_OPTIONS" @update:model-value="setSpaceMode" />
           <span class="muted">{{ selected ? spaceNote(selected) : "no record" }} · {{ flatView ? "flat view" : "orbit" }}</span>
-          <label v-if="flatView && is2d" class="muted" title="Draw the 2D keypoints, COCO bones, detector box and floor line"><input type="checkbox" :checked="shown('stage.overlay2d')" @change="ui.setVisible('stage.overlay2d', ($event.target as HTMLInputElement).checked, '2D overlay checkbox')" /> 2D overlay</label>
+          <label v-if="is2d" class="muted" title="Draw the 2D keypoints, COCO bones, detector box and floor line"><input type="checkbox" :checked="shown('stage.overlay2d')" @change="ui.setVisible('stage.overlay2d', ($event.target as HTMLInputElement).checked, '2D overlay checkbox')" /> 2D overlay</label>
           <label v-if="flatView && videoUrl" class="muted" title="Show the reference video beside the flat drawing"><input type="checkbox" :checked="videoOn" @change="videoOn = ($event.target as HTMLInputElement).checked" /> Reference video</label>
           <!-- <h2>Studio · Upward-Facing Groove / Keyframe Authoring</h2>
           <span class="muted">human-proportioned figure · onion-skin ghost · 3x3 force deck</span> -->

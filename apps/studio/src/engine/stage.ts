@@ -1565,7 +1565,7 @@ export function createStage(): Stage {
     const p = k[f];
     if (!p?.length) return;
     const ok = gateOk?.[f] ?? true;
-    const col = ok ? C.body : C.ghost;
+    const col = ok ? C.overlay : C.ghost;
     const pts = p.map((q) => (q && Number.isFinite(q[0]) && Number.isFinite(q[1]) ? toFlat(q) : null));
     const segs: THREE.Vector3[] = [];
     for (const [a, b] of COCO_BONES) {
