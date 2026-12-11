@@ -2371,6 +2371,19 @@ onBeforeUnmount(() => {
           <button v-for="v in viewNames" :key="v" class="cmd" @click="setView(v)">{{ v }}</button>
           <button class="cmd" @click="goView('studio')">Studio panels</button>
         </div>
+        <div class="filters" style="margin-top:8px">
+          <label class="cmd" style="cursor:pointer">Load footage<input type="file" accept="video/*" style="display:none" @change="onVideoInput" /></label>
+          <template v-if="videoUrl">
+            <span class="muted" :title="videoName">{{ videoName }}</span>
+            <button class="cmd" aria-label="close the source video" @click="clearVideo">×</button>
+            <label class="muted"><input type="checkbox" :checked="videoOn" @change="videoOn = ($event.target as HTMLInputElement).checked" /> Show</label>
+            <label class="muted"><input type="checkbox" :checked="videoSyncOn" @change="videoSyncOn = ($event.target as HTMLInputElement).checked" /> Sync</label>
+          </template>
+          <span v-else class="muted">no footage · session-only reference take</span>
+        </div>
+        <div v-if="videoUrl && videoOn" class="video-box">
+          <video data-footage :src="videoUrl" controls muted playsinline preload="metadata" />
+        </div>
       </div>
       <div class="block" style="margin-top:12px">
         <h2>Analytics overlay</h2>
