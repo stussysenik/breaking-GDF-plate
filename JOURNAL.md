@@ -2942,3 +2942,15 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Evidence: `vue-tsc --noEmit` exit 0; views.check 11/11 (nav drops archived,
   keeps 3D + Library), routing.check 18/18 (archived view stays routable by
   hash), panels.check 10/10.
+
+## 2026-12-12 — Route pins the projection
+
+- `#studio-2d` and `#studio-3d` now pin their projection on record open:
+  `openRecord` used to overwrite the route with the record's own space
+  (`App.vue:423`), so a 2D record on `#studio-3d` rendered flat and the
+  refusal card never showed. Only an unpinned route lets the record decide.
+- Live proof in Chrome (dev server 5175): 2D record on `#studio-3d` shows
+  `2D record · no depth to orbit` + `Open 2D viewer`, stage hidden; 3D record
+  on `#studio-2d` opens `2D · flat` with no refusal.
+- Evidence: `vue-tsc --noEmit` exit 0; views 11/11, routing 18/18,
+  panels 10/10, uiRegistry 13, frames 9/9, library 46/46.

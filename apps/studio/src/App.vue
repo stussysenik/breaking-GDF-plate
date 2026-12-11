@@ -419,8 +419,11 @@ function openRecord(r: RecordItem, to: View) {
   // A reference that becomes the open record is no longer a reference.
   if (ghostId.value === r.id) setGhostMove("");
   if (bundle.value) stage.load(bundle.value, r.id);
-  // The record's own space decides the opening projection: 2D opens flat.
-  flatView.value = stage.flat();
+  // A pinned route keeps its projection (the 3D viewer refuses a 2D record
+  // with a reason); otherwise the record's own space decides: 2D opens flat.
+  if (to === "studio-2d") setSpaceMode("2d");
+  else if (to === "studio-3d") setSpaceMode("3d");
+  else flatView.value = stage.flat();
   restoreEdits(r.id);
   refreshVersions();
   syncTransport();

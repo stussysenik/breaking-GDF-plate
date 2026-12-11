@@ -10,7 +10,7 @@
 
 - [x] 2.1 Make the studio main visible for all viewer routes (`isViewer`), keeping `#library`, `#deck`, `#diagnostics`, `#import`, `#rig`, `#modeler` unchanged
 - [x] 2.2 On route entry: `#studio-2d` → `setSpaceMode("2d")`, `#studio-3d` → `setSpaceMode("3d")`
-- [ ] 2.3 Refuse a 2D record on an orbit route with a named card and a link to `#studio-2d`; draw nothing from it
+- [x] 2.3 Refuse a 2D record on an orbit route with a named card and a link to `#studio-2d`; draw nothing from it (live: card + stage hidden, `App.vue:1780`)
 
 ## 3. Ground-force
 
