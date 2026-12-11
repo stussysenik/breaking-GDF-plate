@@ -129,3 +129,13 @@ ASTM E74 and reference-plate stay UNRUN.
 - [x] P8 — update `cad/README.md`, `JOURNAL.md`, root `DOCS.md` in the same change
 
 Dependency order P1→P2→P3→P4→P5→P6→P7→P8. Checkpoint after P4 and P7.
+
+## 2026-12-12 — Viewer split (OpenSpec `studio-viewer-split`)
+
+- [x] `#studio-2d`, `#studio-3d`, `#ground-force` routes; rail and palette from the same `VIEWS` table
+- [x] Route entry sets the honest projection; a 2D record on an orbit route refuses with a named card
+- [x] Ground-force states its channel: pill + deck only when `force` exists; no zero plate without one
+- [x] Every footage pane syncs through `video[data-footage]`; modeler has one; share links carry `record` + `frame` only
+- [x] Viewer rail is read-only: `panelsFor` keeps Body/Ghost/Stage, drops Key/Music, hides pose-edit controls and the autosave prompt
+- [ ] Live check of the four routes in Chrome with a 2D and a 3D record
+- Evidence: typecheck exit 0; views 7/7, routing 17/17, panels 10/10, uiRegistry 13, frames 9/9, library 46/46

@@ -2912,3 +2912,20 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   ready in 263 ms at :5199 while :5173 was held).
 - Evidence: `vue-tsc --noEmit` exit 0; panels.check 7/7, views.check 7/7,
   uiRegistry.check 13 checks; live Chrome session against 127.0.0.1:5173.
+
+## 2026-12-12 — Sidebar follows the view
+
+- Viewer routes read; the rail now derives from `panelsFor(isViewer)` in
+  `engine/panels.ts`: Body, Ghost, Stage stay; Key (authoring) and Music
+  (rehearsal) belong to the creation views, and an active panel the route
+  drops falls back to the first kept one.
+- The autosave Restore/Discard prompt and the pose-edit controls (ease, curve
+  plot, nudge, copy/paste pose, joint sliders, target apply, brush) no longer
+  appear on viewer routes; the joint picker and record facts stay for
+  inspection.
+- The viewer states "no footage" as a pill when no take is loaded instead of
+  rendering nothing.
+- Evidence: `vue-tsc --noEmit` exit 0; panels.check 10/10 (three new: viewers
+  keep read panels, viewers drop authoring/rehearsal, creation views keep all);
+  views 7/7, routing 17/17, uiRegistry 13, frames 9/9, library 46/46.
+- Commits: `bc52d0c` footage pill, `38ceaf2` sidebar.
