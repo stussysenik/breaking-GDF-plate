@@ -16,7 +16,7 @@ import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/work
 import { VIEWS, VIEW_PRESETS, type StudioViewId, type ViewName } from "./engine/views";
 import { PALETTE_GROUPS, PALETTE_PRESETS, STAGE_BG, findPreset, hasPalette, loadPalette, savePalette, solvePreset, type PalettePreset, type StagePalette } from "./engine/palette";
 import { BODY_RIGS, type BodyRigId } from "./engine/body";
-import { recordFromQuery, routeFromHash, viewPreset } from "./engine/routing";
+import { frameFromQuery, recordFromQuery, routeFromHash, viewPreset } from "./engine/routing";
 import { keyPath, plotScale, plotX, plotY } from "./engine/curvePlot";
 import type { CurveName } from "./engine/easing";
 import { bakeKeys } from "./engine/bake";
@@ -1596,8 +1596,18 @@ onMounted(async () => {
     // order; a miss keeps the default and says so, never a silent wrong clip.
     const want = recordFromQuery(location.search);
     const hit = want ? bundle.value.records.find((r) => r.id === want) : undefined;
-    openRecord(hit ?? motion.records[0], view.value);
-    if (want && !hit) routeNote.value = `no record “${want}” · opened ${motion.records[0].id}`;
+    const target = hit ?? motion.records[0];
+    if (target) {
+      openRecord(target, view.value);
+      if (want && !hit) routeNote.value = `no record “${want}” · opened ${target.id}`;
+      // ?frame=: clamp to the opened record and say so; a bad value is a note, not a failure.
+      const wantFrame = frameFromQuery(location.search);
+      if (wantFrame != null) {
+        const f = Math.min(wantFrame, Math.max(0, (target.frames ?? 0) - 1));
+        seek(f);
+        if (f !== wantFrame) routeNote.value = `frame ${wantFrame} clamped to ${f}`;
+      }
+    }
     jobs.set("bundle", "done", `${bundle.value.records.length} moves`);
   }
   poll = window.setInterval(() => {
@@ -1783,10 +1793,6 @@ onBeforeUnmount(() => {
             <button v-if="shown('timeline.play')" class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
             <button v-if="shown('timeline.record')" class="cmd" :aria-pressed="recording" title="Record the region as WebM" @click="recordStage">{{ recording ? 'Stop' : 'Record' }}</button>
             <button v-if="shown('timeline.step')" class="cmd" @click="step(1)">▶</button>
-            <button v-if="shown('timeline.addkey')" class="cmd" @click="addKey">Add key</button>
-            <button v-if="shown('timeline.copykey')" class="cmd" title="Copy this frame's pose, then paste it after the next move" @click="copyKey">Copy key</button>
-            <button v-if="shown('timeline.pastekey')" class="cmd" title="Paste the copied pose at this frame" @click="pasteKey">Paste key</button>
-            <button v-if="shown('timeline.evaluate')" class="cmd" :disabled="is2d" :title="is2d ? 'Gate 2/3 UNRUN · needs 3D pose' : ''" @click="evaluatePhysics">Evaluate</button>
           </template>
           <Timeline v-if="shown('timeline.timeline')" :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
@@ -2423,6 +2429,7 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="addKey">Add key</button>
           <button class="cmd" @click="copyKey">Copy key</button>
           <button class="cmd" @click="pasteKey">Paste key</button>
+          <button class="cmd" :disabled="is2d" :title="is2d ? 'Gate 2/3 UNRUN · needs 3D pose' : ''" @click="evaluatePhysics">Evaluate</button>
           <button class="cmd" @click="undo">Undo</button>
           <button class="cmd" @click="redo">Redo</button>
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>

@@ -22,6 +22,14 @@ export function recordFromQuery(search: string): string | null {
   return id ? id : null;
 }
 
+// The playhead handoff beside ?record=: a non-negative integer frame. This
+// only parses; clamping to the record length (and saying so) is the shell's.
+export function frameFromQuery(search: string): number | null {
+  const raw = new URLSearchParams(search).get("frame")?.trim();
+  if (!raw || !/^\d+$/.test(raw)) return null;
+  return Number(raw);
+}
+
 // Legacy forces the plan preset when entering the deck view.
 export function viewPreset(name: string): ViewName | null {
   return name === "deck" ? "plan" : null;

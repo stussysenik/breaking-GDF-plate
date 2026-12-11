@@ -1,7 +1,7 @@
 // Headless checks for table-derived hash routing: every view round-trips, an
 // unknown hash falls back to the first view and names itself in a note.
 // Run: bun apps/studio/scripts/routing.check.ts
-import { routeFromHash, recordFromQuery } from "../src/engine/routing";
+import { frameFromQuery, routeFromHash, recordFromQuery } from "../src/engine/routing";
 import { VIEWS } from "../src/engine/views";
 
 let checks = 0;
@@ -33,5 +33,12 @@ check("record query parses", recordFromQuery("?record=cmu-85-10") === "cmu-85-10
 check("record query trims", recordFromQuery("?record=%20cmu-85-10%20") === "cmu-85-10");
 check("record query absent", recordFromQuery("") === null && recordFromQuery("?view=library") === null);
 check("record query empty is absent", recordFromQuery("?record=") === null);
+
+// The frame handoff beside the record: a non-negative integer or nothing.
+check("frame query parses", frameFromQuery("?record=x&frame=413") === 413);
+check("frame query trims", frameFromQuery("?frame=%20413%20") === 413);
+check("frame zero is valid", frameFromQuery("?frame=0") === 0);
+check("frame query rejects negatives and words", frameFromQuery("?frame=-1") === null && frameFromQuery("?frame=abc") === null);
+check("frame query absent", frameFromQuery("") === null && frameFromQuery("?record=x") === null);
 
 console.log(`${checks}/${checks} checks passed`);
