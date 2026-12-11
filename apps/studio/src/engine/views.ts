@@ -23,6 +23,12 @@ export const VIEWS = [
 export type StudioViewId = (typeof VIEWS)[number]["id"];
 export const VIEW_IDS: readonly StudioViewId[] = VIEWS.map((v) => v.id);
 
+// Archived views keep their code and their route; the rail and the palette
+// leave them out so the surface stays on the views still being built. The
+// owner keeps 3D and Library open (2026-12-12).
+export const ARCHIVED_VIEWS = ["studio", "studio-2d", "ground-force", "deck", "diagnostics", "import", "rig", "modeler"] as const;
+export const NAV_VIEWS = VIEWS.filter((v) => !(ARCHIVED_VIEWS as readonly string[]).includes(v.id));
+
 // A panel hash (`#forces`) deep-links to the view that owns the panel. The
 // registered panel table replaces this mapping when panels migrate (6.1).
 export const PANEL_VIEW: Readonly<Record<string, StudioViewId>> = { forces: "ground-force" };

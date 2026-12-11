@@ -2929,3 +2929,16 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   keep read panels, viewers drop authoring/rehearsal, creation views keep all);
   views 7/7, routing 17/17, uiRegistry 13, frames 9/9, library 46/46.
 - Commits: `bc52d0c` footage pill, `38ceaf2` sidebar.
+
+## 2026-12-12 — Archive views except 3D and Library
+
+- The rail and the palette now offer only the views that still ship: `NAV_VIEWS`
+  in `apps/studio/src/engine/views.ts` is `VIEWS` minus `ARCHIVED_VIEWS`
+  (`studio`, `studio-2d`, `ground-force`, `deck`, `diagnostics`, `import`,
+  `rig`, `modeler`). Archived is hidden, not deleted: `routeFromHash` reads
+  `VIEWS`, so every hash route still resolves; only the nav stops listing it.
+- The home route follows the nav: an empty or unknown hash lands on
+  `NAV_VIEWS[0]` (`#studio-3d`), and the "unknown view" note names it.
+- Evidence: `vue-tsc --noEmit` exit 0; views.check 11/11 (nav drops archived,
+  keeps 3D + Library), routing.check 18/18 (archived view stays routable by
+  hash), panels.check 10/10.

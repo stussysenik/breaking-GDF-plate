@@ -13,7 +13,7 @@ import { loadPoses, poseDeltas, savePoses, type SavedPose } from "./engine/poses
 import { clearVersions, deleteVersion, loadVersions, pushVersion, versionName, type Version } from "./engine/versions";
 import { copyPose, pastePose, type PoseClip } from "./engine/clipboard";
 import { exportWorkspace, parseWorkspace, restoreWorkspace } from "./engine/workspace";
-import { VIEWS, VIEW_PRESETS, type StudioViewId, type ViewName } from "./engine/views";
+import { NAV_VIEWS, VIEW_PRESETS, type StudioViewId, type ViewName } from "./engine/views";
 import { PALETTE_GROUPS, PALETTE_PRESETS, STAGE_BG, findPreset, hasPalette, loadPalette, savePalette, solvePreset, type PalettePreset, type StagePalette } from "./engine/palette";
 import { BODY_RIGS, type BodyRigId } from "./engine/body";
 import { frameFromQuery, recordFromQuery, routeFromHash, viewPreset } from "./engine/routing";
@@ -1742,7 +1742,7 @@ onBeforeUnmount(() => {
       </div>
       <nav v-if="shown('rail.views')" class="nav" aria-label="Views">
         <button
-          v-for="v in VIEWS.filter((x) => shown(`view.${x.id}`))"
+          v-for="v in NAV_VIEWS.filter((x) => shown(`view.${x.id}`))"
           :key="v.id"
           class="navbtn"
           :aria-current="view === v.id"

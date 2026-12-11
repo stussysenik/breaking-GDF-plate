@@ -2,7 +2,7 @@
 // unknown hash falls back to the first view and names itself in a note.
 // Run: bun apps/studio/scripts/routing.check.ts
 import { frameFromQuery, routeFromHash, recordFromQuery } from "../src/engine/routing";
-import { VIEWS } from "../src/engine/views";
+import { NAV_VIEWS, VIEWS } from "../src/engine/views";
 
 let checks = 0;
 function check(name: string, ok: boolean) {
@@ -19,13 +19,14 @@ check(
   }),
 );
 check("a bare id works without #", routeFromHash("library").view === "library");
-check("empty hash is the default view", routeFromHash("").view === VIEWS[0].id && routeFromHash("").note === null);
+check("empty hash is the default view", routeFromHash("").view === NAV_VIEWS[0].id && routeFromHash("").note === null);
 check("a panel hash opens its owning view", routeFromHash("#forces").view === "ground-force" && routeFromHash("#forces").note === null);
+check("an archived view stays routable", routeFromHash("#modeler").view === "modeler" && routeFromHash("#modeler").note === null);
 
 const bad = routeFromHash("#nope");
-check("unknown hash falls back", bad.view === VIEWS[0].id);
+check("unknown hash falls back", bad.view === NAV_VIEWS[0].id);
 check("unknown note names the hash", bad.note?.includes("nope") === true);
-check("unknown note names the shown view", bad.note?.includes(VIEWS[0].label) === true);
+check("unknown note names the shown view", bad.note?.includes(NAV_VIEWS[0].label) === true);
 check("matching is case-sensitive", routeFromHash("#Library").note !== null);
 
 // The record handoff parameter: present and trimmed, absent, empty.

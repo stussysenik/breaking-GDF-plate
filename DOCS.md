@@ -139,3 +139,9 @@ Dependency order P1→P2→P3→P4→P5→P6→P7→P8. Checkpoint after P4 and 
 - [x] Viewer rail is read-only: `panelsFor` keeps Body/Ghost/Stage, drops Key/Music, hides pose-edit controls and the autosave prompt
 - [ ] Live check of the four routes in Chrome with a 2D and a 3D record
 - Evidence: typecheck exit 0; views 7/7, routing 17/17, panels 10/10, uiRegistry 13, frames 9/9, library 46/46
+
+## 2026-12-12 — Archive views except 3D and Library
+
+- [x] `NAV_VIEWS` drops `studio`, `studio-2d`, `ground-force`, `deck`, `diagnostics`, `import`, `rig`, `modeler`; rail and palette render it; hash routes stay live
+- [x] Home route follows the nav (`NAV_VIEWS[0]` = `#studio-3d`)
+- Evidence: typecheck exit 0; views 11/11, routing 18/18, panels 10/10

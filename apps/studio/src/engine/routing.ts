@@ -1,18 +1,21 @@
 // Hash routing derived from the one view table (engine/views.ts): a known hash
 // names its view, an unknown one falls back to the first view and returns a
 // note the shell shows, so a mistyped deep link never fails silently.
-import { PANEL_VIEW, VIEWS, type StudioViewId, type ViewName } from "./views";
+import { NAV_VIEWS, PANEL_VIEW, VIEWS, type StudioViewId, type ViewName } from "./views";
 
 export type Route = { view: StudioViewId; note: string | null };
 
+// An empty or unknown hash lands on the first view the rail still offers.
+const HOME = NAV_VIEWS[0];
+
 export function routeFromHash(hash: string): Route {
   const name = hash.replace(/^#/, "");
-  if (!name) return { view: VIEWS[0].id, note: null };
+  if (!name) return { view: HOME.id, note: null };
   const hit = VIEWS.find((v) => v.id === name);
   if (hit) return { view: hit.id, note: null };
   const owner = PANEL_VIEW[name];
   if (owner) return { view: owner, note: null };
-  return { view: VIEWS[0].id, note: `unknown view “${name}” · showing ${VIEWS[0].label}` };
+  return { view: HOME.id, note: `unknown view “${name}” · showing ${HOME.label}` };
 }
 
 // The record handoff from the web library: ?record=<id>. This only parses;
