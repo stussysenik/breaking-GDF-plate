@@ -2840,3 +2840,39 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   on its record point (< 1e-6 mm), so a branch-fitting or swapped-mapping
   regression turns red. Counts 46/46 and 18/18 supersede 45/45 and 17/17 in
   the entry above.
+
+## 2026-12-11 — Modeler: 3D stage and 3D powermove reference
+
+- `/modeler` had no viewport: it mounted transport, timeline and key edits but
+  the one stage canvas stayed in the Studio view. The view watcher now mounts
+  the same stage into the Modeler (`modelerEl`), so joint picking, orbit, the
+  flat 2D drawing and playback work there with the same record and undo
+  history. Verified live: one visible `.stage-box` canvas at 1060 x 1148 in
+  the Modeler, and the canvas moves back to the Studio host on `#studio`.
+- The reference ghost was indexed by the stage's frame number, so a 120 fps
+  capture shown against a 60 fps stage played at half tempo. `ghostPose()`
+  now maps by time through `referenceIndex` (stage fps -> reference fps), the
+  same mapping keying uses.
+- `frames.ts` gains `referenceIndex` and `referenceFrames`: one maps a stage
+  frame onto a reference timeline by seconds, the other samples stage frames
+  every `step` and always keys the capture's last frame, dropping a tail the
+  stage cannot hold instead of freezing it. `stage.keyMotion(step, source)`
+  keys either this record's own capture or the amber reference, and
+  `stage.keyReferencePose()` keys the reference at the playhead; both are
+  checkpointed undo steps. A reference is accepted only when both records are
+  3D with the same joint count (and order, when both declare joints), so a
+  pose is never remapped by index.
+- The Modeler page gains, in order: the stage with view presets, tween/loop/
+  beat toggles, a compact joint editor (pick, sliders, nudge, mirror, sym,
+  copy/paste pose), a Powermove reference block (reference select, bake step,
+  key/bake buttons), and a Keys list capped at 160 px of scroll. Edited
+  keys land in the same keys map, so the Studio panels and the Modeler share
+  one history.
+- Live check: with `85_14` as the reference and a step of 30, "Key reference
+  pose" reported `keyed reference frame 0 at 0`, "Bake reference" reported
+  `baked 56 frames · 13.61 s of 24.73 s` (key count 1 -> 56; the stage
+  holds 13.6 s of the capture's 24.7 s), and two Undos returned the key
+  count to 1. The reference list orders downward/inverted captures first
+  (Airflare, Chair freeze, then CMU 85_06 ... 85_14).
+- Evidence: `bun apps/studio/scripts/frames.check.ts` 9/9; `figure.check.ts`
+  47/47; `vue-tsc --noEmit` exit 0; live Studio session in Chrome as above.

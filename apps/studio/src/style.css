@@ -23,6 +23,10 @@ code { font-family: var(--mono); font-size: 11px; }
 .navbtn[aria-current="true"] { color: var(--ink); border-bottom: 2px solid var(--blue); color: var(--ink); background: transparent; }
 .meta { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 .pill { border: 1px solid var(--line); padding: 4px 8px; border-radius: 999px; font-size: 11px; color: var(--muted); background: var(--bg); font-family: var(--mono); }
+/* Projection state: the flat drawing is a different surface from the orbit,
+   so the chip changes colour with the mode instead of only its word. */
+.pill.mode-2d { color: var(--acc); border-color: var(--acc); }
+.pill.mode-3d { color: var(--blue); border-color: var(--blue); }
 /* Custom tags: a pill you can edit, unlike the dataset's own tags. */
 .tag { display: inline-flex; align-items: center; gap: 2px; }
 .tag-x { border: 0; padding: 0 0 0 4px; color: var(--muted); font-size: 12px; line-height: 1; }

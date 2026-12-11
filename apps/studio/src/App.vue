@@ -23,7 +23,7 @@ import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
 import { cameraFacts, deckFacts, loadFacts, plateFacts } from "./engine/facts";
 import { recordIdentity, subjectFacts } from "./engine/subject";
-import { battleGroups, battleOf, catalogOf, danceMetaOf, familyOf, filterRecords, genreOf, licenseLabel, licenseOf, provenanceOf, regimeLabel, SEX_LABEL, SETTING_ORDER, settingLabel, settingName, settingOf, statusOf, type DanceMeta, type Family, type Setting } from "./engine/library";
+import { battleGroups, battleOf, catalogOf, danceMetaOf, familyOf, filterRecords, genreOf, licenseLabel, licenseOf, provenanceOf, regimeLabel, regimeOf, SEX_LABEL, SETTING_ORDER, settingLabel, settingName, settingOf, statusOf, type DanceMeta, type Family, type Setting } from "./engine/library";
 import { shortcutFor, SHORTCUT_HELP } from "./engine/shortcuts";
 import { restoreLayout, watchLayout } from "./engine/layout";
 import { jointDelta } from "./engine/joints";
@@ -98,6 +98,7 @@ const importMeta = ref<[string, string][]>([]);
 const importNote = ref("No file loaded.");
 const stageEl = ref<HTMLElement | null>(null);
 const deckEl = ref<HTMLElement | null>(null);
+const modelerEl = ref<HTMLElement | null>(null);
 const joint = ref(9);
 const locked = ref<number[]>([]);
 const lockNote = ref("");
@@ -180,8 +181,8 @@ const selected = computed(() => records.value.find((r) => r.id === selectedId.va
 // The viewport projection switch: 2D is the flat orthographic drawing, 3D the
 // orbit. It changes the projection only; a 2D record never gains depth.
 const SPACE_OPTIONS = [
-  { value: "2d", label: "2D" },
-  { value: "3d", label: "3D" },
+  { value: "2d", label: "2D flat" },
+  { value: "3d", label: "3D orbit" },
 ];
 const flatView = ref(false);
 const is2d = computed(() => spaceOf(selected.value ?? {}) === "2d");
@@ -415,6 +416,8 @@ function restoreEdits(id: string) {
 function openRecord(r: RecordItem, to: View) {
   keepEdits();
   selectedId.value = r.id;
+  // A reference that becomes the open record is no longer a reference.
+  if (ghostId.value === r.id) setGhostMove("");
   if (bundle.value) stage.load(bundle.value, r.id);
   // The record's own space decides the opening projection: 2D opens flat.
   flatView.value = stage.flat();
@@ -950,6 +953,23 @@ function removePose(i: number) {
 // Ghost overlays, legacy's ghost controls: another move wired at this frame,
 // onion peels around the playhead, and this record's pose before edits.
 const ghostId = ref("");
+// The Modeler's reference list: any other 3D capture, downward work first so
+// the powermoves sit at the top. A 2D clip can never reference a 3D pose.
+const referenceOptions = computed(() =>
+  records.value
+    .filter((r) => r.id !== selectedId.value && spaceOf(r) === "3d")
+    .sort((a, b) => (regimeOf(a) === "down" ? 0 : 1) - (regimeOf(b) === "down" ? 0 : 1) || (a.name || a.id).localeCompare(b.name || b.id)),
+);
+const bakeStep = ref(6);
+const referenceNote = ref("");
+function keyReferencePose() {
+  referenceNote.value = stage.keyReferencePose();
+  syncTransport();
+}
+function keyMotion(source: "record" | "reference") {
+  referenceNote.value = stage.keyMotion(bakeStep.value, source);
+  syncTransport();
+}
 const peels = ref(0);
 const showOrig = ref(false);
 const trail = ref(true);
@@ -1643,7 +1663,7 @@ watch(view, async (v) => {
   const preset = viewPreset(v);
   if (preset) stage.setView(preset);
   await nextTick();
-  const el = v === "studio" ? stageEl.value : v === "deck" ? deckEl.value : null;
+  const el = v === "studio" ? stageEl.value : v === "deck" ? deckEl.value : v === "modeler" ? modelerEl.value : null;
   if (!el) return;
   stage.mount(el);
   stage.setFrame(frame.value);
@@ -1701,7 +1721,10 @@ onBeforeUnmount(() => {
       <section class="stage block">
         <div class="block-head">
           <Segmented :model-value="flatView ? '2d' : '3d'" label="Viewport projection" name="space-mode" :options="SPACE_OPTIONS" @update:model-value="setSpaceMode" />
-          <span class="muted">{{ selected ? spaceNote(selected) : "no record" }} · {{ flatView ? "flat view" : "orbit" }}</span>
+          <span class="pill mode" :class="flatView ? 'mode-2d' : 'mode-3d'" :title="flatView ? 'Flat orthographic drawing · drag pans, wheel zooms, double-click resets' : 'Orbit perspective · drag orbits, shift/right-drag pans, wheel zooms'">
+            {{ flatView ? "2D · flat" : "3D · orbit" }}
+          </span>
+          <span class="muted">record: {{ selected ? spaceNote(selected) : "no record" }}</span>
           <label v-if="is2d" class="muted" title="Draw the 2D keypoints, COCO bones, detector box and floor line"><input type="checkbox" :checked="shown('stage.overlay2d')" @change="ui.setVisible('stage.overlay2d', ($event.target as HTMLInputElement).checked, '2D overlay checkbox')" /> 2D overlay</label>
           <label v-if="flatView && videoUrl" class="muted" title="Show the reference video beside the flat drawing"><input type="checkbox" :checked="videoOn" @change="videoOn = ($event.target as HTMLInputElement).checked" /> Reference video</label>
           <!-- <h2>Studio · Upward-Facing Groove / Keyframe Authoring</h2>
@@ -1710,7 +1733,7 @@ onBeforeUnmount(() => {
         <div class="stage-row" :class="{ 'has-video': videoUrl && videoOn }">
           <div class="stage-wrap">
             <div ref="stageEl" class="stage-box"></div>
-            <svg v-if="shown('stage.compass')" class="compass" viewBox="-38 -38 76 76" width="76" height="76" role="img" aria-label="View compass: world axes as the camera sees them">
+            <svg v-if="shown('stage.compass') && !flatView" class="compass" viewBox="-38 -38 76 76" width="76" height="76" role="img" aria-label="View compass: world axes as the camera sees them">
               <circle r="34" fill="none" stroke="var(--hair)" />
               <g v-for="ax in compassAxes" :key="ax.k" :opacity="ax.o">
                 <line x1="0" y1="0" :x2="ax.x" :y2="ax.y" :stroke="ax.c" stroke-width="1.5" />
@@ -2302,8 +2325,8 @@ onBeforeUnmount(() => {
     </main>
     <main v-else-if="view === 'modeler'" class="page">
       <div class="block">
-        <h2>Modeler · keyframe desk</h2>
-        <div class="muted">Author here, view in Studio. Every edit lands on the same record and the same undo history.</div>
+        <h2>Modeler · 3D keyframe desk</h2>
+        <div class="muted">Drag a joint on the stage to pose, scrub, then Add key. Every edit lands on the same record and the same undo history as the Studio.</div>
         <div class="kv" style="margin-top:10px">
           <span>Record</span><span class="tabular">{{ selected?.id ?? '—' }}</span>
           <span>Frames</span><span class="tabular">{{ total || '—' }}</span>
@@ -2311,7 +2334,19 @@ onBeforeUnmount(() => {
           <span>Joints</span><span class="tabular">{{ joints.length || '—' }}</span>
         </div>
       </div>
-      <div class="block">
+      <div class="block" style="margin-top:12px">
+        <div class="block-head">
+          <h2>Stage</h2>
+          <span class="pill" :class="flatView ? 'mode-2d' : 'mode-3d'">{{ flatView ? '2D · flat' : '3D · orbit' }}</span>
+          <span class="muted">{{ selected ? spaceNote(selected) : 'no record' }}</span>
+        </div>
+        <div ref="modelerEl" class="stage-box"></div>
+        <div class="filters" style="margin-top:8px">
+          <button v-for="v in viewNames" :key="v" class="cmd" @click="setView(v)">{{ v }}</button>
+          <button class="cmd" @click="goView('studio')">Studio panels</button>
+        </div>
+      </div>
+      <div class="block" style="margin-top:12px">
         <h2>Transport</h2>
         <div class="transport">
           <button class="cmd" @click="step(-1)">◀</button>
@@ -2324,19 +2359,70 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="redo">Redo</button>
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
         </div>
+        <div class="filters" style="margin-top:8px">
+          <label class="muted"><input type="checkbox" :checked="tween" @change="setTween" /> Tween keys</label>
+          <label class="muted"><input type="checkbox" :checked="loop" @change="setLoop" /> Loop keys</label>
+          <label class="muted"><input type="checkbox" :checked="snapToBeat" @change="snapToBeat = ($event.target as HTMLInputElement).checked" /> Snap to beat</label>
+        </div>
         <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
       </div>
-      <div class="block">
+      <div class="block" style="margin-top:12px">
         <h2>Keys</h2>
         <div v-if="!keyframes.length" class="muted">No keys yet: pose the record, then Add key.</div>
-        <div v-else class="filters">
+        <div v-else class="filters" style="max-height:160px;overflow:auto">
           <span v-for="k in keyframes" :key="k" style="display:inline-flex;gap:4px;align-items:center;margin:0 8px 6px 0">
             <button class="cmd" :aria-pressed="frame === k" @click="scrubSeek(k)">{{ k }}</button>
             <button class="cmd" :aria-label="`delete the key at frame ${k}`" @click="deleteKey(k)">×</button>
           </span>
         </div>
       </div>
-      <div class="block">
+      <div class="block" style="margin-top:12px">
+        <h2>Pose</h2>
+        <template v-if="!is2d">
+          <div class="filters">
+            <label class="muted">Joint
+              <select id="modeler-joint-pick" name="modeler-joint-pick" v-model.number="joint" @change="stage.selectJoint(joint)" style="margin-left:6px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px">
+                <option v-for="(j,i) in joints" :key="i" :value="i">{{ i }} {{ j }}</option>
+              </select>
+            </label>
+            <button class="cmd" @click="mirrorPose">Mirror pose</button>
+            <button class="cmd" :aria-pressed="sym" @click="toggleSym">Sym</button>
+            <button class="cmd" @click="copyPoseToClip">Copy pose</button>
+            <button class="cmd" @click="pastePoseFromClip">Paste pose</button>
+            <span class="muted">{{ clipNote }}</span>
+          </div>
+          <div v-for="(ax, ai) in ['X','Y','Z']" :key="ax" style="display:flex;align-items:center;gap:8px;margin-top:6px">
+            <span class="muted tabular" style="width:14px">{{ ax }}</span>
+            <input :id="`modeler-joint-${ax}`" :name="`modeler-joint-${ax}`" type="range" min="-1200" max="1200" step="1" :value="poseNow?.[joint]?.[ai] ?? 0" style="flex:1" @input="setJoint(ai as 0|1|2, Number(($event.target as HTMLInputElement).value))" />
+            <span class="tabular" style="width:56px;text-align:right">{{ Math.round(poseNow?.[joint]?.[ai] ?? 0) }} mm</span>
+          </div>
+          <div class="filters" style="margin-top:8px">
+            <button class="cmd" @click="nudge(0,-10)">X−</button><button class="cmd" @click="nudge(0,10)">X+</button>
+            <button class="cmd" @click="nudge(1,-10)">Y−</button><button class="cmd" @click="nudge(1,10)">Y+</button>
+            <button class="cmd" @click="nudge(2,-10)">Z−</button><button class="cmd" @click="nudge(2,10)">Z+</button>
+          </div>
+        </template>
+        <div v-else class="muted">2D record · no 25-joint pose to edit; the flat drawing is the surface.</div>
+      </div>
+      <div v-if="!is2d" class="block" style="margin-top:12px">
+        <h2>Powermove reference · 3D</h2>
+        <div class="muted">Ghost another capture in amber, then key its pose or bake its whole motion into keys. Both are undo steps.</div>
+        <div class="filters" style="margin-top:8px">
+          <select id="modeler-reference" name="modeler-reference" aria-label="Powermove reference" :value="ghostId" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @change="setGhostMove(($event.target as HTMLSelectElement).value)">
+            <option value="">none</option>
+            <option v-for="r in referenceOptions" :key="r.id" :value="r.id">{{ r.name || r.id }} · {{ regime(r) }}</option>
+          </select>
+          <label class="muted">Every
+            <input id="modeler-bake-step" name="modeler-bake-step" v-model.number="bakeStep" type="number" min="1" max="60" step="1" style="width:56px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px" />
+            frames
+          </label>
+          <button class="cmd" :disabled="!ghostId" @click="keyReferencePose">Key reference pose</button>
+          <button class="cmd" :disabled="!ghostId" @click="keyMotion('reference')">Bake reference</button>
+          <button class="cmd" @click="keyMotion('record')">Key this motion</button>
+        </div>
+        <div class="muted" style="margin-top:6px">{{ referenceNote || 'No reference keyed yet.' }}</div>
+      </div>
+      <div class="block" style="margin-top:12px">
         <h2>Structure</h2>
         <div class="filters">
           <button class="cmd" @click="insertFrame">Insert frame</button>
@@ -2347,6 +2433,7 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="retime">Apply</button>
           </label>
           <button class="cmd" @click="mirrorAll">Mirror all</button>
+          <button class="cmd" @click="clearKeys">Clear keys</button>
         </div>
         <div class="filters" style="margin-top:8px">
           <span class="muted tabular">Region {{ regionA ?? '—' }} – {{ regionB ?? '—' }}</span>
@@ -2355,7 +2442,7 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="clearRegion">Clear region</button>
         </div>
       </div>
-      <div class="block">
+      <div class="block" style="margin-top:12px">
         <h2>Keys file</h2>
         <div class="filters">
           <button class="cmd" @click="exportKeysFile">Export JSON</button>

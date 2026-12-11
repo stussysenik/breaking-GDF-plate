@@ -5,7 +5,7 @@ import { comOf } from "./balance";
 import { emptySelection, isClick, isLocked, pick, selectAt, toggleLocks, type Selection } from "./selection";
 import { smoothKeys } from "./smooth";
 import { plantRuns } from "./plant";
-import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, loopFrame, moveKey as moveKeyFrame, regionOf, repeatSpan as repeatSpanKeys, retimeKeys, shiftRegion, trimCheck } from "./frames";
+import { cutFrame as cutFrameKeys, insertFrame as insertFrameKeys, loopFrame, moveKey as moveKeyFrame, referenceFrames, referenceIndex, regionOf, repeatSpan as repeatSpanKeys, retimeKeys, shiftRegion, trimCheck } from "./frames";
 import { mirrorKeys, mirrorPose } from "./mirror";
 import { cameraFor, VIEW_PRESETS, type ViewName } from "./views";
 import { tileCentre } from "./deck";
@@ -101,6 +101,10 @@ export type Stage = {
   isSym: () => boolean;
   copyKey: () => boolean;
   pasteKey: () => boolean;
+  // 3D reference: another capture ghosted in amber, keyed at the playhead or
+  // sampled into keys. "record" samples this record's own capture instead.
+  keyReferencePose: () => string;
+  keyMotion: (step: number, source: "record" | "reference") => string;
   exportKeys: () => { frame: number; pose: number[][] }[];
   exportCurves: () => [number, CurveName][];
   importKeys: (items: { frame: number; pose: number[][] }[], curves?: [number, CurveName][]) => number;
@@ -645,6 +649,10 @@ export function createStage(): Stage {
   flatCam.up.set(0, 1, 0);
   flatCam.lookAt(0, 0, 0);
   let flatFrame = { cx: 0, cy: 0, halfH: 1 };
+  // Flat-view controls: an orthographic drawing pans and zooms like a 2D
+  // canvas, so a drag never orbits a camera that is not the one on screen.
+  let flatZoom = 1;
+  const flatPan = { x: 0, y: 0 };
   // Legacy orbit state: yaw/pitch/dist around a target, z-up. Presets and
   // manual orbit share it, so a drag after a preset continues from what
   // you see instead of snapping somewhere else.
@@ -809,7 +817,21 @@ export function createStage(): Stage {
     const g = ghostRecord();
     const k = g?.keypoints as number[][][] | undefined;
     if (!k?.length) return null;
-    return k[Math.min(Math.round(frame), k.length - 1)] ?? null;
+    // The ghost is a reference clip with its own fps: it plays at the stage's
+    // clock by time, so the amber pose is the one the reference would show.
+    return k[referenceIndex(frame, rec?.fps ?? g?.fps ?? 60, k.length, g?.fps ?? rec?.fps ?? 60)] ?? null;
+  }
+  // A reference is usable only when both sides are 3D and describe the same
+  // joints in the same order: a pose is keyed by row index, never remapped.
+  function referenceRows(): { rows: number[][][]; fps: number } | null {
+    const g = ghostRecord();
+    const k = g?.keypoints as number[][][] | undefined;
+    if (!g || !k?.length || space !== "3d" || spaceOf(g) === "2d") return null;
+    const a = rec?.joints, b = g.joints;
+    if (a && b && (a.length !== b.length || a.some((n, i) => n !== b[i]))) return null;
+    const own = (rec?.keypoints as number[][][] | undefined)?.[0]?.length;
+    if (own && k[0]?.length && k[0].length !== own) return null;
+    return { rows: k, fps: g.fps ?? rec?.fps ?? 60 };
   }
   function refreshLoop() {
     if (loopRange) loopRange = keys.size >= 2 ? [Math.min(...keys.keys()), Math.max(...keys.keys())] : null;
@@ -1003,6 +1025,21 @@ export function createStage(): Stage {
     }
     return -1;
   }
+  // Pixels-to-world for the camera actually on screen: the flat view is
+  // orthographic, so its scale is the frustum height, not a perspective cone.
+  function screenScale(at: THREE.Vector3) {
+    const h = Math.max(1, renderer.domElement.clientHeight);
+    const view = flatView ? flatCam : camera;
+    const dist = flatView ? (flatCam.top - flatCam.bottom) / 2 : camera.position.distanceTo(at);
+    const wpp = flatView ? (flatCam.top - flatCam.bottom) / h : (2 * Math.tan((camera.fov * Math.PI) / 360) * dist) / h;
+    return {
+      dist,
+      wpp,
+      right: new THREE.Vector3().setFromMatrixColumn(view.matrixWorld, 0),
+      up: new THREE.Vector3().setFromMatrixColumn(view.matrixWorld, 1),
+      dir: view.getWorldDirection(new THREE.Vector3()),
+    };
+  }
   // Figurine knobs win over the body joints: they are small and deliberately
   // placed on top of the body, so a hit there is always meant for them.
   function pickFigurine(ev: PointerEvent): string | null {
@@ -1082,11 +1119,7 @@ export function createStage(): Stage {
       const p = fig?.points.find((q) => q.name === dragFig);
       if (!p) return;
       const at = new THREE.Vector3(p.pos[0] * 1000, p.pos[1] * 1000, p.pos[2] * 1000);
-      const h = Math.max(1, renderer.domElement.clientHeight);
-      const dist = camera.position.distanceTo(at);
-      const wpp = (2 * Math.tan((camera.fov * Math.PI) / 360) * dist) / h;
-      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      const { wpp, right, up } = screenScale(at);
       const dx = (ev.clientX - lastX) * wpp;
       const dy = -(ev.clientY - lastY) * wpp;
       lastX = ev.clientX;
@@ -1109,27 +1142,29 @@ export function createStage(): Stage {
       const dx = ev.clientX - orb.x, dy = ev.clientY - orb.y;
       orb.x = ev.clientX;
       orb.y = ev.clientY;
-      cam = orb.pan ? pan(cam, dx, dy) : orbit(cam, dx, dy);
-      applyCam();
+      if (flatView) {
+        const h = Math.max(1, renderer.domElement.clientHeight);
+        const wpp = (flatCam.top - flatCam.bottom) / h;
+        flatPan.x -= dx * wpp;
+        flatPan.y += dy * wpp;
+        applyFlatCam();
+      } else {
+        cam = orb.pan ? pan(cam, dx, dy) : orbit(cam, dx, dy);
+        applyCam();
+      }
       render();
       return;
     }
     if (dragJ < 0 || !working || !working[dragJ]) return;
     const p = working[dragJ];
-    const h = Math.max(1, renderer.domElement.clientHeight);
-    const dist = camera.position.distanceTo(new THREE.Vector3(p[0], p[1], p[2]));
-    const wpp = (2 * Math.tan((camera.fov * Math.PI) / 360) * dist) / h;
-    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    const { dist, wpp, right, up, dir } = screenScale(new THREE.Vector3(p[0], p[1], p[2]));
     const dx = (ev.clientX - lastX) * wpp;
     const dy = -(ev.clientY - lastY) * wpp;
     const rawDy = ev.clientY - lastY;
     lastX = ev.clientX;
     lastY = ev.clientY;
-    const view = new THREE.Vector3();
-    camera.getWorldDirection(view);
     let t = dragDepth
-      ? depthDelta([view.x, view.y, view.z], dist, rawDy)
+      ? depthDelta([dir.x, dir.y, dir.z], dist, rawDy)
       : [0, 1, 2].map((a) => right.getComponent(a) * dx + up.getComponent(a) * dy);
     // Snap the dragged joint onto the trail: the delta is reaimed at the dot
     // and the chain/IK solve below still owns every bone length.
@@ -1177,13 +1212,28 @@ export function createStage(): Stage {
       render();
       return;
     }
+    if (flatView) {
+      flatZoom = Math.max(0.1, Math.min(8, flatZoom * (1 + Math.sign(ev.deltaY) * 0.08)));
+      applyFlatCam();
+      render();
+      return;
+    }
     cam = zoom(cam, ev.deltaY);
     applyCam();
     render();
   }
   // Double-click resets just that pane's camera, the way the 2D canvases reset.
   function onDblClick(ev: MouseEvent) {
-    if (!grid) return;
+    if (!grid) {
+      if (flatView) {
+        flatZoom = 1;
+        flatPan.x = 0;
+        flatPan.y = 0;
+        applyFlatCam();
+        render();
+      }
+      return;
+    }
     const pane = gridPanes[paneAt(ev)];
     pane.cam = presetCam(pane.view);
     render();
@@ -1521,10 +1571,12 @@ export function createStage(): Stage {
   function applyFlatCam() {
     const el = renderer.domElement;
     const aspect = Math.max(0.2, (el.clientWidth || 1) / (el.clientHeight || 1));
-    flatCam.left = -flatFrame.halfH * aspect;
-    flatCam.right = flatFrame.halfH * aspect;
-    flatCam.top = flatFrame.halfH;
-    flatCam.bottom = -flatFrame.halfH;
+    const halfH = flatFrame.halfH * flatZoom;
+    flatCam.left = -halfH * aspect;
+    flatCam.right = halfH * aspect;
+    flatCam.top = halfH;
+    flatCam.bottom = -halfH;
+    flatCam.position.set(flatPan.x, flatPan.y, 5000);
     flatCam.updateProjectionMatrix();
   }
   // The flat view is fitted to the whole record (never the current frame), so
@@ -1546,6 +1598,9 @@ export function createStage(): Stage {
       minX = b[0]; minY = b[1]; maxX = b[0] + b[2]; maxY = b[1] + b[3];
     }
     flatFrame = { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, halfH: Math.max(1, (maxY - minY) / 2) * 1.15 };
+    flatZoom = 1;
+    flatPan.x = 0;
+    flatPan.y = 0;
     applyFlatCam();
   }
   function refreshGate2d() {
@@ -1612,7 +1667,7 @@ export function createStage(): Stage {
     drawFigure(figure, pose, C.body, 1);
     if (pose && jointNames.length) {
       body.setPose(pose, jointNames);
-      if (bodyRig === "rigify") rigify.setPose(pose, jointNames);
+      if (bodyRig === "skeleton" || bodyRig === "rigify") rigify.setPose(pose, jointNames);
     }
     // The knobs are the Points rig itself, and the pick targets under every
     // other surface: they stay in the scene (the raycaster ignores visibility)
@@ -2012,6 +2067,38 @@ export function createStage(): Stage {
       refreshLoop();
       show();
       return true;
+    },
+    keyReferencePose: () => {
+      const ref = referenceRows();
+      if (!ref) return "reference: pick a 3D move with the same joints";
+      checkpoint("key reference pose");
+      const i = referenceIndex(frame, rec?.fps ?? ref.fps, ref.rows.length, ref.fps);
+      keys.set(frame, ref.rows[i].map((q) => q.slice()));
+      refreshLoop();
+      refreshWorking();
+      show();
+      return `keyed reference frame ${i} at ${frame}`;
+    },
+    keyMotion: (step, source) => {
+      if (space !== "3d") return "keying needs a 3D pose";
+      const ref = source === "reference" ? referenceRows() : null;
+      if (source === "reference" && !ref) return "reference: pick a 3D move with the same joints";
+      const rows = ref ? ref.rows : ((rec?.keypoints as number[][][] | undefined) ?? []);
+      const fps = ref ? ref.fps : rec?.fps ?? 60;
+      if (!rows.length) return "nothing to key";
+      const sfps = rec?.fps ?? 60;
+      const fs = referenceFrames(getTotal(), sfps, rows.length, fps, step);
+      if (!fs.length) return "no frames to key";
+      checkpoint(source === "reference" ? "bake reference" : "key motion");
+      for (const f of fs) keys.set(f, rows[referenceIndex(f, sfps, rows.length, fps)].map((q) => q.slice()));
+      refreshLoop();
+      refreshWorking();
+      show();
+      // When the stage is shorter than the capture, name the tail that was
+      // dropped: the replica is honest about what it could not hold.
+      const used = fs[fs.length - 1] / sfps;
+      const span = (rows.length - 1) / fps;
+      return `${source === "reference" ? "baked" : "keyed"} ${fs.length} frames · ${used.toFixed(2)} s${used + 1e-6 < span ? ` of ${span.toFixed(2)} s` : ""}`;
     },
     exportKeys: () => [...keys.entries()].sort((a, b) => a[0] - b[0]).map(([f, p]) => ({ frame: f, pose: clonePose(p) })),
     exportCurves: () => [...curves.entries()],

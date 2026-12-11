@@ -7,12 +7,29 @@ The CAD half of the project (deck, tiles, cells, cameras, A1 sheets) is in
 `cad/`. This is the software half: an authored move becomes keyframes, the
 keyframes become forces, and the forces become a verdict.
 
+## Tech stack
+
+Two halves, one repo: a **Python** physics core that owns the numbers, and a
+**JS/TS** front end that shows them.
+
+| Half | Language | What lives there |
+|---|---|---|
+| `packages/bf/` | Python 3.12 (numpy, scipy) | rig, moves, solver, gates, vision lift, web export, `bf serve`, desktop `studio` (imgui) |
+| `apps/web/` | Vanilla JS + HTML/CSS + vendored Three.js | the static workbench (`index.html`); no build step |
+| `apps/studio/` | Vue 3 + TypeScript + Vite 8 | the studio UI (Three.js, xstate, Effect, Storybook) |
+| `apps/api-gateway/` | TypeScript on Bun + Hono | HTTP gateway on `8788`, proxies `/api/*` to `bf serve` |
+| `packages/contracts/` | TypeScript | shared record/move types |
+| `packages/ui-tokens/` | CSS | design tokens |
+
+Python deps come from a venv (or the Nix flake: `nix develop` gives
+`python312`, `uv`, `nodejs_22`); JS deps come from `pnpm` + `turbo` at the root.
+
 ## Run it
 
 ### Prereqs
-- Python 3.12 (`python3`)
-- `numpy`, `scipy` available to that Python
+- Python 3.12 with `numpy`, `scipy` (see `packages/bf/pyproject.toml`)
 - Optional: `pytest` for tests, `imgui-bundle`/`moderngl`/`glfw` for studio, `mujoco` for cross-check
+- Node 22+ and `pnpm` for the JS/TS apps; `bun` for the api gateway
 
 The scripts use whichever `python3` is active (pyenv, venv or system). If the deps live in a separate environment, point `PYTHONPATH_EXTRA` at its `site-packages`.
 
@@ -24,6 +41,19 @@ make dev
 ```
 
 `make dev` runs `bf serve`: static `apps/web` + live `/solve`. Use this for real subject/height/floor/speed solves and the Author panel.
+
+### JS/TS apps
+```sh
+pnpm install
+pnpm dev         # turbo runs every app's dev
+pnpm dev:studio  # Vue studio on http://localhost:5173 (proxies /api to 8788, /cmu- to 8765)
+pnpm dev:api     # api gateway on http://localhost:8788 (bun, proxies to bf on 8765)
+pnpm typecheck
+pnpm test
+```
+
+The studio dev server expects `bf serve` (`:8765`) and, for live API,
+the gateway (`:8788`); without them it still renders from baked files.
 
 ### Other commands
 ```sh
@@ -46,6 +76,9 @@ PYTHONPATH=packages/bf/src \
 | Port | Service | Started by | Purpose |
 |---:|---|---|---|
 | `8765` | `bf serve` (ThreadingHTTPServer) | `make dev`, `./scripts/dev.sh`, `bf serve` | Serves `apps/web/` and live solve API |
+| `8788` | api-gateway (Bun + Hono) | `pnpm dev:api` | `/health`, `/api/records/:id/gate1`, proxies `/api/*` to `:8765` |
+| `5173` | studio (Vite) | `pnpm dev:studio` | Vue studio; proxies `/records.json` + `/api` → `:8788`, motion data → `:8765` |
+| `6006` | Storybook | `pnpm --filter @breakfloor/studio storybook` | studio component stories |
 
 ### `bf serve` endpoints
 | Method | Path | Purpose |
@@ -59,9 +92,17 @@ No other HTTP services are defined by default. `bf studio` is a desktop window, 
 
 ## Frontend
 
-Current web workbench is **vanilla JS + HTML/CSS + vendored Three.js** (`apps/web/index.html`, `apps/web/vendor/three.module.js`). No build step, no Vue/React runtime.
+Two web surfaces share one Python core:
 
-Vue.js would be a good fit if/when the Author panel grows into a real keyframe editor (timeline, draggable handles, form validation, stateful panels). For the current minimal manual JSON editor, keeping it dependency-free is simpler.
+- `apps/web/` is the **vanilla JS + HTML/CSS + vendored Three.js** workbench
+  (`index.html`, `vendor/three.module.js`). No build step, no framework runtime.
+- `apps/studio/` is the **Vue 3 + TypeScript** studio (Vite, Three.js, xstate,
+  Effect, Storybook), talking to the core through the Bun + Hono api gateway in
+  `apps/api-gateway/`.
+
+Vue fits the studio because it grows into a real keyframe editor (timeline,
+draggable handles, form validation, stateful panels); the minimal vanilla
+workbench stays dependency-free.
 
 ## System diagram
 
@@ -231,7 +272,11 @@ Opinionated: product code in `apps/` + `packages/`, generated/solved artifacts i
 | Path | Role |
 |---|---|
 | `apps/web/` | Static Three.js workbench (`index.html`), vendored `vendor/three.module.js`, baked `records.json` |
+| `apps/studio/` | Vue 3 + TS studio (Vite), Storybook stories in `src/stories/`, headless checks in `scripts/*.check.ts` |
+| `apps/api-gateway/` | Bun + Hono HTTP gateway in front of `bf serve` |
 | `packages/bf/src/bf/` | Python core: `rig.py` body, `moves.py` authored keyframes, `solve.py` solver, `gates.py` verdicts, `serve.py` live HTTP, `webexport.py` bundle |
+| `packages/contracts/` | Shared TS types for records and moves |
+| `packages/ui-tokens/` | Design tokens (CSS) |
 | `packages/bf/tests/` | bf contract/physics regression tests |
 | `scripts/` | Dev entrypoints: `dev.sh`, `web.sh`, `solve.sh`, `test.sh` |
 | `data/records/` | Solved `.npz` records — source-of-truth contract artifacts |
@@ -239,6 +284,8 @@ Opinionated: product code in `apps/` + `packages/`, generated/solved artifacts i
 | `docs/` | Blueprints, mocks, screenshots, research notes |
 | `cad/` | FreeCAD deck/CAD models and drawing generation |
 | `Makefile` | Canonical local commands (`dev/web/solve/test`) |
+| `package.json`, `turbo.json`, `pnpm-workspace.yaml` | JS/TS workspace: `pnpm` + `turbo` |
+| `flake.nix` | Nix dev shell (`python312`, `uv`, `nodejs_22`) |
 | `JOURNAL.md` | Why, append-only |
 | `DOCS.md` | Developer board |
 
@@ -253,14 +300,17 @@ BRACE authors. The full terms and how the tag travels with a file:
 ## Tests
 
 ```sh
-python3.12 -m pytest packages/bf/tests -q
+# Python core (needs a venv with pytest; 148 tests, ~6.5 min)
+PYTHONPATH=packages/bf/src .venv/bin/python -m pytest packages/bf/tests -q
+# JS/TS
+pnpm test                          # turbo: every app
+node --test apps/studio/test/analytics2d.test.ts
 ```
 
-22 tests: record contract, IK bone lengths, reachability, continuity, static
-support, free flight, CoP on a single cell, determinism, web export, gate
-semantics, measured loop-seam closure in pose and velocity, that the wrap is
-not the worst frame of a record, that an open move stays open, and that the snap
-limit scales with the body so one motion gets one verdict at 150/175/205 cm.
+The Python suite covers the record contract, IK bone lengths, reachability,
+continuity, support and free flight, CoP, determinism, web export, gate
+semantics, loop-seam closure, the 2D/3D lift and its benchmark, motion files,
+AIST/BVH import, the prior, and `bf serve`.
 
 ## Note:
 1. It started finally moving like breakdance on December 8th, 2026!

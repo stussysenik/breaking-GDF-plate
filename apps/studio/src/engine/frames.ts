@@ -94,3 +94,28 @@ export function trimCheck(keys: Frames, n: number): { ok: true } | { ok: false; 
   const last = keys.size ? Math.max(...keys.keys()) : -1;
   return last < n ? { ok: true } : { ok: false, last };
 }
+
+// A reference capture has its own fps, so it is matched to the stage by time,
+// never by frame index: a 120 fps capture keyed into a 60 fps stage keeps its
+// real tempo instead of playing twice as fast. Missing fps falls back to the
+// other side's rate, which makes the mapping the identity.
+export function referenceIndex(stageFrame: number, stageFps: number, refFrames: number, refFps: number): number {
+  const sf = stageFps > 0 ? stageFps : 60;
+  const rf = refFps > 0 ? refFps : sf;
+  return Math.max(0, Math.min(refFrames - 1, Math.round((stageFrame / sf) * rf)));
+}
+
+// The stage frames to key from a reference, every `step`: frames past the
+// capture's end are dropped (never frozen), and the capture's last frame is
+// always keyed so the replica ends where the reference ends.
+export function referenceFrames(stageFrames: number, stageFps: number, refFrames: number, refFps: number, step: number): number[] {
+  const s = Math.max(1, Math.floor(step) || 1);
+  if (stageFrames < 1 || refFrames < 1) return [];
+  const sf = stageFps > 0 ? stageFps : 60;
+  const rf = refFps > 0 ? refFps : sf;
+  const lastStage = Math.min(stageFrames - 1, Math.floor(((refFrames - 1) / rf) * sf));
+  const out: number[] = [];
+  for (let f = 0; f <= lastStage; f += s) out.push(f);
+  if (lastStage >= 0 && out[out.length - 1] !== lastStage) out.push(lastStage);
+  return out;
+}
