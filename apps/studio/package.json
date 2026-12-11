@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --open",
     "build": "vue-tsc -b && vite build",
+    "test": "node --test test/analytics2d.test.ts",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
     "storybook": "storybook dev -p 6006",

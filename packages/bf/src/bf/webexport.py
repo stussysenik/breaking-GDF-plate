@@ -18,6 +18,21 @@ from .rig import BONES, IDX, JOINTS, MASS_FRACTION
 WEB_SCHEMA = "web-2"
 
 
+def _check_exportable(rec: dict, where: str = "web bundle") -> None:
+    """The web bundle ships publicly: 3D records with a shippable licence only.
+
+    BRACE is S-Lab 1.0 non-commercial, so nothing derived from it may enter
+    apps/web/records.json, and a 2D motion carries no forces or gates for the
+    browser player to read.
+    """
+    meta = rec.get("meta") or {}
+    if str(meta.get("space", "3d")) == "2d":
+        raise ValueError(f"refusing a 2D motion in the {where}: the browser player reads 3D records")
+    lic = str(meta.get("license") or "")
+    if "non-commercial" in lic.lower() or "noncommercial" in lic.lower():
+        raise ValueError(f"refusing non-commercial data in the {where}: licence {lic!r}")
+
+
 def _common(rec: dict) -> dict:
     """Geometry every record shares; written once per bundle, not per move."""
     return {
@@ -70,6 +85,7 @@ def _frames(rec: dict, stride: int) -> dict:
 def export_web(path: str | Path, out: str | Path, stride: int = 1) -> Path:
     """One record, one file. Kept for a single shared trial."""
     rec = record.read_record(path)
+    _check_exportable(rec)
     if stride < 1:
         raise ValueError("stride must be >= 1")
     payload = {
@@ -97,6 +113,8 @@ def bundle_payload(
         raise ValueError("stride must be >= 1")
     if not entries:
         raise ValueError("no records to export")
+    for _rid, _tags, rec in entries:
+        _check_exportable(rec)
     first = entries[0][2]
     return {
         "schema": WEB_SCHEMA,

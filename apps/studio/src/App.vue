@@ -6,7 +6,7 @@ import { createStage, JOINT_R } from "./engine/stage";
 import { deriveMarks } from "./engine/feedback";
 import { transportMachine } from "./machines/transport";
 import { loadBundle, loadRig } from "./engine/load";
-import { loadMotion } from "./engine/mocap";
+import { loadMotion, spaceNote } from "./engine/mocap";
 import { solveRecord } from "./engine/evaluate";
 import { autosaveSketch, clearAutosave, parseSketch, restoreSketch, sketchRigError, type Sketch } from "./engine/sketch";
 import { loadPoses, poseDeltas, savePoses, type SavedPose } from "./engine/poses";
@@ -57,7 +57,8 @@ import { rotationAt } from "./engine/rotation";
 import type { UiElement } from "./engine/uiRegistry";
 import FrameMarkers from "./components/FrameMarkers.vue";
 import MuReqChart from "./components/MuReqChart.vue";
-import type { Bundle, RecordItem, Rig } from "../../../packages/contracts/src/index";
+import Segmented from "./components/primitives/Segmented.vue";
+import { spaceOf, type Bundle, type RecordItem, type Rig } from "../../../packages/contracts/src/index";
 
 type View = StudioViewId;
 const view = ref<View>("studio");
@@ -175,6 +176,30 @@ actor.start();
 
 const records = computed(() => bundle.value?.records ?? []);
 const selected = computed(() => records.value.find((r) => r.id === selectedId.value) ?? records.value[0] ?? null);
+// The viewport projection switch: 2D is the flat orthographic drawing, 3D the
+// orbit. It changes the projection only; a 2D record never gains depth.
+const SPACE_OPTIONS = [
+  { value: "2d", label: "2D" },
+  { value: "3d", label: "3D" },
+];
+const flatView = ref(false);
+const is2d = computed(() => spaceOf(selected.value ?? {}) === "2d");
+function setSpaceMode(v: string) {
+  flatView.value = v === "2d";
+  stage.setFlat(flatView.value);
+}
+// The stage computes the 2D gate once per loaded record; reading it back keeps
+// one formula. selectedId is read so the computed re-runs after stage.load.
+const gate2d = computed(() => {
+  void selectedId.value;
+  return is2d.value ? stage.gate2d() : null;
+});
+const torsoMedianPx = computed(() => {
+  const s = selected.value?.torso_scale ?? [];
+  if (!s.length) return null;
+  const sorted = [...s].sort((a, b) => a - b);
+  return Math.round(sorted[Math.floor(sorted.length / 2)] * 10) / 10;
+});
 const peakTiles = computed(() => {
   const r = selected.value as any;
   const force = r?.force as number[][][] | undefined;
@@ -221,7 +246,7 @@ const frameTiles = computed(() => {
 });
 // The Library is the dataset's front page: filter by source, by the genre code
 // the source itself carries, and by regime; rows group under those headers.
-const FAMILY_ORDER: Family[] = ["AIST++", "CMU", "LAFAN1", "Studio"];
+const FAMILY_ORDER: Family[] = ["AIST++", "BRACE", "CMU", "LAFAN1", "Studio"];
 const familyCounts = computed(() => {
   const m = new Map<Family, number>();
   for (const r of records.value) {
@@ -329,7 +354,9 @@ const grouped = computed(() => {
 // A motion file says where it came from; BRACE-derived motion is S-Lab 1.0
 // non-commercial, so the chip shows it and every export keeps the field.
 function licenceChip(r: RecordItem): { text: string; title: string } | null {
-  const lic = (r as MetaRecord).meta?.license;
+  // The licence rides in meta on served datasets and top-level on generated
+  // motion files; either way it must show, or a non-commercial clip reads free.
+  const lic = (r as MetaRecord).meta?.license ?? r.license;
   if (typeof lic !== "string" || !lic) return null;
   const nc = /non-?commercial/i.test(lic);
   return {
@@ -343,7 +370,8 @@ function provenance(r: RecordItem | null): string {
   return r ? provenanceOf(r, bundle.value?.source) : "—";
 }
 function regime(r: RecordItem): string {
-  return regimeLabel(r);
+  // A 2D record has no depth: regime is a 3D reading and stays unverified.
+  return spaceOf(r) === "2d" ? "2D (unverified)" : regimeLabel(r);
 }
 function toggleTheme() {
   theme.value = theme.value === "light" ? "dark" : "light";
@@ -387,6 +415,8 @@ function openRecord(r: RecordItem, to: View) {
   keepEdits();
   selectedId.value = r.id;
   if (bundle.value) stage.load(bundle.value, r.id);
+  // The record's own space decides the opening projection: 2D opens flat.
+  flatView.value = stage.flat();
   restoreEdits(r.id);
   refreshVersions();
   syncTransport();
@@ -732,6 +762,12 @@ function stepToKey(dir: 1 | -1) {
   if (k !== null) seek(k);
 }
 async function evaluatePhysics() {
+  // 2D never reaches the solver: Gate 2/3 need a 3D pose and stay UNRUN.
+  if (is2d.value) {
+    evalState.value = "done";
+    evalNote.value = "Gate 2/3 UNRUN · needs 3D pose";
+    return;
+  }
   actor.send({ type: "EVALUATE_PHYSICS" });
   evalState.value = "running";
   evalNote.value = "checking...";
@@ -831,7 +867,7 @@ const brush = ref(0);
 function toggleSym() { sym.value = !sym.value; stage.setSym(sym.value); }
 function mirrorAll() { evalNote.value = stage.mirrorAll(); syncTransport(); }
 const viewNames = Object.keys(VIEW_PRESETS) as ViewName[];
-function setView(n: ViewName) { stage.setView(n); }
+function setView(n: ViewName) { stage.setView(n); flatView.value = stage.flat(); }
 // The export envelope is what Import accepts, so the authored motion leaves
 // the studio as a record that can come back in.
 function exportRecord() {
@@ -1630,6 +1666,8 @@ onBeforeUnmount(() => {
     <main v-show="view === 'studio'" class="studio">
       <section class="stage block">
         <div class="block-head">
+          <Segmented :model-value="flatView ? '2d' : '3d'" label="Viewport projection" name="space-mode" :options="SPACE_OPTIONS" @update:model-value="setSpaceMode" />
+          <span class="muted">{{ selected ? spaceNote(selected) : "no record" }} · {{ flatView ? "flat view" : "orbit" }}</span>
           <!-- <h2>Studio · Upward-Facing Groove / Keyframe Authoring</h2>
           <span class="muted">human-proportioned figure · onion-skin ghost · 3x3 force deck</span> -->
         </div>
@@ -1663,7 +1701,7 @@ onBeforeUnmount(() => {
             <button v-if="shown('timeline.addkey')" class="cmd" @click="addKey">Add key</button>
             <button v-if="shown('timeline.copykey')" class="cmd" title="Copy this frame's pose, then paste it after the next move" @click="copyKey">Copy key</button>
             <button v-if="shown('timeline.pastekey')" class="cmd" title="Paste the copied pose at this frame" @click="pasteKey">Paste key</button>
-            <button v-if="shown('timeline.evaluate')" class="cmd" @click="evaluatePhysics">Evaluate</button>
+            <button v-if="shown('timeline.evaluate')" class="cmd" :disabled="is2d" :title="is2d ? 'Gate 2/3 UNRUN · needs 3D pose' : ''" @click="evaluatePhysics">Evaluate</button>
           </template>
           <Timeline v-if="shown('timeline.timeline')" :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
@@ -1714,8 +1752,9 @@ onBeforeUnmount(() => {
             <span>Regime</span><span>{{ selected ? regime(selected) : "—" }}</span>
             <span>Frames</span><span class="tabular">{{ selected?.frames ?? "—" }}</span>
             <span>FPS</span><span class="tabular">{{ selected?.fps ?? "—" }}</span>
+            <span>Space</span><span>{{ selected ? spaceNote(selected) : "—" }}</span>
           </div>
-          <div style="margin-top:10px;display:grid;gap:8px">
+          <div v-if="!is2d" style="margin-top:10px;display:grid;gap:8px">
             <label class="muted">Joint
               <select id="joint-pick" name="joint-pick" v-model.number="joint" @change="stage.selectJoint(joint)" style="margin-left:8px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
                 <option v-for="(j,i) in joints" :key="i" :value="i">{{ i }} {{ j }}</option>
@@ -1763,6 +1802,13 @@ onBeforeUnmount(() => {
               <span class="muted">frames of falloff on neighbouring keys</span>
             </div>
           </div>
+          <div v-else class="muted" style="margin-top:10px;display:grid;gap:6px">
+            <span>2D record · COCO-17 keypoints · no rig pose to edit</span>
+            <span>Gate coverage: <span class="tabular">{{ gate2d ? `${gate2d.ok.filter(Boolean).length} / ${gate2d.ok.length} = ${gate2d.coverage.toFixed(4)}` : "computing" }}</span></span>
+            <span>Torso scale: <span class="tabular">{{ torsoMedianPx ?? "—" }} px</span> (median)</span>
+            <span>Gate 2 / Gate 3: UNRUN · needs 3D pose</span>
+            <span>Every 2D metric stays 2D (unverified)</span>
+          </div>
         </div>
         <div v-if="panelActive('stage') && shown('sidebar.tiles')" class="block">
           <h2>Tile load · N (3x3, current frame)</h2>
@@ -1776,6 +1822,8 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="panelShown('key')" class="block">
           <h2>Keyframe authoring</h2>
+          <div v-if="is2d" class="muted">2D record · keyframe authoring is 3D-only · UNRUN</div>
+          <template v-else>
           <div class="muted">Pose joints → Add key → scrub/play. Onion-skin shows reference pose.</div>
           <ul class="keylist muted" aria-label="Stage shortcuts">
             <li v-for="h in SHORTCUT_HELP" :key="h.keys"><kbd>{{ h.keys }}</kbd> {{ h.what }}</li>
@@ -1841,6 +1889,7 @@ onBeforeUnmount(() => {
               <button class="cmd" :aria-label="`delete ${v.name}`" @click="removeVersion(i)">×</button>
             </div>
           </div>
+          </template>
         </div>
         <div v-if="panelShown('ghost')" class="block">
           <h2>Ghost · onion skin</h2>
@@ -1860,6 +1909,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="panelShown('stage')" class="block">
           <h2>Stage display</h2>
+          <div v-if="is2d" class="muted" style="margin-bottom:8px">2D record · 3D stage layers stay hidden in flat view · the projection switch sits above the viewport</div>
           <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
             <label class="muted" title="Dancer surface: joint points, the anatomical skeleton, the muscular rigify rig, or a SMPL-X template">Body
               <select id="body-rig" name="body-rig" :value="bodyRig" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="bodyRig = ($event.target as HTMLSelectElement).value as BodyRigId">
@@ -2048,6 +2098,7 @@ onBeforeUnmount(() => {
                   <span v-for="c in danceChips(r)" :key="c" class="muted">{{ c }}</span>
                   <span class="muted">{{ regime(r) }}</span>
                   <span class="muted">{{ provenance(r) }}</span>
+                  <span v-if="spaceOf(r) === '2d'" class="pill">2D · no depth</span>
                   <span v-if="licences.get(r.id)" class="muted" :title="licences.get(r.id)?.title">{{ licences.get(r.id)?.text }}</span>
                   <span v-if="isAuthored(r)" class="muted">authored</span>
                   <span v-for="t in rowTags(r)" :key="t" class="pill tag">

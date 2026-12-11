@@ -254,13 +254,39 @@ def cmd_brace(args) -> int:
         return 0
     if args.brace_cmd == "motion":
         from . import motion as motion_file
-        from .brace import to_bf
-        from .lift import lift
 
         seg = next((s for s in segs if s.segment == args.segment), None) if args.segment else max(segs, key=lambda s: s.frames)
         if seg is None:
             print("no segment matched", file=sys.stderr)
             return 2
+        if args.space == "2d":
+            from .brace import COCO17, to_2d
+
+            pts, scale = to_2d(seg)
+            m = motion_file.motion_from_2d_keypoints(
+                pts,
+                fps=args.fps,
+                joints=COCO17,
+                torso_scale=scale,
+                box=seg.box,
+                id=seg.segment,
+                name=f"{seg.move} {seg.segment}",
+                source="brace",
+                license="S-Lab-1.0 (non-commercial)",
+                meta={
+                    "brace_move": seg.move,
+                    "brace_video": seg.video_id,
+                    "brace_year": seg.year,
+                    "note": "2D BRACE keypoints in pixels; no depth, no lift",
+                },
+            )
+            out = Path(args.out) if args.out else ROOT / "data" / "motions" / f"{seg.segment}.2d.motion.json"
+            m.write(out)
+            print(f"wrote {out} ({m.frames} frames, {m.fps:g} fps, license {m.license})")
+            return 0
+        from .brace import to_bf
+        from .lift import lift
+
         res = lift(to_bf(seg)[0], height_mm=args.height, quantile=args.q, spike_window=args.spike)
         m = motion_file.motion_from_keypoints(
             res.keypoints,
@@ -286,6 +312,21 @@ def cmd_brace(args) -> int:
         print(t.line())
     print(f"J {score(trials):.6f}")
     print(row("local", trials, "baseline", f"q {args.q} spike {args.spike}"))
+    return 0
+
+
+def cmd_analyze2d(args) -> int:
+    """Gate coverage and scale-free metrics for a space='2d' motion file."""
+    from . import motion as motion_file
+    from .analyze2d import analyze, write_sidecar
+
+    m = motion_file.read(args.motion)
+    ref = motion_file.read(args.reference) if args.reference else None
+    if args.out:
+        write_sidecar(m, args.out, ref)
+        print(f"wrote {args.out}")
+    else:
+        print(json.dumps(analyze(m, ref), indent=2))
     return 0
 
 
@@ -470,6 +511,12 @@ def build_parser() -> argparse.ArgumentParser:
     brm.add_argument("--spike", type=int, default=5)
     brm.add_argument("--fps", type=float, default=30.0)
     brm.add_argument("--height", type=float, default=1750.0)
+    brm.add_argument(
+        "--space",
+        choices=["3d", "2d"],
+        default="3d",
+        help="2d keeps the source pixels and torso scale, no lift",
+    )
     brm.set_defaults(func=cmd_brace)
 
     lb = sub.add_parser(
@@ -497,6 +544,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     lb.add_argument("--json", action="store_true")
     lb.set_defaults(func=cmd_liftbench)
+
+    an = sub.add_parser("analyze2d", help="analyze a 2D motion: gate coverage and scale-free metrics")
+    an.add_argument("motion")
+    an.add_argument("--out", help="write the sidecar JSON here instead of stdout")
+    an.add_argument("--reference", help="another 2D motion to DTW against")
+    an.set_defaults(func=cmd_analyze2d)
 
     sv = sub.add_parser("serve", help="serve the web workbench with a live solve endpoint")
     sv.add_argument("--host", default="127.0.0.1")

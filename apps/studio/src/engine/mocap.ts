@@ -1,7 +1,8 @@
-// 3D motion sources: any capture that arrives as frames of 25 joint
-// positions in mm animates the same skeleton. bf's motion-1 export is that
-// shape already; this adapts it to the record the Studio plays.
-import type { RecordItem } from "../../../../packages/contracts/src/index";
+// Motion sources: any capture that arrives as frames of joint positions
+// animates the same transport. 3D is bf's motion-1 export: 25 rig joints in
+// mm. 2D is source-native pixels (BRACE COCO-17) with a per-frame torso scale
+// and detector box; it is never fed through the 3D pose math.
+import { spaceOf, type RecordItem } from "../../../../packages/contracts/src/index";
 
 // The CMU breaking captures converted into apps/web (served by bf serve).
 export const MOTION_FILES = [
@@ -15,7 +16,7 @@ export const MOTION_FILES = [
 // Extra captures live in gitignored served folders (research licences), so
 // each one is discovered through a manifest written beside it. No manifest
 // means that dataset is not installed, which is not an error.
-export const EXTRA_MANIFESTS = ["/aist/index.json", "/lafan1/index.json"] as const;
+export const EXTRA_MANIFESTS = ["/aist/index.json", "/lafan1/index.json", "/brace/index.json"] as const;
 
 type MotionFile = {
   id?: string;
@@ -26,22 +27,38 @@ type MotionFile = {
   source?: string;
   license?: string;
   subject_height_mm?: number;
+  space?: "2d" | "3d";
+  units?: "mm" | "px";
+  joints?: string[];
+  torso_scale?: number[];
+  box?: number[][];
+  gate?: number[];
 };
+
+const FAMILY: Record<string, string> = { smpl: "AIST", lafan: "LAFAN1", brace: "BRACE", cmu: "CMU" };
 
 export function motionRecord(raw: unknown): RecordItem | null {
   const m = raw as MotionFile | null;
   if (!m || !Array.isArray(m.keypoints) || !m.keypoints.length) return null;
   const src = (m.source || "").toLowerCase();
-  const label = src.includes("smpl") ? "AIST" : src.includes("lafan") ? "LAFAN1" : "CMU";
+  const label = Object.entries(FAMILY).find(([k]) => src.includes(k))?.[1] ?? "CMU";
+  const space = m.space === "2d" ? "2d" : undefined;
   return {
     id: m.id ?? "mocap",
-    name: m.name ? `${label} ${m.name}` : m.id,
+    // The space is part of the name: a 2D clip must never read as a 3D one.
+    name: m.name ? `${label}${space === "2d" ? " 2D" : ""} ${m.name}` : m.id,
     fps: m.fps,
     frames: m.frames ?? m.keypoints.length,
     keypoints: m.keypoints,
     source: m.source,
     license: m.license,
     height_mm: m.subject_height_mm,
+    space,
+    units: m.units,
+    joints: m.joints,
+    torso_scale: m.torso_scale,
+    box: m.box,
+    gate: m.gate,
   };
 }
 
@@ -88,4 +105,12 @@ export async function loadMotion(urls: readonly string[] = MOTION_FILES): Promis
     else failed.push(all[i]);
   });
   return { records, failed };
+}
+
+// What the Studio can honestly say about a record's space, for the chip and
+// the viewport switch. A 2D record has no depth; it never claims 3D.
+export function spaceNote(r: Pick<RecordItem, "space" | "units"> | null | undefined): string {
+  return spaceOf(r ?? {}) === "2d"
+    ? `2D${r?.units === "px" ? " · px" : ""} · no depth`
+    : "3D · mm";
 }

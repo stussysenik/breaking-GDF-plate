@@ -12,6 +12,8 @@ __pycache__/
 apps/web/aist/
 # LAFAN1 conversions served to the Studio (CC BY-NC-ND, never committed)
 apps/web/lafan1/
+# BRACE 2D keypoints served to the Studio (S-Lab 1.0 non-commercial, never committed)
+apps/web/brace/
 
 # local mandate copies (hardlinked to /Users/s3nik/Desktop/ULTIMATE.md/ULTIMATE.md)
 AGENTS.md

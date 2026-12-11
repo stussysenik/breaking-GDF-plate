@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Bundle, RecordItem, Rig } from "../../../../packages/contracts/src/index";
+import { spaceOf, type Bundle, type RecordItem, type Rig, type Space } from "../../../../packages/contracts/src/index";
 import { createHistory, type HistoryEntry } from "./history";
 import { comOf } from "./balance";
 import { emptySelection, isClick, isLocked, pick, selectAt, toggleLocks, type Selection } from "./selection";
@@ -29,6 +29,7 @@ import { loadFigurine, moldTo, saveFigurine, validate, type Figurine } from "./f
 import { comTrack, flowTracks, leadAt, leadRuns, limbOf, type AnalyticsLayers, type FlowTrack, type LeadRun } from "./analytics";
 import { laserDensity, latticeLevels, type LaserDensityId } from "./levels";
 import { DEFAULT_PALETTE, hexToNum, type StagePalette } from "./palette";
+import { gate as gate2d, torsoScale as torsoScale2d } from "./analytics2d";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; curves?: [number, CurveName][] };
@@ -134,6 +135,13 @@ export type Stage = {
   deckVisible: () => boolean;
   // View compass: the camera's yaw/pitch so a corner rose can follow the view.
   cameraAngles: () => { yaw: number; pitch: number };
+  // The selected record's space and the viewport projection switch: "2d" is
+  // the flat orthographic view, "3d" the orbit. A 2D record never gains depth.
+  space: () => Space;
+  flat: () => boolean;
+  setFlat: (on: boolean) => void;
+  // 2D gate verdict per frame and its coverage; null for a 3D record.
+  gate2d: () => { ok: boolean[]; coverage: number } | null;
   destroy: () => void;
 };
 
@@ -622,10 +630,19 @@ export function createStage(): Stage {
   ) as Record<keyof StagePalette, number>;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   const scene = new THREE.Scene();
+  (globalThis as { __dbg?: unknown }).__dbg = { scene };
   const camera = new THREE.PerspectiveCamera(40, 1, 10, 30000);
   camera.position.set(0, 2200, 1400);
   camera.up.set(0, 0, 1);
   camera.lookAt(0, 0, 850);
+  // 2D records are pixels, not millimetres: they get their own orthographic
+  // camera aimed straight at the z=0 plane, and a flat drawing one world unit
+  // per pixel (y flipped, image y is down). The 3D pose math never sees them.
+  const flatCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 10000);
+  flatCam.position.set(0, 0, 5000);
+  flatCam.up.set(0, 1, 0);
+  flatCam.lookAt(0, 0, 0);
+  let flatFrame = { cx: 0, cy: 0, halfH: 1 };
   // Legacy orbit state: yaw/pitch/dist around a target, z-up. Presets and
   // manual orbit share it, so a drag after a preset continues from what
   // you see instead of snapping somewhere else.
@@ -715,9 +732,20 @@ export function createStage(): Stage {
   const rigify = createRigify(C.body, C.skin);
   rigify.group.visible = false;
   scene.add(deck, marks, ghost, figure, figurineG, anaG, anaM, laserG, gimbalG, bodyG, rigify.group);
+  // 2D drawing layer: keypoints, COCO bones, detector box and floor line.
+  const flatG = new THREE.Group();
+  scene.add(flatG);
 
   let bundle: Bundle | null = null;
   let rec: RecordItem | null = null;
+  // The record's own space, and which projection the viewport shows. The
+  // switch changes the projection, never the data: a 2D record stays 2D.
+  let space: Space = "3d";
+  let flatView = false;
+  // Gate verdict per frame, computed once per record from geometry only.
+  let gateOk: boolean[] | null = null;
+  // The user's floor-plate preference; 2D hides it whatever the preference.
+  let deckOn = true;
   let massFrac: number[] | undefined;
   let frame = 0;
   let playing = false;
@@ -834,7 +862,7 @@ export function createStage(): Stage {
     // The plate is the neutral stance's orthogonal projection, never a motion
     // extreme; it is redrawn only on load, so motion cannot resize it. The 3x3
     // grid stays the hardware tile layout the force overlay maps onto.
-    const fp = neutralFootprint(rec?.keypoints as number[][][] | undefined);
+    const fp = space === "3d" ? neutralFootprint(rec?.keypoints as number[][][] | undefined) : null;
     const side = fp?.sideMm ?? hardware;
     const [cx, cy] = fp?.centerMm ?? [0, 0];
     const half = side / 2;
@@ -876,7 +904,9 @@ export function createStage(): Stage {
     const next = at + 2 < sorted.length ? keys.get(sorted[at + 2]) ?? null : null;
     return tweenPose(a, b, prev, next, lo, hi, sorted[at - 1] ?? lo, sorted[at + 2] ?? hi, i, curves);
   }
-  function refreshWorking() { working = poseAt(frame); }
+  // A 2D record has no 25-joint rig pose to edit: its keypoints are COCO-17
+  // pixels, so the working pose stays empty and every joint edit is disabled.
+  function refreshWorking() { working = space === "2d" ? null : poseAt(frame); }
   // Dots along the span between the neighbouring keys, sampled from the same
   // interpolation playback uses, so a curve bends the trail too.
   function trailDots(joints: number[]): Dot[] {
@@ -964,7 +994,7 @@ export function createStage(): Stage {
   function pickJoint(ev: PointerEvent): number {
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((ev.clientX - r.left) / Math.max(1, r.width)) * 2 - 1, -((ev.clientY - r.top) / Math.max(1, r.height)) * 2 + 1);
-    ray.setFromCamera(ndc, camera);
+    ray.setFromCamera(ndc, flatView ? flatCam : camera);
     for (const hit of ray.intersectObjects(figure.children, true)) {
       const j = hit.object.userData?.j;
       if (typeof j === "number") return j;
@@ -1194,8 +1224,10 @@ export function createStage(): Stage {
   }
 
   function render() {
-    if (!grid) {
-      renderer.render(scene, camera);
+    // The CCTV grid is 3D framing; a 2D record renders once through the
+    // flat/orbit camera so its pixels are never fitted to a millimetre grid.
+    if (!grid || space === "2d") {
+      renderer.render(scene, flatView ? flatCam : camera);
       return;
     }
     const w = renderer.domElement.clientWidth;
@@ -1299,6 +1331,12 @@ export function createStage(): Stage {
   // Tracks describe the record as captured: editing keys must not rewrite the
   // dataset's own story, so they are read from `rec`, never from `working`.
   function refreshAnalytics() {
+    // 2D records have no millimetre pose: the 2D panel reads analytics2d.
+    if (space === "2d") {
+      anaData = { key: rec, com: [], flow: [], runs: [] };
+      drawAnaStatic();
+      return;
+    }
     const k = rec?.keypoints as number[][][] | undefined;
     if (!rec || !k?.length || !jointNames.length) {
       anaData = { key: rec, com: [], flow: [], runs: [] };
@@ -1468,7 +1506,105 @@ export function createStage(): Stage {
     drawFigurine();
     render();
   }
+  // COCO-17 bones, the order BRACE stores: head, shoulders, elbows, wrists,
+  // hips, knees, ankles. Lines are skipped where an endpoint is missing.
+  const COCO_BONES: [number, number][] = [
+    [15, 13], [13, 11], [16, 14], [14, 12], [11, 12], [5, 11], [6, 12],
+    [5, 6], [5, 7], [6, 8], [7, 9], [8, 10], [1, 2], [0, 1], [0, 2],
+    [1, 3], [2, 4], [3, 5], [4, 6],
+  ];
+  function toFlat(q: number[]): [number, number] {
+    return [q[0] - flatFrame.cx, -(q[1] - flatFrame.cy)];
+  }
+  function applyFlatCam() {
+    const el = renderer.domElement;
+    const aspect = Math.max(0.2, (el.clientWidth || 1) / (el.clientHeight || 1));
+    flatCam.left = -flatFrame.halfH * aspect;
+    flatCam.right = flatFrame.halfH * aspect;
+    flatCam.top = flatFrame.halfH;
+    flatCam.bottom = -flatFrame.halfH;
+    flatCam.updateProjectionMatrix();
+  }
+  // The flat view is fitted to the whole record (never the current frame), so
+  // playback does not zoom and the same framing is checkable across frames.
+  function frameFlat() {
+    const k = (rec?.keypoints as number[][][] | undefined) ?? [];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const f of k) for (const q of f) {
+      const x = q?.[0], y = q?.[1];
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    if (!Number.isFinite(minX)) {
+      const b = (rec?.box as number[][] | undefined)?.[0];
+      if (!b?.length) return;
+      minX = b[0]; minY = b[1]; maxX = b[0] + b[2]; maxY = b[1] + b[3];
+    }
+    flatFrame = { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, halfH: Math.max(1, (maxY - minY) / 2) * 1.15 };
+    applyFlatCam();
+  }
+  function refreshGate2d() {
+    gateOk = null;
+    if (space !== "2d") return;
+    const k = rec?.keypoints as number[][][] | undefined;
+    if (!k?.length) return;
+    const declared = rec?.torso_scale as number[] | undefined;
+    const scale = declared?.length === k.length ? declared : torsoScale2d(k);
+    gateOk = gate2d(k, scale).ok;
+  }
+  function draw2d() {
+    clearGroup(flatG);
+    const k = rec?.keypoints as number[][][] | undefined;
+    if (!k?.length) return;
+    const f = Math.max(0, Math.min(k.length - 1, Math.round(frame)));
+    const p = k[f];
+    if (!p?.length) return;
+    const ok = gateOk?.[f] ?? true;
+    const col = ok ? C.body : C.ghost;
+    const pts = p.map((q) => (q && Number.isFinite(q[0]) && Number.isFinite(q[1]) ? toFlat(q) : null));
+    const segs: THREE.Vector3[] = [];
+    for (const [a, b] of COCO_BONES) {
+      const A = pts[a], B = pts[b];
+      if (!A || !B) continue;
+      segs.push(new THREE.Vector3(A[0], A[1], 0), new THREE.Vector3(B[0], B[1], 0));
+    }
+    if (segs.length) flatG.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segs), lineMat(col)));
+    for (const q of pts) {
+      if (!q) continue;
+      const dot = new THREE.Mesh(sphereGeo(7, 8, 6), basicMat(col));
+      dot.position.set(q[0], q[1], 1);
+      flatG.add(dot);
+    }
+    // Detector box and the floor line at its bottom edge: the contact
+    // reference the 2D metrics measure against.
+    const b = (rec?.box as number[][] | undefined)?.[f];
+    if (b && b.length >= 4) {
+      const [ax, ay] = toFlat([b[0], b[1]]);
+      const [bx, by] = toFlat([b[0] + b[2], b[1] + b[3]]);
+      const corners = [
+        new THREE.Vector3(ax, ay, 0), new THREE.Vector3(bx, ay, 0),
+        new THREE.Vector3(bx, by, 0), new THREE.Vector3(ax, by, 0),
+        new THREE.Vector3(ax, ay, 0),
+      ];
+      flatG.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(corners), lineMat(C.deckBorder)));
+      flatG.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(ax, by, 0), new THREE.Vector3(bx, by, 0)]),
+        lineMat(C.force),
+      ));
+    }
+  }
+
   function show() {
+    // 2D records draw flat and stop here: no 3D pose math, no deck, no solver.
+    if (space === "2d") {
+      draw2d();
+      render();
+      return;
+    }
+    clearGroup(flatG);
     clearGroup(figure);
     const pose = working ?? recordPose(frame);
     drawFigure(figure, pose, C.body, 1);
@@ -1476,9 +1612,15 @@ export function createStage(): Stage {
       body.setPose(pose, jointNames);
       if (bodyRig === "rigify") rigify.setPose(pose, jointNames);
     }
-    if (selection.targets.length) figure.traverse((o) => {
+    // The knobs are the Points rig itself, and the pick targets under every
+    // other surface: they stay in the scene (the raycaster ignores visibility)
+    // but draw only where they are the rig, or as the selected cue.
+    figure.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (typeof m.userData?.j === "number" && selection.targets.includes(m.userData.j) && m.material instanceof THREE.MeshStandardMaterial) m.material.color.setHex(C.select);
+      if (typeof m.userData?.j !== "number") return;
+      const selected = selection.targets.includes(m.userData.j);
+      m.visible = bodyRig === "points" || selected;
+      if (selected && m.material instanceof THREE.MeshStandardMaterial) m.material.color.setHex(C.select);
     });
     // Ghosts are the neighbouring keyframes, not a motion trail: two faint
     // copies show where the pose comes from and goes to, and nothing when no
@@ -1574,6 +1716,7 @@ export function createStage(): Stage {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    applyFlatCam();
     render();
   }
 
@@ -1608,7 +1751,30 @@ export function createStage(): Stage {
       refreshAnalytics();
       show();
     },
-    load(b, id) { bundle = b; rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null; frame = 0; last = 0; stepAcc = 0; totalOverride = null; keys.clear(); curves.clear(); refreshScale(); drawDeck(); refreshWorking(); if (working) keys.set(0, clonePose(working)); refreshAnalytics(); show(); },
+    load(b, id) {
+      bundle = b;
+      rec = b.records.find((r) => r.id === id) ?? b.records[0] ?? null;
+      space = spaceOf(rec ?? {});
+      // A 2D record opens flat; a 3D record opens in the orbit view.
+      flatView = space === "2d";
+      frame = 0; last = 0; stepAcc = 0; totalOverride = null;
+      keys.clear(); curves.clear();
+      refreshScale();
+      drawDeck();
+      deck.visible = deckOn && space !== "2d";
+      refreshWorking();
+      if (working) keys.set(0, clonePose(working));
+      refreshAnalytics();
+      refreshGate2d();
+      frameFlat();
+      if (space === "2d") {
+        // The flat drawing is centred on the origin in its own units, so the
+        // orbit view starts aimed at it instead of at the empty deck.
+        cam = { yaw: 0, pitch: 18, dist: Math.max(2500, flatFrame.halfH * 5), target: [0, 0, 0] };
+        applyCam();
+      }
+      show();
+    },
     setFrame(i) { frame = Math.max(0, Math.min(Math.max(0, getTotal() - 1), i)); refreshWorking(); show(); },
     play() { if (playing || getTotal() < 2) return; stopAt = null; playing = true; last = 0; stepAcc = 0; raf = requestAnimationFrame(tick); },
     pause: stopPlaying,
@@ -1636,6 +1802,8 @@ export function createStage(): Stage {
       camera.lookAt(...p.target);
       // Hand the manual orbit the state the preset just showed.
       cam = camFrom([p.target[0], p.target[1], p.target[2]], p.position);
+      // A preset is a 3D projection: leave the flat view so it is what shows.
+      flatView = false;
       announceCam();
       show();
     },
@@ -1986,11 +2154,19 @@ export function createStage(): Stage {
     },
     laserDensity: () => laserId,
     setDeckVisible: (on) => {
-      deck.visible = on;
+      deckOn = on;
+      deck.visible = on && space !== "2d";
       render();
     },
     deckVisible: () => deck.visible,
     cameraAngles: () => ({ yaw: cam.yaw, pitch: cam.pitch }),
+    space: () => space,
+    flat: () => flatView,
+    setFlat(on) {
+      flatView = on;
+      show();
+    },
+    gate2d: () => (gateOk?.length ? { ok: gateOk, coverage: gateOk.filter(Boolean).length / gateOk.length } : null),
     destroy() {
       this.pause();
       window.removeEventListener("resize", resize);

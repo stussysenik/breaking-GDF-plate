@@ -274,6 +274,19 @@ def test_web_export_is_compact_and_complete(tmp_path):
     assert data["gates"]["gate2"]["status"] == "UNRUN"
 
 
+def test_web_bundle_refuses_2d_and_noncommercial():
+    from bf.webexport import bundle_payload
+
+    rec, _ = solve([get_move("Toprock")])
+    bad = dict(rec, meta=dict(rec["meta"], space="2d"))
+    with pytest.raises(ValueError, match="2D motion"):
+        bundle_payload([("Toprock", [], bad)])
+    bad = dict(rec, meta=dict(rec["meta"], license="S-Lab-1.0 (non-commercial)"))
+    with pytest.raises(ValueError, match="non-commercial"):
+        bundle_payload([("Toprock", [], bad)])
+    assert bundle_payload([("Toprock", [], rec)])["records"][0]["id"] == "Toprock"
+
+
 # Stated tolerances for a closed loop seam, at the record's own 60 fps.
 # Pose: the last frame must sit within 1 mm of the first, per joint.
 # Velocity: the step into the seam and the step out of it may differ by at most

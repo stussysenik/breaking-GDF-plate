@@ -2637,6 +2637,48 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   silhouette matches the SMPL-X body band for band (shoulders, hips, legs,
   feet) and the select swaps all six surfaces with a clean console.
 
+## 2026-12-11 — 2D motion: pixels with a named ruler, never invented depth
+
+- `motion-1` gained an optional `space` discriminant. Absent means `"3d"`, so
+  every legacy file reads exactly as before; `"2d"` means keypoints are
+  (T, J, 2) pixels with named `joints`, a per-frame `torso_scale`, and optional
+  `box` and `gate`. A 2D payload carries no millimetres and no subject height.
+- `bf brace motion --space 2d` writes BRACE COCO-17 x, y directly, with the
+  per-frame box, the segment identity and the S-Lab 1.0 non-commercial licence,
+  and never imports the lift. Verified on `MXtmXLpna0I_485-700_powermove`
+  (216 frames): keypoints and box agree with the parquet within the written
+  3-decimal rounding (max diff 0.0005 px), torso scale agrees exactly.
+- BRACE scores are constant 1.0, so confidence can never gate a frame.
+  `analyze2d.py` normalizes by the torso diagonal and gates on normalized bone
+  bands plus a torso floor; each rule counts the frames it rejected.
+- All 462 powermove segments (119,927 frames, 6 shards) run through the gate:
+  coverage mean 0.576, median 0.573, p10 0.463, p90 0.693, min 0.203, max
+  0.877; 377/462 segments keep at least half their frames, none keep zero.
+  The dominant rejections are shoulder width and hip width, i.e. poses the
+  torso diagonal judges implausible, not detector dropouts.
+- Contact against the box bottom needed a stated tolerance: the BRACE box's
+  bottom edge sits a median 18% of box height below the lowest joint (p90
+  27%), so a 0.1 tolerance found contacts in 2% of frames. `CONTACT_FRAC` is
+  0.25, covering that measured padding; it is a proxy, not a floor
+  measurement, and contact coverage inherits the bias.
+- Symmetry, contact and tempo each report the gate coverage they were read
+  over. CoP, spin, hinge ROM, force and absolute millimetres are refused with
+  a named reason instead of approximated.
+- One golden fixture (`packages/contracts/fixtures/analyze2d_golden.json`) is
+  read by both implementations: `packages/bf/tests/test_analyze2d.py` and
+  `apps/studio/test/analytics2d.test.ts` (Node's built-in test runner, no new
+  dependency). The Studio TS port lives in `apps/studio/src/engine/analytics2d.ts`.
+- `webexport` now refuses a 2D motion or a non-commercial licence in the web
+  bundle, so a BRACE-derived record cannot reach `apps/web/records.json`.
+
+## 2026-12-11 — Tempo floor: a 2-frame jitter is not a 900 bpm beat
+
+- The autocorrelation picked lag 2 on the real BRACE hip track, reading
+  900 bpm at 30 fps. `MIN_PERIOD_S = 0.3` (200 bpm) floors the lag; the same
+  segment now reads period 9 frames → 200 bpm.
+- `dominant_period` takes `min_lag`, and `test_tempo_respects_the_period_floor`
+  pins both the jitter rejection and a clean 20-frame sine.
+
 ## 2026-12-11 — studio workflow polish: handoff, combos, clips, activation
 
 - `?record=<id>` opens that record at startup (`recordFromQuery`); an unknown
@@ -2687,3 +2729,28 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   name none.
 - Ledgered in `openspec/changes/studio-source-video/` (`openspec validate`
   passes); the pane mock and the owner's yes gate production code.
+
+## 2026-12-11 — Studio 2D: flat viewport, space switch, BRACE library
+
+- The Studio now renders BRACE 2D records natively: `mocap.ts` has a 2D
+  adapter (COCO-17 px, `space`/`units`/`joints`/`torso_scale`/`box`/`gate`
+  passed through, BRACE family label), `library.ts` knows the BRACE family
+  and the S-Lab non-commercial licence, and `stage.ts` draws keypoints,
+  bones, box and floor line in an orthographic `flatCam` without touching the
+  25-joint 3D pose math (`refreshWorking()` returns null for 2D, so no key is
+  authored from a projection).
+- The viewport 2D/3D switch is projection, not data: 2D opens flat, 3D orbits
+  the same flat drawing, and the note says `2D · px · no depth` in both, so a
+  2D record never gains depth. `setView` leaves flat mode; `openRecord` syncs
+  the switch from `stage.flat()`.
+- 3D-only controls stay visible but disabled with the reason (`Gate 2/3
+  UNRUN · needs 3D pose`); `regime()` labels 2D records `2D (unverified)` and
+  the panels show gate coverage, torso median px and per-metric coverage.
+- BRACE served files follow the AIST/LAFAN1 pattern: gitignored
+  `apps/web/brace/` fed by `/brace/index.json` (in `EXTRA_MANIFESTS`), with a
+  `/brace/` dev proxy; nothing BRACE-derived can enter `apps/web/records.json`
+  (`webexport` refuses 2D and non-commercial records; licence guard test).
+- Evidence: `pytest tests/test_analyze2d.py tests/test_bf.py` 100 passed;
+  `vue-tsc --noEmit` exit 0; `vite build` 954ms; live Studio screenshot of
+  MXtmXLpna0I_485-700_powermove flat and orbit at
+  `docs/mocks/2026-12-11-studio-2d/studio-2d-{flat,orbit}.png`.

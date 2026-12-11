@@ -54,6 +54,7 @@ export function provenanceOf(r: Sourced, bundleSource?: string): string {
   if (src.includes("aist")) return "AIST++ mocap";
   if (src.includes("smpl")) return "AIST++ mocap";
   if (src.includes("lafan")) return "LAFAN1 mocap";
+  if (src.includes("brace")) return "BRACE 2D keypoints";
   if (src.includes("cmu") || src.includes("mocap") || src.includes("bvh")) return "CMU mocap";
   if (src.includes("lift") || src.includes("2d")) return "2D lift";
   if (src.includes("physics") || src.includes("solve")) return "Physics-solved";
@@ -73,6 +74,7 @@ export function licenseLabel(r: Licensed): string {
   if (s.includes("cmu")) return "CMU attribution";
   if (s.includes("aist")) return "AIST research-only";
   if (s.includes("lafan")) return "LAFAN1 non-commercial";
+  if (s.includes("s-lab")) return "S-Lab non-commercial";
   if (s.includes("cc-by") || s.includes("cc by")) return "CC BY";
   if (s.includes("mit")) return "MIT";
   if (s === "no licence declared") return "no licence";
@@ -94,7 +96,7 @@ export const AIST_GENRES: Record<string, string> = {
   WA: "Waack",
 };
 
-export type Family = "AIST++" | "CMU" | "LAFAN1" | "Studio";
+export type Family = "AIST++" | "BRACE" | "CMU" | "LAFAN1" | "Studio";
 export type Genre = { code: string; label: string; family: Family };
 
 type Categorized = Named & { source?: string };
@@ -104,6 +106,7 @@ type Categorized = Named & { source?: string };
 export function familyOf(r: Categorized, bundleSource?: string): Family {
   const p = provenanceOf(r, bundleSource);
   if (p.startsWith("AIST")) return "AIST++";
+  if (p.startsWith("BRACE")) return "BRACE";
   if (p.startsWith("LAFAN")) return "LAFAN1";
   if (p.startsWith("CMU")) return "CMU";
   return "Studio";

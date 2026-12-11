@@ -142,3 +142,17 @@ def to_bf(seg: Segment, min_score: float = 0.1) -> tuple[np.ndarray, np.ndarray]
         pts[ok, IDX[name]] = (seg.points[ok, ia, :2] + seg.points[ok, ib, :2]) / 2.0
         conf[ok, IDX[name]] = np.minimum(seg.points[ok, ia, 2], seg.points[ok, ib, 2])
     return pts, conf
+
+
+def to_2d(seg: Segment) -> tuple[np.ndarray, np.ndarray]:
+    """(T,17,2) COCO pixel points and (T,) torso scale, no lift.
+
+    The torso scale is the shoulder midpoint to hip midpoint distance: the one
+    per-frame ruler a monocular view offers. It is a proxy for apparent size,
+    not a calibration, and it is what makes distances comparable across the
+    camera's zoom and cuts.
+    """
+    pts = seg.points[:, :, :2].copy()
+    sh = (seg.points[:, COCO["l_shoulder"], :2] + seg.points[:, COCO["r_shoulder"], :2]) / 2.0
+    hp = (seg.points[:, COCO["l_hip"], :2] + seg.points[:, COCO["r_hip"], :2]) / 2.0
+    return pts, np.linalg.norm(sh - hp, axis=1)
