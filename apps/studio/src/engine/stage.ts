@@ -683,6 +683,10 @@ export function createStage(): Stage {
   let orb: { x: number; y: number; pan: boolean } | null = null;
   // A press inside a CCTV pane orbits or pans exactly that pane.
   let gridDrag: { i: number; x: number; y: number; pan: boolean } | null = null;
+  // Touch: two pointers mean pinch-zoom, not a drag. The map is by pointer id
+  // because a second finger must reinterpret the gesture mid-drag, never orbit.
+  const touches = new Map<number, { x: number; y: number }>();
+  let pinchSpan: number | null = null;
   // Which pane a pointer is over; focus turns every event into that pane.
   function paneAt(ev: { clientX: number; clientY: number }): number {
     if (gridFocus !== null) return gridFocus;
@@ -1054,6 +1058,17 @@ export function createStage(): Stage {
     return null;
   }
   function onPointerDown(ev: PointerEvent) {
+    touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (touches.size === 2) {
+      // A second finger cancels the one-finger gesture: no orbit, no joint drag.
+      orb = null;
+      gridDrag = null;
+      dragJ = -1;
+      dragFig = null;
+      const [a, b] = [...touches.values()];
+      pinchSpan = Math.hypot(a.x - b.x, a.y - b.y);
+      return;
+    }
     if (grid) {
       // CCTV is read-only for posing, never for looking: each pane owns its
       // camera, so a drag orbits (shift or right button pans) that pane alone.
@@ -1106,6 +1121,34 @@ export function createStage(): Stage {
     renderer.domElement.setPointerCapture(ev.pointerId);
   }
   function onPointerMove(ev: PointerEvent) {
+    if (touches.has(ev.pointerId)) touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (touches.size >= 2) {
+      const [a, b] = [...touches.values()];
+      const span = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinchSpan !== null) {
+        const step = span - pinchSpan;
+        // zoom() reads only the sign, so pinch is stepped: a spread of a few
+        // pixels is one 8% zoom, the same feel as one wheel notch.
+        if (Math.abs(step) >= 4) {
+          pinchSpan = span;
+          const deltaY = -step;
+          if (grid) {
+            const i = paneAt({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 });
+            gridPanes[i].cam = zoom(gridPanes[i].cam, deltaY);
+            render();
+          } else if (flatView) {
+            flatZoom = Math.max(0.1, Math.min(8, flatZoom * (1 - Math.sign(deltaY) * 0.08)));
+            applyFlatCam();
+            render();
+          } else {
+            cam = zoom(cam, deltaY);
+            applyCam();
+            render();
+          }
+        }
+      }
+      return;
+    }
     if (gridDrag) {
       const dx = ev.clientX - gridDrag.x, dy = ev.clientY - gridDrag.y;
       gridDrag.x = ev.clientX;
@@ -1239,6 +1282,8 @@ export function createStage(): Stage {
     render();
   }
   function onPointerUp(ev: PointerEvent) {
+    touches.delete(ev.pointerId);
+    if (touches.size < 2) pinchSpan = null;
     if (gridDrag) {
       gridDrag = null;
       if (renderer.domElement.hasPointerCapture(ev.pointerId)) renderer.domElement.releasePointerCapture(ev.pointerId);

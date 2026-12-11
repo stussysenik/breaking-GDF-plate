@@ -138,3 +138,113 @@ code { font-family: var(--mono); font-size: 11px; }
 /* Inline palette chips: a native colour picker laid over the legend swatch,
    so the strip stays pixel-tight while every chip is editable. */
 .chip-color { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+/* Stage layers: one flex row on desktop, a two-column grid on a phone. */
+.stage-toggles { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.ana-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 4px 12px; margin-top: 4px; }
+
+/* ── Mobile / PWA ────────────────────────────────────────────────────────
+   On a phone the stage is the product: the viewer keeps the screen, the
+   inspector becomes a bottom sheet, and every control is a 44px target.
+   Desktop rules above are untouched; this block only narrows. */
+html, body { overflow-x: clip; }
+.stage-box canvas { touch-action: none; }
+.stage-sheet-chip { display: none; }
+.sheet-handle { display: none; }
+.sheet-scrim { display: none; }
+
+@media (max-width: 767px), (orientation: landscape) and (max-height: 480px) and (max-width: 1024px) {
+  html, body, #app { min-height: 100dvh; }
+  body { overscroll-behavior-y: contain; -webkit-text-size-adjust: 100%; }
+
+  /* Top bar: one 48px row, no wrap, secondary labels dropped. */
+  .top { padding: calc(6px + env(safe-area-inset-top)) 10px 6px; gap: 8px; }
+  .brand .name { font-size: 13px; letter-spacing: 0.04em; white-space: nowrap; }
+  .nav { gap: 2px; flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+  .navbtn { padding: 8px; min-height: 40px; font-size: 12px; white-space: nowrap; }
+  .nav-icon { display: none; }
+  .meta { gap: 4px; flex: none; }
+  .meta .pill { display: none; }
+  .theme-toggle { min-height: 40px; padding: 6px 8px; font-size: 10px; }
+
+  /* Workspace: the sheet is fixed, so the column is just stage + transport. */
+  .studio { display: flex; flex-direction: column; gap: 0; padding: 0 0 calc(56px + env(safe-area-inset-bottom)); }
+  .studio > .stage.block { border: 0; border-radius: 0; padding: 8px 10px 4px; background: transparent; }
+  .block-head { margin-bottom: 6px; }
+  .stage-row { display: block; }
+  .stage-wrap .stage-box { height: 54dvh; min-height: 240px; }
+  .stage-wrap .compass { top: 10px; right: 10px; }
+  .stage-sheet-chip {
+    position: absolute; top: 10px; left: 10px; z-index: 3;
+    display: inline-flex; align-items: center; gap: 6px;
+    min-height: 44px; padding: 6px 14px;
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 1px solid var(--line); border-radius: 999px;
+    font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  .video-box { min-height: 200px; height: auto; }
+  .video-box video { min-height: 180px; }
+
+  /* Transport: thumb-sized commands, timeline on its own full-width row. */
+  .transport { gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .transport .cmd { min-height: 44px; min-width: 44px; padding: 6px 10px; font-size: 13px; }
+  .transport .timeline { order: 3; flex: 1 1 100%; height: 44px; }
+  .transport .muted.tabular { order: 2; margin-left: auto; font-size: 11px; white-space: nowrap; }
+  .transport .scrub-range { min-height: 44px; }
+  .err { font-size: 11px; }
+
+  /* The inspector is the bottom sheet. Collapsed = handle bar only. */
+  .inspector {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    height: calc(52px + env(safe-area-inset-bottom));
+    max-height: 92dvh;
+    overflow: hidden;
+    gap: 8px;
+    padding: 0 12px env(safe-area-inset-bottom);
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -10px 30px color-mix(in srgb, #000 22%, transparent);
+    transition: height 0.2s ease;
+  }
+  .inspector.sheet-half { height: 46dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .inspector.sheet-full { height: 92dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .sheet-scrim { display: block; position: fixed; inset: 0; z-index: 39; background: color-mix(in srgb, #000 40%, transparent); }
+  .sheet-handle {
+    position: sticky; top: 0; z-index: 2;
+    display: flex; align-items: center; gap: 8px;
+    min-height: 52px; margin: 0 -12px; padding: 0 10px 0 14px;
+    background: var(--surface); border-bottom: 1px solid var(--hair);
+  }
+  .sheet-grip { position: absolute; top: 5px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 999px; background: var(--line); }
+  .sheet-title { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .sheet-btn { min-height: 44px; margin-left: auto; padding: 8px 12px; font-size: 11px; }
+  .sheet-btn + .sheet-btn { margin-left: 0; }
+
+  .panel-rail { gap: 0; }
+  .panel-tab { min-height: 44px; padding: 10px 12px; }
+  .block h2 { font-size: 10px; }
+
+  /* Touch targets and native form behaviour inside the sheet. */
+  .stage-toggles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 10px; align-items: center; }
+  .stage-toggles > label { min-height: 40px; display: flex; align-items: center; gap: 8px; }
+  .ana-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 10px; }
+  .ana-grid > div { min-height: 40px; }
+  .stage-toggles input[type="checkbox"], .ana-grid input[type="checkbox"] { width: 20px; height: 20px; flex: none; }
+  .block label.muted { min-height: 32px; align-items: center; }
+  .block label.muted > select { flex: 1 1 auto; min-width: 0; }
+  .block select, .block input[type="number"], .block input[type="text"], .block input:not([type]) {
+    min-height: 38px; font-size: 16px; max-width: 100%;
+  }
+  .block input[type="range"] { min-height: 36px; }
+  .block details > summary { min-height: 40px; display: flex; align-items: center; }
+  .row-actions .cmd, .block .cmd { min-height: 44px; }
+}
+
+/* A phone held sideways has almost no height: the stage takes nearly all of
+   it and the sheet overlays, so the viewer never becomes a strip. */
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 1024px) {
+  .stage-wrap .stage-box { height: 72dvh; min-height: 150px; }
+  .inspector.sheet-half { height: 70dvh; }
+  .inspector.sheet-full { height: 96dvh; }
+}

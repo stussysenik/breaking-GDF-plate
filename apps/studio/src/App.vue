@@ -65,6 +65,12 @@ type View = StudioViewId;
 const view = ref<View>("studio");
 const activePanel = ref<SidebarPanelId>(loadPanel());
 watch(activePanel, (p) => savePanel(p));
+// Mobile sheet: on a phone the inspector docks at the bottom and starts
+// collapsed so the stage keeps the screen. Desktop ignores the state in CSS.
+const sheet = ref<"closed" | "half" | "full">("closed");
+function cycleSheet() {
+  sheet.value = sheet.value === "full" ? "half" : "full";
+}
 const routeNote = ref("");
 const bundle = ref<Bundle | null>(null);
 const rig = ref<Rig | null>(null);
@@ -1692,6 +1698,8 @@ watch(
   { immediate: true },
 );
 watch(view, async (v) => {
+  // A sheet from the previous view must not cover the next one.
+  sheet.value = "closed";
   // Legacy showView: the hash follows the view and the deck enters in plan.
   if (location.hash !== "#" + v) location.hash = "#" + v;
   const preset = viewPreset(v);
@@ -1769,12 +1777,12 @@ onBeforeUnmount(() => {
     <main v-show="isViewer" class="studio">
       <section class="stage block">
         <div class="block-head">
-          <Segmented :model-value="flatView ? '2d' : '3d'" label="Viewport projection" name="space-mode" :options="SPACE_OPTIONS" @update:model-value="setSpaceMode" />
-          <span class="pill mode" :class="flatView ? 'mode-2d' : 'mode-3d'" :title="flatView ? 'Flat orthographic drawing · drag pans, wheel zooms, double-click resets' : 'Orbit perspective · drag orbits, shift/right-drag pans, wheel zooms'">
+          <!-- <Segmented :model-value="flatView ? '2d' : '3d'" label="Viewport projection" name="space-mode" :options="SPACE_OPTIONS" @update:model-value="setSpaceMode" /> -->
+          <!-- <span class="pill mode" :class="flatView ? 'mode-2d' : 'mode-3d'" :title="flatView ? 'Flat orthographic drawing · drag pans, wheel zooms, double-click resets' : 'Orbit perspective · drag orbits, shift/right-drag pans, wheel zooms'">
             {{ flatView ? "2D · flat" : "3D · orbit" }}
-          </span>
-          <span class="muted">record: {{ selected ? spaceNote(selected) : "no record" }}</span>
-          <span v-if="!videoUrl" class="pill muted">no footage</span>
+          </span> -->
+          <!-- <span class="muted">record: {{ selected ? spaceNote(selected) : "no record" }}</span> -->
+          <!-- <span v-if="!videoUrl" class="pill muted">no footage</span> -->
           <span v-if="view === 'ground-force'" class="pill" :class="hasForce ? 'mode-3d' : 'muted'">{{ hasForce ? "force channel" : "no force channel" }}</span>
           <label v-if="is2d" class="muted" title="Draw the 2D keypoints, COCO bones, detector box and floor line"><input type="checkbox" :checked="shown('stage.overlay2d')" @change="ui.setVisible('stage.overlay2d', ($event.target as HTMLInputElement).checked, '2D overlay checkbox')" /> 2D overlay</label>
           <label v-if="flatView && videoUrl" class="muted" title="Show the reference video beside the flat drawing"><input type="checkbox" :checked="videoOn" @change="videoOn = ($event.target as HTMLInputElement).checked" /> Reference video</label>
@@ -1796,6 +1804,9 @@ onBeforeUnmount(() => {
                 <text :x="ax.x * 1.3" :y="ax.y * 1.3 + 2.6" :fill="ax.c" font-size="8" text-anchor="middle">{{ ax.k }}</text>
               </g>
             </svg>
+            <button class="stage-sheet-chip" :aria-expanded="sheet !== 'closed'" @click="sheet = sheet === 'closed' ? 'half' : 'closed'">
+              {{ panelEl(activePanel)?.label ?? 'Stage' }} {{ sheet === 'closed' ? '▲' : '▼' }}
+            </button>
           </div>
           <div v-if="videoUrl && videoOn" class="video-box">
             <div class="video-head">
@@ -1810,13 +1821,13 @@ onBeforeUnmount(() => {
           <template v-if="shown('timeline.transport')">
             <button v-if="shown('timeline.stepback')" class="cmd" @click="step(-1)">◀</button>
             <button v-if="shown('timeline.play')" class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
-            <button v-if="shown('timeline.record')" class="cmd" :aria-pressed="recording" title="Record the region as WebM" @click="recordStage">{{ recording ? 'Stop' : 'Record' }}</button>
+            <!-- <button v-if="shown('timeline.record')" class="cmd" :aria-pressed="recording" title="Record the region as WebM" @click="recordStage">{{ recording ? 'Stop' : 'Record' }}</button> -->
             <button v-if="shown('timeline.step')" class="cmd" @click="step(1)">▶</button>
           </template>
           <Timeline v-if="shown('timeline.timeline')" :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
         </div>
-        <div v-if="shown('timeline.clips')" class="filters" style="margin:0">
+        <!-- <div v-if="shown('timeline.clips')" class="filters" style="margin:0">
           <button class="cmd" @click="addClip">Add clip</button>
           <span v-for="(c, i) in clips" :key="c.start" class="chip" style="display:inline-flex;gap:4px;align-items:center">
             <input :value="c.name" aria-label="Clip name" style="width:9ch;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px;font:inherit" @change="renameClip(i, ($event.target as HTMLInputElement).value)" />
@@ -1824,13 +1835,20 @@ onBeforeUnmount(() => {
             <button class="cmd" :aria-label="`delete ${c.name}`" @click="deleteClip(i)">×</button>
           </span>
           <span class="muted">{{ clipSpanNote }}</span>
-        </div>
+        </div> -->
         <div v-if="recordNote" class="muted">{{ recordNote }}</div>
         <Waveform v-if="music && shown('timeline.waveform')" :peaks="music.peaks" :dur="music.dur" :frames="total" :fps="selected?.fps ?? 30" />
         <Contacts v-if="shown('timeline.contacts')" :keypoints="(selected?.keypoints as number[][][] | undefined) ?? null" :joints="joints" :radius="JOINT_R" />
       </section>
 
-      <aside class="inspector">
+      <div v-if="sheet !== 'closed'" class="sheet-scrim" @click="sheet = 'closed'" />
+      <aside class="inspector" :class="{ 'sheet-half': sheet === 'half', 'sheet-full': sheet === 'full' }">
+        <div class="sheet-handle">
+          <span class="sheet-grip" aria-hidden="true" />
+          <span class="sheet-title">{{ panelEl(activePanel)?.label ?? 'Panel' }}</span>
+          <button class="cmd sheet-btn" :aria-expanded="sheet === 'full'" @click="cycleSheet">{{ sheet === 'full' ? 'Half' : 'Expand' }}</button>
+          <button class="cmd sheet-btn" aria-label="close panel" @click="sheet = 'closed'">×</button>
+        </div>
         <nav v-if="shown('sidebar.rail')" class="panel-rail" aria-label="Sidebar panels">
           <button
             v-for="(p, i) in sidePanels"
@@ -1922,7 +1940,7 @@ onBeforeUnmount(() => {
             <span>Every 2D metric stays 2D (unverified)</span>
           </div>
         </div>
-        <div v-if="panelActive('stage') && shown('sidebar.tiles')" class="block">
+        <!-- <div v-if="panelActive('stage') && shown('sidebar.tiles')" class="block">
           <h2>Tile load · N (3x3, current frame)</h2>
           <div class="tiles">
             <div v-for="(v, t) in frameTiles" :key="t" class="tile">
@@ -1931,7 +1949,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class="muted" style="margin-top:8px">{{ hasContact ? 'Per-frame channel-sum from record force grid (real). No invented forces.' : 'No contact at this frame · plate unloaded.' }}</div>
-        </div>
+        </div> -->
         <div v-if="panelShown('key')" class="block">
           <h2>Keyframe authoring</h2>
           <div v-if="is2d" class="muted">2D record · keyframe authoring is 3D-only · UNRUN</div>
@@ -2022,7 +2040,7 @@ onBeforeUnmount(() => {
         <div v-if="panelShown('stage')" class="block">
           <h2>Stage display</h2>
           <div v-if="is2d" class="muted" style="margin-bottom:8px">2D record · 3D stage layers stay hidden in flat view · the projection switch sits above the viewport</div>
-          <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+          <div class="stage-toggles">
             <label class="muted" title="Dancer surface: joint points, the anatomical skeleton, the muscular rigify rig, or a SMPL-X template">Body
               <select id="body-rig" name="body-rig" :value="bodyRig" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="bodyRig = ($event.target as HTMLSelectElement).value as BodyRigId">
                 <option v-for="m in BODY_RIGS" :key="m.id" :value="m.id">{{ m.label }}</option>
@@ -2078,7 +2096,7 @@ onBeforeUnmount(() => {
             <button class="cmd" style="margin-top:8px" @click="resetColors">Reset colors</button>
           </details>
           <div class="muted" style="margin-top:10px">Analytics layers · read-only views of the record's motion</div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 12px;margin-top:4px">
+          <div class="ana-grid">
             <div v-for="a in ANA_ITEMS" :key="a.id" class="muted" :title="a.hint" style="display:flex;gap:6px;align-items:center">
               <input :id="`ana-${a.id}`" type="checkbox" :checked="ana[a.id]" @change="setAna(a.id, ($event.target as HTMLInputElement).checked)" />
               <span style="display:inline-flex;flex:none;border-radius:2px;overflow:hidden">

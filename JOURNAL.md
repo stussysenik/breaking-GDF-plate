@@ -2980,3 +2980,21 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - The viewer contract check derives its read-panel list from the table
   (`apps/studio/scripts/panels.check.ts:35`).
 - Evidence: `bun apps/studio/scripts/panels.check.ts` 10/10; `vue-tsc --noEmit` exit 0.
+
+## 2026-12-12 — Studio mobile layout: viewer-first with a bottom sheet
+
+- Under 767px (and any ≤1024×480 landscape screen) the studio stacks: the
+  stage keeps 54dvh (72dvh landscape), the inspector becomes a fixed bottom
+  sheet in `closed | half | full` (52px handle bar, 46/92dvh; 70/96 landscape)
+  with a chip trigger, scrim and sticky handle (`apps/studio/src/style.css:145`).
+- Transport commands are ≥44×44px with the timeline on its own full-width row;
+  Stage toggles and analytics layers are two-column grids with 20px checkboxes;
+  selects are full-width at 16px to stop iOS zoom on focus.
+- Two touch pointers now mean pinch-zoom, not a drag: the second finger
+  cancels orbit/joint drag and steps the camera every ≥4px of span change
+  (`apps/studio/src/engine/stage.ts:1060`).
+- Sheet state lives in `App.vue:70` (`sheet` ref, `cycleSheet`), and resets
+  when the view changes so a sheet never covers the next view.
+- Evidence: 390×844 emulation measured in-page: no horizontal overflow,
+  transport 44×44, sheet 388/776px, landscape stage 72% of viewport, desktop
+  1280 unchanged; `vue-tsc --noEmit` exit 0.
