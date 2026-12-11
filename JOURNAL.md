@@ -2954,3 +2954,4 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   on `#studio-2d` opens `2D · flat` with no refusal.
 - Evidence: `vue-tsc --noEmit` exit 0; views 11/11, routing 18/18,
   panels 10/10, uiRegistry 13, frames 9/9, library 46/46.
+2026-12-12 — pushed main to origin: 15 pre-existing commits 8a04041..727c232, then dc38bb5 (IDEAS/IDEA11.md) and 34aeb6f (viewer-split mocks); remote tip verified 34aeb6f via git ls-remote; three tmp-align scratch scripts left untracked
