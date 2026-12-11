@@ -64,5 +64,14 @@ for (const [ba, bb, sa, sb] of pairs) {
 const root = body.bones[0].getWorldPosition(new THREE.Vector3());
 const wantRoot = toSmplx(pose[rec.joints.indexOf("pelvis")]);
 check("pelvis lands on the record", root.distanceTo(wantRoot) < 1e-6, `${root.distanceTo(wantRoot)} mm`);
+// Exact placement: every mapped bone sits on its solver joint. Unmapped
+// in-betweens (Spine2, fingers) may drift; a mapped one may not.
+let worstLand = 0;
+for (const [joint, bone] of Object.entries(JOINT_MAP)) {
+  const i = rec.joints.indexOf(joint);
+  if (i < 0 || !pose[i]) continue;
+  worstLand = Math.max(worstLand, boneAt(bone).distanceTo(toSmplx(pose[i])));
+}
+check("every mapped joint lands on the record", worstLand < 1e-6, `${worstLand.toFixed(1)} mm`);
 
 console.log(`${checks}/${checks} smplx checks pass`);
