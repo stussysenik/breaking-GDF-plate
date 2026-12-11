@@ -9,6 +9,9 @@ export type StudioView = { id: string; label: string; hash: `#${string}`; icon: 
 
 export const VIEWS = [
   { id: "studio", label: "Studio", hash: "#studio", icon: "▣", panel: "stage" },
+  { id: "studio-2d", label: "2D", hash: "#studio-2d", icon: "▭", panel: "stage-2d" },
+  { id: "studio-3d", label: "3D", hash: "#studio-3d", icon: "◫", panel: "stage-3d" },
+  { id: "ground-force", label: "Ground force", hash: "#ground-force", icon: "⊙", panel: "ground-force" },
   { id: "library", label: "Library", hash: "#library", icon: "▤", panel: "library" },
   { id: "deck", label: "Deck", hash: "#deck", icon: "▦", panel: "deck" },
   { id: "diagnostics", label: "Diagnostics", hash: "#diagnostics", icon: "≡", panel: "diagnostics" },
@@ -22,7 +25,7 @@ export const VIEW_IDS: readonly StudioViewId[] = VIEWS.map((v) => v.id);
 
 // A panel hash (`#forces`) deep-links to the view that owns the panel. The
 // registered panel table replaces this mapping when panels migrate (6.1).
-export const PANEL_VIEW: Readonly<Record<string, StudioViewId>> = { forces: "studio" };
+export const PANEL_VIEW: Readonly<Record<string, StudioViewId>> = { forces: "ground-force" };
 export type ViewPreset = { yaw: number; pitch: number; dist: number; target: [number, number, number] };
 export type CameraPose = { position: [number, number, number]; target: [number, number, number]; up: [number, number, number] };
 

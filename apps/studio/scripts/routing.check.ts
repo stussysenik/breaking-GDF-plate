@@ -20,7 +20,7 @@ check(
 );
 check("a bare id works without #", routeFromHash("library").view === "library");
 check("empty hash is the default view", routeFromHash("").view === VIEWS[0].id && routeFromHash("").note === null);
-check("a panel hash opens its owning view", routeFromHash("#forces").view === "studio" && routeFromHash("#forces").note === null);
+check("a panel hash opens its owning view", routeFromHash("#forces").view === "ground-force" && routeFromHash("#forces").note === null);
 
 const bad = routeFromHash("#nope");
 check("unknown hash falls back", bad.view === VIEWS[0].id);

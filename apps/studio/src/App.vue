@@ -1127,6 +1127,9 @@ function toggleOrig() {
 const UI_ELEMENTS: UiElement[] = [
   { id: "rail.views", region: "rail", owner: "shell", label: "View rail", priority: 10 },
   { id: "view.studio", region: "rail", owner: "shell", label: "View: Studio", priority: 20 },
+  { id: "view.studio-2d", region: "rail", owner: "shell", label: "View: 2D", priority: 21 },
+  { id: "view.studio-3d", region: "rail", owner: "shell", label: "View: 3D", priority: 22 },
+  { id: "view.ground-force", region: "rail", owner: "shell", label: "View: Ground force", priority: 23 },
   { id: "view.library", region: "rail", owner: "shell", label: "View: Library", priority: 30 },
   { id: "view.deck", region: "rail", owner: "shell", label: "View: Deck", priority: 40 },
   { id: "view.diagnostics", region: "rail", owner: "shell", label: "View: Diagnostics", priority: 50 },
