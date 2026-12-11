@@ -1762,6 +1762,7 @@ onBeforeUnmount(() => {
             {{ flatView ? "2D · flat" : "3D · orbit" }}
           </span>
           <span class="muted">record: {{ selected ? spaceNote(selected) : "no record" }}</span>
+          <span v-if="!videoUrl" class="pill muted">no footage</span>
           <span v-if="view === 'ground-force'" class="pill" :class="hasForce ? 'mode-3d' : 'muted'">{{ hasForce ? "force channel" : "no force channel" }}</span>
           <label v-if="is2d" class="muted" title="Draw the 2D keypoints, COCO bones, detector box and floor line"><input type="checkbox" :checked="shown('stage.overlay2d')" @change="ui.setVisible('stage.overlay2d', ($event.target as HTMLInputElement).checked, '2D overlay checkbox')" /> 2D overlay</label>
           <label v-if="flatView && videoUrl" class="muted" title="Show the reference video beside the flat drawing"><input type="checkbox" :checked="videoOn" @change="videoOn = ($event.target as HTMLInputElement).checked" /> Reference video</label>
