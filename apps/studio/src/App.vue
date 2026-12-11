@@ -689,6 +689,9 @@ function videoFollow() {
 }
 // The stage sizes its canvas from the host box; the video pane changes it.
 watch([videoOn, videoUrl], async () => { await nextTick(); stage.resize(); });
+// 2D is the reference view: a loaded video is always shown when the flat
+// drawing opens, unless the owner unchecks it again there.
+watch(flatView, (on) => { if (on && videoUrl.value) videoOn.value = true; });
 
 // One pass of the region as WebM: the canvas is captured at the record's own
 // fps while the stage plays lo→hi once, so the clip is exactly what the
@@ -1094,6 +1097,7 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "stage.grid", region: "stage", owner: "stage", label: "CCTV grid", priority: 40, defaultVisible: false },
   { id: "stage.deck", region: "stage", owner: "stage", label: "Floor plates", priority: 41 },
   { id: "stage.compass", region: "stage", owner: "stage", label: "View compass", priority: 42 },
+  { id: "stage.overlay2d", region: "stage", owner: "stage", label: "2D overlay", priority: 43 },
   { id: "timeline.transport", region: "timeline", owner: "shell", label: "Transport bar", priority: 10 },
   { id: "timeline.stepback", region: "timeline", owner: "shell", label: "Step back", priority: 11 },
   { id: "timeline.play", region: "timeline", owner: "shell", label: "Play / pause", priority: 12 },
@@ -1176,6 +1180,7 @@ ui.subscribe(() => {
   if ((peels.value > 0) !== p) { peels.value = p ? Math.max(1, peels.value) : 0; stage.setPeels(peels.value); }
   stage.setGrid(ui.visible("stage.grid"));
   stage.setGhosts(ui.visible("stage.ghostPrev"), ui.visible("stage.ghostNext"));
+  stage.setOverlay2d(ui.visible("stage.overlay2d"));
 });
 // Recipes: movements as plain JSON with joint names. Built-ins ship in
 // apps/studio/recipes; any recipe file loads through the same parser.
@@ -1668,6 +1673,8 @@ onBeforeUnmount(() => {
         <div class="block-head">
           <Segmented :model-value="flatView ? '2d' : '3d'" label="Viewport projection" name="space-mode" :options="SPACE_OPTIONS" @update:model-value="setSpaceMode" />
           <span class="muted">{{ selected ? spaceNote(selected) : "no record" }} · {{ flatView ? "flat view" : "orbit" }}</span>
+          <label v-if="flatView && is2d" class="muted" title="Draw the 2D keypoints, COCO bones, detector box and floor line"><input type="checkbox" :checked="shown('stage.overlay2d')" @change="ui.setVisible('stage.overlay2d', ($event.target as HTMLInputElement).checked, '2D overlay checkbox')" /> 2D overlay</label>
+          <label v-if="flatView && videoUrl" class="muted" title="Show the reference video beside the flat drawing"><input type="checkbox" :checked="videoOn" @change="videoOn = ($event.target as HTMLInputElement).checked" /> Reference video</label>
           <!-- <h2>Studio · Upward-Facing Groove / Keyframe Authoring</h2>
           <span class="muted">human-proportioned figure · onion-skin ghost · 3x3 force deck</span> -->
         </div>

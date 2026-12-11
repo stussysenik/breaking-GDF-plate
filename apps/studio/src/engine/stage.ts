@@ -140,6 +140,9 @@ export type Stage = {
   space: () => Space;
   flat: () => boolean;
   setFlat: (on: boolean) => void;
+  // The 2D drawing layer (keypoints, COCO bones, box, floor line) on its own
+  // switch: the flat camera stays even when the drawing is hidden.
+  setOverlay2d: (on: boolean) => void;
   // 2D gate verdict per frame and its coverage; null for a 3D record.
   gate2d: () => { ok: boolean[]; coverage: number } | null;
   destroy: () => void;
@@ -2164,6 +2167,9 @@ export function createStage(): Stage {
     setFlat(on) {
       flatView = on;
       show();
+    },
+    setOverlay2d(on) {
+      flatG.visible = on;
     },
     gate2d: () => (gateOk?.length ? { ok: gateOk, coverage: gateOk.filter(Boolean).length / gateOk.length } : null),
     destroy() {
