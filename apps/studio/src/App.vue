@@ -1690,7 +1690,7 @@ watch(view, async (v) => {
   else if (v === "ground-force") {
     stage.setView("force");
     setSpaceMode("3d");
-    if (!shown("stage.deck")) toggleDeck();
+    if (hasForce.value && !shown("stage.deck")) toggleDeck();
     activePanel.value = "stage";
   }
   await nextTick();
@@ -1699,6 +1699,12 @@ watch(view, async (v) => {
   stage.mount(el);
   stage.setFrame(frame.value);
   stage.resize();
+});
+// The plate follows the channel, not the route label: a record that loads
+// without one never shows an empty deck pretending to be a sensor.
+watch(hasForce, (on) => {
+  if (view.value !== "ground-force") return;
+  if (on !== shown("stage.deck")) toggleDeck();
 });
 // Back/forward and hand-edited hashes navigate like the nav buttons; an
 // unknown hash keeps its note until a real navigation replaces it.
