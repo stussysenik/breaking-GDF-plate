@@ -2785,3 +2785,14 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   24 rigify meshes, rigify 38, mesh rigs 1 body mesh, zero `THREE.Points`
   anywhere. `rigify.check.ts` 71/71, `mixamo.check.ts` 45/45,
   `figure.check.ts` 47/47, `vue-tsc --noEmit` exit 0.
+
+## 2026-12-11 — Housekeeping: ideas reorg, assets, dataset exclusion
+
+- `assets/datasets/` (836M, AIST++ downloads incl. a >90M `keypoints3d.zip`)
+  stays out of git: GitHub rejects blobs over 100MB. Added to `.gitignore`
+  beside the existing downloaded-dataset entries; it remains on disk.
+- Committed the root `IDEA*.md` move into `IDEAS/` (plus `IDEA9`, `IDEA10`,
+  `VIEW.md`), the rigify body model `assets/body-models/rigify-human.json`
+  and the two Studio screenshots in `docs/assets/`.
+- Pushed the 21-commit backlog plus these commits to `origin/main`; tip read
+  back with `git ls-remote origin refs/heads/main`.

@@ -8,6 +8,7 @@ __pycache__/
 
 # downloaded datasets (AIST++, LAFAN1, ...)
 .data/
+assets/datasets/
 # AIST++ conversions served to the Studio (research licence, never committed)
 apps/web/aist/
 # LAFAN1 conversions served to the Studio (CC BY-NC-ND, never committed)
