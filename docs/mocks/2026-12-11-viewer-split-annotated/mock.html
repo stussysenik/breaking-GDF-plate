@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Viewer split · annotated proposal</title>
+<style>
+/* Tokens mirror packages/ui-tokens/dist/tokens.css. This mock is throwaway,
+   never imported by the app; undo = delete this folder. */
+:root {
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+  --t-xs: 11px; --t-sm: 12px; --t-md: 14px; --t-lg: 20px;
+  --r-1: 2px; --r-2: 4px;
+  --font-sans: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --color-bg: #FFFFFF; --color-surface: #F4F4F4; --color-surface2: #E0E0E0;
+  --color-ink: #161616; --color-muted: #525252; --color-line: #D1D1D1; --color-hair: #E8E8E8;
+  --color-accent: #0F62FE; --color-accentWarm: #DA1E28; --color-success: #24A148;
+  --color-danger: #DA1E28; --color-warn: #F1C21B;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--color-bg); color: var(--color-ink); font: 13px/1.45 var(--font-sans); }
+.page { max-width: 1240px; margin: 0 auto; padding: var(--s-5); display: grid; gap: var(--s-5); }
+.top { display: flex; align-items: baseline; gap: var(--s-3); border-bottom: 1px solid var(--color-ink); padding-bottom: var(--s-2); }
+.top h1 { font-size: var(--t-md); margin: 0; letter-spacing: .02em; text-transform: uppercase; }
+.mono { font-family: var(--font-mono); font-size: var(--t-xs); }
+.muted { color: var(--color-muted); }
+.spacer { flex: 1; }
+.chip { font-family: var(--font-mono); font-size: 10px; padding: 1px 7px; border: 1px solid var(--color-line); border-radius: 999px; color: var(--color-muted); white-space: nowrap; }
+.chip.ok { color: var(--color-ink); border-color: var(--color-ink); }
+.chip.acc { color: var(--color-accent); border-color: var(--color-accent); }
+.chip.no { color: var(--color-danger); border-color: var(--color-danger); }
+.chip.warn { color: var(--color-ink); border-color: var(--color-warn); }
+
+/* legend */
+.legend { display: flex; gap: var(--s-4); align-items: center; flex-wrap: wrap; padding: var(--s-2) var(--s-3); border: 1px dashed var(--color-line); }
+.legend .item { display: flex; gap: 6px; align-items: center; font-family: var(--font-mono); font-size: 10px; color: var(--color-muted); }
+.legend .pin { position: static; }
+
+/* contract strip */
+.contract { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; border: 1px solid var(--color-line); padding: var(--s-3); }
+.contract .node { border: 1px solid var(--color-line); padding: 3px 10px; font-family: var(--font-mono); font-size: var(--t-xs); background: var(--color-surface); }
+.contract .node.src { border-color: var(--color-ink); background: var(--color-bg); font-weight: 600; }
+.contract .node.no { border-color: var(--color-danger); color: var(--color-danger); }
+.contract .arrow { font-family: var(--font-mono); color: var(--color-muted); }
+.contract .lbl { font-family: var(--font-mono); font-size: 10px; color: var(--color-muted); }
+
+/* figure: screen left, annotations right */
+.fig { display: grid; grid-template-columns: 860px 1fr; gap: var(--s-4); align-items: start; }
+.fig > .cap { grid-column: 1 / -1; display: flex; align-items: baseline; gap: var(--s-2); border-bottom: 1px solid var(--color-hair); padding-bottom: 4px; }
+.fig > .cap h2 { font-size: var(--t-md); margin: 0; }
+.screen { border: 1px solid var(--color-line); background: var(--color-bg); }
+.screen .bar { position: relative; height: 28px; display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-2); border-bottom: 1px solid var(--color-hair); font-family: var(--font-mono); font-size: 10px; }
+.screen .bar .route { font-weight: 600; }
+.stage { position: relative; overflow: hidden; border-bottom: 1px solid var(--color-hair); background: var(--color-bg); }
+.stage svg { display: block; width: 100%; height: 100%; }
+.foot { height: 26px; display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-2); font-family: var(--font-mono); font-size: 9px; color: var(--color-muted); }
+
+/* footage split: bar/stage/foot in column 1, source footage beside them */
+.screen:has(> .footage) { display: grid; grid-template-columns: 1fr 230px; }
+.screen:has(> .footage) > .bar, .screen:has(> .footage) > .stage, .screen:has(> .footage) > .foot { grid-column: 1; }
+.footage { grid-column: 2; grid-row: 1 / span 3; border-left: 1px solid var(--color-line); background: var(--color-surface); display: flex; flex-direction: column; justify-content: space-between; padding: var(--s-2); font-family: var(--font-mono); font-size: 9px; color: var(--color-muted); }
+.footage .cam { flex: 1; margin: var(--s-2) 0; border: 1px dashed var(--color-line); display: grid; place-items: center; text-align: center; line-height: 1.6; }
+.footage .tc { color: var(--color-ink); }
+
+/* pins */
+.pin { position: absolute; z-index: 3; width: 18px; height: 18px; border-radius: 50%; background: var(--color-bg); border: 1px solid var(--color-ink); font: 600 10px/16px var(--font-mono); text-align: center; color: var(--color-ink); }
+
+/* annotations */
+.annos { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s-2); }
+.annos li { display: grid; grid-template-columns: 18px 1fr; gap: var(--s-2); }
+.annos .n { width: 18px; height: 18px; border: 1px solid var(--color-ink); border-radius: 50%; font: 600 10px/16px var(--font-mono); text-align: center; }
+.annos b { font-size: var(--t-xs); }
+.annos .src { font-family: var(--font-mono); font-size: 9px; color: var(--color-muted); margin-left: 4px; }
+.annos p { margin: 1px 0 0; font-size: 10px; color: var(--color-muted); line-height: 1.35; }
+
+/* overlays inside stages */
+.ov { position: absolute; font-family: var(--font-mono); font-size: 10px; color: var(--color-muted); pointer-events: none; }
+.ov.tl { top: 6px; left: 8px; }
+.ov.tr { top: 6px; right: 8px; }
+.refuse { position: absolute; border: 1px solid var(--color-danger); background: var(--color-bg); padding: 5px 7px; font-family: var(--font-mono); font-size: 10px; display: flex; align-items: center; gap: 6px; }
+.refuse b { color: var(--color-danger); font-weight: 600; }
+.refuse .act { margin-left: auto; border: 1px solid var(--color-ink); padding: 1px 6px; white-space: nowrap; }
+.refuse.soft { border-color: var(--color-line); }
+.refuse.soft b { color: var(--color-ink); }
+
+/* app shell */
+.app { position: relative; display: grid; grid-template-columns: 120px 1fr; height: 320px; }
+.app-rail { border-right: 1px solid var(--color-hair); padding: 6px; display: grid; gap: 2px; align-content: start; font-family: var(--font-mono); font-size: 10px; color: var(--color-muted); }
+.app-rail .r { padding: 3px 6px; border: 1px solid transparent; }
+.app-rail .r.on { border-color: var(--color-ink); color: var(--color-ink); }
+.app-main { display: grid; grid-template-rows: 28px 1fr 74px; min-width: 0; }
+.app-top { display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-2); border-bottom: 1px solid var(--color-hair); font-family: var(--font-mono); font-size: 10px; }
+.app-stage { position: relative; overflow: hidden; }
+.app-stage svg { display: block; width: 100%; height: 100%; }
+.app-bottom { border-top: 1px solid var(--color-hair); padding: 4px var(--s-2); display: grid; gap: 4px; font-family: var(--font-mono); font-size: 9px; color: var(--color-muted); }
+.tl { position: relative; height: 16px; border-top: 1px solid var(--color-line); }
+.tl .clip { position: absolute; top: 3px; height: 8px; background: var(--color-surface2); }
+.tl .d { position: absolute; top: -4px; width: 7px; height: 7px; background: var(--color-ink); transform: rotate(45deg); }
+.tl .ph { position: absolute; top: -7px; bottom: -3px; width: 1px; background: var(--color-accent); }
+.transport { display: flex; gap: 5px; align-items: center; }
+.transport .b { border: 1px solid var(--color-line); padding: 0 5px; height: 14px; line-height: 12px; }
+.status { display: flex; gap: 10px; flex-wrap: wrap; }
+.status b { font-weight: 600; color: var(--color-ink); }
+
+/* modeler */
+.keys { padding: 8px 10px; display: grid; gap: 8px; align-content: start; }
+.keyrow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.key { border: 1px solid var(--color-hair); height: 62px; position: relative; display: grid; place-items: center; }
+.key svg { width: 100%; height: 100%; }
+.key .k { position: absolute; bottom: 1px; left: 4px; font-family: var(--font-mono); font-size: 9px; color: var(--color-muted); }
+.key.on { border-color: var(--color-ink); }
+.btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.btn { border: 1px solid var(--color-line); padding: 2px 8px; font: inherit; font-size: var(--t-xs); background: var(--color-bg); }
+.btn.primary { border-color: var(--color-ink); font-weight: 600; }
+.shelf { display: flex; gap: 6px; align-items: center; font-family: var(--font-mono); font-size: 9px; color: var(--color-muted); }
+.shelf .p { border: 1px solid var(--color-line); padding: 1px 6px; }
+
+/* ground force */
+.gf { display: flex; gap: var(--s-5); padding: var(--s-3) var(--s-4); align-items: flex-start; }
+.cells { position: relative; display: grid; grid-template-columns: repeat(3, 62px); grid-auto-rows: 62px; gap: 2px; background: var(--color-line); border: 1px solid var(--color-line); }
+.cell { background: var(--color-bg); display: grid; place-items: center; font-family: var(--font-mono); font-size: var(--t-sm); }
+.cell.hot { background: var(--color-ink); color: var(--color-bg); }
+.copx { position: absolute; width: 10px; height: 10px; border: 1px solid var(--color-accentWarm); border-radius: 50%; left: 56%; top: 52%; transform: translate(-50%,-50%); }
+.copx::before, .copx::after { content: ""; position: absolute; background: var(--color-accentWarm); }
+.copx::before { left: 4px; top: -6px; bottom: -6px; width: 1px; }
+.copx::after { top: 4px; left: -6px; right: -6px; height: 1px; }
+.gside { display: grid; gap: 5px; font-family: var(--font-mono); font-size: 10px; }
+.gside b { font-size: var(--t-md); }
+.mu { border: 1px solid var(--color-line); position: relative; height: 54px; width: 180px; }
+.mu svg { display: block; width: 100%; height: 100%; }
+.marks { display: flex; gap: 3px; align-items: center; font-family: var(--font-mono); font-size: 9px; }
+.marks .m { width: 2px; height: 10px; }
+.marks .m.r { background: var(--color-accentWarm); }
+.marks .m.a { background: var(--color-warn); }
+
+/* refusal contract */
+.refcards { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-3); }
+.refcard { border: 1px solid var(--color-line); padding: var(--s-2); display: grid; gap: 6px; }
+.refcard .t { font-family: var(--font-mono); font-size: 10px; font-weight: 600; }
+.refcard .c { border: 1px solid var(--color-danger); padding: 5px 7px; font-family: var(--font-mono); font-size: 10px; display: flex; gap: 6px; align-items: center; }
+.refcard .c b { color: var(--color-danger); }
+.refcard .c .act { margin-left: auto; border: 1px solid var(--color-ink); padding: 1px 6px; white-space: nowrap; }
+.refcard .c.soft { border-color: var(--color-line); }
+.refcard .c.soft b { color: var(--color-ink); }
+.refcard ul { margin: 0; padding-left: 14px; font-size: 10px; color: var(--color-muted); }
+
+/* matrix */
+.matrix { border: 1px solid var(--color-line); }
+.matrix table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: var(--t-xs); }
+.matrix th, .matrix td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--color-hair); }
+.matrix th { font-weight: 600; background: var(--color-surface); }
+.matrix td.c { text-align: center; }
+.yes { color: var(--color-success); }
+.no { color: var(--color-danger); }
+.dash { color: var(--color-muted); }
+
+/* url anatomy */
+.url { border: 1px solid var(--color-line); padding: var(--s-3); font-family: var(--font-mono); font-size: var(--t-sm); display: grid; gap: var(--s-2); }
+.url .u { display: flex; flex-wrap: wrap; gap: 2px; }
+.url .seg { padding: 1px 3px; }
+.url .seg.r { background: var(--color-surface2); }
+.url .seg.q { background: var(--color-surface); }
+.url .seg.f { outline: 1px dashed var(--color-accent); }
+.url .legend2 { display: flex; gap: var(--s-4); font-size: 10px; color: var(--color-muted); }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="top">
+    <h1>Viewer split · annotated proposal</h1>
+    <span class="mono muted">mock · 2026-12-11 · breakfloor studio</span>
+    <span class="spacer"></span>
+    <span class="chip">throwaway · not production</span>
+  </div>
+
+  <div class="legend">
+    <span class="item"><span class="pin">1</span> pin = feature, explained in the list beside the screen</span>
+    <span class="item"><span class="chip ok">chip</span> contract the route accepts</span>
+    <span class="item"><span class="chip no">red</span> refusal, never fake data</span>
+    <span class="item"><span class="mono">File.vue</span> the real component the feature lives in</span>
+  </div>
+
+  <div class="contract">
+    <span class="node src">#modeler</span>
+    <span class="arrow">creates</span>
+    <span class="node">record · space tag</span>
+    <span class="arrow">→</span>
+    <span class="node">#studio-2d</span>
+    <span class="arrow">·</span>
+    <span class="node">#studio-3d</span>
+    <span class="arrow">·</span>
+    <span class="node">#ground-force</span>
+    <span class="arrow">→</span>
+    <span class="node no">never invents data</span>
+    <span class="lbl">one record · one playhead · the space tag gates the route</span>
+  </div>
+
+  <!-- ============ A. shared shell ============ -->
+  <section class="fig">
+    <div class="cap">
+      <h2>A · the shared shell</h2>
+      <span class="mono muted">every route sits in this frame · one record, one playhead, one selection</span>
+    </div>
+
+    <div class="screen">
+      <div class="bar">
+        <span class="route">#studio-3d</span>
+        <span class="chip">record: jump-3d</span>
+        <span class="chip ok">3D · mm</span>
+        <span class="spacer"></span>
+        <span class="chip">⌘K palette</span>
+      </div>
+      <div class="stage" style="height: 320px; border-bottom: 0;">
+        <div class="app">
+          <div class="app-rail">
+            <span class="r">Library</span>
+            <span class="r">2D</span>
+            <span class="r on">3D</span>
+            <span class="r">Ground force</span>
+            <span class="r">Modeler</span>
+            <span class="r">Rig</span>
+            <span class="r">Import</span>
+            <span class="r">Deck</span>
+            <span class="r">Diagnostics</span>
+          </div>
+          <div class="app-main">
+            <div class="app-top">
+              <span style="font-weight:600">#studio-3d</span>
+              <span class="chip">record: jump-3d</span>
+              <span class="chip ok">3D · mm</span>
+              <span class="spacer"></span>
+              <span class="chip">⌘K</span>
+            </div>
+            <div class="app-stage">
+              <svg viewBox="0 0 740 200" aria-label="stage placeholder with a 3D figure">
+                <ellipse cx="370" cy="160" rx="240" ry="26" fill="none" stroke="#E8E8E8"/>
+                <ellipse cx="370" cy="160" rx="160" ry="18" fill="none" stroke="#E8E8E8"/>
+                <polygon points="330,150 410,150 428,166 348,166" fill="#F4F4F4" stroke="#161616" stroke-width="1"/>
+                <g stroke="#161616" stroke-width="2" stroke-linecap="round" fill="none">
+                  <circle cx="370" cy="56" r="10"/>
+                  <line x1="370" y1="66" x2="370" y2="118"/>
+                  <line x1="370" y1="78" x2="340" y2="100"/>
+                  <line x1="370" y1="78" x2="400" y2="96"/>
+                  <line x1="370" y1="118" x2="354" y2="150"/>
+                  <line x1="370" y1="118" x2="386" y2="148"/>
+                </g>
+                <ellipse cx="370" cy="157" rx="30" ry="6" fill="#161616" opacity=".12"/>
+              </svg>
+            </div>
+            <div class="app-bottom">
+              <div class="tl">
+                <span class="clip" style="left: 0%; width: 30%"></span>
+                <span class="clip" style="left: 30%; width: 22%"></span>
+                <span class="clip" style="left: 52%; width: 26%"></span>
+                <span class="clip" style="left: 78%; width: 22%"></span>
+                <span class="d" style="left: 2%"></span>
+                <span class="d" style="left: 24%"></span>
+                <span class="d" style="left: 46%"></span>
+                <span class="d" style="left: 70%"></span>
+                <span class="d" style="left: 96%"></span>
+                <span class="ph" style="left: 46%"></span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span class="transport">
+                  <span class="b">⏮</span><span class="b">▶</span><span class="b">⏭</span>
+                  <span>frame <b style="color:#161616">413</b> / 575</span>
+                </span>
+                <span class="spacer"></span>
+                <span>jobs: import ✓</span>
+              </div>
+              <div class="status">
+                <span>Fz <b>1.716 kN</b></span>
+                <span>μ req <b>0.256</b></span>
+                <span>CoP <b>+38 / −12 mm</b></span>
+                <span>gate <b style="color:#24A148">PASS</b></span>
+                <span>contact <b>both feet</b></span>
+              </div>
+            </div>
+          </div>
+          <span class="pin" style="left: 52px; top: 82px;">1</span>
+          <span class="pin" style="left: 196px; top: 6px;">2</span>
+          <span class="pin" style="left: 320px; top: 6px;">3</span>
+          <span class="pin" style="left: 806px; top: 6px;">4</span>
+          <span class="pin" style="left: 150px; top: 236px;">5</span>
+          <span class="pin" style="left: 470px; top: 258px;">6</span>
+          <span class="pin" style="left: 150px; top: 298px;">7</span>
+          <span class="pin" style="left: 680px; top: 258px;">8</span>
+        </div>
+      </div>
+    </div>
+
+    <ul class="annos">
+      <li><span class="n">1</span><div><b>Rail</b><span class="src">views.ts</span><p>VIEWS is the only table: id, label, hash, icon, panel. Rail, route and palette are three renderings of it.</p></div></li>
+      <li><span class="n">2</span><div><b>Route</b><span class="src">routing.ts</span><p>The hash is the view. routing.ts splits it and parses <span class="mono">?record=</span>; every screen is a URL.</p></div></li>
+      <li><span class="n">3</span><div><b>Record + space</b><span class="src">contracts/index.ts</span><p><span class="mono">space: "2d" | "3d"</span> on the record; <span class="mono">spaceOf()</span> defaults 3d. The chip is the record's tag, not the viewer's guess.</p></div></li>
+      <li><span class="n">4</span><div><b>Command palette</b><span class="src">CommandPalette.vue</span><p>Fuzzy search over the registry plus view jumps. Executes; owns no state.</p></div></li>
+      <li><span class="n">5</span><div><b>Timeline</b><span class="src">Timeline.vue</span><p>Clip = key to next key. A drag emits one undo step on release; arrows move a focused key ±1 frame.</p></div></li>
+      <li><span class="n">6</span><div><b>Transport</b><span class="src">machines/transport.ts</span><p><span class="mono">frame + playing</span>, one xstate actor. Switching route keeps the playhead.</p></div></li>
+      <li><span class="n">7</span><div><b>Status strip</b><span class="src">StatusStrip.vue</span><p>Frame → Fz, μ req, CoP, mass, friction, gate, contact. An unloaded plate reads <span class="mono">no contact</span>.</p></div></li>
+      <li><span class="n">8</span><div><b>Job strip</b><span class="src">JobStrip.vue</span><p>import / export / evaluate state, aria-live. Non-idle jobs only.</p></div></li>
+    </ul>
+  </section>
+
+  <!-- ============ B. studio-2d ============ -->
+  <section class="fig">
+    <div class="cap">
+      <h2>B · #studio-2d</h2>
+      <span class="mono muted">the 2D viewer · flat orthographic analysis · no orbit</span>
+    </div>
+
+    <div class="screen">
+      <div class="bar">
+        <span class="route">#studio-2d</span>
+        <span class="chip">record: squat-2d</span>
+        <span class="chip ok">2D · no depth</span>
+        <span class="spacer"></span>
+        <span class="chip acc">accepts space:2d</span>
+      </div>
+      <div class="stage" style="height: 250px;">
+        <span class="ov tl">front · orthographic</span>
+        <span class="ov tr">frame 413 / 575</span>
+        <svg viewBox="0 0 860 250" aria-label="2D flat skeleton with support polygon, CoP and force arrows">
+          <line x1="40" y1="210" x2="820" y2="210" stroke="#161616" stroke-width="1"/>
+          <polygon points="360,210 500,210 480,196 380,196" fill="none" stroke="#0F62FE" stroke-width="1" stroke-dasharray="3 3"/>
+          <text x="360" y="226" font-family="monospace" font-size="9" fill="#525252">support polygon</text>
+          <circle cx="430" cy="200" r="3" fill="#0F62FE"/>
+          <text x="440" y="200" font-family="monospace" font-size="9" fill="#0F62FE">CoM</text>
+          <polyline points="404,210 412,210 420,210 430,210 442,210 452,210" fill="none" stroke="#0F62FE" stroke-width="1.5"/>
+          <circle cx="430" cy="210" r="3" fill="#0F62FE"/>
+          <g stroke="#DA1E28" stroke-width="1.5">
+            <line x1="405" y1="210" x2="405" y2="170"/><polygon points="405,166 401,174 409,174" fill="#DA1E28"/>
+            <line x1="430" y1="210" x2="430" y2="146"/><polygon points="430,142 426,150 434,150" fill="#DA1E28"/>
+            <line x1="455" y1="210" x2="455" y2="178"/><polygon points="455,174 451,182 459,182" fill="#DA1E28"/>
+          </g>
+          <g stroke="#161616" stroke-width="2.5" stroke-linecap="round" fill="none">
+            <circle cx="430" cy="62" r="14"/>
+            <line x1="430" y1="76" x2="430" y2="150"/>
+            <line x1="430" y1="90" x2="392" y2="120"/>
+            <line x1="430" y1="90" x2="468" y2="120"/>
+            <line x1="430" y1="150" x2="405" y2="210"/>
+            <line x1="430" y1="150" x2="455" y2="210"/>
+          </g>
+        </svg>
+        <div class="refuse" style="right: 8px; bottom: 8px; max-width: 330px;"><b>3D record</b><span>has depth · wrong viewer</span><span class="act">open in 3D →</span></div>
+      </div>
+      <div class="foot"><span>flat analysis · support · CoP · forces</span><span class="spacer"></span><span>no orbit</span></div>
+      <div class="footage"><span>source footage</span><span class="cam">camera frame<br>00:00:13:18</span><span class="tc">sync · frame 413</span></div>
+    </div>
+
+    <ul class="annos">
+      <li><span class="n">1</span><div><b>space:2d only</b><p>A 3D record gets the refusal card, not a flattened pose.</p></div></li>
+      <li><span class="n">2</span><div><b>Orthographic camera</b><span class="src">views.ts</span><p>front / side / plan. No depth, no orbit.</p></div></li>
+      <li><span class="n">3</span><div><b>Support + CoM</b><span class="src">SupportPolygon.vue</span><p>Support = convex hull of contact points. CoM = mass-weighted centroid. CoM outside the hull = tip.</p></div></li>
+      <li><span class="n">4</span><div><b>CoP trail</b><span class="src">CopCanvas.vue</span><p>Center of pressure over the deck; dot = this frame. Zoom and pan.</p></div></li>
+      <li><span class="n">5</span><div><b>GRF arrows</b><p>Fz per contact, length scaled. The 2D view is where force-as-vector reads.</p></div></li>
+      <li><span class="n">6</span><div><b>Frame readout</b><span class="src">transport.ts</span><p><span class="mono">413 / 575</span> = the shared playhead; shareable as <span class="mono">&#38;frame=</span>.</p></div></li>
+      <li><span class="n">7</span><div><b>Contact lanes</b><span class="src">Contacts.vue</span><p>Planted = inked, sliding = accented. Same signal as the 3D contacts.</p></div></li>
+      <li><span class="n">8</span><div><b>Refusal card</b><p>Reason + one action. Draws nothing from the 3D record.</p></div></li>
+      <li><span class="n">9</span><div><b>Source footage</b><span class="src">App.vue videoEl</span><p>Original camera video beside the analysis, synced to the playhead.</p></div></li>
+    </ul>
+  </section>
+
+  <!-- ============ C. studio-3d ============ -->
+  <section class="fig">
+    <div class="cap">
+      <h2>C · #studio-3d</h2>
+      <span class="mono muted">the 3D viewer · spatial playback · needs a bone rig</span>
+    </div>
+
+    <div class="screen">
+      <div class="bar">
+        <span class="route">#studio-3d</span>
+        <span class="chip">record: jump-3d</span>
+        <span class="chip ok">3D · mm</span>
+        <span class="spacer"></span>
+        <span class="chip acc">accepts space:3d + rig</span>
+      </div>
+      <div class="stage" style="height: 270px;">
+        <span class="ov tl">orbit · track</span>
+        <span class="ov tr">frame 413 / 575</span>
+        <svg viewBox="0 0 860 270" aria-label="3D figure on the deck with floor volume and orbit gizmo">
+          <ellipse cx="430" cy="220" rx="320" ry="36" fill="none" stroke="#E8E8E8"/>
+          <ellipse cx="430" cy="220" rx="220" ry="25" fill="none" stroke="#E8E8E8"/>
+          <ellipse cx="430" cy="220" rx="120" ry="14" fill="none" stroke="#E8E8E8"/>
+          <polygon points="370,208 470,208 492,226 392,226" fill="#F4F4F4" stroke="#161616" stroke-width="1"/>
+          <g stroke="#161616" stroke-width="2.5" stroke-linecap="round" fill="none">
+            <circle cx="430" cy="52" r="13"/>
+            <line x1="430" y1="65" x2="430" y2="140"/>
+            <line x1="430" y1="82" x2="396" y2="112"/>
+            <line x1="430" y1="82" x2="464" y2="108"/>
+            <line x1="430" y1="140" x2="410" y2="208"/>
+            <line x1="430" y1="140" x2="452" y2="206"/>
+          </g>
+          <ellipse cx="430" cy="216" rx="36" ry="8" fill="#161616" opacity=".12"/>
+          <g stroke="#161616" stroke-width="1" fill="none">
+            <circle cx="800" cy="52" r="16"/>
+            <path d="M 793 59 A 10 10 0 1 0 791 46" stroke="#0F62FE"/>
+            <polygon points="789,44 797,44 793,51" fill="#0F62FE"/>
+          </g>
+        </svg>
+        <span class="chip warn" style="position: absolute; left: 520px; top: 84px;">joints, no bones</span>
+        <div class="refuse" style="left: 8px; bottom: 8px; max-width: 400px;"><b>Rig contract unavailable</b><span>rig 404 · figure draws joints without bones</span><span class="act">open Rig →</span></div>
+        <div class="refuse" style="right: 8px; bottom: 8px; max-width: 300px;"><b>2D record</b><span>no depth · cannot orbit what is not there</span><span class="act">open in 2D →</span></div>
+      </div>
+      <div class="foot"><span>spatial playback · body · deck · contacts</span><span class="spacer"></span><span>force bars are not the primary readout</span></div>
+      <div class="footage"><span>source footage</span><span class="cam">camera frame<br>00:00:13:18</span><span class="tc">sync · frame 413</span></div>
+    </div>
+
+    <ul class="annos">
+      <li><span class="n">1</span><div><b>space:3d + rig</b><p>Two gates: 3D data and a bone contract. <span class="mono">spaceOf()</span> defaults 3d; the rig is still checked at read.</p></div></li>
+      <li><span class="n">2</span><div><b>Orbit + presets</b><span class="src">views.ts</span><p>track / front / side / plan / force. Drag orbits, wheel zooms.</p></div></li>
+      <li><span class="n">3</span><div><b>mm space</b><span class="src">CopCanvas.vue</span><p>Millimeters everywhere; deck 904 mm. Floor rings are depth cues, not measurements.</p></div></li>
+      <li><span class="n">4</span><div><b>Contacts</b><span class="src">Contacts.vue</span><p>Planted vs sliding per limb; the same signal as the 2D lanes.</p></div></li>
+      <li><span class="n">5</span><div><b>Joints-only fallback</b><p>No bones → joints drawn, labelled. Never a fabricated rig.</p></div></li>
+      <li><span class="n">6</span><div><b>Rig 404</b><p>Named error + <span class="mono">open Rig →</span>. No silent joint ghost.</p></div></li>
+      <li><span class="n">7</span><div><b>Refusal · 2D record</b><p>No depth → no orbit. One action to the 2D viewer.</p></div></li>
+      <li><span class="n">8</span><div><b>No force bars</b><p>Forces stay in the 2D and ground-force routes; this stage is spatial playback.</p></div></li>
+      <li><span class="n">9</span><div><b>Source footage</b><span class="src">App.vue videoEl</span><p>Original camera video beside the orbit view, synced to the playhead.</p></div></li>
+    </ul>
+  </section>
+
+  <!-- ============ D. ground-force ============ -->
+  <section class="fig">
+    <div class="cap">
+      <h2>D · #ground-force</h2>
+      <span class="mono muted">the sensor instrument · per-cell Fz · CoP · μ · Gate 1</span>
+    </div>
+
+    <div class="screen">
+      <div class="bar">
+        <span class="route">#ground-force</span>
+        <span class="chip">record: jump-3d</span>
+        <span class="chip ok">3D · mm</span>
+        <span class="chip ok">sensor: added</span>
+        <span class="spacer"></span>
+        <span class="chip acc">accepts Fz · CoP</span>
+      </div>
+      <div class="stage" style="height: 380px;">
+        <div style="display: flex; gap: var(--s-4); padding: var(--s-2) var(--s-4); border-bottom: 1px solid var(--color-hair); align-items: center;">
+          <svg viewBox="0 0 420 130" width="420" height="130" aria-label="3D figure standing on the plate with the ground-force sensor">
+            <ellipse cx="210" cy="108" rx="180" ry="20" fill="none" stroke="#E8E8E8"/>
+            <polygon points="150,96 270,96 292,110 172,110" fill="#F4F4F4" stroke="#161616"/>
+            <rect x="196" y="110" width="28" height="10" fill="none" stroke="#0F62FE" stroke-dasharray="2 2"/>
+            <g stroke="#161616" stroke-width="2" stroke-linecap="round" fill="none">
+              <circle cx="210" cy="24" r="9"/>
+              <line x1="210" y1="33" x2="210" y2="72"/>
+              <line x1="210" y1="44" x2="186" y2="60"/>
+              <line x1="210" y1="44" x2="234" y2="58"/>
+              <line x1="210" y1="72" x2="194" y2="96"/>
+              <line x1="210" y1="72" x2="226" y2="96"/>
+            </g>
+          </svg>
+          <div class="gside" style="align-content: center;">
+            <span>sensor in the 3D scene</span>
+            <span class="chip ok">sensor: added</span>
+            <span class="chip">+ add sensor</span>
+            <span class="chip">move · rotate</span>
+          </div>
+        </div>
+        <div class="gf">
+          <div class="cells">
+            <div class="cell">120</div><div class="cell">340</div><div class="cell">88</div>
+            <div class="cell hot">210</div><div class="cell hot">512</div><div class="cell hot">190</div>
+            <div class="cell">64</div><div class="cell">140</div><div class="cell">52</div>
+            <div class="copx"></div>
+          </div>
+          <div class="gside">
+            <span>total Fz</span><b>1.716 kN</b>
+            <span>CoP</span><span>+38 mm · −12 mm</span>
+            <span>μ req / floor</span><span>0.256 / 0.70</span>
+            <span>Gate 1</span><span class="yes">PASS</span>
+            <span>contact</span><span>both feet</span>
+            <div class="mu">
+              <svg viewBox="0 0 180 54" aria-label="mu required across frames against the friction floor">
+                <line x1="10" y1="44" x2="170" y2="44" stroke="#D1D1D1"/>
+                <line x1="10" y1="18" x2="170" y2="18" stroke="#24A148" stroke-dasharray="3 3"/>
+                <polyline points="10,38 30,34 50,30 70,24 90,12 110,20 130,26 150,30 170,36" fill="none" stroke="#DA1E28" stroke-width="1.5"/>
+              </svg>
+            </div>
+            <div class="marks"><span class="m r"></span><span class="m r"></span><span class="m a"></span><span>markers: red μ over floor · amber zero support</span></div>
+          </div>
+        </div>
+        <div class="refuse soft" style="left: 16px; right: 16px; bottom: 10px;"><b>motion file</b><span>no force channel</span><span class="act">say so, draw nothing</span></div>
+      </div>
+      <div class="foot"><span>3D scene · sensor · per-cell Fz · CoP · μ · Gate 1</span><span class="spacer"></span><span>numbers only</span></div>
+      <div class="footage"><span>source footage</span><span class="cam">camera frame<br>00:00:13:18</span><span class="tc">sync · frame 413</span></div>
+    </div>
+
+    <ul class="annos">
+      <li><span class="n">1</span><div><b>3D scene + force channel</b><p>This route is a 3D view with the sensor in it. No channel → empty state, scene still stands.</p></div></li>
+      <li><span class="n">2</span><div><b>3 × 3 plate</b><span class="src">ForceGrid.vue</span><p>Per-tile Fz sum at the frame; peak per tile without one. Hot = loaded.</p></div></li>
+      <li><span class="n">3</span><div><b>CoP crosshair</b><span class="src">CopCanvas.vue</span><p>Center of pressure on the deck; the same point the 2D view trails.</p></div></li>
+      <li><span class="n">4</span><div><b>Readout</b><span class="src">primitives/Value.vue</span><p>Total Fz, CoP x/y. One number per fact, unit included, tabular.</p></div></li>
+      <li><span class="n">5</span><div><b>μ req vs μ floor</b><span class="src">MuReqChart.vue</span><p>Per frame; crossing = slip. The floor is the record's friction value, not a constant.</p></div></li>
+      <li><span class="n">6</span><div><b>Gate 1</b><span class="src">StatusStrip.vue</span><p>PASS / FAIL; unloaded plate = <span class="mono">no contact</span>. A fail is a result, not an error.</p></div></li>
+      <li><span class="n">7</span><div><b>Frame markers</b><span class="src">FrameMarkers.vue</span><p>Red = μ req &gt; μ, amber = zero support. Derived from the stored series.</p></div></li>
+      <li><span class="n">8</span><div><b>No force channel</b><p>Say so, draw nothing. No zero plate, no fake CoP.</p></div></li>
+      <li><span class="n">9</span><div><b>Sensor in the scene</b><p>Add, move or rotate the ground-force sensor under the plate in 3D. The instrument reads that sensor.</p></div></li>
+      <li><span class="n">10</span><div><b>Source footage</b><span class="src">App.vue videoEl</span><p>The original camera video beside every route, synced to the same playhead. Session-only, like the music track.</p></div></li>
+    </ul>
+  </section>
+
+  <!-- ============ E. modeler ============ -->
+  <section class="fig">
+    <div class="cap">
+      <h2>E · #modeler</h2>
+      <span class="mono muted">the only creation surface · viewers never edit</span>
+    </div>
+
+    <div class="screen">
+      <div class="bar">
+        <span class="route">#modeler</span>
+        <span class="chip">record: jump-3d</span>
+        <span class="chip ok">3D · sculpt / animate / mold</span>
+        <span class="spacer"></span>
+        <span class="chip acc">the only place a move changes</span>
+      </div>
+      <div class="stage" style="height: 430px;">
+        <div class="keys">
+          <div style="border: 1px solid var(--color-line); height: 170px; position: relative;">
+            <svg viewBox="0 0 740 170" width="100%" height="170" aria-label="3D sculpt viewport">
+              <ellipse cx="370" cy="146" rx="240" ry="22" fill="none" stroke="#E8E8E8"/>
+              <ellipse cx="370" cy="146" rx="160" ry="15" fill="none" stroke="#E8E8E8"/>
+              <g stroke="#161616" stroke-width="2" stroke-linecap="round" fill="none">
+                <circle cx="370" cy="34" r="11"/>
+                <line x1="370" y1="45" x2="370" y2="100"/>
+                <line x1="370" y1="58" x2="338" y2="80"/>
+                <line x1="370" y1="58" x2="402" y2="78"/>
+                <line x1="370" y1="100" x2="350" y2="144"/>
+                <line x1="370" y1="100" x2="390" y2="144"/>
+              </g>
+              <ellipse cx="370" cy="142" rx="30" ry="6" fill="#161616" opacity=".12"/>
+            </svg>
+            <span class="chip" style="position: absolute; left: 8px; top: 6px;">sculpt · grab · smooth</span>
+            <span class="chip" style="position: absolute; right: 8px; top: 6px;">mold · pose</span>
+            <span class="chip" style="position: absolute; left: 8px; bottom: 6px;">animate · keys</span>
+            <span class="chip" style="position: absolute; right: 8px; bottom: 6px;">depth axis</span>
+          </div>
+          <div class="keyrow">
+            <div class="key"><svg viewBox="0 0 60 70"><g stroke="#161616" stroke-width="1.5" fill="none"><circle cx="30" cy="14" r="5"/><line x1="30" y1="19" x2="30" y2="42"/><line x1="30" y1="26" x2="18" y2="36"/><line x1="30" y1="26" x2="42" y2="36"/><line x1="30" y1="42" x2="22" y2="62"/><line x1="30" y1="42" x2="38" y2="62"/></g></svg><span class="k">f0</span></div>
+            <div class="key on"><svg viewBox="0 0 60 70"><g stroke="#161616" stroke-width="1.5" fill="none"><circle cx="30" cy="20" r="5"/><line x1="30" y1="25" x2="34" y2="46"/><line x1="30" y1="30" x2="16" y2="42"/><line x1="34" y1="32" x2="46" y2="46"/><line x1="34" y1="46" x2="26" y2="64"/><line x1="34" y1="46" x2="44" y2="60"/></g></svg><span class="k">f24</span></div>
+            <div class="key"><svg viewBox="0 0 60 70"><g stroke="#161616" stroke-width="1.5" fill="none"><circle cx="28" cy="28" r="5"/><line x1="28" y1="33" x2="32" y2="50"/><line x1="28" y1="36" x2="14" y2="52"/><line x1="32" y1="40" x2="46" y2="38"/><line x1="32" y1="50" x2="24" y2="66"/><line x1="32" y1="50" x2="42" y2="62"/></g></svg><span class="k">f48</span></div>
+            <div class="key"><svg viewBox="0 0 60 70"><g stroke="#161616" stroke-width="1.5" fill="none"><circle cx="26" cy="36" r="5"/><line x1="26" y1="41" x2="30" y2="54"/><line x1="26" y1="44" x2="12" y2="60"/><line x1="30" y1="46" x2="44" y2="54"/><line x1="30" y1="54" x2="22" y2="66"/><line x1="30" y1="54" x2="40" y2="66"/></g></svg><span class="k">f72</span></div>
+            <div class="key"><svg viewBox="0 0 60 70"><g stroke="#161616" stroke-width="1.5" fill="none"><circle cx="30" cy="14" r="5"/><line x1="30" y1="19" x2="30" y2="42"/><line x1="30" y1="26" x2="18" y2="36"/><line x1="30" y1="26" x2="42" y2="36"/><line x1="30" y1="42" x2="22" y2="62"/><line x1="30" y1="42" x2="38" y2="62"/></g></svg><span class="k">f96</span></div>
+          </div>
+          <div class="tl" style="height: 18px;">
+            <span class="clip" style="left: 0%; width: 48%"></span>
+            <span class="clip" style="left: 48%; width: 52%"></span>
+            <span class="d" style="left: 2%"></span>
+            <span class="d" style="left: 24%"></span>
+            <span class="d" style="left: 48%"></span>
+            <span class="d" style="left: 73%"></span>
+            <span class="d" style="left: 98%"></span>
+            <span class="ph" style="left: 48%"></span>
+          </div>
+          <div class="btns">
+            <span class="btn">Record</span>
+            <span class="btn primary">Add key</span>
+            <span class="btn">Copy key</span>
+            <span class="btn">Paste key</span>
+            <span class="btn">Evaluate</span>
+          </div>
+          <div class="shelf">
+            <span>poses:</span>
+            <span class="p">crouch</span><span class="p">landing</span>
+            <span class="p" style="border-style: dashed;">+ save pose</span>
+            <span class="spacer"></span>
+            <span>rig: 24 joints · validated single root</span>
+          </div>
+        </div>
+      </div>
+      <div class="foot"><span>sculpt · keys · clips · poses · Evaluate · export</span><span class="spacer"></span><span>viewers never edit</span></div>
+      <div class="footage"><span>source footage</span><span class="cam">reference take<br>00:00:13:18</span><span class="tc">sync · frame 413</span></div>
+    </div>
+
+    <ul class="annos">
+      <li><span class="n">1</span><div><b>Creation only · in 3D</b><p>A move changes here by sculpting, posing and molding the 3D figure. Viewers read; they never write.</p></div></li>
+      <li><span class="n">2</span><div><b>Keys</b><p>Key = pose at frame; active outlined. Add / copy / paste.</p></div></li>
+      <li><span class="n">3</span><div><b>Record</b><p>Capture a take. Export stamps the space tag the viewers trust.</p></div></li>
+      <li><span class="n">4</span><div><b>Evaluate</b><p>Runs the gates. A fail is a result, not an error.</p></div></li>
+      <li><span class="n">5</span><div><b>Timeline</b><span class="src">Timeline.vue</span><p>Clips + keys; drag = one undo step. Same transport as the viewers.</p></div></li>
+      <li><span class="n">6</span><div><b>Pose shelf</b><span class="src">PoseShelf.vue</span><p>Save / insert / remove named poses.</p></div></li>
+      <li><span class="n">7</span><div><b>Figurine editor</b><span class="src">FigurineEditor.vue</span><p>Front-view drag, depth slider, tree edit. Single-root validated before save.</p></div></li>
+      <li><span class="n">8</span><div><b>Export + lift</b><span class="src">docs/RESEARCH-2D3D.md</span><p>Export writes <span class="mono">space</span>. 2D→3D lift here only; depth ≈ coin flip, so it is labelled.</p></div></li>
+      <li><span class="n">9</span><div><b>Source footage</b><span class="src">App.vue videoEl</span><p>Reference take beside the sculpt viewport, synced to the playhead, so you mold against the real motion.</p></div></li>
+    </ul>
+  </section>
+
+  <!-- ============ F. refusal contract ============ -->
+  <section class="fig" style="grid-template-columns: 1fr;">
+    <div class="cap">
+      <h2>F · the refusal contract</h2>
+      <span class="mono muted">every mismatch: name the reason · one action · draw nothing from the wrong data</span>
+    </div>
+    <div class="refcards">
+      <div class="refcard">
+        <span class="t">3D record · #studio-2d</span>
+        <span class="c"><b>3D record</b><span>has depth</span><span class="act">open in 3D →</span></span>
+        <ul><li>reason named</li><li>one action</li><li>no fake flat pose</li></ul>
+      </div>
+      <div class="refcard">
+        <span class="t">2D record · #studio-3d</span>
+        <span class="c"><b>2D record</b><span>no depth</span><span class="act">open in 2D →</span></span>
+        <ul><li>no invented Z</li><li>one action</li><li>no orbit theatre</li></ul>
+      </div>
+      <div class="refcard">
+        <span class="t">3D record · no rig · #studio-3d</span>
+        <span class="c soft"><b>Rig 404</b><span>joints, no bones</span><span class="act">open Rig →</span></span>
+        <ul><li>joints still drawn</li><li>labelled, not silent</li><li>one action</li></ul>
+      </div>
+      <div class="refcard">
+        <span class="t">no force channel · #ground-force</span>
+        <span class="c soft"><b>motion file</b><span>no force data</span><span class="act">open motion →</span></span>
+        <ul><li>empty state</li><li>no zero plate</li><li>no fake CoP</li></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ G. matrix ============ -->
+  <section class="fig" style="grid-template-columns: 1fr;">
+    <div class="cap">
+      <h2>G · data → viewer</h2>
+      <span class="mono muted">● home · readout = analysis allowed · refuse = card + one action · – = not applicable · every route splits with the source footage</span>
+    </div>
+    <div class="matrix">
+      <table>
+        <thead>
+          <tr><th>data</th><th>#studio-2d</th><th>#studio-3d</th><th>#ground-force</th><th>#modeler</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>2D motion · x,y · no depth</td><td class="c yes">● home</td><td class="c no">refuse</td><td class="c dash">–</td><td class="c yes">lift → 3D (labelled)</td></tr>
+          <tr><td>3D motion · rig + bones</td><td class="c no">refuse</td><td class="c yes">● home</td><td class="c dash">–</td><td class="c yes">●</td></tr>
+          <tr><td>force channel · Fz · CoP</td><td class="c yes">readout</td><td class="c dash">–</td><td class="c yes">● home · 3D + sensor</td><td class="c dash">–</td></tr>
+          <tr><td>motion · no force channel</td><td class="c yes">readout</td><td class="c yes">readout</td><td class="c no">“no force data”</td><td class="c yes">●</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ H. share link ============ -->
+  <section class="fig" style="grid-template-columns: 1fr;">
+    <div class="cap">
+      <h2>H · share link anatomy</h2>
+      <span class="mono muted">route + record + frame · missing record falls back to the route default with a note</span>
+    </div>
+    <div class="url">
+      <div class="u">
+        <span class="seg">https://studio.local/</span><span class="seg r">#studio-3d</span><span class="seg q">?record=rec_01HX…</span><span class="seg f">&#38;frame=413</span>
+      </div>
+      <div class="legend2">
+        <span><span class="mono">#studio-3d</span> = which viewer</span>
+        <span><span class="mono">record=</span> = which record (space tag travels with it)</span>
+        <span><span class="mono">frame=</span> = where the playhead lands</span>
+      </div>
+      <div class="mono muted">record gone → open the route default and say so · frame out of range → clamp to the record length · no record → the route's empty state</div>
+      <div class="mono muted">footage is session-only (App.vue) → never in the link; the split shows “no footage” until one is opened</div>
+    </div>
+  </section>
+
+</div>
+<script>
+  // Measure once so the screenshot can be taken at the exact page height.
+  document.title = "Viewer split · annotated proposal · h=" + document.body.scrollHeight;
+</script>
+</body>
+</html>
