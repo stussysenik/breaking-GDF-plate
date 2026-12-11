@@ -37,6 +37,10 @@ const rec = JSON.parse(readFileSync(new URL("../../web/cmu-85-10.json", import.m
 const pose = rec.keypoints[0];
 const body = createMixamo(0x888888);
 check("height reads the mesh", body.heightMm > 1000 && body.heightMm < 2200, `${body.heightMm.toFixed(0)} mm`);
+// Rest world positions come from the bind pose, so they must be read before
+// setPose: the twist check below compares against the bone's own rest axis.
+body.mesh.updateMatrixWorld(true);
+const restAt = new Map(body.bones.map((b) => [b.name, b.getWorldPosition(new THREE.Vector3())]));
 body.setPose(pose, rec.joints);
 
 const boneAt = (name: string) => {
@@ -67,6 +71,18 @@ for (const [ba, bb, sa, sb] of pairs) {
   const want = solverAt(sb).sub(solverAt(sa)).normalize();
   const dot = posed.dot(want);
   check(`${sa}->${sb} direction`, dot > 0.999, `dot ${dot.toFixed(4)}`);
+}
+// A driven bone must not roll about its own segment: the twist is unobservable
+// from joint positions, so it inherits from the parent chain. A shortest-arc
+// reset per bone passes every direction check above and still candy-wraps the
+// skin, which is exactly how it shipped once.
+const restAxis = new Map(pairs.map(([ba, bb]) => [ba, restAt.get(bb)!.clone().sub(restAt.get(ba)!).normalize()]));
+const twistDeg = (q: THREE.Quaternion, axis: THREE.Vector3) =>
+  THREE.MathUtils.radToDeg(2 * Math.atan2(q.x * axis.x + q.y * axis.y + q.z * axis.z, q.w));
+for (const [ba] of pairs) {
+  const i = body.bones.findIndex((b) => b.name === ba);
+  const tw = twistDeg(body.bones[i].quaternion, restAxis.get(ba)!);
+  check(`${ba} twist inherits`, Math.abs(tw) < 0.5, `${tw.toFixed(1)} deg`);
 }
 const root = body.bones[0].getWorldPosition(new THREE.Vector3());
 const wantRoot = toYUp(pose[rec.joints.indexOf("pelvis")]);

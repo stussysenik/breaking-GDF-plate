@@ -109,6 +109,8 @@ export function createHumanoid(asset: HumanoidAsset, jointMap: Record<string, st
   const W: THREE.Quaternion[] = Array.from({ length: n }, () => new THREE.Quaternion());
   const targets = new Array<THREE.Vector3 | null>(n).fill(null);
   const want = new THREE.Vector3();
+  const restWorld = new THREE.Vector3();
+  const swing = new THREE.Quaternion();
 
   function setPose(pose: number[][], jointNames: string[]): void {
     for (let i = 0; i < n; i++) targets[i] = null;
@@ -120,15 +122,19 @@ export function createHumanoid(asset: HumanoidAsset, jointMap: Record<string, st
     }
     bones[0].position.copy(targets[0] ?? new THREE.Vector3());
     // Tree order: every joint's world orientation is fixed before its
-    // children read it. A driven joint turns its rest segment onto the
-    // solver segment; the rest inherit.
+    // children read it. A driven joint swings from where the parent already
+    // points it onto the solver segment, so the twist about that segment
+    // inherits down the chain instead of resetting to a shortest arc at every
+    // bone; undriven joints inherit outright.
     for (let i = 0; i < n; i++) {
       const p = parentOf(i);
       const parentQ = p >= 0 ? W[p] : IDENTITY;
       const dr = driveOf.get(i);
       if (dr && targets[i] && targets[dr.d]) {
         want.copy(targets[dr.d]!).sub(targets[i]!).normalize();
-        W[i].setFromUnitVectors(dr.restDir, want);
+        restWorld.copy(dr.restDir).applyQuaternion(parentQ);
+        swing.setFromUnitVectors(restWorld, want);
+        W[i].copy(swing).multiply(parentQ);
       } else {
         W[i].copy(parentQ);
       }
