@@ -1,8 +1,10 @@
 // Skinned humanoid: one mesh and one bone tree driven by the solver's 25
 // joint positions. An asset supplies topology, skin and rest joints; the
 // joint map says which bone each solver joint is, and every mapped solver
-// segment turns its proximal bone toward its distal neighbour. The free twist
-// about that axis is unobservable from joint positions, so it inherits.
+// segment turns its proximal bone toward its distal neighbour and scales the
+// rest offsets along it to the solver's segment length, so a body of any
+// proportions lands its joints on the record. The free twist about that axis
+// is unobservable from joint positions, so it inherits.
 import * as THREE from "three";
 
 export type HumanoidAsset = {
@@ -96,7 +98,7 @@ export function createHumanoid(asset: HumanoidAsset, jointMap: Record<string, st
     if (!a || !b) return [];
     const i = boneIndex.get(a), d = boneIndex.get(b);
     if (i === undefined || d === undefined) throw new Error(`Humanoid joint missing: ${a} / ${b}`);
-    return [{ i, d, sa, sb, restDir: rest[d].clone().sub(rest[i]).normalize() }];
+    return [{ i, d, restDir: rest[d].clone().sub(rest[i]).normalize() }];
   });
   const driveOf = new Map(drives.map((dr) => [dr.i, dr]));
 
@@ -108,9 +110,12 @@ export function createHumanoid(asset: HumanoidAsset, jointMap: Record<string, st
 
   const W: THREE.Quaternion[] = Array.from({ length: n }, () => new THREE.Quaternion());
   const targets = new Array<THREE.Vector3 | null>(n).fill(null);
+  const restOffset = bones.map((b) => b.position.clone());
+  const worldPos = Array.from({ length: n }, () => new THREE.Vector3());
   const want = new THREE.Vector3();
   const restWorld = new THREE.Vector3();
   const swing = new THREE.Quaternion();
+  const invQ = new THREE.Quaternion();
 
   function setPose(pose: number[][], jointNames: string[]): void {
     for (let i = 0; i < n; i++) targets[i] = null;
@@ -120,7 +125,6 @@ export function createHumanoid(asset: HumanoidAsset, jointMap: Record<string, st
       const i = boneIndex.get(sm);
       if (i !== undefined) targets[i] = toYUp(pose[j]);
     }
-    bones[0].position.copy(targets[0] ?? new THREE.Vector3());
     // Tree order: every joint's world orientation is fixed before its
     // children read it. A driven joint swings from where the parent already
     // points it onto the solver segment, so the twist about that segment
@@ -139,6 +143,24 @@ export function createHumanoid(asset: HumanoidAsset, jointMap: Record<string, st
         W[i].copy(parentQ);
       }
       bones[i].quaternion.copy(parentQ).invert().multiply(W[i]);
+    }
+    // Positions after orientations: a mapped joint sits exactly on its solver
+    // point, an unmapped bone hangs off its parent at the rest offset. Every
+    // branch (clavicles, hips) lands without a per-segment special case, and
+    // a joint shared by two segments is one placement, not two scales.
+    for (let i = 0; i < n; i++) {
+      const p = parentOf(i);
+      const t = targets[i];
+      if (p < 0) {
+        if (t) worldPos[i].copy(t);
+        else worldPos[i].set(0, 0, 0);
+        bones[i].position.copy(worldPos[i]);
+        continue;
+      }
+      if (t) worldPos[i].copy(t);
+      else worldPos[i].copy(restOffset[i]).applyQuaternion(W[p]).add(worldPos[p]);
+      invQ.copy(W[p]).invert();
+      bones[i].position.copy(worldPos[i]).sub(worldPos[p]).applyQuaternion(invQ);
     }
     bones[0].updateMatrixWorld(true);
   }
