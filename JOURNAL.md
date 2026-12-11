@@ -2833,3 +2833,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   71/71, `smplx.check` 17/17; `vue-tsc --noEmit` zero diagnostics; live page
   - the Motion skeleton chip persists `#ff2a6d` into `bf.stageColors`, the
   2D overlay checkbox toggles the drawing off and back on.
+
+## 2026-12-11 — Alignment gate
+
+- `mixamo.check` / `smplx.check` now assert every mapped joint lands exactly
+  on its record point (< 1e-6 mm), so a branch-fitting or swapped-mapping
+  regression turns red. Counts 46/46 and 18/18 supersede 45/45 and 17/17 in
+  the entry above.
