@@ -2876,3 +2876,19 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   (Airflare, Chair freeze, then CMU 85_06 ... 85_14).
 - Evidence: `bun apps/studio/scripts/frames.check.ts` 9/9; `figure.check.ts`
   47/47; `vue-tsc --noEmit` exit 0; live Studio session in Chrome as above.
+
+## 2026-12-11 — Modeler merge lands on main
+
+- `feat/pop-os-modeler-stage` fast-forwarded `main` from `8a04041` to
+  `8c2298d`; `feat/stage3-physics-build` stays out (298 commits behind main,
+  3 ahead, competing web app).
+- The merged commit's `apps/web` modules imported `state/doc.js` and
+  `ik/rig25.js`, which only existed on the stale branch. Restored the three
+  missing modules (`doc.js`, `rig25.js`, `hermite.js`) from
+  `origin/feat/stage3-physics-build` and committed `45bd574`.
+- Evidence on main: `pnpm typecheck` 3/3, `pnpm test` 3/3, `node --test
+  apps/web/tests/*.mjs` 8/8, `frames.check.ts` 9/9, `figure.check.ts` 47/47,
+  `pnpm build` success.
+- `apps/web/src/scene/floor2d.js` remains orphaned: it imports
+  `./mannequin.js` and `three`, neither resolvable in main's web tree yet;
+  nothing imports it, so tests and build stay green.
