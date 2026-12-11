@@ -647,7 +647,6 @@ function musicTracks(): MediaStreamTrack[] {
 
 // The source video is a comparison aid, session-only like the music track:
 // an object URL over a local file, never part of the export.
-const videoEl = ref<HTMLVideoElement | null>(null);
 const videoUrl = ref("");
 const videoName = ref("");
 const videoOn = ref(true);
@@ -658,8 +657,14 @@ function loadVideo(f: File) {
   videoName.value = f.name;
   videoOn.value = true;
 }
+// Every mounted footage pane is a copy of the one source; marking elements
+// instead of holding a template ref lets the modeler show the same clip
+// without a second clock or a ref collision.
+function footageEls() {
+  return Array.from(document.querySelectorAll<HTMLVideoElement>("video[data-footage]"));
+}
 function clearVideo() {
-  videoEl.value?.pause();
+  footageEls().forEach((el) => el.pause());
   const old = videoUrl.value;
   videoUrl.value = "";
   videoName.value = "";
@@ -676,20 +681,21 @@ function onVideoInput(e: Event) {
 // The stage is the master clock, like musicSync: playback drives the clip and
 // a paused scrub still moves it to the playhead's second.
 function videoFollow() {
-  const el = videoEl.value;
-  if (!el || !videoSyncOn.value || !videoOn.value) return;
+  if (!videoSyncOn.value || !videoOn.value) return;
   const want = Math.max(0, frame.value / (selected.value?.fps ?? 30));
-  const dur = Number.isFinite(el.duration) ? el.duration : Infinity;
-  if (!playing.value) {
-    if (!el.paused) el.pause();
-    const t = Math.min(want, dur);
-    if (Math.abs(el.currentTime - t) > 0.1) el.currentTime = t;
-    return;
+  for (const el of footageEls()) {
+    const dur = Number.isFinite(el.duration) ? el.duration : Infinity;
+    if (!playing.value) {
+      if (!el.paused) el.pause();
+      const t = Math.min(want, dur);
+      if (Math.abs(el.currentTime - t) > 0.1) el.currentTime = t;
+      continue;
+    }
+    // Past the clip's end there is nothing to play; pausing beats a restart loop.
+    if (want > dur) { if (!el.paused) el.pause(); continue; }
+    if (el.paused) { el.currentTime = want; void el.play().catch(() => {}); }
+    else if (Math.abs(el.currentTime - want) > 0.25) el.currentTime = want;
   }
-  // Past the clip's end there is nothing to play; pausing beats a restart loop.
-  if (want > dur) { if (!el.paused) el.pause(); return; }
-  if (el.paused) { el.currentTime = want; void el.play().catch(() => {}); }
-  else if (Math.abs(el.currentTime - want) > 0.25) el.currentTime = want;
 }
 // The stage sizes its canvas from the host box; the video pane changes it.
 watch([videoOn, videoUrl], async () => { await nextTick(); stage.resize(); });
@@ -1661,13 +1667,24 @@ function onKey(e: KeyboardEvent) {
 }
 
 // One WebGL stage, moved between view containers; never reloaded, so keyframes survive navigation.
+const VIEWER_IDS = ["studio", "studio-2d", "studio-3d", "ground-force"] as const;
+const isViewer = computed(() => (VIEWER_IDS as readonly string[]).includes(view.value));
 watch(view, async (v) => {
   // Legacy showView: the hash follows the view and the deck enters in plan.
   if (location.hash !== "#" + v) location.hash = "#" + v;
   const preset = viewPreset(v);
   if (preset) stage.setView(preset);
+  // A route sets the honest projection on entry; the switch stays usable after.
+  if (v === "studio-2d") setSpaceMode("2d");
+  else if (v === "studio-3d") setSpaceMode("3d");
+  else if (v === "ground-force") {
+    stage.setView("force");
+    setSpaceMode("3d");
+    if (!shown("stage.deck")) toggleDeck();
+    activePanel.value = "stage";
+  }
   await nextTick();
-  const el = v === "studio" ? stageEl.value : v === "deck" ? deckEl.value : v === "modeler" ? modelerEl.value : null;
+  const el = isViewer.value ? stageEl.value : v === "deck" ? deckEl.value : v === "modeler" ? modelerEl.value : null;
   if (!el) return;
   stage.mount(el);
   stage.setFrame(frame.value);
@@ -1721,7 +1738,7 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <main v-show="view === 'studio'" class="studio">
+    <main v-show="isViewer" class="studio">
       <section class="stage block">
         <div class="block-head">
           <Segmented :model-value="flatView ? '2d' : '3d'" label="Viewport projection" name="space-mode" :options="SPACE_OPTIONS" @update:model-value="setSpaceMode" />
@@ -1729,14 +1746,19 @@ onBeforeUnmount(() => {
             {{ flatView ? "2D · flat" : "3D · orbit" }}
           </span>
           <span class="muted">record: {{ selected ? spaceNote(selected) : "no record" }}</span>
+          <span v-if="view === 'ground-force'" class="pill" :class="hasForce ? 'mode-3d' : 'muted'">{{ hasForce ? "force channel" : "no force channel" }}</span>
           <label v-if="is2d" class="muted" title="Draw the 2D keypoints, COCO bones, detector box and floor line"><input type="checkbox" :checked="shown('stage.overlay2d')" @change="ui.setVisible('stage.overlay2d', ($event.target as HTMLInputElement).checked, '2D overlay checkbox')" /> 2D overlay</label>
           <label v-if="flatView && videoUrl" class="muted" title="Show the reference video beside the flat drawing"><input type="checkbox" :checked="videoOn" @change="videoOn = ($event.target as HTMLInputElement).checked" /> Reference video</label>
           <!-- <h2>Studio · Upward-Facing Groove / Keyframe Authoring</h2>
           <span class="muted">human-proportioned figure · onion-skin ghost · 3x3 force deck</span> -->
         </div>
+        <div v-if="is2d && !flatView" class="err" role="alert">
+          2D record · no depth to orbit
+          <button class="cmd" @click="goView('studio-2d')">Open 2D viewer</button>
+        </div>
         <div class="stage-row" :class="{ 'has-video': videoUrl && videoOn }">
           <div class="stage-wrap">
-            <div ref="stageEl" class="stage-box"></div>
+            <div ref="stageEl" class="stage-box" :style="is2d && !flatView ? 'visibility:hidden' : undefined"></div>
             <svg v-if="shown('stage.compass') && !flatView" class="compass" viewBox="-38 -38 76 76" width="76" height="76" role="img" aria-label="View compass: world axes as the camera sees them">
               <circle r="34" fill="none" stroke="var(--hair)" />
               <g v-for="ax in compassAxes" :key="ax.k" :opacity="ax.o">
@@ -1751,7 +1773,7 @@ onBeforeUnmount(() => {
               <span class="name muted" :title="videoName">{{ videoName }}</span>
               <button class="cmd" aria-label="close the source video" @click="clearVideo">×</button>
             </div>
-            <video ref="videoEl" :src="videoUrl" controls muted playsinline preload="metadata" />
+            <video data-footage :src="videoUrl" controls muted playsinline preload="metadata" />
           </div>
         </div>
         <div v-if="rigErr" class="err">Rig contract unavailable: {{ rigErr }} (figure draws joints without bones)</div>
