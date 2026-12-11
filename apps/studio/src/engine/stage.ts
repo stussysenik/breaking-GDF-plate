@@ -630,7 +630,6 @@ export function createStage(): Stage {
   ) as Record<keyof StagePalette, number>;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   const scene = new THREE.Scene();
-  (globalThis as { __dbg?: unknown }).__dbg = { scene };
   const camera = new THREE.PerspectiveCamera(40, 1, 10, 30000);
   camera.position.set(0, 2200, 1400);
   camera.up.set(0, 0, 1);

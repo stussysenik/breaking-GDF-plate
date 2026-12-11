@@ -195,11 +195,6 @@ export function createRigify(color: number, skin: number): RigifyRig {
   lineGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   const lineMat = new THREE.LineBasicMaterial({ color });
   skelG.add(new THREE.LineSegments(lineGeo, lineMat));
-  const pointGeo = new THREE.BufferGeometry();
-  const pointPos = new Float32Array(KEEP.length * 3);
-  pointGeo.setAttribute("position", new THREE.BufferAttribute(pointPos, 3));
-  const pointMat = new THREE.PointsMaterial({ color, size: 4, sizeAttenuation: false });
-  skelG.add(new THREE.Points(pointGeo, pointMat));
   const boneMat = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05 });
   const skull = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), boneMat);
   skull.scale.set(84, 96, 88);
@@ -289,10 +284,8 @@ export function createRigify(color: number, skin: number): RigifyRig {
       heads.set(name, headV);
       tails.set(name, tailV);
       positions.set([headV.x, headV.y, headV.z, tailV.x, tailV.y, tailV.z], i * 6);
-      pointPos.set([headV.x, headV.y, headV.z], i * 3);
     });
     (lineGeo.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
-    (pointGeo.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
 
     const headAt = heads.get("spine.006") ?? new THREE.Vector3();
     skull.position.copy(headAt);
@@ -320,7 +313,6 @@ export function createRigify(color: number, skin: number): RigifyRig {
 
   function setColor(hex: number) {
     lineMat.color.setHex(hex);
-    pointMat.color.setHex(hex);
     boneMat.color.setHex(hex);
   }
 

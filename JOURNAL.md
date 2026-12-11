@@ -2730,6 +2730,21 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Ledgered in `openspec/changes/studio-source-video/` (`openspec validate`
   passes); the pane mock and the owner's yes gate production code.
 
+## 2026-12-11 — Skinned body: twist inherits down the chain
+
+- `humanoid.ts` `setPose` swung each driven bone with
+  `setFromUnitVectors(restDir, want)`, a fresh shortest arc that discarded the
+  parent's orientation, so roll about a segment reset at every driven bone and
+  the skin candy-wrapped: measured up to 314° of local twist at LeftLeg and
+  228° at LeftShoulder on cmu-85-10 frame 0.
+- The swing now composes on the parent, `W = swing(parentQ * restDir → want) ·
+  parentQ`, so the free twist about a segment inherits down the chain as the
+  module comment always claimed; undriven bones inherit unchanged and the
+  direction guarantees are untouched.
+- `mixamo.check.ts` gains 11 twist checks (rest axis captured before posing,
+  local roll about each driven segment < 0.5°): 45/45, `smplx.check.ts` 17/17,
+  typecheck 0. The old code passed every direction check while failing these.
+
 ## 2026-12-11 — Studio 2D: flat viewport, space switch, BRACE library
 
 - The Studio now renders BRACE 2D records natively: `mocap.ts` has a 2D
@@ -2754,3 +2769,19 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   `vue-tsc --noEmit` exit 0; `vite build` 954ms; live Studio screenshot of
   MXtmXLpna0I_485-700_powermove flat and orbit at
   `docs/mocks/2026-12-11-studio-2d/studio-2d-{flat,orbit}.png`.
+
+## 2026-12-11 — Studio rigs: one joint-marker set each
+
+- Every rig painted the same joint knobs twice over: `figure` knobs use
+  `depthTest: false` materials so they drew through every body, and the
+  skeleton rig drew both a `THREE.Points` cloud and `skelDots` spheres at the
+  same positions. On a mesh rig the user saw knobs floating over the skin.
+- `rigify.ts` drops the redundant `Points` cloud (lines and skull carry the
+  skeleton); `stage.ts` `show()` keeps knobs in the scene but draws them only
+  for the `points` rig or when the joint is selected. Picking is untouched:
+  three's Raycaster ignores `visible`, proven live - a hidden knob still
+  selected when clicked through the Mixamo body.
+- Browser evidence (chrome-devtools, fresh reload): points 25 knobs, skeleton
+  24 rigify meshes, rigify 38, mesh rigs 1 body mesh, zero `THREE.Points`
+  anywhere. `rigify.check.ts` 71/71, `mixamo.check.ts` 45/45,
+  `figure.check.ts` 47/47, `vue-tsc --noEmit` exit 0.
