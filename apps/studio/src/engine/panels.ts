@@ -4,10 +4,10 @@
 export type SidebarPanel = { id: string; label: string; icon: string; element: string };
 
 export const SIDEBAR_PANELS = [
+  { id: "stage", label: "Stage", icon: "▭", element: "sidebar.stage" },
+  { id: "ghost", label: "Ghost", icon: "◌", element: "sidebar.ghost" },
   { id: "body", label: "Body", icon: "◉", element: "sidebar.pose" },
   { id: "key", label: "Key", icon: "◇", element: "sidebar.authoring" },
-  { id: "ghost", label: "Ghost", icon: "◌", element: "sidebar.ghost" },
-  { id: "stage", label: "Stage", icon: "▭", element: "sidebar.stage" },
   { id: "music", label: "Music", icon: "♫", element: "sidebar.music" },
 ] as const satisfies readonly SidebarPanel[];
 

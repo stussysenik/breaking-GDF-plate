@@ -2955,3 +2955,16 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Evidence: `vue-tsc --noEmit` exit 0; views 11/11, routing 18/18,
   panels 10/10, uiRegistry 13, frames 9/9, library 46/46.
 2026-12-12 — pushed main to origin: 15 pre-existing commits 8a04041..727c232, then dc38bb5 (IDEAS/IDEA11.md) and 34aeb6f (viewer-split mocks); remote tip verified 34aeb6f via git ls-remote; three tmp-align scratch scripts left untracked
+
+## 2026-12-12 — Sidebar rail leads with stage, ghost, body
+
+- `SIDEBAR_PANELS` re-ordered from body, key, ghost, stage, music to
+  stage, ghost, body, key, music (`apps/studio/src/engine/panels.ts:6`).
+  Viewer routes filter the same list, so they now read stage, ghost, body.
+- Consequence: with no saved choice the rail opens on Stage, because
+  `loadPanel` falls back to `SIDEBAR_PANELS[0]`.
+- Hiding the panels: Windows console (⌘/Ctrl+Shift+U, header "Windows"
+  button) → Sidebar group → "Pose controls" (`sidebar.pose`) and
+  "Ghost controls" (`sidebar.ghost`) checkboxes.
+- Evidence: `bun apps/studio/scripts/panels.check.ts` 10/10;
+  `vue-tsc --noEmit` exit 0.
