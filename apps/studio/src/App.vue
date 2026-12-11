@@ -18,6 +18,7 @@ import { PALETTE_GROUPS, PALETTE_PRESETS, STAGE_BG, findPreset, hasPalette, load
 import { BODY_RIGS, type BodyRigId } from "./engine/body";
 import { recordFromQuery, routeFromHash, viewPreset } from "./engine/routing";
 import { keyPath, plotScale, plotX, plotY } from "./engine/curvePlot";
+import type { CurveName } from "./engine/easing";
 import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
 import { cameraFacts, deckFacts, loadFacts, plateFacts } from "./engine/facts";
@@ -892,6 +893,34 @@ function deleteKey(k: number) { if (stage.deleteKey(k)) syncTransport(); }
 function moveKey(from: number, to: number) {
   if (stage.moveKey(from, to)) syncTransport();
   else evalNote.value = `move refused · frame ${to} is taken or out of range`;
+}
+// The keys file is the record's animation without the record: frames, poses
+// and curve choices, so a movement can leave the browser and come back.
+function exportKeysFile() {
+  const id = selected.value?.id ?? "record";
+  const data = { id, keys: stage.exportKeys(), curves: stage.exportCurves() };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `breakfloor-keys-${id.replace(/\W+/g, "-")}.json`;
+  a.click();
+  void nextTick(() => URL.revokeObjectURL(url));
+}
+function onKeysFile(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const f = input.files?.[0];
+  input.value = "";
+  if (!f) return;
+  void f.text().then((t) => {
+    try {
+      const data = JSON.parse(t) as { keys?: { frame: number; pose: number[][] }[]; curves?: [number, CurveName][] };
+      const n = stage.importKeys(data.keys ?? [], data.curves);
+      evalNote.value = `${n} keys imported`;
+      syncTransport();
+    } catch {
+      evalNote.value = "keys import failed: not JSON";
+    }
+  });
 }
 const poseShelf = ref<SavedPose[]>(loadPoses());
 function savePose(name: string) {
@@ -2273,8 +2302,8 @@ onBeforeUnmount(() => {
     </main>
     <main v-else-if="view === 'modeler'" class="page">
       <div class="block">
-        <h2>Modeler · custom movement authoring</h2>
-        <div class="muted">Home for keyframed movement building and video export. Studio stays the viewing surface.</div>
+        <h2>Modeler · keyframe desk</h2>
+        <div class="muted">Author here, view in Studio. Every edit lands on the same record and the same undo history.</div>
         <div class="kv" style="margin-top:10px">
           <span>Record</span><span class="tabular">{{ selected?.id ?? '—' }}</span>
           <span>Frames</span><span class="tabular">{{ total || '—' }}</span>
@@ -2283,8 +2312,56 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="block">
-        <h2>Next</h2>
-        <div class="muted">Move keyframe editing, pose authoring, and export controls here. Keep Studio read-only for review and playback.</div>
+        <h2>Transport</h2>
+        <div class="transport">
+          <button class="cmd" @click="step(-1)">◀</button>
+          <button class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
+          <button class="cmd" @click="step(1)">▶</button>
+          <button class="cmd" @click="addKey">Add key</button>
+          <button class="cmd" @click="copyKey">Copy key</button>
+          <button class="cmd" @click="pasteKey">Paste key</button>
+          <button class="cmd" @click="undo">Undo</button>
+          <button class="cmd" @click="redo">Redo</button>
+          <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
+        </div>
+        <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
+      </div>
+      <div class="block">
+        <h2>Keys</h2>
+        <div v-if="!keyframes.length" class="muted">No keys yet: pose the record, then Add key.</div>
+        <div v-else class="filters">
+          <span v-for="k in keyframes" :key="k" style="display:inline-flex;gap:4px;align-items:center;margin:0 8px 6px 0">
+            <button class="cmd" :aria-pressed="frame === k" @click="scrubSeek(k)">{{ k }}</button>
+            <button class="cmd" :aria-label="`delete the key at frame ${k}`" @click="deleteKey(k)">×</button>
+          </span>
+        </div>
+      </div>
+      <div class="block">
+        <h2>Structure</h2>
+        <div class="filters">
+          <button class="cmd" @click="insertFrame">Insert frame</button>
+          <button class="cmd" @click="cutFrame">Cut frame</button>
+          <button class="cmd" @click="repeatSpan">Repeat span</button>
+          <label class="muted">Retime ×
+            <input type="number" min="0.1" max="4" step="0.1" :value="retimeFactor" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @input="retimeFactor = Number(($event.target as HTMLInputElement).value)" />
+            <button class="cmd" @click="retime">Apply</button>
+          </label>
+          <button class="cmd" @click="mirrorAll">Mirror all</button>
+        </div>
+        <div class="filters" style="margin-top:8px">
+          <span class="muted tabular">Region {{ regionA ?? '—' }} – {{ regionB ?? '—' }}</span>
+          <button class="cmd" @click="setRegion('a')">Region A</button>
+          <button class="cmd" @click="setRegion('b')">Region B</button>
+          <button class="cmd" @click="clearRegion">Clear region</button>
+        </div>
+      </div>
+      <div class="block">
+        <h2>Keys file</h2>
+        <div class="filters">
+          <button class="cmd" @click="exportKeysFile">Export JSON</button>
+          <label class="muted" style="cursor:pointer"><input type="file" accept="application/json" style="display:none" @change="onKeysFile" /> Import JSON</label>
+          <span class="muted">{{ evalNote }}</span>
+        </div>
       </div>
     </main>
     <UiConsole v-if="consoleOpen" />
