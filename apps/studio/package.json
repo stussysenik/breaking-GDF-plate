@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --open",
+    "dev": "vite --open --bypass-lock",
     "build": "vue-tsc -b && vite build",
     "test": "node --test test/analytics2d.test.ts",
     "preview": "vite preview",

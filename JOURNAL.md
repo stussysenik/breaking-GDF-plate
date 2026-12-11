@@ -2892,3 +2892,23 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/web/src/scene/floor2d.js` remains orphaned: it imports
   `./mannequin.js` and `three`, neither resolvable in main's web tree yet;
   nothing imports it, so tests and build stay green.
+
+## 2026-12-11 — Modeler rail entry and analytics overlay
+
+- The Modeler view existed in the hash route and the palette but not in the
+  rail: `VIEWS` lists it, yet `view.modeler` was never registered in
+  `UI_ELEMENTS`, so `shown('view.modeler')` was false and the nav filtered it
+  out. Registered it at rail priority 80; verified live in Chrome on
+  `#modeler` (the rail's a11y snapshot lists the Modeler button).
+- The Modeler page gains an Analytics overlay block: the same five layer
+  toggles as the Studio sidebar (`ANA_ITEMS` over the shared `ana` state, so
+  the two views cannot disagree), lattice spacing when the grid is on, the
+  lead sequence summary, and a compact level instrument (bubble, COM in mm,
+  lean, margin). Verified live: the checkboxes toggle false -> true -> false.
+- The joint X/Y/Z sliders carry real accessible names ("Joint 9 X offset in
+  millimetres") instead of none.
+- `dev:studio` no longer dies behind a running instance: Vite's
+  `--bypass-lock` starts the second server on the next free port (proven:
+  ready in 263 ms at :5199 while :5173 was held).
+- Evidence: `vue-tsc --noEmit` exit 0; panels.check 7/7, views.check 7/7,
+  uiRegistry.check 13 checks; live Chrome session against 127.0.0.1:5173.

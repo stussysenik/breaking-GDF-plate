@@ -1132,6 +1132,7 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "view.diagnostics", region: "rail", owner: "shell", label: "View: Diagnostics", priority: 50 },
   { id: "view.import", region: "rail", owner: "shell", label: "View: Import", priority: 60 },
   { id: "view.rig", region: "rail", owner: "shell", label: "View: Rig", priority: 70 },
+  { id: "view.modeler", region: "rail", owner: "shell", label: "View: Modeler", priority: 80 },
   { id: "hud.record", region: "hud", owner: "shell", label: "Record pill", priority: 10 },
   { id: "hud.provenance", region: "hud", owner: "shell", label: "Provenance pill", priority: 20 },
   { id: "hud.license", region: "hud", owner: "shell", label: "Licence pill", priority: 25 },
@@ -2347,6 +2348,35 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="block" style="margin-top:12px">
+        <h2>Analytics overlay</h2>
+        <div class="muted">Read-only views of this record's motion · the same toggles as the Studio sidebar</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 12px;margin-top:6px">
+          <label v-for="a in ANA_ITEMS" :key="a.id" class="muted" :title="a.hint" style="display:flex;gap:6px;align-items:center">
+            <input :id="`modeler-ana-${a.id}`" :name="`modeler-ana-${a.id}`" type="checkbox" :checked="ana[a.id]" @change="setAna(a.id, ($event.target as HTMLInputElement).checked)" />
+            {{ a.label }}
+          </label>
+        </div>
+        <label v-if="ana.grid" class="muted" style="display:flex;gap:6px;align-items:center;margin-top:6px">
+          <span>Lattice spacing</span>
+          <select :value="laserId" aria-label="Laser lattice spacing" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="laserId = ($event.target as HTMLSelectElement).value as LaserDensityId">
+            <option v-for="d in LASER_DENSITIES" :key="d.id" :value="d.id">{{ d.label }}</option>
+          </select>
+        </label>
+        <div class="muted" style="margin-top:6px">Lead sequence · <span class="tabular">{{ leadSummary }}</span></div>
+        <div v-if="reading" style="display:flex;gap:14px;align-items:center;margin-top:8px">
+          <svg width="54" height="54" viewBox="-34 -34 68 68" role="img" aria-label="Spirit level over the support base">
+            <circle r="30" fill="none" stroke="currentColor" opacity=".35" />
+            <circle r="15" fill="none" stroke="currentColor" opacity=".18" />
+            <path d="M-32 0H32M0 -32V32" stroke="currentColor" opacity=".16" />
+            <circle v-if="reading.bubble" :cx="reading.bubble.x * 26" :cy="-reading.bubble.y * 26" r="6.5" :fill="bubbleColor" />
+          </svg>
+          <div class="muted" style="display:grid;gap:2px">
+            <span>COM <b class="tabular">{{ Math.round(reading.com[0]) }}, {{ Math.round(reading.com[1]) }}, {{ Math.round(reading.com[2]) }}</b> mm</span>
+            <span>Lean <b class="tabular">{{ deg(reading.tilt?.lean) }}</b> · margin <b class="tabular">{{ reading.bubble ? Math.round(reading.bubble.margin) : "–" }}</b> mm</span>
+          </div>
+        </div>
+      </div>
+      <div class="block" style="margin-top:12px">
         <h2>Transport</h2>
         <div class="transport">
           <button class="cmd" @click="step(-1)">◀</button>
@@ -2393,7 +2423,7 @@ onBeforeUnmount(() => {
           </div>
           <div v-for="(ax, ai) in ['X','Y','Z']" :key="ax" style="display:flex;align-items:center;gap:8px;margin-top:6px">
             <span class="muted tabular" style="width:14px">{{ ax }}</span>
-            <input :id="`modeler-joint-${ax}`" :name="`modeler-joint-${ax}`" type="range" min="-1200" max="1200" step="1" :value="poseNow?.[joint]?.[ai] ?? 0" style="flex:1" @input="setJoint(ai as 0|1|2, Number(($event.target as HTMLInputElement).value))" />
+            <input :id="`modeler-joint-${ax}`" :name="`modeler-joint-${ax}`" :aria-label="`Joint ${joint} ${ax} offset in millimetres`" type="range" min="-1200" max="1200" step="1" :value="poseNow?.[joint]?.[ai] ?? 0" style="flex:1" @input="setJoint(ai as 0|1|2, Number(($event.target as HTMLInputElement).value))" />
             <span class="tabular" style="width:56px;text-align:right">{{ Math.round(poseNow?.[joint]?.[ai] ?? 0) }} mm</span>
           </div>
           <div class="filters" style="margin-top:8px">
