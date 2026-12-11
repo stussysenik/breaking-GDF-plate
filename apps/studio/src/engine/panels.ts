@@ -13,6 +13,14 @@ export const SIDEBAR_PANELS = [
 
 export type SidebarPanelId = (typeof SIDEBAR_PANELS)[number]["id"];
 
+// Viewer routes read the record; authoring and rehearsal panels belong to the
+// creation views (modeler, deck), so the rail shrinks instead of offering dead tools.
+export const VIEWER_PANELS = ["body", "ghost", "stage"] as const;
+
+export function panelsFor(viewer: boolean): readonly (typeof SIDEBAR_PANELS)[number][] {
+  return viewer ? SIDEBAR_PANELS.filter((p) => (VIEWER_PANELS as readonly string[]).includes(p.id)) : SIDEBAR_PANELS;
+}
+
 const STORE_KEY = "bf.panel";
 const store = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
 

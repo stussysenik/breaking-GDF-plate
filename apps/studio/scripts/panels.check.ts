@@ -2,7 +2,7 @@
 // registry element, and the persisted choice round-trips with a bad value
 // falling back to the first panel.
 // Run: bun apps/studio/scripts/panels.check.ts
-import { loadPanel, savePanel, SIDEBAR_PANELS } from "../src/engine/panels";
+import { loadPanel, panelsFor, savePanel, SIDEBAR_PANELS } from "../src/engine/panels";
 
 let checks = 0;
 function check(name: string, ok: boolean) {
@@ -31,5 +31,10 @@ s.setItem("bf.panel", "forces");
 check("a folded panel keeps the user nearby", loadPanel(s) === "stage");
 s.setItem("bf.panel", "nope");
 check("unknown saved value falls back", loadPanel(s) === SIDEBAR_PANELS[0].id);
+
+const viewerPanels = panelsFor(true).map((p) => p.id);
+check("viewers keep the read panels", ["body", "ghost", "stage"].every((id) => viewerPanels.includes(id as never)));
+check("viewers drop authoring and rehearsal", !viewerPanels.includes("key") && !viewerPanels.includes("music"));
+check("creation views keep every panel", panelsFor(false).length === SIDEBAR_PANELS.length);
 
 console.log(`${checks}/${checks} checks passed`);

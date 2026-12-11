@@ -51,7 +51,7 @@ import CommandPalette from "./components/CommandPalette.vue";
 import JobStrip from "./components/JobStrip.vue";
 import { ui } from "./engine/ui";
 import { jobs } from "./engine/jobStatus";
-import { loadPanel, savePanel, SIDEBAR_PANELS, type SidebarPanelId } from "./engine/panels";
+import { loadPanel, panelsFor, savePanel, SIDEBAR_PANELS, type SidebarPanelId } from "./engine/panels";
 import { leadRuns, loadLayers, saveLayers, type AnalyticsLayers } from "./engine/analytics";
 import { LASER_DENSITIES, loadLaserDensity, readingOf, saveLaserDensity, type LaserDensityId } from "./engine/levels";
 import { rotationAt } from "./engine/rotation";
@@ -1221,8 +1221,8 @@ const panelActive = (id: SidebarPanelId) => activePanel.value === id;
 const panelShown = (id: SidebarPanelId) => panelActive(id) && shown(panelEl(id).element);
 // Arrow keys move the rail like a toolbar; focus follows the selection.
 function swapPanel(i: number, d: number) {
-  const n = SIDEBAR_PANELS.length;
-  const next = SIDEBAR_PANELS[(i + d + n) % n];
+  const n = sidePanels.value.length;
+  const next = sidePanels.value[(i + d + n) % n];
   activePanel.value = next.id;
   nextTick(() => document.getElementById(`panel-tab-${next.id}`)?.focus());
 }
@@ -1679,6 +1679,14 @@ function onKey(e: KeyboardEvent) {
 // One WebGL stage, moved between view containers; never reloaded, so keyframes survive navigation.
 const VIEWER_IDS = ["studio", "studio-2d", "studio-3d", "ground-force"] as const;
 const isViewer = computed(() => (VIEWER_IDS as readonly string[]).includes(view.value));
+const sidePanels = computed(() => panelsFor(isViewer.value));
+watch(
+  sidePanels,
+  (list) => {
+    if (!list.some((p) => p.id === activePanel.value)) activePanel.value = list[0].id;
+  },
+  { immediate: true },
+);
 watch(view, async (v) => {
   // Legacy showView: the hash follows the view and the deck enters in plan.
   if (location.hash !== "#" + v) location.hash = "#" + v;
@@ -1821,7 +1829,7 @@ onBeforeUnmount(() => {
       <aside class="inspector">
         <nav v-if="shown('sidebar.rail')" class="panel-rail" aria-label="Sidebar panels">
           <button
-            v-for="(p, i) in SIDEBAR_PANELS"
+            v-for="(p, i) in sidePanels"
             :id="`panel-tab-${p.id}`"
             :key="p.id"
             class="panel-tab"
@@ -1834,7 +1842,7 @@ onBeforeUnmount(() => {
           </button>
         </nav>
         <div v-if="!shown(panelEl(activePanel).element)" class="block muted">{{ panelEl(activePanel).label }} panel hidden · Windows console (⌘/Ctrl+Shift+U)</div>
-        <div v-if="savedSketch" class="block restore" role="status">
+        <div v-if="savedSketch && !isViewer" class="block restore" role="status">
           <span class="muted">Autosaved: <span class="tabular">{{ savedSketch.keys.length }}</span> keys ({{ savedSketch.name || savedSketch.record || 'untitled' }}) · autosave paused</span>
           <button class="cmd" @click="restoreSaved">Restore</button>
           <button class="cmd" @click="discardSaved">Discard</button>
@@ -1862,6 +1870,7 @@ onBeforeUnmount(() => {
               <button class="cmd" :aria-pressed="locked.includes(joint)" @click="toggleLock">{{ locked.includes(joint) ? 'Unlock' : 'Lock' }}</button>
               <span class="muted">{{ lockNote || (locked.length ? `locked: ${locked.join(', ')}` : 'no locks') }}</span>
             </div>
+            <template v-if="!isViewer">
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
               <span class="muted">Ease</span>
               <button v-for="c in CURVES" :key="c" class="cmd" :aria-pressed="(stage.curveOf(joint) ?? 'smooth') === c" @click="setCurve(c)">{{ c }}</button>
@@ -1899,6 +1908,7 @@ onBeforeUnmount(() => {
               <input id="brush-falloff" name="brush-falloff" v-model.number="brush" type="number" min="0" max="30" step="1" aria-label="Brush falloff in frames" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @input="stage.setBrush(brush)" />
               <span class="muted">frames of falloff on neighbouring keys</span>
             </div>
+            </template>
           </div>
           <div v-else class="muted" style="margin-top:10px;display:grid;gap:6px">
             <span>2D record · COCO-17 keypoints · no rig pose to edit</span>
