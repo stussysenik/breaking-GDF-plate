@@ -2968,3 +2968,15 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
   "Ghost controls" (`sidebar.ghost`) checkboxes.
 - Evidence: `bun apps/studio/scripts/panels.check.ts` 10/10;
   `vue-tsc --noEmit` exit 0.
+
+## 2026-12-12 — Rail limited to the Stage panel
+
+- `SIDEBAR_PANELS` now lists only Stage; Ghost, Body, Key and Music are
+  commented out in `apps/studio/src/engine/panels.ts:7` for stage-focused work.
+- `SidebarPanelId` keeps the full five-id union so the commented panels'
+  template blocks still type-check.
+- `panelEl` in `App.vue:1222` now returns undefined for a commented panel and
+  `panelShown` returns false, so those blocks stay inert instead of crashing.
+- The viewer contract check derives its read-panel list from the table
+  (`apps/studio/scripts/panels.check.ts:35`).
+- Evidence: `bun apps/studio/scripts/panels.check.ts` 10/10; `vue-tsc --noEmit` exit 0.

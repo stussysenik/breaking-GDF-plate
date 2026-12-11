@@ -32,8 +32,12 @@ check("a folded panel keeps the user nearby", loadPanel(s) === "stage");
 s.setItem("bf.panel", "nope");
 check("unknown saved value falls back", loadPanel(s) === SIDEBAR_PANELS[0].id);
 
+// The rail is temporarily stage-only (other panels commented out in
+// panels.ts), so the viewer contract is derived: every enabled read panel is
+// kept, and authoring/rehearsal panels never are.
 const viewerPanels = panelsFor(true).map((p) => p.id);
-check("viewers keep the read panels", ["body", "ghost", "stage"].every((id) => viewerPanels.includes(id as never)));
+const readPanels = SIDEBAR_PANELS.filter((p) => !["key", "music"].includes(p.id)).map((p) => p.id);
+check("viewers keep every enabled read panel", readPanels.every((id) => viewerPanels.includes(id as never)));
 check("viewers drop authoring and rehearsal", !viewerPanels.includes("key") && !viewerPanels.includes("music"));
 check("creation views keep every panel", panelsFor(false).length === SIDEBAR_PANELS.length);
 

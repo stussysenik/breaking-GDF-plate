@@ -5,13 +5,16 @@ export type SidebarPanel = { id: string; label: string; icon: string; element: s
 
 export const SIDEBAR_PANELS = [
   { id: "stage", label: "Stage", icon: "▭", element: "sidebar.stage" },
-  { id: "ghost", label: "Ghost", icon: "◌", element: "sidebar.ghost" },
-  { id: "body", label: "Body", icon: "◉", element: "sidebar.pose" },
-  { id: "key", label: "Key", icon: "◇", element: "sidebar.authoring" },
-  { id: "music", label: "Music", icon: "♫", element: "sidebar.music" },
+  // Working on the stage only for now: uncomment a panel to bring it back.
+  // { id: "ghost", label: "Ghost", icon: "◌", element: "sidebar.ghost" },
+  // { id: "body", label: "Body", icon: "◉", element: "sidebar.pose" },
+  // { id: "key", label: "Key", icon: "◇", element: "sidebar.authoring" },
+  // { id: "music", label: "Music", icon: "♫", element: "sidebar.music" },
 ] as const satisfies readonly SidebarPanel[];
 
-export type SidebarPanelId = (typeof SIDEBAR_PANELS)[number]["id"];
+// The full id set stays declared so the commented-out panels' template blocks
+// keep type-checking; SIDEBAR_PANELS decides what actually renders.
+export type SidebarPanelId = "stage" | "ghost" | "body" | "key" | "music";
 
 // Viewer routes read the record; authoring and rehearsal panels belong to the
 // creation views (modeler, deck), so the rail shrinks instead of offering dead tools.

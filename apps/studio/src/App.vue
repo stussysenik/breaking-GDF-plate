@@ -1219,9 +1219,10 @@ function shown(id: string) {
   uiVersion.value; // subscribe the template to registry changes
   return ui.visible(id);
 }
-const panelEl = (id: SidebarPanelId) => SIDEBAR_PANELS.find((p) => p.id === id)!;
+// A commented-out panel has no entry, so its template block must stay inert.
+const panelEl = (id: SidebarPanelId) => SIDEBAR_PANELS.find((p) => p.id === id);
 const panelActive = (id: SidebarPanelId) => activePanel.value === id;
-const panelShown = (id: SidebarPanelId) => panelActive(id) && shown(panelEl(id).element);
+const panelShown = (id: SidebarPanelId) => { const p = panelEl(id); return p ? panelActive(id) && shown(p.element) : false; };
 // Arrow keys move the rail like a toolbar; focus follows the selection.
 function swapPanel(i: number, d: number) {
   const n = sidePanels.value.length;
@@ -1844,7 +1845,7 @@ onBeforeUnmount(() => {
             <span class="nav-icon" aria-hidden="true">{{ p.icon }}</span>{{ p.label }}
           </button>
         </nav>
-        <div v-if="!shown(panelEl(activePanel).element)" class="block muted">{{ panelEl(activePanel).label }} panel hidden · Windows console (⌘/Ctrl+Shift+U)</div>
+        <div v-if="!shown(panelEl(activePanel)?.element ?? '')" class="block muted">{{ panelEl(activePanel)?.label }} panel hidden · Windows console (⌘/Ctrl+Shift+U)</div>
         <div v-if="savedSketch && !isViewer" class="block restore" role="status">
           <span class="muted">Autosaved: <span class="tabular">{{ savedSketch.keys.length }}</span> keys ({{ savedSketch.name || savedSketch.record || 'untitled' }}) · autosave paused</span>
           <button class="cmd" @click="restoreSaved">Restore</button>
