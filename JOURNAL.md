@@ -3033,3 +3033,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/engine/palette.ts`: three status-dot colours (`dotPass`, `dotFail`, `dotMotion`) added to the palette, every preset, and the Stage colors group.
 - `apps/studio/src/style.css`: filter groups, fact rows, tag fields, and dot colours driven by the palette CSS variables.
 - Evidence: typecheck clean; palette 92/92; dots read `--dot-pass/fail/motion` with fallbacks.
+
+## 2026-12-12 — Library rows: pose previews and nested facts
+
+- `apps/studio/src/engine/thumb.ts`: new pure preview geometry (`thumbPose`) that picks the fullest sampled frame, fits it uniformly into the SVG box, and draws COCO-17 bones for 2D records or the rig skeleton for 3D; z is up, flat data falls back to y, and zero rows count as missing joints.
+- `apps/studio/scripts/thumb.check.ts`: 12 headless checks covering sampling, tie stability, the 2D y-flip, z-up reading, bone filtering and box fit.
+- `apps/studio/src/App.vue`: each Library row now leads with a 64×48 pose preview beside its status dot, a name + category title line, and nested labelled branches (SOURCE with genre/track/round/dancer/sex, MOTION with regime/footage/space, RECORD with licence/origin, TAGS); previews are cached per record and keyed on the keypoints array.
+- `apps/studio/src/style.css`: `.row-main` becomes a preview + content grid; `.tree-head` accent, `.tree-k` muted mono, `.tree-v` ink, an indented guide rule, and aligned key/value columns via `display: contents`.
+- Evidence: vue-tsc clean; thumb 12/12; library 46/46; live DOM on :5175 shows 428/428 rows with drawn previews (24 lines + 25 dots on the first), computed accent `#0F62FE` light / `#4589FF` dark, 0 console errors.

@@ -2,7 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { createActor } from "xstate";
 import { Effect } from "effect";
-import { createStage, JOINT_R } from "./engine/stage";
+import { buildSkeleton, createStage, JOINT_R } from "./engine/stage";
+import { thumbPose, type ThumbPose } from "./engine/thumb";
 import { deriveMarks } from "./engine/feedback";
 import { transportMachine } from "./machines/transport";
 import { loadBundle, loadRig } from "./engine/load";
@@ -318,9 +319,26 @@ const tagOptions = computed(() => {
   for (const r of records.value) for (const t of rowTags(r)) m.set(t, (m.get(t) ?? 0) + 1);
   return [...m].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
 });
-function danceChips(r: RecordItem): string[] {
+// The AIST++ name is a hierarchy, so the row shows it as one: source, then
+// genre, then the take's own fields nested under it.
+function danceFields(r: RecordItem): [string, string][] {
   const m = danceMetaOf(r);
-  return m ? [m.music, m.round, m.dancer, SEX_LABEL[m.sex]] : [];
+  if (!m) return [];
+  return [["track", m.music], ["round", m.round], ["dancer", m.dancer], ["sex", SEX_LABEL[m.sex]]];
+}
+// Row previews are cached per record: the library re-renders on every filter
+// change, and the pose geometry only changes when the keypoints do.
+const thumbs = new Map<string, { kp: unknown; pose: ThumbPose | null }>();
+function thumbOf(r: RecordItem): ThumbPose | null {
+  const hit = thumbs.get(r.id);
+  if (hit && hit.kp === r.keypoints) return hit.pose;
+  const pose = thumbPose(r.keypoints, {
+    space: spaceOf(r),
+    // Rig bones are joint-name edges; 2D records draw the COCO skeleton instead.
+    bones: spaceOf(r) === "2d" || !rig.value ? null : buildSkeleton(rig.value).map((b) => [b.a, b.b] as [number, number]),
+  });
+  thumbs.set(r.id, { kp: r.keypoints, pose });
+  return pose;
 }
 function setTags(next: TagStore) {
   customTags.value = next;
@@ -2307,26 +2325,56 @@ onBeforeUnmount(() => {
             </div>
             <div v-for="r in grp.recs" :key="r.id" class="row">
               <div class="row-main">
-                <span class="dot" :class="statusOf(r).toLowerCase()" role="img" :aria-label="`Status ${statusOf(r)}`" :title="`Status: ${statusOf(r)}`"></span>
-                <span class="rname">{{ r.name || r.id }}</span>
-                <div class="row-facts">
-                  <span class="fact"><span class="fact-k">Source</span><span class="fact-v">{{ provenance(r) }}</span></span>
-                  <span class="fact"><span class="fact-k">Regime</span><span class="fact-v">{{ regime(r) }}</span></span>
-                  <span class="fact"><span class="fact-k">Footage</span><span class="fact-v">{{ settingLabel(r, bundle?.source) }}</span></span>
-                  <span v-for="c in danceChips(r)" :key="c" class="fact"><span class="fact-k">Detail</span><span class="fact-v">{{ c }}</span></span>
-                  <span v-if="spaceOf(r) === '2d'" class="fact"><span class="fact-k">Space</span><span class="fact-v">2D · no depth</span></span>
-                  <span v-if="licences.get(r.id)" class="fact"><span class="fact-k">Licence</span><span class="fact-v" :title="licences.get(r.id)?.title">{{ licences.get(r.id)?.text }}</span></span>
-                  <span v-if="isAuthored(r)" class="fact"><span class="fact-k">Origin</span><span class="fact-v">authored</span></span>
+                <div class="row-lead">
+                  <svg class="row-thumb" viewBox="0 0 64 48" role="img" :aria-label="thumbOf(r) ? `Pose preview, frame ${thumbOf(r)!.frame}` : 'No pose preview'">
+                    <g v-if="thumbOf(r)">
+                      <line v-for="(s, i) in thumbOf(r)!.segs" :key="`s${i}`" :x1="s[0][0]" :y1="s[0][1]" :x2="s[1][0]" :y2="s[1][1]" />
+                      <circle v-for="(p, i) in thumbOf(r)!.dots" :key="`p${i}`" :cx="p[0]" :cy="p[1]" r="1.2" />
+                    </g>
+                    <text v-else x="32" y="27" text-anchor="middle">no pose</text>
+                  </svg>
+                  <span class="dot" :class="statusOf(r).toLowerCase()" role="img" :aria-label="`Status ${statusOf(r)}`" :title="`Status: ${statusOf(r)}`"></span>
                 </div>
-                <div class="row-tags" aria-label="Tags">
-                  <span class="fact-k">Tags</span>
-                  <span v-for="t in rowTags(r)" :key="t" class="pill tag">
-                    {{ t }}
-                    <button v-if="tagsOf(customTags, r.id).includes(t)" class="tag-x" :aria-label="`remove tag ${t}`" @click="dropTag(r.id, t)">×</button>
-                  </span>
-                  <span v-if="!rowTags(r).length" class="tag-empty">no tags</span>
-                  <input v-if="tagEditId === r.id" ref="tagInput" v-model="tagDraft" class="tag-input" aria-label="New tag" placeholder="new tag" @keydown.enter.prevent="commitTag(r.id)" @keydown.esc="tagEditId = ''" @blur="tagEditId === r.id && !tagDraft.trim() && (tagEditId = '')" />
-                  <button v-else class="cmd" @click="startTag(r.id)">+ tag</button>
+                <div class="row-title">
+                  <span class="rname">{{ r.name || r.id }}</span>
+                  <span class="row-cat">{{ catalogOf(r, bundle?.source) }}</span>
+                </div>
+                <div class="row-tree">
+                  <div class="tree-group">
+                    <span class="tree-head">Source</span>
+                    <span class="tree-val">{{ provenance(r) }}</span>
+                    <div v-if="genreOf(r, bundle?.source) || danceFields(r).length" class="tree-sub">
+                      <span v-if="genreOf(r, bundle?.source)" class="tree-kv"><span class="tree-k">genre</span><span class="tree-v">{{ genreOf(r, bundle?.source)?.label }}</span></span>
+                      <span v-for="[k, v] in danceFields(r)" :key="k" class="tree-kv"><span class="tree-k">{{ k }}</span><span class="tree-v">{{ v }}</span></span>
+                    </div>
+                  </div>
+                  <div class="tree-group">
+                    <span class="tree-head">Motion</span>
+                    <div class="tree-sub">
+                      <span class="tree-kv"><span class="tree-k">regime</span><span class="tree-v">{{ regime(r) }}</span></span>
+                      <span class="tree-kv"><span class="tree-k">footage</span><span class="tree-v">{{ settingLabel(r, bundle?.source) }}</span></span>
+                      <span class="tree-kv"><span class="tree-k">space</span><span class="tree-v">{{ spaceOf(r) === '2d' ? '2D · no depth' : '3D' }}</span></span>
+                    </div>
+                  </div>
+                  <div v-if="licences.get(r.id) || isAuthored(r)" class="tree-group">
+                    <span class="tree-head">Record</span>
+                    <div class="tree-sub">
+                      <span v-if="licences.get(r.id)" class="tree-kv"><span class="tree-k">licence</span><span class="tree-v" :title="licences.get(r.id)?.title">{{ licences.get(r.id)?.text }}</span></span>
+                      <span v-if="isAuthored(r)" class="tree-kv"><span class="tree-k">origin</span><span class="tree-v">authored</span></span>
+                    </div>
+                  </div>
+                  <div class="tree-group tree-tags">
+                    <span class="tree-head">Tags</span>
+                    <div class="row-tags" aria-label="Tags">
+                      <span v-for="t in rowTags(r)" :key="t" class="pill tag">
+                        {{ t }}
+                        <button v-if="tagsOf(customTags, r.id).includes(t)" class="tag-x" :aria-label="`remove tag ${t}`" @click="dropTag(r.id, t)">×</button>
+                      </span>
+                      <span v-if="!rowTags(r).length" class="tag-empty">no tags</span>
+                      <input v-if="tagEditId === r.id" ref="tagInput" v-model="tagDraft" class="tag-input" aria-label="New tag" placeholder="new tag" @keydown.enter.prevent="commitTag(r.id)" @keydown.esc="tagEditId = ''" @blur="tagEditId === r.id && !tagDraft.trim() && (tagEditId = '')" />
+                      <button v-else class="cmd" @click="startTag(r.id)">+ tag</button>
+                    </div>
+                  </div>
                 </div>
               </div>
               <div class="row-actions">
