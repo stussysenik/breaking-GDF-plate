@@ -93,3 +93,8 @@ have the same people wear blue and everything
 
 
 everyone likes films... be a director of your own show in a way
+
+i want to meet all the heroes not be scared and such
+
+-> the bias goes that automatically everyone should like tap-in with your energy but no... you should leverage your sacrifices...
+-> the bias goes that suddenly everyone knows what you know too... that's another bias
