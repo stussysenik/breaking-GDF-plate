@@ -2,6 +2,7 @@
 // limb leads each frame, and each limb's own flow. Dataset-agnostic: every
 // dataset arrives as frames of joint positions, the one shape this reads.
 import { comOf } from "./balance";
+import { browserStore, readPref, writePref } from "./storage";
 
 export type Limb = "arm.L" | "arm.R" | "leg.L" | "leg.R" | "torso" | "head";
 export const LIMBS: readonly Limb[] = ["arm.L", "arm.R", "leg.L", "leg.R", "torso", "head"];
@@ -99,11 +100,10 @@ export function flowTracks(kp: number[][][], joints: string[]): FlowTrack[] {
 export const DEFAULT_LAYERS: AnalyticsLayers = { com: true, lead: true, flow: false, grid: true, gimbal: true };
 
 const STORE_KEY = "bf.analytics";
-const store = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
 
-export function loadLayers(s: Storage | null = store()): AnalyticsLayers {
+export function loadLayers(s: Storage | null = browserStore()): AnalyticsLayers {
   try {
-    const raw = s?.getItem(STORE_KEY);
+    const raw = readPref(STORE_KEY, s);
     if (!raw) return { ...DEFAULT_LAYERS };
     const v = JSON.parse(raw) ?? {};
     // Merge per key: a value saved before a layer existed must not switch it off.
@@ -115,6 +115,6 @@ export function loadLayers(s: Storage | null = store()): AnalyticsLayers {
   }
 }
 
-export function saveLayers(v: AnalyticsLayers, s: Storage | null = store()): void {
-  s?.setItem(STORE_KEY, JSON.stringify(v));
+export function saveLayers(v: AnalyticsLayers, s: Storage | null = browserStore()): boolean {
+  return writePref(STORE_KEY, JSON.stringify(v), s);
 }

@@ -1,3 +1,5 @@
+import { browserStore, readPref, writePref } from "./storage";
+
 export type SavedPose = { name: string; joints: string[]; pose: number[][] };
 
 export const POSES_KEY = "breakfloor.poses";
@@ -12,23 +14,17 @@ export function isSavedPose(v: unknown): v is SavedPose {
 }
 
 // Storage is injectable so the shelf runs headless (no localStorage) and in checks.
-export function loadPoses(store: Storage | null = typeof localStorage === "undefined" ? null : localStorage): SavedPose[] {
+export function loadPoses(store: Storage | null = browserStore()): SavedPose[] {
   try {
-    const raw = JSON.parse(store?.getItem(POSES_KEY) || "[]");
+    const raw = JSON.parse(readPref(POSES_KEY, store) || "[]");
     return Array.isArray(raw) ? raw.filter(isSavedPose) : [];
   } catch {
     return [];
   }
 }
 
-export function savePoses(items: SavedPose[], store: Storage | null = typeof localStorage === "undefined" ? null : localStorage): boolean {
-  if (!store) return false;
-  try {
-    store.setItem(POSES_KEY, JSON.stringify(items));
-    return true;
-  } catch {
-    return false;
-  }
+export function savePoses(items: SavedPose[], store: Storage | null = browserStore()): boolean {
+  return writePref(POSES_KEY, JSON.stringify(items), store);
 }
 
 // A saved pose is inserted as per-joint deltas against the current pose, the

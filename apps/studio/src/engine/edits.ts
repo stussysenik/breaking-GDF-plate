@@ -2,6 +2,7 @@
 // switching records must not discard the keys authored on the one you left.
 // Storage is injectable so this runs headless, like sketch.ts and poses.ts.
 import { type CurveName } from "./easing";
+import { browserStore } from "./storage";
 
 export type KeyEdit = { frame: number; pose: number[][] };
 
@@ -55,7 +56,6 @@ const isEnvelope = (v: unknown): v is { joints: string[]; keys: unknown[] } => {
   return !!e && typeof e === "object" && Array.isArray(e.joints) && e.joints.every((j) => typeof j === "string") && Array.isArray(e.keys);
 };
 
-const defaultStore = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
 
 // Malformed entries are dropped rather than trusted; an unreadable record is
 // null, which the caller treats as "nothing stored", never as an empty edit.
@@ -71,7 +71,7 @@ export function parseStoredEdit(v: unknown): StoredEdit | null {
   return { joints, keys, ...(curves ? { curves } : {}), ...(clips ? { clips } : {}) };
 }
 
-export function loadEdits(id: string, store: Storage | null = defaultStore()): StoredEdit | null {
+export function loadEdits(id: string, store: Storage | null = browserStore()): StoredEdit | null {
   try {
     const raw = store?.getItem(editKey(id));
     return raw ? parseStoredEdit(JSON.parse(raw)) : null;
@@ -82,7 +82,7 @@ export function loadEdits(id: string, store: Storage | null = defaultStore()): S
 
 // Empty keys remove the entry: a record the user cleared must not resurrect.
 // Clips survive a key clear: they are annotations, not edits.
-export function saveEdits(id: string, joints: string[], keys: KeyEdit[], curves: CurveEdit[] = [], store: Storage | null = defaultStore()): boolean {
+export function saveEdits(id: string, joints: string[], keys: KeyEdit[], curves: CurveEdit[] = [], store: Storage | null = browserStore()): boolean {
   if (!store) return false;
   try {
     const prev = readEnvelope(id, store);
@@ -108,7 +108,7 @@ function readEnvelope(id: string, store: Storage): { joints?: unknown; keys?: un
 
 // Clips merge into the envelope without touching keys or curves. No keys and
 // no clips is the only state that drops the entry.
-export function saveClips(id: string, joints: string[], clips: Clip[], store: Storage | null = defaultStore()): boolean {
+export function saveClips(id: string, joints: string[], clips: Clip[], store: Storage | null = browserStore()): boolean {
   if (!store) return false;
   try {
     const prev = readEnvelope(id, store);
@@ -124,7 +124,7 @@ export function saveClips(id: string, joints: string[], clips: Clip[], store: St
   }
 }
 
-export function loadClips(id: string, store: Storage | null = defaultStore()): Clip[] {
+export function loadClips(id: string, store: Storage | null = browserStore()): Clip[] {
   const e = loadEdits(id, store);
   return e?.clips ?? [];
 }
@@ -174,7 +174,7 @@ export function parseStoredHistory(v: unknown): StoredHistory | null {
   return entries.length ? { joints, entries } : null;
 }
 
-export function loadHistory(id: string, store: Storage | null = defaultStore()): StoredHistory | null {
+export function loadHistory(id: string, store: Storage | null = browserStore()): StoredHistory | null {
   try {
     const raw = store?.getItem(historyKey(id));
     return raw ? parseStoredHistory(JSON.parse(raw)) : null;
@@ -185,7 +185,7 @@ export function loadHistory(id: string, store: Storage | null = defaultStore()):
 
 // Newest entries win the byte budget; the oldest undo steps are the ones a
 // reload can afford to lose.
-export function saveHistory(id: string, joints: string[], entries: StoredHistoryEntry[], store: Storage | null = defaultStore()): boolean {
+export function saveHistory(id: string, joints: string[], entries: StoredHistoryEntry[], store: Storage | null = browserStore()): boolean {
   if (!store) return false;
   try {
     const kept: StoredHistoryEntry[] = [];
@@ -206,7 +206,7 @@ export function saveHistory(id: string, joints: string[], entries: StoredHistory
 
 // Deleting a move drops everything stored under its id: the edit envelope and
 // the undo history. A record the user deleted must not resurrect on reload.
-export function clearRecordData(id: string, store: Storage | null = defaultStore()): boolean {
+export function clearRecordData(id: string, store: Storage | null = browserStore()): boolean {
   if (!store) return false;
   try {
     store.removeItem(editKey(id));

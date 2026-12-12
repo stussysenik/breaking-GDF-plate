@@ -1,5 +1,7 @@
 // Custom tags: the user's own labels for any record, keyed by id and kept on
 // this machine. Storage is injectable so this runs headless, like authored.ts.
+import { browserStore } from "./storage";
+
 export const TAGS_KEY = "breakfloor.tags";
 
 export type TagStore = Record<string, string[]>;
@@ -14,16 +16,15 @@ export function parseTags(v: unknown): TagStore {
   if (!v || typeof v !== "object" || Array.isArray(v)) return {};
   const out: TagStore = {};
   for (const [id, list] of Object.entries(v as Record<string, unknown>)) {
-    if (!id || !Array.isArray(list)) continue;
+    // __proto__ is not an id: assigning it would rewrite the store's prototype.
+    if (!id || id === "__proto__" || !Array.isArray(list)) continue;
     const tags = [...new Set(list.filter((t): t is string => typeof t === "string").map(normalizeTag).filter(Boolean))];
     if (tags.length) out[id] = tags;
   }
   return out;
 }
 
-const defaultStore = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
-
-export function loadTags(store: Storage | null = defaultStore()): TagStore {
+export function loadTags(store: Storage | null = browserStore()): TagStore {
   try {
     const raw = store?.getItem(TAGS_KEY);
     return raw ? parseTags(JSON.parse(raw)) : {};
@@ -32,7 +33,7 @@ export function loadTags(store: Storage | null = defaultStore()): TagStore {
   }
 }
 
-export function saveTags(tags: TagStore, store: Storage | null = defaultStore()): boolean {
+export function saveTags(tags: TagStore, store: Storage | null = browserStore()): boolean {
   if (!store) return false;
   try {
     store.setItem(TAGS_KEY, JSON.stringify(tags));
@@ -43,7 +44,9 @@ export function saveTags(tags: TagStore, store: Storage | null = defaultStore())
 }
 
 export function tagsOf(tags: TagStore, id: string): string[] {
-  return tags[id] ?? [];
+  // Own property only: an id like __proto__ must read as no tags, not as the
+  // object's prototype.
+  return Object.prototype.hasOwnProperty.call(tags, id) ? (tags[id] ?? []) : [];
 }
 
 // Immutable updates: the caller swaps the whole store and the view re-renders.

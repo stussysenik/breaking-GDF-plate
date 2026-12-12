@@ -2,6 +2,7 @@
 // record's motion (keypoints, keys, curves) that a restore puts back. Storage
 // is injectable so this runs headless, like edits.ts and poses.ts.
 import { type CurveEdit, type KeyEdit, parseCurves } from "./edits";
+import { browserStore } from "./storage";
 
 export const VERSIONS_KEEP = 8;
 export const VERSION_PREFIX = "breakfloor.versions:";
@@ -16,7 +17,6 @@ export type Version = {
   curves: CurveEdit[];
 };
 
-const defaultStore = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
 
 const isPose = (v: unknown): v is number[][] =>
   Array.isArray(v) && v.length > 0 &&
@@ -45,7 +45,7 @@ export function parseVersions(v: unknown): Version[] {
   return v.filter(isVersion).map((s) => ({ ...s, at: typeof s.at === "string" ? s.at : "", curves: parseCurves(s.curves) ?? [] }));
 }
 
-export function loadVersions(id: string, store: Storage | null = defaultStore()): Version[] {
+export function loadVersions(id: string, store: Storage | null = browserStore()): Version[] {
   try {
     const raw = store?.getItem(versionKey(id));
     return raw ? parseVersions(JSON.parse(raw)) : [];
@@ -56,7 +56,7 @@ export function loadVersions(id: string, store: Storage | null = defaultStore())
 
 // Newest win the byte budget: on a full store the oldest snapshot is the one
 // a save can afford to lose (legacy's shift-and-retry loop).
-export function saveVersions(id: string, arr: Version[], store: Storage | null = defaultStore()): boolean {
+export function saveVersions(id: string, arr: Version[], store: Storage | null = browserStore()): boolean {
   if (!store) return false;
   const kept = arr.slice();
   for (;;) {
@@ -72,7 +72,7 @@ export function saveVersions(id: string, arr: Version[], store: Storage | null =
 
 // Push keeps the newest VERSIONS_KEEP; null means storage refused even the
 // last snapshot, which the caller reports instead of pretending it saved.
-export function pushVersion(id: string, v: Version, store: Storage | null = defaultStore()): Version[] | null {
+export function pushVersion(id: string, v: Version, store: Storage | null = browserStore()): Version[] | null {
   const arr = loadVersions(id, store);
   arr.push(v);
   while (arr.length > VERSIONS_KEEP) arr.shift();
@@ -80,14 +80,14 @@ export function pushVersion(id: string, v: Version, store: Storage | null = defa
   return loadVersions(id, store);
 }
 
-export function deleteVersion(id: string, i: number, store: Storage | null = defaultStore()): Version[] {
+export function deleteVersion(id: string, i: number, store: Storage | null = browserStore()): Version[] {
   const arr = loadVersions(id, store);
   arr.splice(i, 1);
   saveVersions(id, arr, store);
   return arr;
 }
 
-export function clearVersions(id: string, store: Storage | null = defaultStore()): boolean {
+export function clearVersions(id: string, store: Storage | null = browserStore()): boolean {
   if (!store) return false;
   try {
     store.removeItem(versionKey(id));

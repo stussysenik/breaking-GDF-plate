@@ -4,11 +4,10 @@
 // produced. Ids are restored by name, so a removed element is ignored and a
 // new one keeps its default.
 import type { UiRegistry } from "./uiRegistry";
+import { browserStore, readPref, writePref } from "./storage";
 
 const LAYOUT_KEY = "bf.layout";
 export type LayoutSnapshot = { version: 1; visible: Record<string, boolean> };
-
-const store = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
 
 export function snapshot(ui: UiRegistry): LayoutSnapshot {
   const visible: Record<string, boolean> = {};
@@ -16,13 +15,13 @@ export function snapshot(ui: UiRegistry): LayoutSnapshot {
   return { version: 1, visible };
 }
 
-export function saveLayout(ui: UiRegistry, s: Storage | null = store()): void {
-  s?.setItem(LAYOUT_KEY, JSON.stringify(snapshot(ui)));
+export function saveLayout(ui: UiRegistry, s: Storage | null = browserStore()): boolean {
+  return writePref(LAYOUT_KEY, JSON.stringify(snapshot(ui)), s);
 }
 
 // Returns how many elements were restored; 0 means "nothing saved yet".
-export function restoreLayout(ui: UiRegistry, s: Storage | null = store()): number {
-  const raw = s?.getItem(LAYOUT_KEY);
+export function restoreLayout(ui: UiRegistry, s: Storage | null = browserStore()): number {
+  const raw = readPref(LAYOUT_KEY, s);
   if (!raw) return 0;
   let data: LayoutSnapshot;
   try {
@@ -40,6 +39,6 @@ export function restoreLayout(ui: UiRegistry, s: Storage | null = store()): numb
 
 // Save after every change. Install only after restoreLayout, or the first
 // default write would overwrite the saved layout before it is read.
-export function watchLayout(ui: UiRegistry, s: Storage | null = store()): () => void {
+export function watchLayout(ui: UiRegistry, s: Storage | null = browserStore()): () => void {
   return ui.subscribe(() => saveLayout(ui, s));
 }

@@ -4,8 +4,30 @@
 import type { RecordItem } from "../../../../packages/contracts/src/index";
 import { zeroForce, type MetaRecord } from "./authored";
 import type { CurveEdit, KeyEdit } from "./edits";
+import { browserStore, readPref, writePref } from "./storage";
 
 export const COMBO_TAG = "combo";
+
+// The queue survives a reload: it is only ids, so a stored value is trusted
+// exactly as far as it reads back as a list of non-empty strings.
+export const COMBO_KEY = "bf.combo";
+
+export function parseCombo(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((id): id is string => typeof id === "string" && id.length > 0) : [];
+}
+
+export function loadCombo(s: Storage | null = browserStore()): string[] {
+  try {
+    const raw = readPref(COMBO_KEY, s);
+    return raw ? parseCombo(JSON.parse(raw)) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCombo(ids: string[], s: Storage | null = browserStore()): boolean {
+  return writePref(COMBO_KEY, JSON.stringify(ids), s);
+}
 
 export function comboLabel(ids: string[]): string {
   return `Combo · ${ids.join(" → ")}`;

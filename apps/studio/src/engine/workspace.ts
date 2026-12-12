@@ -16,6 +16,7 @@ import {
 import { isSavedPose, loadPoses, savePoses, type SavedPose } from "./poses";
 import { autosaveSketch, parseSketch, restoreSketch, type Sketch } from "./sketch";
 import { loadVersions, parseVersions, saveVersions, VERSION_PREFIX, type Version } from "./versions";
+import { browserStore } from "./storage";
 
 export type Workspace = {
   app: "breakfloor.workspace";
@@ -30,7 +31,6 @@ export type Workspace = {
 export const WORKSPACE_APP = "breakfloor.workspace";
 export const WORKSPACE_VERSION = 1;
 
-const defaultStore = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
 
 // Ids are discovered from the storage keys themselves, so an entry is included
 // exactly when its own loader would return it.
@@ -43,7 +43,7 @@ function collectIds(store: Storage | null, prefix: string): string[] {
   return ids.sort();
 }
 
-export function collectWorkspace(store: Storage | null = defaultStore()): Workspace {
+export function collectWorkspace(store: Storage | null = browserStore()): Workspace {
   const edits: Record<string, StoredEdit> = {};
   const history: Record<string, StoredHistory> = {};
   const versions: Record<string, Version[]> = {};
@@ -70,7 +70,7 @@ export function collectWorkspace(store: Storage | null = defaultStore()): Worksp
   };
 }
 
-export function exportWorkspace(store: Storage | null = defaultStore()): string {
+export function exportWorkspace(store: Storage | null = browserStore()): string {
   return JSON.stringify(collectWorkspace(store));
 }
 
@@ -127,7 +127,7 @@ export function parseWorkspace(text: string): { ok: true; workspace: Workspace }
 
 // Restore overwrites the keys named in the backup and leaves every other key
 // alone: a backup is a snapshot of a workspace, not a wipe of this one.
-export function restoreWorkspace(w: Workspace, store: Storage | null = defaultStore()): { edits: number; history: number; versions: number; poses: number; sketch: boolean } {
+export function restoreWorkspace(w: Workspace, store: Storage | null = browserStore()): { edits: number; history: number; versions: number; poses: number; sketch: boolean } {
   let edits = 0;
   let history = 0;
   let versions = 0;

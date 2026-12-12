@@ -3,6 +3,7 @@
 // conversion happens at that seam, never here. Every operation is pure and
 // returns a new figurine, so edits are undoable by keeping the old value.
 import rigifyHuman from "../assets/rigify-human.json";
+import { browserStore, readPref, removePref, writePref } from "./storage";
 
 export type Vec3 = [number, number, number];
 export type FigurinePoint = { name: string; parent: string | null; pos: Vec3 };
@@ -29,7 +30,6 @@ export const MAX_HEIGHT = 2.1;
 export const MIRROR_TOLERANCE = 0.001;
 
 const STORE_KEY = "bf.figurine";
-const store = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
 
 const isVec3 = (v: unknown): v is Vec3 =>
   Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === "number" && Number.isFinite(x));
@@ -191,15 +191,17 @@ export function reparent(fig: Figurine, name: string, parent: string | null): Fi
 
 // --- persistence: the last saved figurine survives a reload ----------------
 
-export function saveFigurine(fig: Figurine, s: Storage | null = store()): void {
-  s?.setItem(STORE_KEY, JSON.stringify(fig));
+export function saveFigurine(fig: Figurine, s: Storage | null = browserStore()): boolean {
+  const ok = writePref(STORE_KEY, JSON.stringify(fig), s);
   // Same-tab localStorage writes fire no storage event; the stage overlay
-  // listens for this one so both surfaces always show the same figurine.
+  // listens for this one so both surfaces always show the same figurine,
+  // persisted or not.
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("bf:figurine", { detail: fig }));
+  return ok;
 }
 
-export function loadFigurine(s: Storage | null = store()): Figurine {
-  const raw = s?.getItem(STORE_KEY);
+export function loadFigurine(s: Storage | null = browserStore()): Figurine {
+  const raw = readPref(STORE_KEY, s);
   if (raw) {
     try {
       const parsed = parseFigurine(JSON.parse(raw));
@@ -211,7 +213,7 @@ export function loadFigurine(s: Storage | null = store()): Figurine {
   return defaultFigurine();
 }
 
-export function resetFigurine(s: Storage | null = store()): Figurine {
-  s?.removeItem(STORE_KEY);
+export function resetFigurine(s: Storage | null = browserStore()): Figurine {
+  removePref(STORE_KEY, s);
   return defaultFigurine();
 }

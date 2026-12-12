@@ -1,6 +1,8 @@
 // The sidebar's instruments. The rail swaps one panel at a time; each panel
 // names the registry element it renders through, so the console and the rail
 // can never disagree about what "Body" means.
+import { browserStore, readPref, writePref } from "./storage";
+
 export type SidebarPanel = { id: string; label: string; icon: string; element: string };
 
 export const SIDEBAR_PANELS = [
@@ -25,17 +27,16 @@ export function panelsFor(viewer: boolean): readonly (typeof SIDEBAR_PANELS)[num
 }
 
 const STORE_KEY = "bf.panel";
-const store = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
 
 // Panels that were folded into a neighbour keep the user where they were.
 const MOVED: Record<string, SidebarPanelId> = { figurine: "body", forces: "stage" };
 
-export function loadPanel(s: Storage | null = store()): SidebarPanelId {
-  const saved = s?.getItem(STORE_KEY) ?? "";
+export function loadPanel(s: Storage | null = browserStore()): SidebarPanelId {
+  const saved = readPref(STORE_KEY, s) ?? "";
   const id = MOVED[saved] ?? saved;
   return SIDEBAR_PANELS.find((p) => p.id === id)?.id ?? SIDEBAR_PANELS[0].id;
 }
 
-export function savePanel(id: SidebarPanelId, s: Storage | null = store()): void {
-  s?.setItem(STORE_KEY, id);
+export function savePanel(id: SidebarPanelId, s: Storage | null = browserStore()): boolean {
+  return writePref(STORE_KEY, id, s);
 }

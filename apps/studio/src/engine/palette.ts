@@ -1,6 +1,8 @@
 // Stage palette: every colour the stage draws with, kept as CSS hex so the
 // same string feeds <input type="color">, localStorage and three.js. The
 // stage owns the drawing; this module owns the names and their defaults.
+import { browserStore, readPref, writePref } from "./storage";
+
 export type StagePalette = {
   body: string;
   skin: string;
@@ -292,6 +294,8 @@ export function findPreset(p: StagePalette): { preset: PalettePreset; bg: string
 }
 
 const PALETTE_KEY = "bf.stageColors";
+// Versioned saves keep the legacy skin split (below) from re-running forever.
+export const PALETTE_VERSION = 2;
 const HEX = /^#[0-9a-f]{6}$/i;
 
 export function hexToNum(h: string): number {
@@ -315,16 +319,29 @@ export function parsePalette(text: string | null): StagePalette {
   return out;
 }
 
-export function loadPalette(s: Storage | null = typeof localStorage === "undefined" ? null : localStorage): StagePalette {
-  const p = parsePalette(s?.getItem(PALETTE_KEY) ?? null);
-  // Saves from before the skeleton overlay collapsed skin onto the skeleton
-  // colour, which hides the bones inside a mesh body; split them once on load.
-  return p.skin === p.body ? { ...p, skin: DEFAULT_PALETTE.skin } : p;
+export function loadPalette(s: Storage | null = browserStore()): StagePalette {
+  const raw = readPref(PALETTE_KEY, s);
+  const p = parsePalette(raw);
+  // Saves from before the version marker collapsed skin onto the skeleton
+  // colour, which hides the bones inside a mesh body; split them once. A
+  // versioned save keeps a deliberate skin = body choice.
+  return versionOf(raw) < PALETTE_VERSION && p.skin === p.body ? { ...p, skin: DEFAULT_PALETTE.skin } : p;
 }
-export function hasPalette(s: Storage | null = typeof localStorage === "undefined" ? null : localStorage): boolean {
-  return !!s?.getItem(PALETTE_KEY);
+export function hasPalette(s: Storage | null = browserStore()): boolean {
+  return !!readPref(PALETTE_KEY, s);
 }
 
-export function savePalette(p: StagePalette, s: Storage | null = typeof localStorage === "undefined" ? null : localStorage): void {
-  s?.setItem(PALETTE_KEY, JSON.stringify(p));
+// A refused write keeps the previous palette: the caller learns it did not
+// land instead of finding defaults after a reload.
+export function savePalette(p: StagePalette, s: Storage | null = browserStore()): boolean {
+  return writePref(PALETTE_KEY, JSON.stringify({ v: PALETTE_VERSION, ...p }), s);
+}
+
+function versionOf(text: string | null): number {
+  try {
+    const v = (JSON.parse(text ?? "null") as { v?: unknown } | null)?.v;
+    return typeof v === "number" ? v : 0;
+  } catch {
+    return 0;
+  }
 }

@@ -1,3 +1,5 @@
+import { browserStore, readPref, removePref, writePref } from "./storage";
+
 export type SketchKey = { frame: number; pose: number[][] };
 export type Sketch = {
   kind: "breakfloor.sketch";
@@ -51,23 +53,17 @@ export function parseSketch(text: string): { ok: true; sketch: Sketch } | { ok: 
 export const AUTOSAVE_KEY = "breakfloor.sketch.autosave";
 
 // Storage is injectable so the same code runs headless (no localStorage) and in tests.
-export function autosaveSketch(s: Sketch, store: Storage | null = typeof localStorage === "undefined" ? null : localStorage): boolean {
-  if (!store) return false;
-  try {
-    store.setItem(AUTOSAVE_KEY, JSON.stringify(s));
-    return true;
-  } catch {
-    return false;
-  }
+export function autosaveSketch(s: Sketch, store: Storage | null = browserStore()): boolean {
+  return writePref(AUTOSAVE_KEY, JSON.stringify(s), store);
 }
 
-export function restoreSketch(store: Storage | null = typeof localStorage === "undefined" ? null : localStorage): Sketch | null {
-  const text = store?.getItem(AUTOSAVE_KEY);
+export function restoreSketch(store: Storage | null = browserStore()): Sketch | null {
+  const text = readPref(AUTOSAVE_KEY, store);
   if (!text) return null;
   const parsed = parseSketch(text);
   return parsed.ok ? parsed.sketch : null;
 }
 
-export function clearAutosave(store: Storage | null = typeof localStorage === "undefined" ? null : localStorage): void {
-  store?.removeItem(AUTOSAVE_KEY);
+export function clearAutosave(store: Storage | null = browserStore()): boolean {
+  return removePref(AUTOSAVE_KEY, store);
 }

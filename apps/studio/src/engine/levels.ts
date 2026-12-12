@@ -2,6 +2,7 @@
 // hips and shoulders are, and where the COM sits over the support base.
 // Pure numbers; the stage and the panel only draw them.
 import { comOf, support, type Support } from "./balance";
+import { browserStore, readPref, writePref } from "./storage";
 
 export type Tilt = { lean: number; roll: number; pitch: number };
 export type Bubble = { x: number; y: number; state: "level" | "near" | "out"; margin: number };
@@ -86,11 +87,10 @@ export function laserDensity(id: string): LaserDensity {
 }
 
 const LASER_KEY = "bf.laserDensity";
-const store = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
-export function loadLaserDensity(s: Storage | null = store()): LaserDensityId {
-  const raw = s?.getItem(LASER_KEY);
+export function loadLaserDensity(s: Storage | null = browserStore()): LaserDensityId {
+  const raw = readPref(LASER_KEY, s);
   return LASER_DENSITIES.some((d) => d.id === raw) ? (raw as LaserDensityId) : "normal";
 }
-export function saveLaserDensity(id: LaserDensityId, s: Storage | null = store()): void {
-  s?.setItem(LASER_KEY, id);
+export function saveLaserDensity(id: LaserDensityId, s: Storage | null = browserStore()): boolean {
+  return writePref(LASER_KEY, id, s);
 }

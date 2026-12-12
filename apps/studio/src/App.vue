@@ -33,7 +33,7 @@ import { LIMB_KEYS, limbActivation } from "./engine/activation";
 import { editsMatchJoints, clearRecordData, loadEdits, loadHistory, saveClips, saveEdits, saveHistory, type Clip } from "./engine/edits";
 import { authoredRecord, duplicateRecord, isAuthored, loadAuthored, mergeAuthored, mirrorRecord, saveAuthored, type MetaRecord } from "./engine/authored";
 import { addTag, loadTags, normalizeTag, removeTag, saveTags, tagCounts, tagsOf, type TagStore } from "./engine/tags";
-import { buildCombo, duplicatePick, movePick, type ComboPick } from "./engine/combo";
+import { buildCombo, duplicatePick, loadCombo, movePick, saveCombo, type ComboPick } from "./engine/combo";
 import { mirrorPartners, mirrorPose as mirrorPoseRows } from "./engine/mirror";
 import { beatFrames, detectTempo, snapFrame, waveformPeaks } from "./engine/music";
 import { fileMeta, intake, isTextIntake } from "./engine/intake";
@@ -55,6 +55,7 @@ import { jobs } from "./engine/jobStatus";
 import { loadPanel, panelsFor, savePanel, SIDEBAR_PANELS, type SidebarPanelId } from "./engine/panels";
 import { leadRuns, loadLayers, saveLayers, type AnalyticsLayers } from "./engine/analytics";
 import { LASER_DENSITIES, loadLaserDensity, readingOf, saveLaserDensity, type LaserDensityId } from "./engine/levels";
+import { readPref, writePref } from "./engine/storage";
 import { rotationAt } from "./engine/rotation";
 import type { UiElement } from "./engine/uiRegistry";
 import FrameMarkers from "./components/FrameMarkers.vue";
@@ -96,7 +97,7 @@ const tagDraft = ref<string>("");
 const tagInput = ref<HTMLInputElement[] | null>(null);
 const err = ref<string>("");
 const THEME_KEY = "bf.theme";
-const theme = ref<"light" | "dark">(localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light");
+const theme = ref<"light" | "dark">(readPref(THEME_KEY) === "dark" ? "dark" : "light");
 const frame = ref(0);
 const total = ref(0);
 const playing = ref(false);
@@ -165,30 +166,30 @@ const BODY_KEY = "bf.bodyRig";
 // The old setting stored a bare SMPL-X model id; carry it over as its rig id
 // so a saved choice survives the rename.
 const LEGACY: Record<string, BodyRigId> = { neutral: "smplx-neutral", female: "smplx-female", male: "smplx-male" };
-const savedRig = localStorage.getItem(BODY_KEY) ?? LEGACY[localStorage.getItem("bf.bodyModel") ?? ""] ?? null;
+const savedRig = readPref(BODY_KEY) ?? LEGACY[readPref("bf.bodyModel") ?? ""] ?? null;
 const bodyRig = ref<BodyRigId>(BODY_RIGS.some((r) => r.id === savedRig) ? (savedRig as BodyRigId) : "skeleton");
 watch(bodyRig, (id) => {
-  localStorage.setItem(BODY_KEY, id);
+  writePref(BODY_KEY, id);
   stage.setBodyRig(id);
 });
 // Skeleton overlay: on/off and its colour are settings of their own, kept
 // beside the rig choice so any surface can be read against the bones.
 const SKELETON_KEY = "bf.skeletonOn";
-const skeletonOn = ref(localStorage.getItem(SKELETON_KEY) !== "0");
+const skeletonOn = ref(readPref(SKELETON_KEY) !== "0");
 watch(skeletonOn, (on) => {
-  localStorage.setItem(SKELETON_KEY, on ? "1" : "0");
+  writePref(SKELETON_KEY, on ? "1" : "0");
   stage.setSkeleton(on);
 });
 // Skeleton colour: the rig's own colours, or one custom hex kept on this
 // machine. "custom" is the only mode that writes a colour.
 const SKELETON_MODE_KEY = "bf.skeletonMode";
 const SKELETON_COLOR_KEY = "bf.skeletonColor";
-const skeletonMode = ref<"original" | "custom">(localStorage.getItem(SKELETON_MODE_KEY) === "custom" ? "custom" : "original");
-const skeletonColor = ref(localStorage.getItem(SKELETON_COLOR_KEY) ?? "#18a0fb");
+const skeletonMode = ref<"original" | "custom">(readPref(SKELETON_MODE_KEY) === "custom" ? "custom" : "original");
+const skeletonColor = ref(readPref(SKELETON_COLOR_KEY) ?? "#18a0fb");
 const skeletonHex = computed(() => (skeletonMode.value === "custom" ? parseInt(skeletonColor.value.slice(1), 16) : null));
 watch([skeletonMode, skeletonColor], () => {
-  localStorage.setItem(SKELETON_MODE_KEY, skeletonMode.value);
-  localStorage.setItem(SKELETON_COLOR_KEY, skeletonColor.value);
+  writePref(SKELETON_MODE_KEY, skeletonMode.value);
+  writePref(SKELETON_COLOR_KEY, skeletonColor.value);
   stage.setSkeletonColor(skeletonHex.value);
 });
 // The stage canvas is transparent over the page, so the palette solves against
@@ -479,7 +480,7 @@ function regime(r: RecordItem): string {
 function toggleTheme() {
   theme.value = theme.value === "light" ? "dark" : "light";
   document.documentElement.dataset.theme = theme.value;
-  localStorage.setItem(THEME_KEY, theme.value);
+  writePref(THEME_KEY, theme.value);
   // A preset-owned palette re-solves for the new background; hand edits stay.
   const owned = findPreset(palette.value);
   if (owned) palette.value = { ...solvePreset(owned.preset, stageBg.value) };
@@ -596,13 +597,18 @@ function deleteMove(r: RecordItem) {
   evalNote.value = `deleted ${r.id}`;
 }
 // Combo: a queue of record ids joined into one motion, legacy's buildCombo.
-const combo = ref<string[]>([]);
+// The queue is saved on every change so a reload never loses it.
+const combo = ref<string[]>(loadCombo());
 const comboNote = ref("+ Combo on a move appends it to the combo");
 function refreshComboNote() {
   comboNote.value = combo.value.length
     ? `${combo.value.length} move${combo.value.length > 1 ? "s" : ""} · ${combo.value.join(" → ")}`
     : "+ Combo on a move appends it to the combo";
 }
+watch(combo, (ids) => {
+  if (!saveCombo(ids)) comboNote.value = "combo not saved · storage unavailable or full";
+});
+refreshComboNote();
 function addToCombo(r: RecordItem) {
   combo.value = [...combo.value, r.id];
   refreshComboNote();
@@ -1113,16 +1119,16 @@ function toggleDeck() {
   ui.setVisible("stage.deck", on, "floor plates checkbox");
   stage.setDeckVisible(on);
 }
-const shadowOn = ref(localStorage.getItem("bf.shadow") !== "0");
+const shadowOn = ref(readPref("bf.shadow") !== "0");
 function toggleShadow() {
   shadowOn.value = !shadowOn.value;
-  localStorage.setItem("bf.shadow", shadowOn.value ? "1" : "0");
+  writePref("bf.shadow", shadowOn.value ? "1" : "0");
   stage.setShadowVisible(shadowOn.value);
 }
-const tileOn = ref<boolean[]>(Array.from({ length: 9 }, (_, i) => localStorage.getItem(`bf.tile.${i}`) !== "0"));
+const tileOn = ref<boolean[]>(Array.from({ length: 9 }, (_, i) => readPref(`bf.tile.${i}`) !== "0"));
 function toggleTile(t: number) {
   tileOn.value = tileOn.value.map((v, i) => (i === t ? !v : v));
-  localStorage.setItem(`bf.tile.${t}`, tileOn.value[t] ? "1" : "0");
+  writePref(`bf.tile.${t}`, tileOn.value[t] ? "1" : "0");
   stage.setTileVisible(t, tileOn.value[t]);
 }
 function toggleCompass() {
@@ -1183,7 +1189,11 @@ function applyPreset(p: PalettePreset) {
 function resetColors() {
   applyPreset(PALETTE_PRESETS[0]);
 }
-watch(palette, (p) => { savePalette(p); stage.setColors(p); }, { deep: true });
+watch(palette, (p) => {
+  if (!savePalette(p)) evalNote.value = "palette not saved · storage unavailable or full";
+  else if (evalNote.value.startsWith("palette not saved")) evalNote.value = "";
+  stage.setColors(p);
+}, { deep: true });
 function toggleGhost(dir: "prev" | "next") {
   const id = dir === "prev" ? "stage.ghostPrev" : "stage.ghostNext";
   ui.setVisible(id, !ui.visible(id), `ghost ${dir} checkbox`);

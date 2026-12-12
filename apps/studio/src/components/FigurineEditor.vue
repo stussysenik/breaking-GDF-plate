@@ -35,8 +35,7 @@ function toSvg(ev: PointerEvent): { x: number; z: number } | null {
 function commit(next: Figurine, what: string) {
   const r = validate(next);
   if (r.ok) {
-    saveFigurine(next);
-    note.value = `${what} · saved`;
+    note.value = saveFigurine(next) ? `${what} · saved` : `${what} · not saved: storage unavailable or full`;
   } else {
     note.value = `${what} · not saved: ${r.errors[0]}`;
   }

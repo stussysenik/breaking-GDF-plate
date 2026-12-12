@@ -4,6 +4,7 @@
 // headless, like edits.ts, poses.ts and workspace.ts.
 import type { Bundle, RecordItem, Rig } from "../../../../packages/contracts/src/index";
 import { mirrorPose } from "./mirror";
+import { browserStore } from "./storage";
 
 export const AUTHORED_KEY = "breakfloor.authored";
 
@@ -171,9 +172,8 @@ export function parseAuthored(v: unknown): RecordItem[] {
   return v.filter(isAuthoredRecord);
 }
 
-const defaultStore = (): Storage | null => (typeof localStorage === "undefined" ? null : localStorage);
 
-export function loadAuthored(store: Storage | null = defaultStore()): RecordItem[] {
+export function loadAuthored(store: Storage | null = browserStore()): RecordItem[] {
   try {
     const raw = store?.getItem(AUTHORED_KEY);
     return raw ? parseAuthored(JSON.parse(raw)) : [];
@@ -182,7 +182,7 @@ export function loadAuthored(store: Storage | null = defaultStore()): RecordItem
   }
 }
 
-export function saveAuthored(records: RecordItem[], store: Storage | null = defaultStore()): boolean {
+export function saveAuthored(records: RecordItem[], store: Storage | null = browserStore()): boolean {
   if (!store) return false;
   try {
     store.setItem(AUTHORED_KEY, JSON.stringify(records.filter(isAuthored)));
