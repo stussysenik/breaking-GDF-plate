@@ -95,10 +95,15 @@ const tagDraft = ref<string>("");
 // leaves exactly one mounted.
 const tagInput = ref<HTMLInputElement[] | null>(null);
 const err = ref<string>("");
-const theme = ref<"light" | "dark">("light");
+const THEME_KEY = "bf.theme";
+const theme = ref<"light" | "dark">(localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light");
 const frame = ref(0);
 const total = ref(0);
 const playing = ref(false);
+// Playback rate and frame shape are stage settings, not document facts: they
+// change how a take plays and exports, never the record itself.
+const speed = ref(1);
+const aspect = ref<"free" | "16:9" | "9:16">("free");
 const evalState = ref<"idle"|"running"|"done">("idle");
 const evalNote = ref<string>("");
 const importMeta = ref<[string, string][]>([]);
@@ -390,15 +395,25 @@ function setTags(next: TagStore) {
   if (!saveTags(next)) evalNote.value = "tags not saved · storage unavailable or full";
 }
 function startTag(id: string) {
+  if (tagEditId.value && tagDraft.value.trim()) commitTag(tagEditId.value);
   tagEditId.value = id;
   tagDraft.value = "";
   void nextTick(() => tagInput.value?.[0]?.focus());
+}
+function cancelTag() {
+  tagEditId.value = "";
+  tagDraft.value = "";
 }
 function commitTag(id: string) {
   const tag = normalizeTag(tagDraft.value);
   if (tag) setTags(addTag(customTags.value, id, tag));
   tagEditId.value = "";
   tagDraft.value = "";
+}
+function blurTag(id: string) {
+  if (tagEditId.value !== id) return;
+  if (tagDraft.value.trim()) commitTag(id);
+  else cancelTag();
 }
 function dropTag(id: string, tag: string) {
   setTags(removeTag(customTags.value, id, tag));
@@ -464,6 +479,7 @@ function regime(r: RecordItem): string {
 function toggleTheme() {
   theme.value = theme.value === "light" ? "dark" : "light";
   document.documentElement.dataset.theme = theme.value;
+  localStorage.setItem(THEME_KEY, theme.value);
   // A preset-owned palette re-solves for the new background; hand edits stay.
   const owned = findPreset(palette.value);
   if (owned) palette.value = { ...solvePreset(owned.preset, stageBg.value) };
@@ -649,6 +665,11 @@ function step(dir: number) {
   actor.send({ type: "SCRUB", frame: stage.getFrame() });
   actor.send({ type: "SCRUB_END" });
   syncTransport();
+}
+function setSpeed(v: number) { speed.value = v; stage.setSpeed(v); }
+function setAspect(v: "free" | "16:9" | "9:16") {
+  aspect.value = v;
+  stage.setAspect(v === "16:9" ? 16 / 9 : v === "9:16" ? 9 / 16 : null);
 }
 // Legacy snap: only scrubbing lands on the beat grid; key steps stay exact.
 function scrubTo(e: Event) {
@@ -1091,6 +1112,18 @@ function toggleDeck() {
   const on = !ui.visible("stage.deck");
   ui.setVisible("stage.deck", on, "floor plates checkbox");
   stage.setDeckVisible(on);
+}
+const shadowOn = ref(localStorage.getItem("bf.shadow") !== "0");
+function toggleShadow() {
+  shadowOn.value = !shadowOn.value;
+  localStorage.setItem("bf.shadow", shadowOn.value ? "1" : "0");
+  stage.setShadowVisible(shadowOn.value);
+}
+const tileOn = ref<boolean[]>(Array.from({ length: 9 }, (_, i) => localStorage.getItem(`bf.tile.${i}`) !== "0"));
+function toggleTile(t: number) {
+  tileOn.value = tileOn.value.map((v, i) => (i === t ? !v : v));
+  localStorage.setItem(`bf.tile.${t}`, tileOn.value[t] ? "1" : "0");
+  stage.setTileVisible(t, tileOn.value[t]);
 }
 function toggleCompass() {
   ui.setVisible("stage.compass", !ui.visible("stage.compass"), "compass checkbox");
@@ -1665,6 +1698,8 @@ onMounted(async () => {
     stage.setSkeleton(skeletonOn.value);
     stage.setSkeletonColor(skeletonHex.value);
     stage.setDeckVisible(ui.visible("stage.deck"));
+    stage.setShadowVisible(shadowOn.value);
+    tileOn.value.forEach((on, i) => stage.setTileVisible(i, on));
     camAngles.value = stage.cameraAngles();
     window.addEventListener("bf:camera", onCam);
   }
@@ -1917,6 +1952,22 @@ onBeforeUnmount(() => {
             <button v-if="shown('timeline.play')" class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
             <!-- <button v-if="shown('timeline.record')" class="cmd" :aria-pressed="recording" title="Record the region as WebM" @click="recordStage">{{ recording ? 'Stop' : 'Record' }}</button> -->
             <button v-if="shown('timeline.step')" class="cmd" @click="step(1)">▶</button>
+            <label class="muted" title="Playback rate multiplier; the record's fps never changes">Speed
+              <select id="play-speed" name="play-speed" :value="speed" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="setSpeed(Number(($event.target as HTMLSelectElement).value))">
+                <option :value="0.25">0.25×</option>
+                <option :value="0.5">0.5×</option>
+                <option :value="1">1×</option>
+                <option :value="1.5">1.5×</option>
+                <option :value="2">2×</option>
+              </select>
+            </label>
+            <label class="muted" title="Stage frame shape: Free fills the pane; 16:9 or 9:16 letterbox the canvas so a recording exports at that aspect">Aspect
+              <select id="play-aspect" name="play-aspect" :value="aspect" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="setAspect(($event.target as HTMLSelectElement).value as 'free' | '16:9' | '9:16')">
+                <option value="free">Free</option>
+                <option value="16:9">16:9</option>
+                <option value="9:16">9:16</option>
+              </select>
+            </label>
           </template>
           <Timeline v-if="shown('timeline.timeline')" :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
@@ -2153,6 +2204,14 @@ onBeforeUnmount(() => {
             <label class="muted" title="Blue ghost of the next key pose and the peels ahead of the playhead"><input type="checkbox" :checked="shown('stage.ghostNext')" @change="toggleGhost('next')" /> Ghost · end</label>
             <label class="muted" title="Four projections at once; each pane drags, zooms and can be reassigned"><input type="checkbox" :checked="shown('stage.grid')" @change="toggleGrid" /> CCTV grid</label>
             <label class="muted" title="Show the 3x3 force deck under the figure"><input type="checkbox" :checked="shown('stage.deck')" @change="toggleDeck" /> Floor plates</label>
+            <div class="muted" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap" title="Show or hide each floor plate tile">
+              <span>Plates</span>
+              <label v-for="t in 9" :key="`tile-${t - 1}`" style="display:inline-flex;gap:2px;align-items:center">
+                <input type="checkbox" :checked="tileOn[t - 1]" @change="toggleTile(t - 1)" />
+                <span class="tabular">{{ t }}</span>
+              </label>
+            </div>
+            <label class="muted" title="Project the dancing figure onto the floor as a shadow"><input type="checkbox" :checked="shadowOn" @change="toggleShadow" /> Figurine shadow</label>
             <label class="muted" title="Corner compass: world axes as the camera sees them"><input type="checkbox" :checked="shown('stage.compass')" @change="toggleCompass" /> Compass</label>
             <label class="muted" title="Draw the moldable figurine points on the stage; drag a point to mold it (mirror-aware)"><input id="stage-figurine" name="stage-figurine" type="checkbox" :checked="figInStage" @change="toggleFigurineStage" /> Figurine points</label>
             <label class="muted" style="cursor:pointer" title="Load a local source video; it stays on this machine and is never exported">
@@ -2189,7 +2248,7 @@ onBeforeUnmount(() => {
               <div class="muted">{{ g.label }}</div>
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:2px 10px">
                 <label v-for="item in g.items" :key="item.id" class="muted" style="display:flex;gap:6px;align-items:center">
-                  <input type="color" :value="palette[item.id]" :aria-label="item.label" style="width:26px;height:18px;padding:0;border:1px solid var(--line);background:none" @change="setColor(item.id, ($event.target as HTMLInputElement).value)" />
+                  <input type="color" :value="palette[item.id]" :aria-label="item.label" style="width:26px;height:18px;padding:0;border:1px solid var(--line);background:none" @input="setColor(item.id, ($event.target as HTMLInputElement).value)" @change="setColor(item.id, ($event.target as HTMLInputElement).value)" />
                   <span>{{ item.label }}</span>
                   <span class="tabular" style="font-size:10px;opacity:.65">{{ palette[item.id] }}</span>
                 </label>
@@ -2203,7 +2262,7 @@ onBeforeUnmount(() => {
               <input :id="`ana-${a.id}`" type="checkbox" :checked="ana[a.id]" @change="setAna(a.id, ($event.target as HTMLInputElement).checked)" />
               <span style="display:inline-flex;flex:none;border-radius:2px;overflow:hidden">
                 <label v-for="c in a.colors" :key="c" :title="`${PALETTE_LABELS[c] ?? c} · ${palette[c]}`" style="display:inline-flex;position:relative;cursor:pointer">
-                  <input class="chip-color" type="color" :value="palette[c]" :aria-label="PALETTE_LABELS[c] ?? c" @change="setColor(c, ($event.target as HTMLInputElement).value)" />
+                  <input class="chip-color" type="color" :value="palette[c]" :aria-label="PALETTE_LABELS[c] ?? c" @input="setColor(c, ($event.target as HTMLInputElement).value)" @change="setColor(c, ($event.target as HTMLInputElement).value)" />
                   <span :style="{ width: '8px', height: '11px', background: palette[c], pointerEvents: 'none' }" />
                 </label>
               </span>
@@ -2424,7 +2483,7 @@ onBeforeUnmount(() => {
                       </span>
                       <span v-if="restTags(r).length" class="pill tag tag-rest" :title="restTags(r).join(', ')">+{{ restTags(r).length }}</span>
                       <span v-if="!rowTags(r).length" class="tag-empty">no tags</span>
-                      <input v-if="tagEditId === r.id" ref="tagInput" v-model="tagDraft" class="tag-input" aria-label="New tag" placeholder="new tag" @keydown.enter.prevent="commitTag(r.id)" @keydown.esc="tagEditId = ''" @blur="tagEditId === r.id && !tagDraft.trim() && (tagEditId = '')" />
+                      <input v-if="tagEditId === r.id" ref="tagInput" v-model="tagDraft" class="tag-input" aria-label="New tag" placeholder="new tag" @keydown.enter.prevent="commitTag(r.id)" @keydown.esc="cancelTag()" @blur="blurTag(r.id)" />
                       <button v-else class="cmd" @click="startTag(r.id)">+ tag</button>
                     </div>
                   </div>

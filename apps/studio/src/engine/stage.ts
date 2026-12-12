@@ -43,6 +43,13 @@ export type Stage = {
   pause: () => void;
   // One pass from lo to hi, resolving when playback stops; the recorder's clock.
   playOnce: (lo: number, hi: number) => Promise<void>;
+  // Playback rate multiplier on the record's own fps; 1 is real time.
+  setSpeed: (s: number) => void;
+  speed: () => number;
+  // Playback frame shape: null fills the host, a ratio letterboxes the canvas
+  // to that aspect inside it (16/9, 9/16) so the recorded stream exports it.
+  setAspect: (ratio: number | null) => void;
+  aspect: () => number | null;
   canvas: () => HTMLCanvasElement;
   resize: () => void;
   setView: (name: ViewName) => void;
@@ -140,6 +147,10 @@ export type Stage = {
   // Floor plates: the 3x3 deck under the figure, toggled like any stage layer.
   setDeckVisible: (on: boolean) => void;
   deckVisible: () => boolean;
+  setShadowVisible: (on: boolean) => void;
+  shadowVisible: () => boolean;
+  setTileVisible: (t: number, on: boolean) => void;
+  tileVisible: (t: number) => boolean;
   // View compass: the camera's yaw/pitch so a corner rose can follow the view.
   cameraAngles: () => { yaw: number; pitch: number };
   // The selected record's space and the viewport projection switch: "2d" is
@@ -583,18 +594,37 @@ export function buildFigure(
     }
   }
 
-  // Toes: three short digits continuing the heel-toe line over a foot volume.
+  // Feet: the ankle bones above are the rig's own, but on the floor three
+  // hairline digits vanish at stage distance. One skeletal foot per side: a
+  // sole line, the calcaneus mass behind the ankle, a metatarsal fan from the
+  // midfoot to the toe bases and phalanges past the toe joint.
   for (const [hel, toe] of [["l_heel", "l_toe"], ["r_heel", "r_toe"]] as const) {
     const hl = at(hel), t = at(toe);
     if (!hl || !t) continue;
     add(musclesG, boneMesh(hl, t, f(0.013), f(0.008), mat));
-    const d = new THREE.Vector3(t[0] - hl[0], t[1] - hl[1], t[2] - hl[2]);
-    if (d.lengthSq() < 1e-9) continue;
-    d.normalize();
-    const fan = unit(new THREE.Vector3(0, 0, 1).cross(d), new THREE.Vector3(1, 0, 0));
-    for (let i = -1; i <= 1; i++) {
-      const tip = new THREE.Vector3(t[0], t[1], t[2]).addScaledVector(d, f(0.022)).addScaledVector(fan, i * f(0.01));
-      add(limbsG, boneMesh(t, [tip.x, tip.y, tip.z], f(0.004), f(0.0025), bone));
+    const heelV = new THREE.Vector3(hl[0], hl[1], hl[2]);
+    const toeV = new THREE.Vector3(t[0], t[1], t[2]);
+    const axis = toeV.clone().sub(heelV);
+    if (axis.lengthSq() < 1e-9) continue;
+    axis.normalize();
+    const across = unit(new THREE.Vector3(0, 0, 1).cross(axis), side);
+    add(limbsG, boneMesh(hl, t, f(0.008), f(0.0045), bone), `sole:${hel}`);
+    const calc = new THREE.Mesh(sphereGeo(1, 10, 8), bone);
+    calc.position.copy(heelV).addScaledVector(axis, f(0.012));
+    calc.quaternion.setFromUnitVectors(UP3, axis);
+    calc.scale.set(f(0.014), f(0.026), f(0.012));
+    calc.name = `calcaneus:${hel}`;
+    limbsG.add(calc);
+    const mid = heelV.clone().lerp(toeV, 0.4);
+    for (let i = 0; i < 5; i++) {
+      const u = (i - 2) / 2;              // -1..1 across the foot
+      const spread = across.clone().multiplyScalar(u * f(0.013));
+      const base = toeV.clone().addScaledVector(axis, -f(0.014)).add(spread);
+      add(limbsG, boneMesh(
+        [mid.x + spread.x * 0.35, mid.y + spread.y * 0.35, mid.z + spread.z * 0.35],
+        [base.x, base.y, base.z], f(0.0052), f(0.0038), bone), `meta:${hel}:${i}`);
+      const tip = base.clone().addScaledVector(axis, f(0.018) - Math.abs(u) * f(0.003));
+      add(limbsG, boneMesh([base.x, base.y, base.z], [tip.x, tip.y, tip.z], f(0.004), f(0.0028), bone), `phal:${hel}:${i}`);
     }
   }
 
@@ -788,6 +818,7 @@ export function createStage(): Stage {
   // from the per-frame marks and the trails.
   const laserG = new THREE.Group();
   const gimbalG = new THREE.Group();
+  const shadowG = new THREE.Group();
   // SMPL-X body: the human surface over the solver joints. It is posed, never
   // rebuilt, so it lives outside the per-frame figure tree; the primitive
   // figure stays underneath as the pick rig with only its joint knobs drawn.
@@ -807,7 +838,7 @@ export function createStage(): Stage {
   // Basic rig: the same pose as a plain bone-and-point skeleton.
   const rigify = createRigify(C.body, C.skin);
   rigify.group.visible = false;
-  scene.add(deck, marks, ghost, figure, figurineG, anaG, anaM, laserG, gimbalG, bodyG, rigify.group);
+  scene.add(deck, shadowG, marks, ghost, figure, figurineG, anaG, anaM, laserG, gimbalG, bodyG, rigify.group);
   // 2D drawing layer: keypoints, COCO bones, detector box and floor line.
   const flatG = new THREE.Group();
   scene.add(flatG);
@@ -822,12 +853,19 @@ export function createStage(): Stage {
   let gateOk: boolean[] | null = null;
   // The user's floor-plate preference; 2D hides it whatever the preference.
   let deckOn = true;
+  let shadowOn = true;
+  let tileOn = Array(9).fill(true) as boolean[];
+  const tileMeshes: THREE.Mesh[] = [];
   let massFrac: number[] | undefined;
   let frame = 0;
   let playing = false;
   let raf = 0;
   let last = 0;
   let stepAcc = 0;
+  // Playback rate on the record's own clock; 1 is real time.
+  let speed = 1;
+  // Playback frame shape: null fills the host, a ratio letterboxes it.
+  let aspectRatio: number | null = null;
   // A one-shot stop frame for recording; null means the normal loop.
   let stopAt: number | null = null;
   let stopResolve: (() => void) | null = null;
@@ -984,7 +1022,9 @@ export function createStage(): Stage {
 
   function drawDeck() {
     deck.clear();
+    tileMeshes.length = 0;
     const hardware = bundle?.deck_mm ?? 904;
+    const pitch = bundle?.tile_pitch_mm ?? 300;
     // The plate is the neutral stance's orthogonal projection, never a motion
     // extreme; it is redrawn only on load, so motion cannot resize it. The 3x3
     // grid stays the hardware tile layout the force overlay maps onto.
@@ -1001,11 +1041,24 @@ export function createStage(): Stage {
       new THREE.Vector3(cx - half, cy - half, 0),
     ]);
     deck.add(new THREE.Line(borderGeo, new THREE.LineBasicMaterial({ color: C.deckBorder })));
+    for (let t = 0; t < 9; t++) {
+      const [tx, ty] = tileCentre(t, pitch);
+      const tile = new THREE.Mesh(
+        new THREE.PlaneGeometry(pitch - 4, pitch - 4),
+        new THREE.MeshBasicMaterial({ color: C.deckPlate, transparent: true, opacity: 0.18, side: THREE.DoubleSide }),
+      );
+      tile.position.set(tx, ty, -1);
+      tile.visible = tileOn[t] !== false;
+      tile.userData.tile = t;
+      tileMeshes.push(tile);
+      deck.add(tile);
+    }
+    // Keep the full footprint plate as a faint base.
     const plate = new THREE.Mesh(
       new THREE.PlaneGeometry(side, side),
-      new THREE.MeshBasicMaterial({ color: C.deckPlate, transparent: true, opacity: 0.18, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: C.deckPlate, transparent: true, opacity: 0.06, side: THREE.DoubleSide }),
     );
-    plate.position.set(cx, cy, -1);
+    plate.position.set(cx, cy, -2);
     deck.add(plate);
   }
 
@@ -1811,14 +1864,20 @@ export function createStage(): Stage {
   function show() {
     // 2D records draw flat and stop here: no 3D pose math, no deck, no solver.
     if (space === "2d") {
+      clearGroup(shadowG);
       draw2d();
       render();
       return;
     }
     clearGroup(flatG);
     clearGroup(figure);
+    clearGroup(shadowG);
     const pose = working ?? recordPose(frame);
     drawFigure(figure, pose, C.body, 1);
+    if (shadowOn && pose) {
+      const flat = pose.map((p) => [p[0], p[1], 2]);
+      drawFigure(shadowG, flat, 0x000000, 0.16);
+    }
     if (pose && jointNames.length) {
       body.setPose(pose, jointNames);
       // The skeleton overlays every rig, so it is posed whatever the surface.
@@ -1899,7 +1958,7 @@ export function createStage(): Stage {
     const dt = Math.min(250, ts - last);
     last = ts;
     if (dragJ < 0) {
-      stepAcc += (dt * fps) / 1000;
+      stepAcc += (dt * fps * speed) / 1000;
       const step = Math.floor(stepAcc);
       if (step > 0) {
         stepAcc -= step;
@@ -1923,9 +1982,16 @@ export function createStage(): Stage {
   }
   function resize() {
     if (!host) return;
-    const w = Math.max(100, host.clientWidth);
-    const h = Math.max(280, host.clientHeight);
-    renderer.setSize(w, h, false);
+    let w = Math.max(100, host.clientWidth);
+    let h = Math.max(280, host.clientHeight);
+    // A chosen playback shape fits inside the host box; the host centres the
+    // canvas, so the letterbox is layout, and the drawing buffer (what the
+    // recorder captures) is exactly the export aspect.
+    if (aspectRatio) {
+      if (w / h > aspectRatio) w = Math.round(h * aspectRatio);
+      else h = Math.round(w / aspectRatio);
+    }
+    renderer.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     applyFlatCam();
@@ -1942,8 +2008,6 @@ export function createStage(): Stage {
     mount(el) {
       host = el;
       el.innerHTML = "";
-      renderer.domElement.style.width = "100%";
-      renderer.domElement.style.height = "100%";
       renderer.domElement.style.display = "block";
       el.appendChild(renderer.domElement);
       drawDeck();
@@ -2013,6 +2077,10 @@ export function createStage(): Stage {
     },
     canvas: () => renderer.domElement,
     resize,
+    setSpeed: (s) => { speed = s > 0 ? s : 1; },
+    speed: () => speed,
+    setAspect: (ratio) => { aspectRatio = ratio && ratio > 0 ? ratio : null; resize(); },
+    aspect: () => aspectRatio,
     setView: (name) => {
       const p = cameraFor(VIEW_PRESETS[name]);
       camera.position.set(...p.position);
@@ -2411,6 +2479,20 @@ export function createStage(): Stage {
       render();
     },
     deckVisible: () => deck.visible,
+    setShadowVisible: (on) => {
+      shadowOn = on;
+      shadowG.visible = on;
+      show();
+    },
+    shadowVisible: () => shadowG.visible,
+    setTileVisible: (t, on) => {
+      if (t < 0 || t > 8) return;
+      tileOn[t] = on;
+      const m = tileMeshes[t];
+      if (m) m.visible = on;
+      render();
+    },
+    tileVisible: (t) => tileOn[t] !== false,
     cameraAngles: () => ({ yaw: cam.yaw, pitch: cam.pitch }),
     space: () => space,
     flat: () => flatView,

@@ -3093,3 +3093,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Anatomy: 8 rib pairs sloping down to the sternum, skull eye sockets + nasal cavity in near-black, pelvis closed by a pubic ring, `FIG.skull` 0.050 → 0.055.
 - Stage display gains `Body color` on `palette.skin` beside the existing Skeleton color; `bodyOf("skeleton")` returns the neutral SMPL-X template.
 - Evidence: `vue-tsc` clean; figure 47/47; rigify 71/71; live on :5175 page 51 — custom `#e04e0b` paints the bones, mesh `#d9c7b4`; screenshots `docs/mocks/2026-12-12-rigs/anatomy-final.png`, `after-ghosts.png`, `after-smplx-overlay.png`.
+
+## 2026-12-12 — Tag and color state persist
+
+- `apps/studio/src/App.vue`: tag draft commits on blur and before switching rows so typed tags are not lost; empty blur cancels the editor.
+- `apps/studio/src/App.vue`: theme loads/saves via `bf.theme`, so light/dark no longer resets on refresh.
+- `apps/studio/src/App.vue`: every color swatch updates on `@input` as well as `@change`, keeping palette edits live and saved by the existing palette watcher.
+- `apps/studio/src/engine/stage.ts`: a projected figurine floor shadow renders from the current pose and toggles independently of the deck.
+- `apps/studio/src/App.vue` + `apps/studio/src/engine/stage.ts`: each of the 9 floor plates has its own checkbox and persisted visibility.
+- Evidence: `pnpm --filter @breakfloor/studio run typecheck` exit 0 (vue-tsc --noEmit).
