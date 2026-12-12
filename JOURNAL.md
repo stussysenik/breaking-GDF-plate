@@ -3119,3 +3119,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/engine/tags.ts`: `__proto__` is not an id (dropped on parse, own-property read), so a hostile stored value cannot forge tags.
 - `apps/studio/src/engine/combo.ts` + `App.vue`: the combo queue persists under `bf.combo` on every edit and reloads through a junk-tolerant parse.
 - Evidence: all 22 `scripts/*.check.ts` green (storage 9/9, palette 98/98, library 53/53, panels 12/12, combo 17/17), `vue-tsc --noEmit` clean, `vite build` ok.
+
+## 2026-12-12 — Playback stutter: per-frame allocations
+
+- `apps/studio/src/engine/stage.ts` (`poseAt`): one pass over the key set (lo/hi/prev/next) instead of spreading and sorting every frame; playback calls it on every tweened frame.
+- `apps/studio/src/engine/stage.ts` (`boneGeometry`): bone lathes are cached like the unit spheres, so the figure rebuild stops allocating a LatheGeometry per bone per frame; FIFO-bounded, and evicted lathes are disposed only after every group has been rebuilt.
+- `apps/studio/src/engine/stage.ts` (`boneMesh`): scratch vectors replace two Vector3 allocations per bone.
+- Evidence: real Toprock replay (120 frames, figure+shadow) 2.60 → 1.49 ms/frame (-43%), heap 68 → 47 MB; all 22 `scripts/*.check.ts` green, `vue-tsc --noEmit` clean, `vite build` ok.

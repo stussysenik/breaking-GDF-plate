@@ -296,7 +296,23 @@ const baseName = (n: string) => n.replace(/^[lr]_/, "");
 
 // A bone as a knobby shaft: flared epiphyses at both ends, slim diaphysis, so a
 // limb reads as bone rather than a capped cylinder.
+// Bone shapes repeat frame to frame (a rigid segment barely changes length),
+// so the lathe is cached like the unit spheres: disposing it every playback
+// frame was the remaining per-frame allocation. The cache is bounded FIFO; an
+// evicted lathe is retired, not disposed mid-build, because a mesh built last
+// frame may still reference it - show() releases the retired ones once every
+// group has been rebuilt.
+const boneGeoCache = new Map<string, THREE.LatheGeometry>();
+const boneGeoRetired: THREE.LatheGeometry[] = [];
+const BONE_GEO_MAX = 2048;
+function releaseRetiredBones() {
+  for (const g of boneGeoRetired) g.dispose();
+  boneGeoRetired.length = 0;
+}
 function boneGeometry(rA: number, rB: number, len: number): THREE.LatheGeometry {
+  const k = `${rA.toFixed(2)}:${rB.toFixed(2)}:${len.toFixed(1)}`;
+  const hit = boneGeoCache.get(k);
+  if (hit) return hit;
   const cap = Math.max(3, Math.min(rA, rB) * 1.15);
   const pts: THREE.Vector2[] = [];
   const steps = 5;
@@ -311,12 +327,26 @@ function boneGeometry(rA: number, rB: number, len: number): THREE.LatheGeometry 
     const t = (i / steps) * (Math.PI / 2);
     pts.push(new THREE.Vector2(rB * Math.cos(t), len + cap * Math.sin(t)));
   }
-  return new THREE.LatheGeometry(pts, 12);
+  const g = new THREE.LatheGeometry(pts, 12);
+  shared.add(g);
+  if (boneGeoCache.size >= BONE_GEO_MAX) {
+    const oldest = boneGeoCache.keys().next().value!;
+    const dead = boneGeoCache.get(oldest)!;
+    shared.delete(dead);
+    boneGeoCache.delete(oldest);
+    boneGeoRetired.push(dead);
+  }
+  boneGeoCache.set(k, g);
+  return g;
 }
 
+// Scratch vectors: boneMesh runs once per bone per figure per frame, and the
+// two Vector3s it only used to compute a direction were pure GC churn.
+const _boneA = new THREE.Vector3();
+const _boneV = new THREE.Vector3();
 function boneMesh(a: number[], b: number[], rA: number, rB: number, mat: THREE.Material): THREE.Mesh | null {
-  const va = new THREE.Vector3(a[0], a[1], a[2]);
-  const v = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const va = _boneA.set(a[0], a[1], a[2]);
+  const v = _boneV.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
   const len = v.length();
   if (len < 0.001) return null;
   const mesh = new THREE.Mesh(boneGeometry(rA, rB, len), mat);
@@ -1073,15 +1103,22 @@ export function createStage(): Stage {
     const exact = keys.get(i);
     if (exact) return clonePose(exact);
     if (!tween || keys.size < 2) return recordPose(i);
-    const sorted = [...keys.keys()].sort((a, b) => a - b);
-    let lo = -1, hi = -1;
-    for (const k of sorted) { if (k <= i) lo = k; if (k >= i && hi < 0) hi = k; }
-    if (lo < 0 || hi < 0 || lo === hi) return recordPose(i);
+    // One pass, no per-frame sort or spread: playback calls this every frame.
+    // lo/hi bracket i; prev/next are the second neighbours the tangent needs.
+    let lo = -1, hi = -1, prev = -1, next = -1;
+    for (const k of keys.keys()) {
+      if (k <= i) {
+        if (k > lo) { prev = lo; lo = k; }
+        else if (k > prev) prev = k;
+      } else if (hi < 0 || k < hi) {
+        next = hi; hi = k;
+      } else if (next < 0 || k < next) next = k;
+    }
+    if (lo < 0 || hi < 0) return recordPose(i);
     const a = keys.get(lo)!, b = keys.get(hi)!;
-    const at = sorted.indexOf(lo);
-    const prev = at > 0 ? keys.get(sorted[at - 1]) ?? null : null;
-    const next = at + 2 < sorted.length ? keys.get(sorted[at + 2]) ?? null : null;
-    return tweenPose(a, b, prev, next, lo, hi, sorted[at - 1] ?? lo, sorted[at + 2] ?? hi, i, curves);
+    const p = prev >= 0 ? keys.get(prev) ?? null : null;
+    const n = next >= 0 ? keys.get(next) ?? null : null;
+    return tweenPose(a, b, p, n, lo, hi, prev >= 0 ? prev : lo, next >= 0 ? next : hi, i, curves);
   }
   // A 2D record has no 25-joint rig pose to edit: its keypoints are COCO-17
   // pixels, so the working pose stays empty and every joint edit is disabled.
@@ -1935,6 +1972,7 @@ export function createStage(): Stage {
     drawOverlay();
     drawAnaMarks();
     drawGimbal();
+    releaseRetiredBones();
     render();
   }
   function getTotal() { return totalOverride ?? (rec?.keypoints as unknown[] | undefined)?.length ?? rec?.frames ?? 0; }
