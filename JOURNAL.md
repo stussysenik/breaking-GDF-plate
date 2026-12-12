@@ -2998,3 +2998,15 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Evidence: 390×844 emulation measured in-page: no horizontal overflow,
   transport 44×44, sheet 388/776px, landscape stage 72% of viewport, desktop
   1280 unchanged; `vue-tsc --noEmit` exit 0.
+
+## 2026-12-12 — README marks Vue studio active
+
+- `README.md` now states the active workbench is Vue studio (`apps/studio`, `:5173`) and labels `apps/web` (`:8765`) as legacy/reference.
+- Run section now leads with studio startup (`make dev` + `pnpm dev:api` + `pnpm dev:studio`) and keeps legacy `bf serve` / `apps/web` commands.
+- Services table marks `:5173` as active; frontend section explains the 8765/5173 split.
+- Evidence: `README.md` sections "Frontend", "Run it", "Services / ports" updated; no code/runtime change.
+
+## 2026-12-12 — Contacts panel hidden
+
+- `apps/studio/src/App.vue` comments out the Contacts panel in the timeline section.
+- Evidence: `apps/studio/src/App.vue:1841` wrapped in HTML comment.

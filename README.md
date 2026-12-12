@@ -33,27 +33,33 @@ Python deps come from a venv (or the Nix flake: `nix develop` gives
 
 The scripts use whichever `python3` is active (pyenv, venv or system). If the deps live in a separate environment, point `PYTHONPATH_EXTRA` at its `site-packages`.
 
-### Quick start (live workbench)
+### Quick start (Vue studio, active)
+```sh
+make dev         # terminal 1: bf serve on http://127.0.0.1:8765 (core + /solve + /cmu- data)
+pnpm dev:api     # terminal 2: api gateway on http://127.0.0.1:8788
+pnpm dev:studio  # terminal 3: Vue studio on http://localhost:5173
+```
+
+Studio (`:5173`) is the active workbench. It proxies `/api` to `:8788` and `/cmu-` to `:8765`; without backends it still renders from baked files.
+
+### Legacy web workbench (`apps/web`, `:8765`)
 ```sh
 make dev
 # or: ./scripts/dev.sh
 # open http://127.0.0.1:8765/
 ```
 
-`make dev` runs `bf serve`: static `apps/web` + live `/solve`. Use this for real subject/height/floor/speed solves and the Author panel.
+`make dev` runs `bf serve`: static `apps/web` + live `/solve`. Kept as legacy/reference surface.
 
 ### JS/TS apps
 ```sh
 pnpm install
-pnpm dev         # turbo runs every app's dev
-pnpm dev:studio  # Vue studio on http://localhost:5173 (proxies /api to 8788, /cmu- to 8765)
-pnpm dev:api     # api gateway on http://localhost:8788 (bun, proxies to bf on 8765)
+pnpm dev         # turbo runs every app's dev (studio + api-gateway)
+pnpm dev:studio  # Vue studio on http://localhost:5173
+pnpm dev:api     # api gateway on http://localhost:8788
 pnpm typecheck
 pnpm test
 ```
-
-The studio dev server expects `bf serve` (`:8765`) and, for live API,
-the gateway (`:8788`); without them it still renders from baked files.
 
 ### Other commands
 ```sh
@@ -77,7 +83,7 @@ PYTHONPATH=packages/bf/src \
 |---:|---|---|---|
 | `8765` | `bf serve` (ThreadingHTTPServer) | `make dev`, `./scripts/dev.sh`, `bf serve` | Serves `apps/web/` and live solve API |
 | `8788` | api-gateway (Bun + Hono) | `pnpm dev:api` | `/health`, `/api/records/:id/gate1`, proxies `/api/*` to `:8765` |
-| `5173` | studio (Vite) | `pnpm dev:studio` | Vue studio; proxies `/records.json` + `/api` → `:8788`, motion data → `:8765` |
+| `5173` | studio (Vite) | `pnpm dev:studio` | **Active** Vue studio; proxies `/records.json` + `/api` → `:8788`, motion data → `:8765` |
 | `6006` | Storybook | `pnpm --filter @breakfloor/studio storybook` | studio component stories |
 
 ### `bf serve` endpoints
@@ -92,17 +98,15 @@ No other HTTP services are defined by default. `bf studio` is a desktop window, 
 
 ## Frontend
 
-Two web surfaces share one Python core:
+Two web surfaces share one Python core. **Active workbench: Vue studio (`apps/studio`, `:5173`).**
 
-- `apps/web/` is the **vanilla JS + HTML/CSS + vendored Three.js** workbench
-  (`index.html`, `vendor/three.module.js`). No build step, no framework runtime.
-- `apps/studio/` is the **Vue 3 + TypeScript** studio (Vite, Three.js, xstate,
-  Effect, Storybook), talking to the core through the Bun + Hono api gateway in
-  `apps/api-gateway/`.
+- `apps/studio/` — **active** Vue 3 + TypeScript studio (Vite, Three.js, xstate,
+  Effect, Storybook). Dev server proxies `/api` to `:8788` and `/cmu-` to `:8765`.
+- `apps/web/` — legacy vanilla JS + HTML/CSS + vendored Three.js workbench
+  (`index.html`, `vendor/three.module.js`), served by `bf serve` on `:8765`. No build step.
 
-Vue fits the studio because it grows into a real keyframe editor (timeline,
-draggable handles, form validation, stateful panels); the minimal vanilla
-workbench stays dependency-free.
+Vue studio is the surface for ongoing work (keyframe editor, timeline, draggable
+handles, form validation, stateful panels); `apps/web` remains as the legacy/static reference.
 
 ## System diagram
 
