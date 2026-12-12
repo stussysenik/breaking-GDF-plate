@@ -148,6 +148,11 @@ const stage = createStage();
 // A fresh install starts from the floor preset solved for the current theme,
 // so the palette is always preset-owned until the first hand edit.
 const palette = ref<StagePalette>(hasPalette() ? loadPalette() : solvePreset(PALETTE_PRESETS[0], STAGE_BG.light));
+const dotVars = computed(() => ({
+  "--dot-pass": palette.value.dotPass,
+  "--dot-fail": palette.value.dotFail,
+  "--dot-motion": palette.value.dotMotion,
+} as Record<string, string>));
 // Dancer body template: a setting, not a document fact, so it persists on this
 // machine the same way the palette does.
 const BODY_KEY = "bf.bodyRig";
@@ -305,10 +310,14 @@ function counted(values: string[]): { value: string; count: number }[] {
 const dancerOptions = computed(() => counted(danceMetas.value.map((m) => m.dancer)));
 const roundOptions = computed(() => counted(danceMetas.value.map((m) => m.round)));
 const sexOptions = computed(() => counted(danceMetas.value.map((m) => SEX_LABEL[m.sex])));
-const tagOptions = computed(() => tagCounts(customTags.value));
 function rowTags(r: RecordItem): string[] {
   return [...new Set([...(r.tags ?? []), ...tagsOf(customTags.value, r.id)])];
 }
+const tagOptions = computed(() => {
+  const m = new Map<string, number>();
+  for (const r of records.value) for (const t of rowTags(r)) m.set(t, (m.get(t) ?? 0) + 1);
+  return [...m].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+});
 function danceChips(r: RecordItem): string[] {
   const m = danceMetaOf(r);
   return m ? [m.music, m.round, m.dancer, SEX_LABEL[m.sex]] : [];
@@ -1755,7 +1764,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="app">
+  <div class="app" :style="dotVars">
     <header class="top">
       <div class="brand">
         <div class="name">BREAKFLOOR</div>
@@ -2084,7 +2093,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <details style="margin-top:10px">
-            <summary class="muted">Stage colors · per element, saved on this machine</summary>
+            <summary class="muted">Stage and status colors · per element, saved on this machine</summary>
             <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
               <button v-for="p in presetSwatches" :key="p.preset.id" class="cmd" :title="p.preset.hint" :aria-pressed="activePreset === p.preset.id" style="display:flex;align-items:center;gap:6px;padding:4px 8px" @click="applyPreset(p.preset)">
                 <span style="display:inline-flex;border-radius:2px;overflow:hidden" aria-hidden="true">
@@ -2158,57 +2167,122 @@ onBeforeUnmount(() => {
     <main v-if="view === 'library'" class="page">
       <div class="block">
         <div class="block-head">
-          <h2>Library · Moves &amp; Provenance</h2>
-          <div class="filters" role="group" aria-label="Library filters">
-            <select id="lib-family" name="lib-family" aria-label="Source filter" :value="libFamily" @change="setFamily(($event.target as HTMLSelectElement).value)" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
-              <option value="all">All sources · {{ records.length }}</option>
-              <option v-for="f in familyCounts" :key="f.family" :value="f.family">{{ f.family }} · {{ f.count }}</option>
-            </select>
-            <select id="lib-genre" name="lib-genre" aria-label="Genre filter" :value="libGenre" @change="libGenre = ($event.target as HTMLSelectElement).value" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
-              <option value="all">All genres</option>
-              <option v-for="g in visibleGenres" :key="g.code" :value="g.code">{{ g.family }} · {{ g.label }} · {{ g.count }}</option>
-            </select>
-            <select id="lib-setting" name="lib-setting" aria-label="Footage type filter" :value="libSetting" @change="libSetting = ($event.target as HTMLSelectElement).value as 'all' | Setting" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
-              <option value="all">All footage</option>
-              <option v-for="s in settingCounts" :key="s.setting" :value="s.setting">{{ s.label }} · {{ s.count }}</option>
-            </select>
-            <select id="lib-regime" name="lib-regime" aria-label="Regime filter" :value="libFilter" @change="libFilter = ($event.target as HTMLSelectElement).value as 'all' | 'up' | 'down'" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
-              <option value="all">All regimes</option>
-              <option value="up">Upward groove</option>
-              <option value="down">Downward / inverted</option>
-            </select>
-            <span class="muted" style="align-self:center">{{ filtered.length }} of {{ records.length }}</span>
+          <div>
+            <h2>Library</h2>
+            <div class="muted" style="margin-top:4px">Moves, sources, tags, and status. Pick filters, then open a move in Studio.</div>
+          </div>
+          <div style="display:grid;gap:4px;justify-items:end">
+            <span class="muted tabular">{{ filtered.length }} of {{ records.length }} moves</span>
+            <div class="filter-row" aria-label="Status legend">
+              <span class="fact"><span class="dot pass"></span><span class="fact-k">Pass</span></span>
+              <span class="fact"><span class="dot fail"></span><span class="fact-k">Fail</span></span>
+              <span class="fact"><span class="dot motion"></span><span class="fact-k">Motion only</span></span>
+            </div>
           </div>
         </div>
-        <div class="filters" role="group" aria-label="Motion criteria" style="margin:0 0 8px">
-          <select id="lib-dancer" name="lib-dancer" aria-label="Dancer filter" :value="libDancer" @change="libDancer = ($event.target as HTMLSelectElement).value" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
-            <option value="all">All dancers</option>
-            <option v-for="d in dancerOptions" :key="d.value" :value="d.value">{{ d.value }} · {{ d.count }}</option>
-          </select>
-          <select id="lib-round" name="lib-round" aria-label="Round filter" :value="libRound" @change="libRound = ($event.target as HTMLSelectElement).value" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
-            <option value="all">All rounds</option>
-            <option v-for="x in roundOptions" :key="x.value" :value="x.value">{{ x.value }} · {{ x.count }}</option>
-          </select>
-          <select id="lib-sex" name="lib-sex" aria-label="Sex filter" :value="libSex" @change="libSex = ($event.target as HTMLSelectElement).value" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
-            <option value="all">All sexes</option>
-            <option v-for="s in sexOptions" :key="s.value" :value="s.value">{{ s.value }} · {{ s.count }}</option>
-          </select>
-          <select id="lib-tag" name="lib-tag" aria-label="Tag filter" :value="libTag" @change="libTag = ($event.target as HTMLSelectElement).value" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
-            <option value="all">All tags</option>
-            <option v-for="t in tagOptions" :key="t.tag" :value="t.tag">{{ t.tag }} · {{ t.count }}</option>
-          </select>
-          <input id="lib-search" name="lib-search" v-model="libQuery" aria-label="Search the library" placeholder="Search id · name · tag" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px;font:inherit" />
-          <button class="cmd" :aria-pressed="libGroup === 'battle'" @click="libGroup = libGroup === 'battle' ? 'catalog' : 'battle'">Group · {{ libGroup === "battle" ? "battles" : "catalog" }}</button>
+
+        <div class="lib-filters" aria-label="Library filters">
+          <div class="filter-group">
+            <div class="filter-label">Source</div>
+            <div class="filter-row">
+              <label class="filter-control">
+                <span>Source</span>
+                <select id="lib-family" name="lib-family" :value="libFamily" @change="setFamily(($event.target as HTMLSelectElement).value)">
+                  <option value="all">All sources · {{ records.length }}</option>
+                  <option v-for="f in familyCounts" :key="f.family" :value="f.family">{{ f.family }} · {{ f.count }}</option>
+                </select>
+              </label>
+              <label class="filter-control">
+                <span>Genre</span>
+                <select id="lib-genre" name="lib-genre" :value="libGenre" @change="libGenre = ($event.target as HTMLSelectElement).value">
+                  <option value="all">All genres</option>
+                  <option v-for="g in visibleGenres" :key="g.code" :value="g.code">{{ g.family }} · {{ g.label }} · {{ g.count }}</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="filter-group">
+            <div class="filter-label">Motion</div>
+            <div class="filter-row">
+              <label class="filter-control">
+                <span>Regime</span>
+                <select id="lib-regime" name="lib-regime" :value="libFilter" @change="libFilter = ($event.target as HTMLSelectElement).value as 'all' | 'up' | 'down'">
+                  <option value="all">All regimes</option>
+                  <option value="up">Upward groove</option>
+                  <option value="down">Downward / inverted</option>
+                </select>
+              </label>
+              <label class="filter-control">
+                <span>Footage</span>
+                <select id="lib-setting" name="lib-setting" :value="libSetting" @change="libSetting = ($event.target as HTMLSelectElement).value as 'all' | Setting">
+                  <option value="all">All footage</option>
+                  <option v-for="s in settingCounts" :key="s.setting" :value="s.setting">{{ s.label }} · {{ s.count }}</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="filter-group">
+            <div class="filter-label">People &amp; take</div>
+            <div class="filter-row">
+              <label class="filter-control">
+                <span>Dancer</span>
+                <select id="lib-dancer" name="lib-dancer" :value="libDancer" @change="libDancer = ($event.target as HTMLSelectElement).value">
+                  <option value="all">All dancers</option>
+                  <option v-for="d in dancerOptions" :key="d.value" :value="d.value">{{ d.value }} · {{ d.count }}</option>
+                </select>
+              </label>
+              <label class="filter-control">
+                <span>Round</span>
+                <select id="lib-round" name="lib-round" :value="libRound" @change="libRound = ($event.target as HTMLSelectElement).value">
+                  <option value="all">All rounds</option>
+                  <option v-for="x in roundOptions" :key="x.value" :value="x.value">{{ x.value }} · {{ x.count }}</option>
+                </select>
+              </label>
+              <label class="filter-control">
+                <span>Sex</span>
+                <select id="lib-sex" name="lib-sex" :value="libSex" @change="libSex = ($event.target as HTMLSelectElement).value">
+                  <option value="all">All sexes</option>
+                  <option v-for="s in sexOptions" :key="s.value" :value="s.value">{{ s.value }} · {{ s.count }}</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="filter-group">
+            <div class="filter-label">Find</div>
+            <div class="filter-row">
+              <label class="filter-control">
+                <span>Tag</span>
+                <select id="lib-tag" name="lib-tag" :value="libTag" @change="libTag = ($event.target as HTMLSelectElement).value">
+                  <option value="all">All tags</option>
+                  <option v-for="t in tagOptions" :key="t.tag" :value="t.tag">{{ t.tag }} · {{ t.count }}</option>
+                </select>
+              </label>
+              <label class="filter-control filter-wide">
+                <span>Search</span>
+                <input id="lib-search" name="lib-search" v-model="libQuery" placeholder="id, name, or tag" />
+              </label>
+              <label class="filter-control">
+                <span>Group by</span>
+                <button class="cmd" :aria-pressed="libGroup === 'battle'" style="min-height:32px" @click="libGroup = libGroup === 'battle' ? 'catalog' : 'battle'">{{ libGroup === "battle" ? "Battles" : "Catalog" }}</button>
+              </label>
+            </div>
+          </div>
         </div>
-        <div class="filters" style="margin:0 0 8px">
-          <button class="cmd" @click="newMove">New move</button>
+
+        <div class="lib-actions">
+          <span class="lib-action-label">Moves</span>
+          <button class="cmd" @click="newMove">New</button>
           <button class="cmd" @click="duplicateMove">Duplicate</button>
-          <button class="cmd" @click="mirrorMove">Mirror move</button>
+          <button class="cmd" @click="mirrorMove">Mirror</button>
           <span class="muted">authored moves stay on this machine</span>
         </div>
-        <div class="filters" style="margin:0 0 8px">
-          <button class="cmd" @click="buildComboAction">Build combo</button>
-          <button class="cmd" @click="clearCombo">Clear combo</button>
+        <div class="lib-actions">
+          <span class="lib-action-label">Combo</span>
+          <button class="cmd" @click="buildComboAction">Build</button>
+          <button class="cmd" @click="clearCombo">Clear</button>
           <span v-for="(id, i) in combo" :key="i" class="chip" style="display:inline-flex;gap:4px;align-items:center">
             {{ i + 1 }}. {{ id }}
             <button class="cmd" :aria-label="`move ${id} up`" :disabled="i === 0" @click="reorderCombo(i, -1)">↑</button>
@@ -2218,11 +2292,12 @@ onBeforeUnmount(() => {
           </span>
           <span class="muted">{{ comboNote }}</span>
         </div>
-        <div class="filters" style="margin:0 0 8px">
-          <span class="muted">Recipes</span>
+        <div class="lib-actions">
+          <span class="lib-action-label">Recipes</span>
           <button v-for="rec in builtinRecipes" :key="rec.name" class="cmd" :title="rec.notes ?? ''" @click="loadRecipe(rec)">{{ rec.name }}</button>
           <label class="cmd" style="cursor:pointer">Load recipe file<input type="file" accept="application/json,.json" style="display:none" @change="onRecipeFile" /></label>
         </div>
+
         <div v-if="err" class="err">Load error: {{ err }} (run <code>make dev</code> / <code>bf serve</code>)</div>
         <div class="rows">
           <template v-for="grp in grouped" :key="grp.head">
@@ -2232,23 +2307,27 @@ onBeforeUnmount(() => {
             </div>
             <div v-for="r in grp.recs" :key="r.id" class="row">
               <div class="row-main">
-                <span class="dot" :class="statusOf(r).toLowerCase()" role="img" :aria-label="statusOf(r)" :title="statusOf(r)"></span>
+                <span class="dot" :class="statusOf(r).toLowerCase()" role="img" :aria-label="`Status ${statusOf(r)}`" :title="`Status: ${statusOf(r)}`"></span>
                 <span class="rname">{{ r.name || r.id }}</span>
-                <span class="row-meta">
-                  <!-- <span class="pill">{{ settingLabel(r, bundle?.source) }}</span> -->
-                  <span v-for="c in danceChips(r)" :key="c" class="muted">{{ c }}</span>
-                  <span class="muted">{{ regime(r) }}</span>
-                  <span class="muted">{{ provenance(r) }}</span>
-                  <span v-if="spaceOf(r) === '2d'" class="pill">2D · no depth</span>
-                  <span v-if="licences.get(r.id)" class="muted" :title="licences.get(r.id)?.title">{{ licences.get(r.id)?.text }}</span>
-                  <span v-if="isAuthored(r)" class="muted">authored</span>
+                <div class="row-facts">
+                  <span class="fact"><span class="fact-k">Source</span><span class="fact-v">{{ provenance(r) }}</span></span>
+                  <span class="fact"><span class="fact-k">Regime</span><span class="fact-v">{{ regime(r) }}</span></span>
+                  <span class="fact"><span class="fact-k">Footage</span><span class="fact-v">{{ settingLabel(r, bundle?.source) }}</span></span>
+                  <span v-for="c in danceChips(r)" :key="c" class="fact"><span class="fact-k">Detail</span><span class="fact-v">{{ c }}</span></span>
+                  <span v-if="spaceOf(r) === '2d'" class="fact"><span class="fact-k">Space</span><span class="fact-v">2D · no depth</span></span>
+                  <span v-if="licences.get(r.id)" class="fact"><span class="fact-k">Licence</span><span class="fact-v" :title="licences.get(r.id)?.title">{{ licences.get(r.id)?.text }}</span></span>
+                  <span v-if="isAuthored(r)" class="fact"><span class="fact-k">Origin</span><span class="fact-v">authored</span></span>
+                </div>
+                <div class="row-tags" aria-label="Tags">
+                  <span class="fact-k">Tags</span>
                   <span v-for="t in rowTags(r)" :key="t" class="pill tag">
                     {{ t }}
                     <button v-if="tagsOf(customTags, r.id).includes(t)" class="tag-x" :aria-label="`remove tag ${t}`" @click="dropTag(r.id, t)">×</button>
                   </span>
-                  <input v-if="tagEditId === r.id" ref="tagInput" v-model="tagDraft" class="tag-input" aria-label="New tag" placeholder="tag" @keydown.enter.prevent="commitTag(r.id)" @keydown.esc="tagEditId = ''" />
+                  <span v-if="!rowTags(r).length" class="tag-empty">no tags</span>
+                  <input v-if="tagEditId === r.id" ref="tagInput" v-model="tagDraft" class="tag-input" aria-label="New tag" placeholder="new tag" @keydown.enter.prevent="commitTag(r.id)" @keydown.esc="tagEditId = ''" @blur="tagEditId === r.id && !tagDraft.trim() && (tagEditId = '')" />
                   <button v-else class="cmd" @click="startTag(r.id)">+ tag</button>
-                </span>
+                </div>
               </div>
               <div class="row-actions">
                 <button class="cmd" @click="addToCombo(r)">+ Combo</button>
@@ -2258,7 +2337,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </template>
-          <div v-if="!filtered.length" class="muted">no moves</div>
+          <div v-if="!filtered.length" class="muted">no moves match these filters</div>
         </div>
       </div>
     </main>

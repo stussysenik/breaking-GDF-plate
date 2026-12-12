@@ -3026,3 +3026,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/engine/stage.ts`: X-ray body (`setBodyOpacity`, opacity 0.42, `depthWrite: false`) while the skeleton overlay is on, restored to 1 when off; dev-only `window.bfStage` handle for scripted visual QA.
 - `apps/studio/src/engine/rigify.ts`: left/right skeleton tint (0x5b8cff / 0xff8a4c, centre chain plain), skull shrunk to (70, 80, 74) at opacity 0.3, `spine.004` end radius 96 → 48 so the chest cap fits inside the neck-base sphere, and `toe.L/R` start inside the foot (`t0: -0.2`, `r0: 16`, `sz: 0.7`) so the caps overlap.
 - Evidence: typecheck clean; rigify 71/71, palette 92/92, SMPL-X 18/18, Mixamo 46/46; neck checked from 4 yaws at the `spine.004`/`spine.005` joint (no disc); toe connected at 4 yaws; Mixamo Y Bot torso mean luminance 167.0 → 190.5 with X-ray, skeleton tint 336 left / 214 right px.
+
+## 2026-12-12 — Library filters and status dots
+
+- `apps/studio/src/App.vue`: Library filters regrouped into labelled rows (Source, Motion, People & take, Find) with a status legend; each row shows Source / Regime / Footage / Detail facts and a Tags field; tag options count the tags actually present on rows.
+- `apps/studio/src/engine/palette.ts`: three status-dot colours (`dotPass`, `dotFail`, `dotMotion`) added to the palette, every preset, and the Stage colors group.
+- `apps/studio/src/style.css`: filter groups, fact rows, tag fields, and dot colours driven by the palette CSS variables.
+- Evidence: typecheck clean; palette 92/92; dots read `--dot-pass/fail/motion` with fallbacks.
