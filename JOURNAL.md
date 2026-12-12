@@ -3084,3 +3084,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/engine/library.ts`: `titleOf` builds `Ballet Jazz · Track mJB0 · Take ch01 · Dancer d07` from the AIST row, `detailIdOf` keeps the raw name for the muted line under it; non-AIST records keep their own name.
 - `apps/studio/src/App.vue`: the SOURCE / MOTION / RECORD tree collapses to one pill row (family, 2D/3D, sex, regime, licence, authored); Tags and the action row remain, with Studio first and emphasised.
 - Evidence: library 50/50, palette 92/92, mixamo 47/47, `vue-tsc` clean; live on :5175, first rows read `Ballet Jazz · Track mJB0 · Take ch01 · Dancer d07` with `AIST gJB_sBM_cAll_d07_mJB0_ch01` muted beneath; pills `AIST++ / 3D / male / upward groove / non-commercial`; screenshot `docs/mocks/2026-12-12-rigs/library-cards-2.png`.
+
+## 2026-12-12 — Skeleton surface: anatomical skeleton, working colours
+
+- `apps/studio/src/engine/stage.ts`: `buildFigure` takes `boneColor`/`fleshOpacity`; the skeleton layer (spine, ribs, sternum, pelvis, skull, limb/finger/toe bones, knobs) draws with an unlit `boneMat`, muscle and torso volumes keep the body material.
+- The Skeleton surface loads the SMPL-X neutral mesh as its body and keeps the anatomical figure visible (`drawFigure` skips the hide pass when `bodyRig === "skeleton"`); ghosts hide the `muscles` group so peels stop stacking grey ovals.
+- Skeleton colour: `skeletonOverride ?? DEFAULT_BONE` (bright `#18a0fb`) repaints rigify and the anatomical bones, `setSkeletonColor` redraws; rigify's L/R tint drops 0.5 → 0.18 so a custom hex survives instead of washing to grey.
+- Anatomy: 8 rib pairs sloping down to the sternum, skull eye sockets + nasal cavity in near-black, pelvis closed by a pubic ring, `FIG.skull` 0.050 → 0.055.
+- Stage display gains `Body color` on `palette.skin` beside the existing Skeleton color; `bodyOf("skeleton")` returns the neutral SMPL-X template.
+- Evidence: `vue-tsc` clean; figure 47/47; rigify 71/71; live on :5175 page 51 — custom `#e04e0b` paints the bones, mesh `#d9c7b4`; screenshots `docs/mocks/2026-12-12-rigs/anatomy-final.png`, `after-ghosts.png`, `after-smplx-overlay.png`.

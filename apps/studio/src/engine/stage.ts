@@ -189,16 +189,31 @@ function meshMat(color: number, opacity: number): THREE.MeshStandardMaterial {
   }
   return m;
 }
+// Bone material is the drawing's skeleton layer: unlit, so the chosen hex is
+// the colour that paints, and depth-free, so the whole skeleton reads over the
+// body volume — the same overlay rule the rigify layer follows.
+const boneCache = new Map<string, THREE.MeshBasicMaterial>();
+function boneMat(color: number, opacity: number): THREE.MeshBasicMaterial {
+  const k = `${color}:${opacity}`;
+  let m = boneCache.get(k);
+  if (!m) {
+    m = new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthTest: false, depthWrite: false });
+    boneCache.set(k, m);
+    shared.add(m);
+  }
+  return m;
+}
 // Joint knobs need one material per joint (selection recolours a single knob),
 // so they are cached by joint index and reset to the body colour on every
 // rebuild - a material left amber by the last selection must not stick.
-const jointMats: THREE.MeshStandardMaterial[] = [];
-function jointMat(i: number, color: number, opacity: number): THREE.MeshStandardMaterial {
+const jointMats: THREE.MeshBasicMaterial[] = [];
+function jointMat(i: number, color: number, opacity: number): THREE.MeshBasicMaterial {
   let m = jointMats[i];
   if (!m) {
     // Drawn through the SMPL-X body: the knobs are the editing affordances,
-    // so a joint inside the torso must stay visible and grabbable.
-    m = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05, depthTest: false, depthWrite: false });
+    // so a joint inside the torso must stay visible and grabbable. Unlit, so
+    // the skeleton colour is the colour that paints.
+    m = new THREE.MeshBasicMaterial({ depthTest: false, depthWrite: false });
     jointMats[i] = m;
     shared.add(m);
   }
@@ -247,9 +262,12 @@ const UP3 = new THREE.Vector3(0, 1, 0);
 // rig.py's, and these give the drawn body the masses a person has (a skull, a
 // ribcage, iliac wings) instead of reading every joint as one sphere.
 const FIG = {
-  skull: 0.050, vertebra: 0.0115, rib: 0.0026, sternum: 0.0075,
+  skull: 0.055, vertebra: 0.0115, rib: 0.003, sternum: 0.0075,
   iliac: 0.022, sacrum: 0.024, palm: 0.011, finger: 0.0032,
 } as const;
+// The skull's face: eye sockets and the nasal cavity are drawn as near-black
+// voids so the cranium reads as a head instead of a ball, in any bone colour.
+const socketMat = new THREE.MeshBasicMaterial({ color: 0x101012, depthTest: false, depthWrite: false });
 // Shaft radii (proximal, distal) per bone pair, base names without the side.
 const BONE_R: Record<string, [number, number]> = {
   "chest-clavicle": [0.012, 0.008],
@@ -302,11 +320,13 @@ function boneMesh(a: number[], b: number[], rA: number, rB: number, mat: THREE.M
 // doubled), fingers and toes. Render-only; rig proportions stay in rig.py.
 export function buildFigure(
   pose: number[][], skeleton: Bone[], jointNames: string[], bodyScale: number, color: number, opacity = 1, perJoint = false,
+  boneColor = color, fleshOpacity = opacity,
 ): THREE.Group {
   const group = new THREE.Group();
   const H = 1750 * bodyScale;   // stature the fractions are of
   const f = (x: number) => x * H;
-  const mat = meshMat(color, opacity);
+  const mat = meshMat(color, fleshOpacity);   // muscle and torso volumes
+  const bone = boneMat(boneColor, opacity);   // the skeleton itself
   const at = (name: string) => {
     const i = jointNames.indexOf(name);
     return i >= 0 ? pose[i] ?? null : null;
@@ -350,7 +370,7 @@ export function buildFigure(
     for (let i = 0; i < n; i++) {
       const t = (i + 0.5) / n;
       const r = r0 + (r1 - r0) * t;
-      const m = new THREE.Mesh(sphereGeo(1, 10, 8), mat);
+      const m = new THREE.Mesh(sphereGeo(1, 10, 8), bone);
       m.position.copy(a).lerp(b, t);
       m.quaternion.setFromUnitVectors(UP3, dir);
       m.scale.set(r * 1.3, r * 0.62, r * 1.05);
@@ -374,26 +394,29 @@ export function buildFigure(
     const shoulders = span(at("l_shoulder"), at("r_shoulder")) || f(0.259);
     const halfW = shoulders * 0.42;
     const halfD = halfW * 0.62;
-    for (let i = 0; i < 6; i++) {
-      const u = -1 + (i / 5) * 2;                       // -1 bottom, +1 top
-      const h = u * halfH * 0.92;
-      const w = halfW * (1 - 0.22 * u * u) * (1 - 0.14 * Math.max(0, u));
-      const d = halfD * (1 - 0.18 * u * u);
+    for (let i = 0; i < 8; i++) {
+      const u = -1 + (i / 7) * 2;                       // -1 bottom, +1 top
+      const h = u * halfH * 0.94;
+      const w = halfW * (1 - 0.2 * u * u) * (1 - 0.12 * Math.max(0, u));
+      const d = halfD * (1 - 0.16 * u * u);
       for (const s of [-1, 1]) {
         const pts: THREE.Vector3[] = [];
         for (let k = 0; k <= 8; k++) {
           const th = (k / 8) * Math.PI;                 // back -> side -> front
+          // Real ribs slope down toward the sternum; the drop is 0 at the
+          // spine and deepest at the front, so the cage reads anatomical.
+          const drop = halfH * 0.2 * (1 - Math.cos(th)) * 0.5;
           pts.push(c.clone()
-            .addScaledVector(up, h)
+            .addScaledVector(up, h - drop)
             .addScaledVector(side, s * w * Math.sin(th))
             .addScaledVector(back, d * Math.cos(th)));
         }
-        ribG.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, f(FIG.rib), 5, false), mat));
+        ribG.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, f(FIG.rib), 5, false), bone));
       }
     }
     const lo = c.clone().addScaledVector(front, halfD * 0.9).addScaledVector(up, -halfH * 0.7);
     const hi = c.clone().addScaledVector(front, halfD * 0.82).addScaledVector(up, halfH * 0.5);
-    add(ribG, boneMesh([lo.x, lo.y, lo.z], [hi.x, hi.y, hi.z], f(FIG.sternum), f(FIG.sternum) * 0.75, mat), "sternum");
+    add(ribG, boneMesh([lo.x, lo.y, lo.z], [hi.x, hi.y, hi.z], f(FIG.sternum), f(FIG.sternum) * 0.75, bone), "sternum");
   }
 
   // Pelvis: two iliac wings from the sacrum out to the hip joints, plus sacrum.
@@ -403,17 +426,23 @@ export function buildFigure(
       const axis = hip.clone().sub(pelvisV);
       const len = axis.length();
       if (len < 1) continue;
-      const wing = new THREE.Mesh(sphereGeo(1, 14, 10), mat);
+      const wing = new THREE.Mesh(sphereGeo(1, 14, 10), bone);
       wing.position.copy(pelvisV).lerp(hip, 0.45).addScaledVector(up, f(0.018));
       wing.quaternion.setFromUnitVectors(UP3, axis.normalize());
       wing.scale.set(f(FIG.iliac), len * 0.5, f(FIG.iliac) * 0.62);
       pelvisG.add(wing);
     }
-    const sacrum = new THREE.Mesh(sphereGeo(1, 12, 8), mat);
+    const sacrum = new THREE.Mesh(sphereGeo(1, 12, 8), bone);
     sacrum.position.copy(pelvisV);
     sacrum.quaternion.setFromUnitVectors(UP3, up);
     sacrum.scale.set(f(FIG.sacrum) * 0.9, f(FIG.sacrum), f(FIG.sacrum) * 0.7);
     pelvisG.add(sacrum);
+    // The ring: both hip sockets close into a pubic arch below and in front of
+    // the sacrum, so the pelvis reads as a bowl instead of two loose wings.
+    const pubic = pelvisV.clone().addScaledVector(up, -f(0.072)).addScaledVector(front, f(0.05));
+    for (const hip of [hipLv, hipRv]) {
+      add(pelvisG, boneMesh([hip.x, hip.y, hip.z], [pubic.x, pubic.y, pubic.z], f(0.009), f(0.007), bone));
+    }
   }
 
   // Skull: cranium up the neck axis, jaw as the front cue.
@@ -423,17 +452,36 @@ export function buildFigure(
     const hUp = neck ? hv.clone().sub(new THREE.Vector3(...neck)) : up.clone();
     const hq = new THREE.Quaternion().setFromUnitVectors(UP3, unit(hUp, up));
     const r = f(FIG.skull);
-    const cranium = new THREE.Mesh(sphereGeo(1, 18, 14), mat);
+    const cranium = new THREE.Mesh(sphereGeo(1, 18, 14), bone);
     cranium.position.copy(hv).addScaledVector(unit(hUp, up), r * 0.3);
     cranium.quaternion.copy(hq);
     cranium.scale.set(r * 0.94, r * 1.08, r);
     skullG.add(cranium);
-    const jaw = new THREE.Mesh(sphereGeo(1, 12, 8), mat);
+    const jaw = new THREE.Mesh(sphereGeo(1, 12, 8), bone);
     jaw.name = "jaw";
     jaw.position.copy(hv).addScaledVector(unit(hUp, up), -r * 0.55).addScaledVector(front, r * 0.42);
     jaw.quaternion.copy(hq);
     jaw.scale.set(r * 0.66, r * 0.4, r * 0.56);
     skullG.add(jaw);
+    // Eye sockets and the nasal cavity mark the face: near-black voids painted
+    // last, so the skull reads as a head in front of the bone colour.
+    for (const s of [-1, 1]) {
+      const socket = new THREE.Mesh(sphereGeo(1, 10, 8), socketMat);
+      socket.position.copy(hv)
+        .addScaledVector(unit(hUp, up), r * 0.16)
+        .addScaledVector(front, r * 0.9)
+        .addScaledVector(side, s * r * 0.32);
+      socket.quaternion.copy(hq);
+      socket.scale.set(r * 0.2, r * 0.22, r * 0.14);
+      socket.renderOrder = 5;
+      skullG.add(socket);
+    }
+    const nasal = new THREE.Mesh(sphereGeo(1, 8, 6), socketMat);
+    nasal.position.copy(hv).addScaledVector(unit(hUp, up), -r * 0.12).addScaledVector(front, r * 0.95);
+    nasal.quaternion.copy(hq);
+    nasal.scale.set(r * 0.1, r * 0.16, r * 0.1);
+    nasal.renderOrder = 5;
+    skullG.add(nasal);
   }
 
   // Limbs: one bone per edge, doubled where the real limb is two bones.
@@ -449,7 +497,7 @@ export function buildFigure(
     const paired = (baseName(na) === "elbow" && baseName(nb) === "wrist")
       || (baseName(na) === "knee" && baseName(nb) === "ankle");
     if (!paired) {
-      add(limbsG, boneMesh(pa, pb, f(rA), f(rB), mat), `bone:${na}-${nb}`);
+      add(limbsG, boneMesh(pa, pb, f(rA), f(rB), bone), `bone:${na}-${nb}`);
       continue;
     }
     const v = new THREE.Vector3(pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]);
@@ -474,7 +522,7 @@ export function buildFigure(
       add(limbsG, boneMesh(
         [pa[0] + o.x, pa[1] + o.y, pa[2] + o.z],
         [pb[0] + tip.x, pb[1] + tip.y, pb[2] + tip.z],
-        f(rA) * 0.55, f(rB) * 0.55, mat), `bone:${na}-${nb}:${s}`);
+        f(rA) * 0.55, f(rB) * 0.55, bone), `bone:${na}-${nb}:${s}`);
     }
   }
 
@@ -531,7 +579,7 @@ export function buildFigure(
     for (let i = 0; i < 4; i++) {
       const dir = d.clone().addScaledVector(fan, (i - 1.5) * 0.4).normalize();
       const tip = new THREE.Vector3(h[0], h[1], h[2]).addScaledVector(dir, f(0.03));
-      add(limbsG, boneMesh(h, [tip.x, tip.y, tip.z], f(FIG.finger), f(FIG.finger) * 0.6, mat));
+      add(limbsG, boneMesh(h, [tip.x, tip.y, tip.z], f(FIG.finger), f(FIG.finger) * 0.6, bone));
     }
   }
 
@@ -546,7 +594,7 @@ export function buildFigure(
     const fan = unit(new THREE.Vector3(0, 0, 1).cross(d), new THREE.Vector3(1, 0, 0));
     for (let i = -1; i <= 1; i++) {
       const tip = new THREE.Vector3(t[0], t[1], t[2]).addScaledVector(d, f(0.022)).addScaledVector(fan, i * f(0.01));
-      add(limbsG, boneMesh(t, [tip.x, tip.y, tip.z], f(0.004), f(0.0025), mat));
+      add(limbsG, boneMesh(t, [tip.x, tip.y, tip.z], f(0.004), f(0.0025), bone));
     }
   }
 
@@ -558,12 +606,20 @@ export function buildFigure(
     if (!p) continue;
     const joint = new THREE.Mesh(
       sphereGeo((JOINT_R[jointNames[i] ?? ""] ?? 16) * bodyScale, 12, 10),
-      perJoint ? jointMat(i, color, opacity) : meshMat(color, opacity),
+      perJoint ? jointMat(i, boneColor, opacity) : boneMat(boneColor, opacity),
     );
     joint.position.set(p[0], p[1], p[2]);
     joint.userData.j = i;
     jointsG.add(joint);
   }
+  // Bones paint last in the opaque pass, so a body volume can never bury them;
+  // the joint knobs sit above the bones for the same reason.
+  group.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    if (m.material === bone) m.renderOrder = 3;
+    else if (typeof m.userData?.j === "number") m.renderOrder = 4;
+  });
   return group;
 }
 
@@ -853,10 +909,13 @@ export function createStage(): Stage {
   // by how many colours a session tries) rather than risk disposing a
   // material still referenced by the scene.
   // The skeleton's own colour is independent of the palette once overridden:
-  // the control offers the rig's colours (null) or one custom hex.
+  // the control offers the drawing's colours (null) or one custom hex. The
+  // default is a bright cyan, so the bones read over any body in either theme.
+  const DEFAULT_BONE = 0x18a0fb;
   let skeletonOverride: number | null = null;
+  const skeletonTint = () => skeletonOverride ?? DEFAULT_BONE;
   function applySkeletonColor() {
-    rigify.setColor(skeletonOverride ?? C.body);
+    rigify.setColor(skeletonTint());
   }
   function setSkeletonColor(hex: number | null) {
     skeletonOverride = hex;
@@ -896,10 +955,11 @@ export function createStage(): Stage {
     bodyRig = id;
     const src = bodyOf(id);
     bodyG.visible = src !== null;
-    // The skeleton layer overlays every rig; the mannequin is only the rigify rig.
-    rigify.group.visible = skeletonOn || id === "rigify";
+    // The skeleton layer overlays every rig except the Skeleton surface, where
+    // the anatomical figure is already the skeleton; the mannequin is rigify only.
+    rigify.group.visible = (skeletonOn || id === "rigify") && id !== "skeleton";
     rigify.setMuscles(id === "rigify");
-    rigify.setSkeleton(skeletonOn);
+    rigify.setSkeleton(skeletonOn && id !== "skeleton");
     rigify.setActivation(activation);
     const key = src ? `${src.kind}:${src.model}` : "";
     if (src && key !== bodyKey) {
@@ -910,15 +970,15 @@ export function createStage(): Stage {
       body = src.kind === "mixamo" ? createMixamo(C.skin, 1, src.model) : createSmplx(C.skin, 1, src.model);
       bodyG.add(body.mesh);
     }
-    setBodyOpacity(skeletonOn && src !== null ? XRAY : 1);
+    setBodyOpacity(id === "skeleton" ? 1 : skeletonOn && src !== null ? XRAY : 1);
     show();
   }
 
   function setSkeleton(on: boolean) {
     skeletonOn = on;
-    rigify.setSkeleton(on);
-    rigify.group.visible = on || bodyRig === "rigify";
-    setBodyOpacity(on && bodyG.visible ? XRAY : 1);
+    rigify.setSkeleton(on && bodyRig !== "skeleton");
+    rigify.group.visible = (on || bodyRig === "rigify") && bodyRig !== "skeleton";
+    setBodyOpacity(bodyRig === "skeleton" ? 1 : on && bodyG.visible ? XRAY : 1);
     show();
   }
 
@@ -1019,14 +1079,25 @@ export function createStage(): Stage {
 
   function drawFigure(target: THREE.Group, pose: number[][] | null, color: number, opacity = 1) {
     if (!pose) return;
-    const g = buildFigure(pose, skeleton, jointNames, bodyScale, color, opacity, target === figure);
+    // The Skeleton surface is the anatomical skeleton over the neutral human
+    // mesh: the mesh is the body, so the drawn flesh volumes stay hidden.
+    const anatomical = target === figure && bodyRig === "skeleton";
+    const g = anatomical
+      ? buildFigure(pose, skeleton, jointNames, bodyScale, C.body, 1, true, skeletonTint())
+      : buildFigure(pose, skeleton, jointNames, bodyScale, color, opacity, target === figure, color, opacity);
     // The main figure is the pick rig under every other surface: keep only the
     // joint knobs, which carry userData.j, so the chosen rig is the visible
     // body while every joint stays grabbable.
-    if (target === figure) g.traverse((o) => {
+    if (target === figure && !anatomical) g.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh && typeof m.userData?.j !== "number") m.visible = false;
     });
+    // A ghost is a bone drawing, not a body: translucent flesh volumes stack
+    // into the grey cloud that hides the pose once several peels share a stage.
+    if (target === ghost || anatomical) {
+      const flesh = g.getObjectByName("muscles");
+      if (flesh) flesh.visible = false;
+    }
     target.add(g);
   }
 
@@ -1761,7 +1832,7 @@ export function createStage(): Stage {
       if (typeof m.userData?.j !== "number") return;
       const selected = selection.targets.includes(m.userData.j);
       m.visible = bodyRig === "points" || selected;
-      if (selected && m.material instanceof THREE.MeshStandardMaterial) m.material.color.setHex(C.select);
+      if (selected && m.material instanceof THREE.MeshBasicMaterial) m.material.color.setHex(C.select);
     });
     // Ghosts are the neighbouring keyframes, not a motion trail: two faint
     // copies show where the pose comes from and goes to, and nothing when no

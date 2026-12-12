@@ -197,14 +197,15 @@ export function createRigify(color: number, skin: number): RigifyRig {
   // Skeleton layer: bone lines, joint points, skull. Depth-free and drawn last:
   // the overlay must read over a mesh body too, where the bones sit inside it.
   // Left and right are tinted apart so a tangled freeze still says which limb
-  // is which; the centre chain keeps the plain skeleton colour.
+  // is which; the tint is light so a custom skeleton colour stays itself.
   const LEFT = new THREE.Color(0x5b8cff);
   const RIGHT = new THREE.Color(0xff8a4c);
+  const SKEL_TINT = 0.18;
   const sideOf = (name: string) => (name.endsWith(".L") ? "L" : name.endsWith(".R") ? "R" : "C");
   const tint = (hex: number, side: string) => {
     const c = new THREE.Color(hex);
-    if (side === "L") c.lerp(LEFT, 0.5);
-    else if (side === "R") c.lerp(RIGHT, 0.5);
+    if (side === "L") c.lerp(LEFT, SKEL_TINT);
+    else if (side === "R") c.lerp(RIGHT, SKEL_TINT);
     return c;
   };
   const lineGeo = new THREE.BufferGeometry();

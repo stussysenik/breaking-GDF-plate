@@ -179,7 +179,7 @@ watch(skeletonOn, (on) => {
 const SKELETON_MODE_KEY = "bf.skeletonMode";
 const SKELETON_COLOR_KEY = "bf.skeletonColor";
 const skeletonMode = ref<"original" | "custom">(localStorage.getItem(SKELETON_MODE_KEY) === "custom" ? "custom" : "original");
-const skeletonColor = ref(localStorage.getItem(SKELETON_COLOR_KEY) ?? "#2B1A12");
+const skeletonColor = ref(localStorage.getItem(SKELETON_COLOR_KEY) ?? "#18a0fb");
 const skeletonHex = computed(() => (skeletonMode.value === "custom" ? parseInt(skeletonColor.value.slice(1), 16) : null));
 watch([skeletonMode, skeletonColor], () => {
   localStorage.setItem(SKELETON_MODE_KEY, skeletonMode.value);
@@ -2140,12 +2140,13 @@ onBeforeUnmount(() => {
                 <option v-for="m in BODY_RIGS" :key="m.id" :value="m.id">{{ m.label }}</option>
               </select>
             </label>
-            <label class="muted" title="Bone-and-joint overlay drawn in front of every body rig; independent of the surface"><input type="checkbox" :checked="skeletonOn" @change="skeletonOn = ($event.target as HTMLInputElement).checked" /> Skeleton</label>
-            <label class="muted" title="Skeleton colour: the rig's own colours, or one custom colour"><select id="skeleton-mode" name="skeleton-mode" :value="skeletonMode" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="skeletonMode = ($event.target as HTMLSelectElement).value as 'original' | 'custom'">
+            <label class="muted" title="Skeleton overlay on the other body rigs: bones in front of the mesh"><input type="checkbox" :checked="skeletonOn" @change="skeletonOn = ($event.target as HTMLInputElement).checked" /> Skeleton</label>
+            <label class="muted" title="Skeleton colour: the drawing's own colour, or one custom colour"><select id="skeleton-mode" name="skeleton-mode" :value="skeletonMode" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="skeletonMode = ($event.target as HTMLSelectElement).value as 'original' | 'custom'">
               <option value="original">Rig colors</option>
               <option value="custom">Custom color</option>
             </select></label>
-            <label v-if="skeletonMode === 'custom'" class="muted" title="Custom skeleton colour, saved on this machine"><input type="color" :value="skeletonColor" style="width:26px;height:18px;padding:0;border:1px solid var(--line);background:none" @change="skeletonColor = ($event.target as HTMLInputElement).value" /> Skeleton color</label>
+            <label v-if="skeletonMode === 'custom'" class="muted" title="Custom skeleton colour, saved on this machine"><input type="color" :value="skeletonColor" style="width:26px;height:18px;padding:0;border:1px solid var(--line);background:none" @input="skeletonColor = ($event.target as HTMLInputElement).value" @change="skeletonColor = ($event.target as HTMLInputElement).value" /> Skeleton color</label>
+            <label class="muted" title="Body surface colour of the human mesh, saved on this machine"><input type="color" :value="palette.skin" style="width:26px;height:18px;padding:0;border:1px solid var(--line);background:none" @input="setColor('skin', ($event.target as HTMLInputElement).value)" @change="setColor('skin', ($event.target as HTMLInputElement).value)" /> Body color</label>
             <span v-if="bodyRig === 'rigify' && activationText" class="muted" style="flex-basis:100%" title="Each loaded plate tile is attributed to the nearest contacting limb and normalised into a share: a proximity heuristic, not a measured per-muscle force">Muscle activation · {{ activationText }} · attributed by tile proximity, not measured per muscle</span>
             <label class="muted" title="Dots of the interpolated path between neighbouring keys; a drag snaps onto them (t)"><input type="checkbox" :checked="trail" @change="toggleTrail" /> Trail dots</label>
             <label class="muted" title="Blue ghost of the previous key pose and the peels behind the playhead"><input type="checkbox" :checked="shown('stage.ghostPrev')" @change="toggleGhost('prev')" /> Ghost · start</label>

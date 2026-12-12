@@ -15,13 +15,16 @@ export const BODY_RIGS: { id: BodyRigId; label: string }[] = [
   ...MIXAMO_MODELS.map((m) => ({ id: `mixamo-${m.id}` as BodyRigId, label: `Mixamo ${m.label}` })),
 ];
 
-// The skinned body behind a rig id, or null when the rig draws no mesh.
+// The skinned body behind a rig id, or null when the rig draws no mesh. The
+// Skeleton surface uses the neutral human template as the body its bones sit
+// in, so the rig reads as a person, not a set of loose volumes.
 export type BodySource =
   | { kind: "smplx"; model: BodyModelId }
   | { kind: "mixamo"; model: MixamoModelId }
   | null;
 
 export const bodyOf = (id: BodyRigId): BodySource => {
+  if (id === "skeleton") return { kind: "smplx", model: "neutral" };
   if (id.startsWith("smplx-")) return { kind: "smplx", model: id.slice(6) as BodyModelId };
   if (id.startsWith("mixamo-")) return { kind: "mixamo", model: id.slice(7) as MixamoModelId };
   return null;
