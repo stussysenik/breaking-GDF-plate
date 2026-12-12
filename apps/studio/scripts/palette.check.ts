@@ -6,7 +6,7 @@
 // five flow colours fall to 0.017 OKLab under deuteranopia on white, so a
 // universal gate would be one no palette can pass. Separation under CVD is a
 // per-preset design property (a lightness ladder), not a machine invariant.
-import { DEFAULT_PALETTE, PALETTE_PRESETS, STAGE_BG, contrast, contrastFloor, findPreset, solvePreset, type StagePalette } from "../src/engine/palette";
+import { DEFAULT_PALETTE, PALETTE_PRESETS, STAGE_BG, contrast, contrastFloor, findPreset, loadPalette, solvePreset, type StagePalette } from "../src/engine/palette";
 
 let checks = 0;
 function check(name: string, ok: boolean) {
@@ -55,6 +55,13 @@ const groups: [string, (keyof StagePalette)[], number][] = [
   ["level states", ["levelOk", "levelNear", "levelOut"], 0.04],
   ["pose overlays", ["ghost", "refGhost", "orig", "trail"], 0.02],
 ];
+
+// A storage stub that holds one serialized palette.
+function stored(p: Partial<StagePalette>) {
+  return { getItem: () => JSON.stringify({ ...DEFAULT_PALETTE, ...p }) } as unknown as Storage;
+}
+check("a saved palette split from the old default keeps skin distinct", loadPalette(stored({ skin: DEFAULT_PALETTE.body })).skin === DEFAULT_PALETTE.skin);
+check("a saved palette with its own skin keeps it", loadPalette(stored({ skin: "#123456" })).skin === "#123456");
 
 check("preset ids unique", new Set(PALETTE_PRESETS.map((p) => p.id)).size === PALETTE_PRESETS.length);
 check("presets are named and hinted", PALETTE_PRESETS.every((p) => p.name.length > 0 && p.hint.length > 0));

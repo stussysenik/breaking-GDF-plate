@@ -36,7 +36,9 @@ export type StagePalette = {
 
 export const DEFAULT_PALETTE: StagePalette = {
   body: "#1b1c1e",
-  skin: "#1b1c1e",
+  // The surface tone every other preset uses; the skeleton is the dark mark
+  // over it, so the two defaults must not collapse to the same near-black.
+  skin: "#D9C7B4",
   select: "#f1c21b",
   ghost: "#0f62fe",
   refGhost: "#d97706",
@@ -300,7 +302,10 @@ export function parsePalette(text: string | null): StagePalette {
 }
 
 export function loadPalette(s: Storage | null = typeof localStorage === "undefined" ? null : localStorage): StagePalette {
-  return parsePalette(s?.getItem(PALETTE_KEY) ?? null);
+  const p = parsePalette(s?.getItem(PALETTE_KEY) ?? null);
+  // Saves from before the skeleton overlay collapsed skin onto the skeleton
+  // colour, which hides the bones inside a mesh body; split them once on load.
+  return p.skin === p.body ? { ...p, skin: DEFAULT_PALETTE.skin } : p;
 }
 export function hasPalette(s: Storage | null = typeof localStorage === "undefined" ? null : localStorage): boolean {
   return !!s?.getItem(PALETTE_KEY);

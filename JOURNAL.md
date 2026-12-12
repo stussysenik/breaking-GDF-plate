@@ -3010,3 +3010,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 
 - `apps/studio/src/App.vue` comments out the Contacts panel in the timeline section.
 - Evidence: `apps/studio/src/App.vue:1841` wrapped in HTML comment.
+
+## 2026-12-12 — Skeleton overlay decoupled from body rig
+
+- `apps/studio/src/engine/rigify.ts`: `setSkeleton(on)` is now separate from `setMuscles(on)`; the skeleton draws depth-free at renderOrder 2 so the bones read over a mesh body, not only inside the mannequin.
+- `apps/studio/src/engine/stage.ts`: `skeletonOn` state + `setSkeleton`; the skeleton overlays every rig and is posed whatever the surface.
+- `apps/studio/src/App.vue`: Skeleton checkbox + Skeleton colour input in the Stage display row, persisted at `bf.skeletonOn`.
+- `apps/studio/src/engine/palette.ts`: the skin default no longer collapses onto the skeleton colour (`#D9C7B4`); an old save with skin === body is split once on load.
+- Evidence: typecheck clean; rigify 71/71, palette 92/92, SMPL-X 18/18, Mixamo 46/46; per-rig shots in `docs/mocks/2026-12-12-rigs/` measured in the canvas crop: skeleton pixels 0 → 118 (SMPL-X), 0 → 113 (Rigify mannequin), 152 (Mixamo); colour change 77 green pixels, 0 of the replaced pink.

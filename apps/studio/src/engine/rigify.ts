@@ -128,6 +128,7 @@ export type RigifyRig = {
   setColor(color: number): void;
   setSkin(color: number): void;
   setMuscles(on: boolean): void;
+  setSkeleton(on: boolean): void;
   muscles(): boolean;
   setActivation(a: Activation | null): void;
   posed(name: string): { head: THREE.Vector3; tail: THREE.Vector3 } | null;
@@ -189,13 +190,14 @@ export function createRigify(color: number, skin: number): RigifyRig {
   muscleG.visible = false;
   group.add(skelG, muscleG);
 
-  // Skeleton layer: bone lines, joint points, skull.
+  // Skeleton layer: bone lines, joint points, skull. Depth-free and drawn last:
+  // the overlay must read over a mesh body too, where the bones sit inside it.
   const lineGeo = new THREE.BufferGeometry();
   const positions = new Float32Array(KEEP.length * 6);
   lineGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  const lineMat = new THREE.LineBasicMaterial({ color });
+  const lineMat = new THREE.LineBasicMaterial({ color, transparent: true, depthTest: false, depthWrite: false });
   skelG.add(new THREE.LineSegments(lineGeo, lineMat));
-  const boneMat = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05 });
+  const boneMat = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05, transparent: true, depthTest: false, depthWrite: false });
   const skull = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), boneMat);
   skull.scale.set(84, 96, 88);
   skelG.add(skull);
@@ -205,6 +207,7 @@ export function createRigify(color: number, skin: number): RigifyRig {
     skelG.add(dot);
     return dot;
   });
+  skelG.traverse((o) => { o.renderOrder = 2; });
 
   // Mannequin layer: one skin material, many primitives, transforms updated in
   // place per pose so playback never rebuilds geometry.
@@ -324,7 +327,9 @@ export function createRigify(color: number, skin: number): RigifyRig {
     setSkin: (hex: number) => skinMat.color.setHex(hex),
     setMuscles: (on: boolean) => {
       muscleG.visible = on;
-      skelG.visible = !on;
+    },
+    setSkeleton: (on: boolean) => {
+      skelG.visible = on;
     },
     muscles: () => muscleG.visible,
     // Shares arrive already normalised per limb; null is rest. The next pose

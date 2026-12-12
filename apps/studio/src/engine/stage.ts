@@ -59,6 +59,7 @@ export type Stage = {
   // Dancer surface: joint points, the anatomical skeleton, the basic rigify
   // rig, or one of the SMPL-X templates.
   setBodyRig: (id: BodyRigId) => void;
+  setSkeleton: (on: boolean) => void;
   bodyRig: () => BodyRigId;
   // Muscle volumes from the plate's attributed limb shares; null is rest.
   setActivation: (a: Activation | null) => void;
@@ -737,6 +738,9 @@ export function createStage(): Stage {
   // (x, z, -y), so its inverse is +90deg about X: (x, y, z) -> (x, -z, y).
   bodyG.rotation.x = Math.PI / 2;
   let bodyRig: BodyRigId = "skeleton";
+  // The skeleton overlay is independent of the rig choice: it can be read over
+  // any body surface, and toggled off when the surface alone is the question.
+  let skeletonOn = true;
   // The mounted body is keyed "<kind>:<model>"; the default is the neutral
   // SMPL-X template, hidden until its rig id is chosen.
   let bodyKey = "smplx:neutral";
@@ -869,8 +873,10 @@ export function createStage(): Stage {
     bodyRig = id;
     const src = bodyOf(id);
     bodyG.visible = src !== null;
-    rigify.group.visible = id === "skeleton" || id === "rigify";
+    // The skeleton layer overlays every rig; the mannequin is only the rigify rig.
+    rigify.group.visible = skeletonOn || id === "rigify";
     rigify.setMuscles(id === "rigify");
+    rigify.setSkeleton(skeletonOn);
     rigify.setActivation(activation);
     const key = src ? `${src.kind}:${src.model}` : "";
     if (src && key !== bodyKey) {
@@ -881,6 +887,13 @@ export function createStage(): Stage {
       body = src.kind === "mixamo" ? createMixamo(C.skin, 1, src.model) : createSmplx(C.skin, 1, src.model);
       bodyG.add(body.mesh);
     }
+    show();
+  }
+
+  function setSkeleton(on: boolean) {
+    skeletonOn = on;
+    rigify.setSkeleton(on);
+    rigify.group.visible = on || bodyRig === "rigify";
     show();
   }
 
@@ -1712,7 +1725,8 @@ export function createStage(): Stage {
     drawFigure(figure, pose, C.body, 1);
     if (pose && jointNames.length) {
       body.setPose(pose, jointNames);
-      if (bodyRig === "skeleton" || bodyRig === "rigify") rigify.setPose(pose, jointNames);
+      // The skeleton overlays every rig, so it is posed whatever the surface.
+      rigify.setPose(pose, jointNames);
     }
     // The knobs are the Points rig itself, and the pick targets under every
     // other surface: they stay in the scene (the raycaster ignores visibility)
@@ -1935,6 +1949,7 @@ export function createStage(): Stage {
     setColors: setPalette,
     colors: () => ({ ...palette }),
     setBodyRig,
+    setSkeleton,
     bodyRig: () => bodyRig,
     setActivation,
     getFrame: () => frame,

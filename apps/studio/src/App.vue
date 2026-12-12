@@ -160,6 +160,14 @@ watch(bodyRig, (id) => {
   localStorage.setItem(BODY_KEY, id);
   stage.setBodyRig(id);
 });
+// Skeleton overlay: on/off and its colour are settings of their own, kept
+// beside the rig choice so any surface can be read against the bones.
+const SKELETON_KEY = "bf.skeletonOn";
+const skeletonOn = ref(localStorage.getItem(SKELETON_KEY) !== "0");
+watch(skeletonOn, (on) => {
+  localStorage.setItem(SKELETON_KEY, on ? "1" : "0");
+  stage.setSkeleton(on);
+});
 // The stage canvas is transparent over the page, so the palette solves against
 // the page background: white in light, black in dark.
 const stageBg = computed(() => STAGE_BG[theme.value]);
@@ -1570,6 +1578,7 @@ onMounted(async () => {
     stage.setLaserDensity(laserId.value);
     stage.setColors(palette.value);
     stage.setBodyRig(bodyRig.value);
+    stage.setSkeleton(skeletonOn.value);
     stage.setDeckVisible(ui.visible("stage.deck"));
     camAngles.value = stage.cameraAngles();
     window.addEventListener("bf:camera", onCam);
@@ -2046,6 +2055,8 @@ onBeforeUnmount(() => {
                 <option v-for="m in BODY_RIGS" :key="m.id" :value="m.id">{{ m.label }}</option>
               </select>
             </label>
+            <label class="muted" title="Bone-and-joint overlay drawn in front of every body rig; independent of the surface"><input type="checkbox" :checked="skeletonOn" @change="skeletonOn = ($event.target as HTMLInputElement).checked" /> Skeleton</label>
+            <label class="muted" title="Skeleton colour · the same value as Stage colors → Figure → Body"><input type="color" :value="palette.body" style="width:26px;height:18px;padding:0;border:1px solid var(--line);background:none" @change="setColor('body', ($event.target as HTMLInputElement).value)" /> Skeleton color</label>
             <span v-if="bodyRig === 'rigify' && activationText" class="muted" style="flex-basis:100%" title="Each loaded plate tile is attributed to the nearest contacting limb and normalised into a share: a proximity heuristic, not a measured per-muscle force">Muscle activation · {{ activationText }} · attributed by tile proximity, not measured per muscle</span>
             <label class="muted" title="Dots of the interpolated path between neighbouring keys; a drag snaps onto them (t)"><input type="checkbox" :checked="trail" @change="toggleTrail" /> Trail dots</label>
             <label class="muted" title="Blue ghost of the previous key pose and the peels behind the playhead"><input type="checkbox" :checked="shown('stage.ghostPrev')" @change="toggleGhost('prev')" /> Ghost · start</label>
