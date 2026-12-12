@@ -86,6 +86,16 @@ check("tags absent storage", loadTags(null) && saveTags(tags, null) === false);
 storage.setItem("breakfloor.tags", "{not json");
 check("tags corrupt storage", Object.keys(loadTags(storage)).length === 0);
 
+// Fault tolerance: blocked reads and a full quota are ordinary browser
+// states, and the prototype id must never turn into phantom tags.
+const broken = {
+  getItem: () => { throw new Error("blocked"); },
+  setItem: () => { throw new Error("quota"); },
+} as unknown as Storage;
+check("tags survive blocked reads", Object.keys(loadTags(broken)).length === 0);
+check("tags report a refused save", saveTags(tags, broken) === false);
+check("tags ignore the prototype id", Object.keys(parseTags(JSON.parse('{"__proto__":["x"],"a":["y"]}'))).join(",") === "a" && tagsOf(parseTags(JSON.parse('{"__proto__":["x"]}')), "__proto__").length === 0);
+
 // Regime: the tags decide, the pose can veto, and an unmarked never-inverting
 // move reads upright instead of the old everything-is-down default.
 check("upright tag", regimeOf({ tags: ["upright"] }) === "up");

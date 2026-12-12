@@ -32,6 +32,15 @@ check("a folded panel keeps the user nearby", loadPanel(s) === "stage");
 s.setItem("bf.panel", "nope");
 check("unknown saved value falls back", loadPanel(s) === SIDEBAR_PANELS[0].id);
 
+// Fault tolerance: blocked storage reads as "nothing saved", and a refused
+// write reports itself instead of throwing.
+const blocked = {
+  getItem: () => { throw new Error("blocked"); },
+  setItem: () => { throw new Error("quota"); },
+} as unknown as Storage;
+check("blocked storage falls back", loadPanel(blocked) === SIDEBAR_PANELS[0].id);
+check("a refused panel save reports false", savePanel("stage", blocked) === false);
+
 // The rail is temporarily stage-only (other panels commented out in
 // panels.ts), so the viewer contract is derived: every enabled read panel is
 // kept, and authoring/rehearsal panels never are.

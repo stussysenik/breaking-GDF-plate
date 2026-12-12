@@ -2,7 +2,7 @@
 // the joined build rebasing keys by cumulative frames.
 // Run: bun apps/studio/scripts/combo.check.ts
 import type { RecordItem } from "../../../packages/contracts/src/index";
-import { buildCombo, duplicatePick, movePick, type ComboPick } from "../src/engine/combo";
+import { buildCombo, duplicatePick, loadCombo, movePick, parseCombo, saveCombo, type ComboPick } from "../src/engine/combo";
 
 let checks = 0;
 function check(name: string, ok: boolean) {
@@ -34,5 +34,27 @@ const joined = buildCombo([pick("a", 2), pick("b", 3)]);
 check("two picks join", !("error" in joined) && joined.frames === 5);
 check("keys rebase onto the joined timeline", !("error" in joined) && joined.keys.map((k) => k.frame).join(",") === "0,2");
 check("the id names the order", !("error" in joined) && joined.id.includes("a → b"));
+
+// The queue survives a reload, and a hostile storage can never lose more
+// than the queue itself: junk entries are dropped, blocked reads empty it,
+// and a refused save reports false instead of throwing.
+const mem = () => {
+  const m = new Map<string, string>();
+  return {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+  } as unknown as Storage;
+};
+const store = mem();
+check("a combo save round-trips", saveCombo(["a", "b"], store) && JSON.stringify(loadCombo(store)) === JSON.stringify(["a", "b"]));
+check("junk ids are dropped", parseCombo(["a", 3, "", null, "b"]).join(",") === "a,b");
+store.setItem("bf.combo", '{"not":"a list"}');
+check("corrupt storage empties the queue", loadCombo(store).length === 0);
+const blocked = {
+  getItem: () => { throw new Error("blocked"); },
+  setItem: () => { throw new Error("quota"); },
+} as unknown as Storage;
+check("blocked storage loads an empty queue", loadCombo(blocked).length === 0);
+check("a refused save reports false", saveCombo(["a"], blocked) === false);
 
 console.log(`${checks}/${checks} checks passed`);

@@ -6,7 +6,7 @@
 // five flow colours fall to 0.017 OKLab under deuteranopia on white, so a
 // universal gate would be one no palette can pass. Separation under CVD is a
 // per-preset design property (a lightness ladder), not a machine invariant.
-import { DEFAULT_PALETTE, PALETTE_PRESETS, STAGE_BG, contrast, contrastFloor, findPreset, loadPalette, solvePreset, type StagePalette } from "../src/engine/palette";
+import { DEFAULT_PALETTE, PALETTE_PRESETS, STAGE_BG, contrast, contrastFloor, findPreset, hasPalette, loadPalette, savePalette, solvePreset, type StagePalette } from "../src/engine/palette";
 
 let checks = 0;
 function check(name: string, ok: boolean) {
@@ -62,6 +62,34 @@ function stored(p: Partial<StagePalette>) {
 }
 check("a saved palette split from the old default keeps skin distinct", loadPalette(stored({ skin: DEFAULT_PALETTE.body })).skin === DEFAULT_PALETTE.skin);
 check("a saved palette with its own skin keeps it", loadPalette(stored({ skin: "#123456" })).skin === "#123456");
+
+// Fault tolerance: storage can be blocked (reads throw) or full (writes
+// throw). A colour choice must never crash the studio, and a save must say
+// whether it landed instead of throwing mid-render.
+const blocked = {
+  getItem: () => { throw new Error("blocked"); },
+  setItem: () => { throw new Error("quota"); },
+  removeItem: () => { throw new Error("blocked"); },
+} as unknown as Storage;
+check("blocked storage loads the defaults", keys.every((k) => loadPalette(blocked)[k] === DEFAULT_PALETTE[k]));
+check("blocked storage holds no palette", hasPalette(blocked) === false);
+check("a refused save reports false", savePalette(DEFAULT_PALETTE, blocked) === false);
+
+const mem = () => {
+  const m = new Map<string, string>();
+  return {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+    removeItem: (k: string) => void m.delete(k),
+  } as unknown as Storage;
+};
+const roundtrip = mem();
+check("a palette save round-trips", savePalette({ ...DEFAULT_PALETTE, com: "#123456" }, roundtrip) && loadPalette(roundtrip).com === "#123456");
+// A deliberate skin equal to the body colour used to be read as the old
+// collapsed default and silently reset on every reload.
+check("a deliberate skin = body survives", savePalette({ ...DEFAULT_PALETTE, skin: DEFAULT_PALETTE.body }, roundtrip) && loadPalette(roundtrip).skin === DEFAULT_PALETTE.body);
+roundtrip.setItem("bf.stageColors", "{not json");
+check("corrupt storage loads the defaults", keys.every((k) => loadPalette(roundtrip)[k] === DEFAULT_PALETTE[k]));
 
 check("preset ids unique", new Set(PALETTE_PRESETS.map((p) => p.id)).size === PALETTE_PRESETS.length);
 check("presets are named and hinted", PALETTE_PRESETS.every((p) => p.name.length > 0 && p.hint.length > 0));
