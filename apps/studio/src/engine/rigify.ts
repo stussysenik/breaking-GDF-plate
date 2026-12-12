@@ -242,9 +242,22 @@ export function createRigify(color: number, skin: number): RigifyRig {
   });
   skelG.traverse((o) => { o.renderOrder = 2; });
 
-  // Mannequin layer: one skin material, many primitives, transforms updated in
-  // place per pose so playback never rebuilds geometry.
-  const skinMat = new THREE.MeshStandardMaterial({ color: skin, roughness: 0.62, metalness: 0.02 });
+  // Mannequin layer: one skin material per side, many primitives, transforms
+  // updated in place per pose so playback never rebuilds geometry. Left and
+  // right sit a shade apart (the skeleton's tint at a fraction) so a turned
+  // figure still reads which limb is which without colouring the body.
+  const BODY_TINT = 0.15;
+  const skinColor = (hex: number, side: string) => {
+    const c = new THREE.Color(hex);
+    if (side === "L") c.lerp(LEFT, BODY_TINT);
+    else if (side === "R") c.lerp(RIGHT, BODY_TINT);
+    return c;
+  };
+  const skinMats = new Map<string, THREE.MeshStandardMaterial>();
+  for (const side of ["C", "L", "R"]) {
+    skinMats.set(side, new THREE.MeshStandardMaterial({ color: skinColor(skin, side), roughness: 0.62, metalness: 0.02 }));
+  }
+  const skinMat = (bone: string) => skinMats.get(sideOf(bone))!;
   // Per-limb activation multipliers, 1 at rest. They scale a limb's
   // cross-section only; the posed length stays the bone's.
   const mul = new Map<LimbKey, number>(LIMB_KEYS.map((k) => [k, 1]));
@@ -254,7 +267,7 @@ export function createRigify(color: number, skin: number): RigifyRig {
   };
   const limbs = LIMBS.map((m) => {
     const t0 = m.t0 ?? 0, t1 = m.t1 ?? 1;
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(m.r1, m.r0, 1, 16, 1), skinMat);
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(m.r1, m.r0, 1, 16, 1), skinMat(m.bone));
     mesh.name = `muscle:${m.bone}`;
     mesh.scale.x = m.sx ?? 1;
     mesh.scale.z = m.sz ?? 1;
@@ -262,16 +275,16 @@ export function createRigify(color: number, skin: number): RigifyRig {
     return { ...m, t0, t1, mesh };
   });
   const jointSpheres = JOINTS.map((j) => {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), skinMat);
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), skinMat(j.bone));
     muscleG.add(mesh);
     return { ...j, mesh };
   });
   const torsos = TORSO.map((t) => {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), skinMat);
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), skinMat(t.bone));
     muscleG.add(mesh);
     return { ...t, mesh };
   });
-  const head = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), skinMat);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), skinMat("spine.006"));
   head.scale.set(84, 96, 88);
   muscleG.add(head);
 
@@ -363,7 +376,9 @@ export function createRigify(color: number, skin: number): RigifyRig {
     names: KEEP,
     setPose,
     setColor,
-    setSkin: (hex: number) => skinMat.color.setHex(hex),
+    setSkin: (hex: number) => {
+      for (const [side, m] of skinMats) m.color.copy(skinColor(hex, side));
+    },
     setMuscles: (on: boolean) => {
       muscleG.visible = on;
     },

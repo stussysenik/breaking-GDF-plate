@@ -3055,3 +3055,8 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/style.css`: uniform rhythm on one scale - 20/8 group padding, 12px row padding, 8px row gap, 32px between tree branches, 10px guide indent; the play glyph is an overlay that fades in on hover/focus/play and never shifts the row.
 - `apps/studio/scripts/thumb.check.ts`: 23 checks now, covering explicit frames (high/low clamp), the sample cap, source-frame mapping (ends included, single sample) and that every playback frame of a 120-frame clip draws.
 - Evidence: vue-tsc clean; thumb 23/23; library 46/46; live DOM on :5175 shows the button toggling aria-pressed/playing, the pose lines changing per frame, and 0 console errors.
+
+## 2026-12-12 — Body mass: subtle left/right shading
+
+- `apps/studio/src/engine/rigify.ts`: the mannequin now draws from three skin materials (centre, left, right), each side lerped 0.15 toward the skeleton's blue/orange; limbs and joint spheres take the material of their bone's side, torso and head stay centre; `setSkin` re-tints all three.
+- Evidence: typecheck clean; rigify 71/71, palette 92/92, SMPL-X 18/18, Mixamo 46/46; live on :5175 with the rigify rig: spine `d9c7b4`, left limbs `ccc0c2`, right limbs `dfbfa9`; canvas pixel diff with one side's tint removed: left 2864 changed pixels all blue-leaning, right 16083 all orange-leaning, 0 misclassified.
