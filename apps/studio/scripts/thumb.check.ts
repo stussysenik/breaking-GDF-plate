@@ -1,6 +1,6 @@
 // Headless checks for the library row preview (engine/thumb.ts).
 // Run: bun apps/studio/scripts/thumb.check.ts
-import { thumbPose } from "../src/engine/thumb";
+import { thumbFrameCount, thumbPose, thumbSourceFrame } from "../src/engine/thumb";
 
 let checks = 0;
 function check(name: string, ok: boolean) {
@@ -47,5 +47,28 @@ check("bones draw only joined ends", boned?.segs.length === 2);
 // ones (400 frames read every 7th), so the preview stays cheap and stable.
 const long = Array.from({ length: 400 }, (_, i) => coco(i === 175 ? 17 : 3));
 check("long clip samples and finds the fullest frame", thumbPose(long, { space: "2d" })?.frame === 175);
+
+// Playback: an explicit frame wins over the fullest-frame search and clamps.
+check("explicit frame draws that frame", thumbPose([coco(6), coco(12)], { space: "2d", frame: 1 })?.dots.length === 12);
+check("explicit frame clamps high", thumbPose([coco(6), coco(12)], { space: "2d", frame: 99 })?.frame === 1);
+check("explicit frame clamps low", thumbPose([coco(6), coco(12)], { space: "2d", frame: -3 })?.frame === 0);
+
+// The playback sample count caps long clips and keeps short ones whole.
+check("frame count caps", thumbFrameCount(Array.from({ length: 400 }, () => [])) === 48);
+check("frame count keeps short clips", thumbFrameCount([[], []]) === 2);
+check("frame count of nothing", thumbFrameCount(undefined) === 0);
+
+// Playback position maps onto the clip's own frames, ends included.
+check("source frame starts at 0", thumbSourceFrame(0, 48, 400) === 0);
+check("source frame ends at the last", thumbSourceFrame(47, 48, 400) === 399);
+check("source frame spans evenly", thumbSourceFrame(1, 5, 9) === 2 && thumbSourceFrame(3, 5, 9) === 6);
+check("single-sample playback stays at 0", thumbSourceFrame(0, 1, 400) === 0);
+
+// Every playback position of a real-length clip draws a pose: the animation
+// never blinks to an empty frame.
+const clip = Array.from({ length: 120 }, (_, i) => coco(17 - (i % 3)));
+const count = thumbFrameCount(clip);
+const poses = Array.from({ length: count }, (_, i) => thumbPose(clip, { space: "2d", frame: thumbSourceFrame(i, count, clip.length) }));
+check("every playback frame draws", poses.every((p) => p !== null && p.dots.length > 0));
 
 console.log(`\n${checks} checks passed`);

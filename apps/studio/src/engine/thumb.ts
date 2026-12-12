@@ -9,6 +9,8 @@ export type ThumbOptions = {
   space?: "2d" | "3d";
   // Bone edges as joint indexes; 2D defaults to the COCO-17 skeleton.
   bones?: [number, number][] | null;
+  // Force one source frame (playback) instead of the fullest sampled frame.
+  frame?: number;
   width?: number;
   height?: number;
   pad?: number;
@@ -26,18 +28,39 @@ const COCO_BONES: [number, number][] = [
 const visible = (q: number[] | undefined): q is number[] =>
   !!q && Number.isFinite(q[0]) && Number.isFinite(q[1]) && !(q[0] === 0 && q[1] === 0 && !q[2]);
 
+// Playback samples at most this many frames of a clip: enough to read the
+// motion, cheap enough to redraw one row at a time.
+export const THUMB_PLAY_MAX = 48;
+export function thumbFrameCount(keypoints: unknown[] | undefined, max = THUMB_PLAY_MAX): number {
+  const n = ((keypoints as number[][][] | undefined) ?? []).length;
+  return Math.min(n, max);
+}
+// Playback position i of `count` maps onto the clip's own frames, so the
+// preview covers the whole take even when it is sampled down.
+export function thumbSourceFrame(i: number, count: number, total: number): number {
+  if (total <= 0) return 0;
+  if (count <= 1) return 0;
+  const k = Math.min(Math.max(0, Math.round(i)), count - 1);
+  return Math.round((k * (total - 1)) / (count - 1));
+}
+
 export function thumbPose(keypoints: unknown[] | undefined, opts: ThumbOptions = {}): ThumbPose | null {
-  const { space = "3d", bones, width = 64, height = 48, pad = 0.08 } = opts;
+  const { space = "3d", bones, frame, width = 64, height = 48, pad = 0.08 } = opts;
   const frames = (keypoints as number[][][] | undefined) ?? [];
   if (!frames.length) return null;
 
   // The fullest frame reads best. Sampling keeps a long clip cheap, and a tie
-  // keeps the earliest frame so the preview is deterministic.
-  const step = Math.max(1, Math.ceil(frames.length / 60));
+  // keeps the earliest frame so the preview is deterministic. Playback passes
+  // an explicit frame instead, clamped to the clip.
   let best = -1, bestCount = 0;
-  for (let i = 0; i < frames.length; i += step) {
-    const n = (frames[i] ?? []).filter(visible).length;
-    if (n > bestCount) { bestCount = n; best = i; }
+  if (frame !== undefined) {
+    best = Math.min(frames.length - 1, Math.max(0, Math.round(frame)));
+  } else {
+    const step = Math.max(1, Math.ceil(frames.length / 60));
+    for (let i = 0; i < frames.length; i += step) {
+      const n = (frames[i] ?? []).filter(visible).length;
+      if (n > bestCount) { bestCount = n; best = i; }
+    }
   }
   if (best < 0) return null;
 

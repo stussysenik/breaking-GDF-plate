@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { createActor } from "xstate";
 import { Effect } from "effect";
 import { buildSkeleton, createStage, JOINT_R } from "./engine/stage";
-import { thumbPose, type ThumbPose } from "./engine/thumb";
+import { thumbFrameCount, thumbPose, thumbSourceFrame, type ThumbPose } from "./engine/thumb";
 import { deriveMarks } from "./engine/feedback";
 import { transportMachine } from "./machines/transport";
 import { loadBundle, loadRig } from "./engine/load";
@@ -341,14 +341,47 @@ function danceFields(r: RecordItem): [string, string][] {
 // Row previews are cached per record: the library re-renders on every filter
 // change, and the pose geometry only changes when the keypoints do.
 const thumbs = new Map<string, { kp: unknown; pose: ThumbPose | null }>();
+// The rig's bone edges are the same for every row, so they are mapped once.
+const rigBones = computed<[number, number][] | null>(() =>
+  rig.value ? buildSkeleton(rig.value).map((b) => [b.a, b.b] as [number, number]) : null,
+);
+// Preview playback: one row at a time, so the shared timer only redraws the
+// clip being watched. A click pins it; the same click releases it.
+const playId = ref("");
+const playPos = ref(0);
+let playTimer: number | undefined;
+function stopPlay() {
+  playId.value = "";
+  playPos.value = 0;
+  if (playTimer !== undefined) { clearInterval(playTimer); playTimer = undefined; }
+}
+function togglePlay(r: RecordItem) {
+  if (playId.value === r.id) { stopPlay(); return; }
+  stopPlay();
+  if (thumbFrameCount(r.keypoints) < 2) return;
+  playId.value = r.id;
+  playTimer = window.setInterval(() => {
+    const rec = records.value.find((x) => x.id === playId.value);
+    if (!rec) { stopPlay(); return; }
+    const count = thumbFrameCount(rec.keypoints);
+    if (count < 2) { stopPlay(); return; }
+    playPos.value = (playPos.value + 1) % count;
+  }, 90);
+}
+// Filtering a playing row away ends its playback instead of leaving a timer.
+watch([libFilter, libFamily, libGenre], stopPlay);
+onBeforeUnmount(stopPlay);
 function thumbOf(r: RecordItem): ThumbPose | null {
+  const space = spaceOf(r);
+  const bones = space === "2d" ? null : rigBones.value;
+  if (playId.value === r.id) {
+    const count = thumbFrameCount(r.keypoints);
+    const total = (r.keypoints ?? []).length;
+    return thumbPose(r.keypoints, { space, bones, frame: thumbSourceFrame(playPos.value, count, total) });
+  }
   const hit = thumbs.get(r.id);
   if (hit && hit.kp === r.keypoints) return hit.pose;
-  const pose = thumbPose(r.keypoints, {
-    space: spaceOf(r),
-    // Rig bones are joint-name edges; 2D records draw the COCO skeleton instead.
-    bones: spaceOf(r) === "2d" || !rig.value ? null : buildSkeleton(rig.value).map((b) => [b.a, b.b] as [number, number]),
-  });
+  const pose = thumbPose(r.keypoints, { space, bones });
   thumbs.set(r.id, { kp: r.keypoints, pose });
   return pose;
 }
@@ -2356,13 +2389,16 @@ onBeforeUnmount(() => {
             <div v-for="r in grp.recs" :key="r.id" class="row">
               <div class="row-main">
                 <div class="row-lead">
-                  <svg class="row-thumb" viewBox="0 0 64 48" role="img" :aria-label="thumbOf(r) ? `Pose preview, frame ${thumbOf(r)!.frame}` : 'No pose preview'">
-                    <g v-if="thumbOf(r)">
-                      <line v-for="(s, i) in thumbOf(r)!.segs" :key="`s${i}`" :x1="s[0][0]" :y1="s[0][1]" :x2="s[1][0]" :y2="s[1][1]" />
-                      <circle v-for="(p, i) in thumbOf(r)!.dots" :key="`p${i}`" :cx="p[0]" :cy="p[1]" r="1.2" />
-                    </g>
-                    <text v-else x="32" y="27" text-anchor="middle">no pose</text>
-                  </svg>
+                  <button class="thumb-btn" :class="{ playing: playId === r.id }" :aria-pressed="playId === r.id" :aria-label="playId === r.id ? 'Pause preview' : 'Play preview'" :title="playId === r.id ? 'Pause preview' : 'Play preview'" @click="togglePlay(r)">
+                    <svg class="row-thumb" viewBox="0 0 64 48" aria-hidden="true">
+                      <g v-if="thumbOf(r)">
+                        <line v-for="(s, i) in thumbOf(r)!.segs" :key="`s${i}`" :x1="s[0][0]" :y1="s[0][1]" :x2="s[1][0]" :y2="s[1][1]" />
+                        <circle v-for="(p, i) in thumbOf(r)!.dots" :key="`p${i}`" :cx="p[0]" :cy="p[1]" r="1.2" />
+                      </g>
+                      <text v-else x="32" y="27" text-anchor="middle">no pose</text>
+                    </svg>
+                    <span class="thumb-glyph" aria-hidden="true">{{ playId === r.id ? "❚❚" : "▶" }}</span>
+                  </button>
                   <span class="dot" :class="statusOf(r).toLowerCase()" role="img" :aria-label="`Status ${statusOf(r)}`" :title="`Status: ${statusOf(r)}`"></span>
                 </div>
                 <div class="row-title">

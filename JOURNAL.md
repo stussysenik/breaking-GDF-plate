@@ -3047,3 +3047,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/engine/stage.ts`: `setSkeletonColor(hex | null)` keeps the skeleton independent of the palette: null follows Stage colors → Figure → Body, a number overrides it; `setPalette` re-applies the override instead of always writing `C.body`.
 - `apps/studio/src/App.vue`: Skeleton color becomes a mode select (Rig colors / Custom color) plus a colour input shown only in custom mode, persisted as `bf.skeletonMode` / `bf.skeletonColor`; Load video becomes a checkbox beside the other Stage display toggles that opens the file picker and clears the clip when unchecked.
 - Evidence: typecheck clean; rigify 71/71, palette 92/92, SMPL-X 18/18, Mixamo 46/46; live on :5175 `#24ff00` lands as spine `24ff00` with L/R tint `46d0bc`/`bdcf35`, Rig colors returns spine to the body palette `1b1c1e`; the Load video checkbox opens the hidden `video/*` picker and resets to unchecked on cancel.
+
+## 2026-12-12 — Library row previews play, and the spacing gets a rhythm
+
+- `apps/studio/src/engine/thumb.ts`: `thumbPose` takes an explicit `frame` (clamped) for playback; `thumbFrameCount` caps a clip at 48 samples and `thumbSourceFrame` maps a sample back onto the clip's own frames so the whole take is covered.
+- `apps/studio/src/App.vue`: the preview is now a button that toggles playback for one row at a time on a shared 90ms timer; filtering the playing row away, or unmounting, stops it. The rig's bone edges are computed once instead of per row.
+- `apps/studio/src/style.css`: uniform rhythm on one scale - 20/8 group padding, 12px row padding, 8px row gap, 32px between tree branches, 10px guide indent; the play glyph is an overlay that fades in on hover/focus/play and never shifts the row.
+- `apps/studio/scripts/thumb.check.ts`: 23 checks now, covering explicit frames (high/low clamp), the sample cap, source-frame mapping (ends included, single sample) and that every playback frame of a 120-frame clip draws.
+- Evidence: vue-tsc clean; thumb 23/23; library 46/46; live DOM on :5175 shows the button toggling aria-pressed/playing, the pose lines changing per frame, and 0 console errors.
