@@ -3071,3 +3071,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Pushed local `main` ahead commits and committed outstanding workspace changes on owner request.
 - Outstanding files at push time: `IDEAS/IDEA11.md`, four `apps/studio/scripts/tmp-*.check.ts` scripts, `docs/mocks/2026-12-12-rigs/` screenshots.
 - Verification: `git push origin main` then `git ls-remote origin refs/heads/main` matched local `main`.
+
+## 2026-12-12 — Waist pinch: stretch spread over the segment
+
+- Root cause: `scripts/mixamo.check.ts` proved the Y Bot's Hips-Spine1 rest span is 217.3mm against the record's 137.5mm, and the rigid skinning map dumped that 80mm difference at the joint as a pinch.
+- `apps/studio/src/engine/humanoid.ts`: every driven bone's bind inverse now carries a stretch along the rest axis by the pose/rest length ratio, so the difference spreads over the span instead of concentrating at the joint.
+- First attempt was RED at 295.0mm because the stretch pivoted at the world origin; the probe (`mapped rest head 363.76mm`) showed the head leaving its target. Pivoting the stretch at the bone's rest world head fixed it.
+- Evidence: head lands on pelvis at 0.0mm, tail on spine at 0.0mm, waist midpoint 68.8 of 68.8mm; headless gates mixamo 47/47, smplx 18/18, rigify 71/71, palette 92/92; `vue-tsc` clean.

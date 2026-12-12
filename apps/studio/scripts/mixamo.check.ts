@@ -107,6 +107,19 @@ for (const [joint, bone] of Object.entries(JOINT_MAP)) {
   worstLand = Math.max(worstLand, boneAt(bone).distanceTo(toYUp(pose[i])));
 }
 check("every mapped joint lands on the record", worstLand < 1e-6, `${worstLand.toFixed(1)} mm`);
+// Proportion: a driven bone's skinning map must spread the record's segment
+// length over the mesh's rest span instead of concentrating the difference at
+// the joint. The waist is the worst case (Y Bot Hips-Spine1 217 mm against the
+// record's 137 mm pelvis-spine), so its rest midpoint must land at half the
+// record length from the posed head, not at half the mesh's.
+const waistRest = restAt.get("Spine1")!.clone().sub(restAt.get("Hips")!);
+const waistPose = solverAt("spine").clone().sub(solverAt("pelvis"));
+const hipsIdx = body.bones.findIndex((b) => b.name === "Hips");
+body.mesh.skeleton.update();
+const waistMap = new THREE.Matrix4().multiplyMatrices(body.bones[hipsIdx].matrixWorld, body.mesh.skeleton.boneInverses[hipsIdx]);
+const waistMid = restAt.get("Hips")!.clone().addScaledVector(waistRest, 0.5).applyMatrix4(waistMap);
+const midFromHead = waistMid.distanceTo(solverAt("pelvis"));
+check("waist distributes the record length", Math.abs(midFromHead - waistPose.length() / 2) < 1, `${midFromHead.toFixed(1)} mm of ${(waistPose.length() / 2).toFixed(1)} mm`);
 check("y bot is the default asset", mixamoAsset === ASSETS["y-bot"]);
 
 console.log(`${checks}/${checks} mixamo checks pass`);

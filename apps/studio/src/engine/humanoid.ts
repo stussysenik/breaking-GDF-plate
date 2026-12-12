@@ -90,6 +90,10 @@ export function createHumanoid(asset: HumanoidAsset, jointMap: Record<string, st
   mesh.updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(bones);
   mesh.bind(skeleton);
+  // The bind inverses are the pristine map; each pose rewrites a driven
+  // bone's inverse as bind⁻¹ × stretch (see setPose).
+  const bindInverses = skeleton.boneInverses.map((m) => m.clone());
+  const stretch = new THREE.Matrix4();
 
   const boneIndex = new Map<string, number>();
   asset.joint_names.forEach((name, i) => boneIndex.set(name, i));
@@ -201,6 +205,39 @@ export function createHumanoid(asset: HumanoidAsset, jointMap: Record<string, st
       bones[i].position.copy(worldPos[i]).sub(worldPos[p]).applyQuaternion(invQ);
     }
     bones[0].updateMatrixWorld(true);
+    // A rigid map sends every rest point at u along the bone to u along the
+    // posed segment, so the mesh's span and the record's difference lands all
+    // at the joint as a pinch. Stretching the map along the rest axis by the
+    // length ratio sends u to u × pose/rest instead: the same endpoints, the
+    // difference spread over the span. The scale sits in the per-bone bind
+    // inverse, which children never inherit, so no child offset needs
+    // compensating and no other bone's skin sees it.
+    for (const dr of driveOf.values()) {
+      const inv = skeleton.boneInverses[dr.i];
+      inv.copy(bindInverses[dr.i]);
+      const ti = targets[dr.i], td = targets[dr.d];
+      if (!ti || !td) continue;
+      const restLen = rest[dr.d].distanceTo(rest[dr.i]);
+      const poseLen = ti.distanceTo(td);
+      if (restLen < 1e-6 || poseLen < 1e-6) continue;
+      const s = THREE.MathUtils.clamp(poseLen / restLen, 0.5, 2);
+      if (Math.abs(s - 1) < 1e-6) continue;
+      // Q(p) = h + s (p - h) along a: the head must stay fixed, so the
+      // stretch pivots at the bone's rest world head, not at the origin.
+      const k = s - 1;
+      const a = dr.restDir;
+      const h = rest[dr.i];
+      stretch.set(
+        1 + k * a.x * a.x, k * a.x * a.y, k * a.x * a.z, 0,
+        k * a.y * a.x, 1 + k * a.y * a.y, k * a.y * a.z, 0,
+        k * a.z * a.x, k * a.z * a.y, 1 + k * a.z * a.z, 0,
+        0, 0, 0, 1,
+      );
+      stretch.premultiply(new THREE.Matrix4().makeTranslation(h.x, h.y, h.z));
+      stretch.multiply(new THREE.Matrix4().makeTranslation(-h.x, -h.y, -h.z));
+      inv.multiply(stretch);
+    }
+    skeleton.update();
   }
 
   return { mesh, bones, setPose, heightMm };
