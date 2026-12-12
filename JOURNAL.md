@@ -3041,3 +3041,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/App.vue`: each Library row now leads with a 64×48 pose preview beside its status dot, a name + category title line, and nested labelled branches (SOURCE with genre/track/round/dancer/sex, MOTION with regime/footage/space, RECORD with licence/origin, TAGS); previews are cached per record and keyed on the keypoints array.
 - `apps/studio/src/style.css`: `.row-main` becomes a preview + content grid; `.tree-head` accent, `.tree-k` muted mono, `.tree-v` ink, an indented guide rule, and aligned key/value columns via `display: contents`.
 - Evidence: vue-tsc clean; thumb 12/12; library 46/46; live DOM on :5175 shows 428/428 rows with drawn previews (24 lines + 25 dots on the first), computed accent `#0F62FE` light / `#4589FF` dark, 0 console errors.
+
+## 2026-12-12 — Skeleton colour mode and Load video checkbox
+
+- `apps/studio/src/engine/stage.ts`: `setSkeletonColor(hex | null)` keeps the skeleton independent of the palette: null follows Stage colors → Figure → Body, a number overrides it; `setPalette` re-applies the override instead of always writing `C.body`.
+- `apps/studio/src/App.vue`: Skeleton color becomes a mode select (Rig colors / Custom color) plus a colour input shown only in custom mode, persisted as `bf.skeletonMode` / `bf.skeletonColor`; Load video becomes a checkbox beside the other Stage display toggles that opens the file picker and clears the clip when unchecked.
+- Evidence: typecheck clean; rigify 71/71, palette 92/92, SMPL-X 18/18, Mixamo 46/46; live on :5175 `#24ff00` lands as spine `24ff00` with L/R tint `46d0bc`/`bdcf35`, Rig colors returns spine to the body palette `1b1c1e`; the Load video checkbox opens the hidden `video/*` picker and resets to unchecked on cancel.

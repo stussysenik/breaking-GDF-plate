@@ -60,6 +60,8 @@ export type Stage = {
   // rig, or one of the SMPL-X templates.
   setBodyRig: (id: BodyRigId) => void;
   setSkeleton: (on: boolean) => void;
+  // null follows the palette's body colour; a number overrides the skeleton.
+  setSkeletonColor: (hex: number | null) => void;
   bodyRig: () => BodyRigId;
   // Muscle volumes from the plate's attributed limb shares; null is rest.
   setActivation: (a: Activation | null) => void;
@@ -850,11 +852,23 @@ export function createStage(): Stage {
   // that reads C at draw time picks it up. The old ones stay cached (bounded
   // by how many colours a session tries) rather than risk disposing a
   // material still referenced by the scene.
+  // The skeleton's own colour is independent of the palette once overridden:
+  // the control offers the rig's colours (null) or one custom hex.
+  let skeletonOverride: number | null = null;
+  function applySkeletonColor() {
+    rigify.setColor(skeletonOverride ?? C.body);
+  }
+  function setSkeletonColor(hex: number | null) {
+    skeletonOverride = hex;
+    applySkeletonColor();
+    show();
+  }
+
   function setPalette(p: Partial<StagePalette>) {
     palette = { ...palette, ...p };
     for (const k of Object.keys(C) as (keyof StagePalette)[]) C[k] = hexToNum(palette[k]);
     (body.mesh.material as THREE.MeshStandardMaterial).color.setHex(C.skin);
-    rigify.setColor(C.body);
+    applySkeletonColor();
     rigify.setSkin(C.skin);
     drawDeck();
     drawFigurine();
@@ -1967,6 +1981,7 @@ export function createStage(): Stage {
     colors: () => ({ ...palette }),
     setBodyRig,
     setSkeleton,
+    setSkeletonColor,
     bodyRig: () => bodyRig,
     setActivation,
     getFrame: () => frame,

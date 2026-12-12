@@ -174,6 +174,18 @@ watch(skeletonOn, (on) => {
   localStorage.setItem(SKELETON_KEY, on ? "1" : "0");
   stage.setSkeleton(on);
 });
+// Skeleton colour: the rig's own colours, or one custom hex kept on this
+// machine. "custom" is the only mode that writes a colour.
+const SKELETON_MODE_KEY = "bf.skeletonMode";
+const SKELETON_COLOR_KEY = "bf.skeletonColor";
+const skeletonMode = ref<"original" | "custom">(localStorage.getItem(SKELETON_MODE_KEY) === "custom" ? "custom" : "original");
+const skeletonColor = ref(localStorage.getItem(SKELETON_COLOR_KEY) ?? "#2B1A12");
+const skeletonHex = computed(() => (skeletonMode.value === "custom" ? parseInt(skeletonColor.value.slice(1), 16) : null));
+watch([skeletonMode, skeletonColor], () => {
+  localStorage.setItem(SKELETON_MODE_KEY, skeletonMode.value);
+  localStorage.setItem(SKELETON_COLOR_KEY, skeletonColor.value);
+  stage.setSkeletonColor(skeletonHex.value);
+});
 // The stage canvas is transparent over the page, so the palette solves against
 // the page background: white in light, black in dark.
 const stageBg = computed(() => STAGE_BG[theme.value]);
@@ -721,6 +733,18 @@ function onVideoInput(e: Event) {
   const f = input.files?.[0];
   input.value = "";
   if (f) loadVideo(f);
+}
+// The checkbox is the picker's face: checked means a clip is loaded, and
+// unchecking drops it. The picker decides the check, so a cancel leaves it off.
+const videoInput = ref<HTMLInputElement | null>(null);
+function onLoadVideoToggle(e: Event) {
+  const el = e.target as HTMLInputElement;
+  if (el.checked) {
+    el.checked = false;
+    videoInput.value?.click();
+  } else {
+    clearVideo();
+  }
 }
 // The stage is the master clock, like musicSync: playback drives the clip and
 // a paused scrub still moves it to the playhead's second.
@@ -1606,6 +1630,7 @@ onMounted(async () => {
     stage.setColors(palette.value);
     stage.setBodyRig(bodyRig.value);
     stage.setSkeleton(skeletonOn.value);
+    stage.setSkeletonColor(skeletonHex.value);
     stage.setDeckVisible(ui.visible("stage.deck"));
     camAngles.value = stage.cameraAngles();
     window.addEventListener("bf:camera", onCam);
@@ -2083,7 +2108,11 @@ onBeforeUnmount(() => {
               </select>
             </label>
             <label class="muted" title="Bone-and-joint overlay drawn in front of every body rig; independent of the surface"><input type="checkbox" :checked="skeletonOn" @change="skeletonOn = ($event.target as HTMLInputElement).checked" /> Skeleton</label>
-            <label class="muted" title="Skeleton colour · the same value as Stage colors → Figure → Body"><input type="color" :value="palette.body" style="width:26px;height:18px;padding:0;border:1px solid var(--line);background:none" @change="setColor('body', ($event.target as HTMLInputElement).value)" /> Skeleton color</label>
+            <label class="muted" title="Skeleton colour: the rig's own colours, or one custom colour"><select id="skeleton-mode" name="skeleton-mode" :value="skeletonMode" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="skeletonMode = ($event.target as HTMLSelectElement).value as 'original' | 'custom'">
+              <option value="original">Rig colors</option>
+              <option value="custom">Custom color</option>
+            </select></label>
+            <label v-if="skeletonMode === 'custom'" class="muted" title="Custom skeleton colour, saved on this machine"><input type="color" :value="skeletonColor" style="width:26px;height:18px;padding:0;border:1px solid var(--line);background:none" @change="skeletonColor = ($event.target as HTMLInputElement).value" /> Skeleton color</label>
             <span v-if="bodyRig === 'rigify' && activationText" class="muted" style="flex-basis:100%" title="Each loaded plate tile is attributed to the nearest contacting limb and normalised into a share: a proximity heuristic, not a measured per-muscle force">Muscle activation · {{ activationText }} · attributed by tile proximity, not measured per muscle</span>
             <label class="muted" title="Dots of the interpolated path between neighbouring keys; a drag snaps onto them (t)"><input type="checkbox" :checked="trail" @change="toggleTrail" /> Trail dots</label>
             <label class="muted" title="Blue ghost of the previous key pose and the peels behind the playhead"><input type="checkbox" :checked="shown('stage.ghostPrev')" @change="toggleGhost('prev')" /> Ghost · start</label>
@@ -2093,7 +2122,8 @@ onBeforeUnmount(() => {
             <label class="muted" title="Corner compass: world axes as the camera sees them"><input type="checkbox" :checked="shown('stage.compass')" @change="toggleCompass" /> Compass</label>
             <label class="muted" title="Draw the moldable figurine points on the stage; drag a point to mold it (mirror-aware)"><input id="stage-figurine" name="stage-figurine" type="checkbox" :checked="figInStage" @change="toggleFigurineStage" /> Figurine points</label>
             <label class="muted" style="cursor:pointer" title="Load a local source video; it stays on this machine and is never exported">
-              <input type="file" accept="video/*" style="display:none" @change="onVideoInput" /> Load video
+              <input type="checkbox" :checked="!!videoUrl" @change="onLoadVideoToggle" /> Load video
+              <input ref="videoInput" type="file" accept="video/*" style="display:none" @change="onVideoInput" />
             </label>
             <template v-if="videoUrl">
               <label class="muted" title="Show the source video beside the stage"><input type="checkbox" :checked="videoOn" @change="videoOn = ($event.target as HTMLInputElement).checked" /> Source video</label>
