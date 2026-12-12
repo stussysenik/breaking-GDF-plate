@@ -74,3 +74,22 @@ add a preview playback or like... again... focus on like spacing that you leave 
 ```
 yes but don't forget to limit the count, and look for the main text signifiers and similar one is looking for
 ```
+
+- never forget your story, everyday it is
+- smart car
+- it doesn't matter what it is, it's the creativity and when resources weren't perfect
+
+learn greek, learn latin, anthropocene and chinese old -> that's the goal... why no one invented breakdancing in ancient greece
+
+cybernetics... self-correcting...
+
+
+- living in sf lol and then like not date girls just build..
+
+have the same people wear blue and everything
+- i was maybe made for arts without realizing it... but yeah
+
+-> i think it was the coolest shit when my aunt like scrapped some like clothing and yeah... bruh... it was so nice
+
+
+everyone likes films... be a director of your own show in a way
