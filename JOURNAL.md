@@ -3066,3 +3066,8 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/App.vue`: preview playback runs one pass and stops instead of looping; tags show the first 4 per row with a dashed `+N` chip whose title lists the rest, so every row keeps the same shape.
 - `apps/studio/src/style.css`: `.tag-rest` is muted and dashed - an overflow marker, not a tag.
 - Evidence: vue-tsc clean; thumb 23/23; library 46/46; live DOM on :5175 - playback from the last sample ends (playId cleared, aria-pressed false), a record given 5 tags renders `one two three four +1` with title "five", 428 rows with max 3 tags today and 0 overflow, 0 console errors.
+## 2026-12-12 — push outstanding work
+
+- Pushed local `main` ahead commits and committed outstanding workspace changes on owner request.
+- Outstanding files at push time: `IDEAS/IDEA11.md`, four `apps/studio/scripts/tmp-*.check.ts` scripts, `docs/mocks/2026-12-12-rigs/` screenshots.
+- Verification: `git push origin main` then `git ls-remote origin refs/heads/main` matched local `main`.
