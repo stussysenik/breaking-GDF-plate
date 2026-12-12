@@ -3060,3 +3060,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 
 - `apps/studio/src/engine/rigify.ts`: the mannequin now draws from three skin materials (centre, left, right), each side lerped 0.15 toward the skeleton's blue/orange; limbs and joint spheres take the material of their bone's side, torso and head stay centre; `setSkin` re-tints all three.
 - Evidence: typecheck clean; rigify 71/71, palette 92/92, SMPL-X 18/18, Mixamo 46/46; live on :5175 with the rigify rig: spine `d9c7b4`, left limbs `ccc0c2`, right limbs `dfbfa9`; canvas pixel diff with one side's tint removed: left 2864 changed pixels all blue-leaning, right 16083 all orange-leaning, 0 misclassified.
+
+## 2026-12-12 — Library rows keep a bounded count
+
+- `apps/studio/src/App.vue`: preview playback runs one pass and stops instead of looping; tags show the first 4 per row with a dashed `+N` chip whose title lists the rest, so every row keeps the same shape.
+- `apps/studio/src/style.css`: `.tag-rest` is muted and dashed - an overflow marker, not a tag.
+- Evidence: vue-tsc clean; thumb 23/23; library 46/46; live DOM on :5175 - playback from the last sample ends (playId cleared, aria-pressed false), a record given 5 tags renders `one two three four +1` with title "five", 428 rows with max 3 tags today and 0 overflow, 0 console errors.

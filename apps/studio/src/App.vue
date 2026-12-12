@@ -326,6 +326,11 @@ const sexOptions = computed(() => counted(danceMetas.value.map((m) => SEX_LABEL[
 function rowTags(r: RecordItem): string[] {
   return [...new Set([...(r.tags ?? []), ...tagsOf(customTags.value, r.id)])];
 }
+// Tags are a finding aid, not a dump: a fixed few show, the rest stay one
+// hover away, so every row keeps the same shape.
+const TAG_SHOWN = 4;
+function shownTags(r: RecordItem): string[] { return rowTags(r).slice(0, TAG_SHOWN); }
+function restTags(r: RecordItem): string[] { return rowTags(r).slice(TAG_SHOWN); }
 const tagOptions = computed(() => {
   const m = new Map<string, number>();
   for (const r of records.value) for (const t of rowTags(r)) m.set(t, (m.get(t) ?? 0) + 1);
@@ -365,7 +370,9 @@ function togglePlay(r: RecordItem) {
     if (!rec) { stopPlay(); return; }
     const count = thumbFrameCount(rec.keypoints);
     if (count < 2) { stopPlay(); return; }
-    playPos.value = (playPos.value + 1) % count;
+    // One pass, then stop: the preview shows the take, it does not loop.
+    if (playPos.value + 1 >= count) { stopPlay(); return; }
+    playPos.value += 1;
   }, 90);
 }
 // Filtering a playing row away ends its playback instead of leaving a timer.
@@ -2432,10 +2439,11 @@ onBeforeUnmount(() => {
                   <div class="tree-group tree-tags">
                     <span class="tree-head">Tags</span>
                     <div class="row-tags" aria-label="Tags">
-                      <span v-for="t in rowTags(r)" :key="t" class="pill tag">
+                      <span v-for="t in shownTags(r)" :key="t" class="pill tag">
                         {{ t }}
                         <button v-if="tagsOf(customTags, r.id).includes(t)" class="tag-x" :aria-label="`remove tag ${t}`" @click="dropTag(r.id, t)">×</button>
                       </span>
+                      <span v-if="restTags(r).length" class="pill tag tag-rest" :title="restTags(r).join(', ')">+{{ restTags(r).length }}</span>
                       <span v-if="!rowTags(r).length" class="tag-empty">no tags</span>
                       <input v-if="tagEditId === r.id" ref="tagInput" v-model="tagDraft" class="tag-input" aria-label="New tag" placeholder="new tag" @keydown.enter.prevent="commitTag(r.id)" @keydown.esc="tagEditId = ''" @blur="tagEditId === r.id && !tagDraft.trim() && (tagEditId = '')" />
                       <button v-else class="cmd" @click="startTag(r.id)">+ tag</button>
