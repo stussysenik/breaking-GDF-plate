@@ -3109,3 +3109,13 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/App.vue` + `apps/studio/src/engine/stage.ts`: speed and aspect selects (Free / 16:9 / 9:16) in the transport bar; aspect presets size the stage canvas so `recordStage`'s WebM capture inherits the export aspect, 9:16 included.
 - `apps/studio/src/style.css`: the canvas keeps its computed size instead of a forced 100%×100%, so `.stage-box` centres a ratio-limited canvas and the drawing buffer equals the export aspect.
 - Evidence: `vue-tsc` clean; live page 52: 500 ms samples at 1× → +60 frames, 2× → +132; drawing buffer 846×458 free → 814×458 (16:9) → 258×458 (9:16).
+
+## 2026-12-12 — Every persisted state is fault-tolerant
+
+- `apps/studio/src/engine/storage.ts`: one guarded boundary (`browserStore`, `readPref`, `writePref`, `removePref`); reading the `localStorage` global itself can throw when site data is blocked, and every write can throw on quota.
+- Every storage-backed engine defaults to it: palette, tags, panels, layout, levels, analytics, figurine, sketch, poses, authored, edits, versions, workspace; `App.vue`'s raw reads/writes (theme, body rig, skeleton, shadow, tiles) route through it too.
+- Saves that matter report whether they landed: `savePalette`/`savePanel`/`saveLayers`/`saveLaserDensity`/`saveFigurine` return boolean, and palette, tags, authored, combo and figurine failures surface a note instead of throwing in a watcher.
+- `apps/studio/src/engine/palette.ts`: saves now carry `v: 2`, so the legacy skin=body heal runs once instead of resetting a deliberate choice on every reload.
+- `apps/studio/src/engine/tags.ts`: `__proto__` is not an id (dropped on parse, own-property read), so a hostile stored value cannot forge tags.
+- `apps/studio/src/engine/combo.ts` + `App.vue`: the combo queue persists under `bf.combo` on every edit and reloads through a junk-tolerant parse.
+- Evidence: all 22 `scripts/*.check.ts` green (storage 9/9, palette 98/98, library 53/53, panels 12/12, combo 17/17), `vue-tsc --noEmit` clean, `vite build` ok.
