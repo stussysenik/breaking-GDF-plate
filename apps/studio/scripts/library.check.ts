@@ -1,6 +1,6 @@
 // Headless checks for the licence chip: short label for the pill, full text
 // kept for the title. Run: bun apps/studio/scripts/library.check.ts
-import { battleGroups, battleOf, danceMetaOf, filterRecords, licenseLabel, licenseOf, provenanceOf, regimeLabel, regimeOf } from "../src/engine/library";
+import { battleGroups, battleOf, danceMetaOf, detailIdOf, filterRecords, licenseLabel, licenseOf, provenanceOf, regimeLabel, regimeOf, titleOf } from "../src/engine/library";
 import { addTag, loadTags, parseTags, removeTag, saveTags, tagCounts, tagsOf } from "../src/engine/tags";
 
 let checks = 0;
@@ -37,6 +37,13 @@ check("meta round", meta?.round === "ch01");
 check("meta rejects non-aist", danceMetaOf({ id: "cmu-85-01" }) === null);
 check("battle key", battleOf(clip)?.key === "gBR:mBR0");
 check("battle label", battleOf(clip)?.label === "Break · mBR0");
+
+// The row headline reads as coaching language; the dataset row stays muted
+// below it for copying, and a non-AIST record keeps its own name.
+check("title reads coaching", titleOf(clip) === "Break · Track mBR0 · Take ch01 · Dancer d04");
+check("raw row kept", detailIdOf(clip) === "gBR_sBM_cAll_d04_mBR0_ch01");
+check("non-aist keeps its name", titleOf({ id: "cmu-85-01", name: "CMU 85_01" }) === "CMU 85_01");
+check("non-aist has no raw line", detailIdOf({ id: "cmu-85-01", name: "CMU 85_01" }) === null);
 
 const clips = [
   { id: "gBR_sBM_cAll_d05_mBR0_ch02" },

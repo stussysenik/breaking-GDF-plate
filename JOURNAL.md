@@ -3078,3 +3078,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/engine/humanoid.ts`: every driven bone's bind inverse now carries a stretch along the rest axis by the pose/rest length ratio, so the difference spreads over the span instead of concentrating at the joint.
 - First attempt was RED at 295.0mm because the stretch pivoted at the world origin; the probe (`mapped rest head 363.76mm`) showed the head leaving its target. Pivoting the stretch at the bone's rest world head fixed it.
 - Evidence: head lands on pelvis at 0.0mm, tail on spine at 0.0mm, waist midpoint 68.8 of 68.8mm; headless gates mixamo 47/47, smplx 18/18, rigify 71/71, palette 92/92; `vue-tsc` clean.
+
+## 2026-12-12 — Library rows read as coaching, not file names
+
+- `apps/studio/src/engine/library.ts`: `titleOf` builds `Ballet Jazz · Track mJB0 · Take ch01 · Dancer d07` from the AIST row, `detailIdOf` keeps the raw name for the muted line under it; non-AIST records keep their own name.
+- `apps/studio/src/App.vue`: the SOURCE / MOTION / RECORD tree collapses to one pill row (family, 2D/3D, sex, regime, licence, authored); Tags and the action row remain, with Studio first and emphasised.
+- Evidence: library 50/50, palette 92/92, mixamo 47/47, `vue-tsc` clean; live on :5175, first rows read `Ballet Jazz · Track mJB0 · Take ch01 · Dancer d07` with `AIST gJB_sBM_cAll_d07_mJB0_ch01` muted beneath; pills `AIST++ / 3D / male / upward groove / non-commercial`; screenshot `docs/mocks/2026-12-12-rigs/library-cards-2.png`.

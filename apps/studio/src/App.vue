@@ -24,7 +24,7 @@ import { bakeKeys } from "./engine/bake";
 import { stepKey } from "./engine/frames";
 import { cameraFacts, deckFacts, loadFacts, plateFacts } from "./engine/facts";
 import { recordIdentity, subjectFacts } from "./engine/subject";
-import { battleGroups, battleOf, catalogOf, danceMetaOf, familyOf, filterRecords, genreOf, licenseLabel, licenseOf, provenanceOf, regimeLabel, regimeOf, SEX_LABEL, SETTING_ORDER, settingLabel, settingName, settingOf, statusOf, type DanceMeta, type Family, type Setting } from "./engine/library";
+import { battleGroups, battleOf, catalogOf, danceMetaOf, detailIdOf, familyOf, filterRecords, genreOf, licenseLabel, licenseOf, provenanceOf, regimeLabel, regimeOf, SEX_LABEL, SETTING_ORDER, settingLabel, settingName, settingOf, statusOf, titleOf, type DanceMeta, type Family, type Setting } from "./engine/library";
 import { shortcutFor, SHORTCUT_HELP } from "./engine/shortcuts";
 import { restoreLayout, watchLayout } from "./engine/layout";
 import { jointDelta } from "./engine/joints";
@@ -336,13 +336,6 @@ const tagOptions = computed(() => {
   for (const r of records.value) for (const t of rowTags(r)) m.set(t, (m.get(t) ?? 0) + 1);
   return [...m].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
 });
-// The AIST++ name is a hierarchy, so the row shows it as one: source, then
-// genre, then the take's own fields nested under it.
-function danceFields(r: RecordItem): [string, string][] {
-  const m = danceMetaOf(r);
-  if (!m) return [];
-  return [["track", m.music], ["round", m.round], ["dancer", m.dancer], ["sex", SEX_LABEL[m.sex]]];
-}
 // Row previews are cached per record: the library re-renders on every filter
 // change, and the pose geometry only changes when the keypoints do.
 const thumbs = new Map<string, { kp: unknown; pose: ThumbPose | null }>();
@@ -2409,32 +2402,17 @@ onBeforeUnmount(() => {
                   <span class="dot" :class="statusOf(r).toLowerCase()" role="img" :aria-label="`Status ${statusOf(r)}`" :title="`Status: ${statusOf(r)}`"></span>
                 </div>
                 <div class="row-title">
-                  <span class="rname">{{ r.name || r.id }}</span>
-                  <span class="row-cat">{{ catalogOf(r, bundle?.source) }}</span>
+                  <span class="rname">{{ titleOf(r) }}</span>
+                  <span v-if="detailIdOf(r)" class="row-id" :title="detailIdOf(r)!">{{ detailIdOf(r) }}</span>
                 </div>
                 <div class="row-tree">
-                  <div class="tree-group">
-                    <span class="tree-head">Source</span>
-                    <span class="tree-val">{{ provenance(r) }}</span>
-                    <div v-if="genreOf(r, bundle?.source) || danceFields(r).length" class="tree-sub">
-                      <span v-if="genreOf(r, bundle?.source)" class="tree-kv"><span class="tree-k">genre</span><span class="tree-v">{{ genreOf(r, bundle?.source)?.label }}</span></span>
-                      <span v-for="[k, v] in danceFields(r)" :key="k" class="tree-kv"><span class="tree-k">{{ k }}</span><span class="tree-v">{{ v }}</span></span>
-                    </div>
-                  </div>
-                  <div class="tree-group">
-                    <span class="tree-head">Motion</span>
-                    <div class="tree-sub">
-                      <span class="tree-kv"><span class="tree-k">regime</span><span class="tree-v">{{ regime(r) }}</span></span>
-                      <span class="tree-kv"><span class="tree-k">footage</span><span class="tree-v">{{ settingLabel(r, bundle?.source) }}</span></span>
-                      <span class="tree-kv"><span class="tree-k">space</span><span class="tree-v">{{ spaceOf(r) === '2d' ? '2D · no depth' : '3D' }}</span></span>
-                    </div>
-                  </div>
-                  <div v-if="licences.get(r.id) || isAuthored(r)" class="tree-group">
-                    <span class="tree-head">Record</span>
-                    <div class="tree-sub">
-                      <span v-if="licences.get(r.id)" class="tree-kv"><span class="tree-k">licence</span><span class="tree-v" :title="licences.get(r.id)?.title">{{ licences.get(r.id)?.text }}</span></span>
-                      <span v-if="isAuthored(r)" class="tree-kv"><span class="tree-k">origin</span><span class="tree-v">authored</span></span>
-                    </div>
+                  <div class="row-facts">
+                    <span class="pill">{{ familyOf(r, bundle?.source) }}</span>
+                    <span class="pill">{{ spaceOf(r) === '2d' ? '2D · no depth' : '3D' }}</span>
+                    <span v-if="danceMetaOf(r)" class="pill">{{ SEX_LABEL[danceMetaOf(r)!.sex] }}</span>
+                    <span class="pill">{{ regime(r) }}</span>
+                    <span v-if="licences.get(r.id)" class="pill" :title="licences.get(r.id)?.title">{{ licences.get(r.id)?.text }}</span>
+                    <span v-if="isAuthored(r)" class="pill">authored</span>
                   </div>
                   <div class="tree-group tree-tags">
                     <span class="tree-head">Tags</span>
@@ -2452,8 +2430,8 @@ onBeforeUnmount(() => {
                 </div>
               </div>
               <div class="row-actions">
+                <button class="cmd primary" @click="openRecord(r,'studio')">Studio</button>
                 <button class="cmd" @click="addToCombo(r)">+ Combo</button>
-                <button class="cmd" @click="openRecord(r,'studio')">Studio</button>
                 <button class="cmd" @click="openRecord(r,'diagnostics')">Diagnostics</button>
                 <button class="cmd" @click="deleteMove(r)">Delete</button>
               </div>

@@ -163,6 +163,20 @@ export function catalogOf(r: Categorized, bundleSource?: string): string {
   return genre ? `${family} · ${genre.label}` : family;
 }
 
+// The library row's headline: the AIST row reads as a coaching title instead
+// of a file name; the raw name stays one muted line below for copying.
+export function titleOf(r: Named): string {
+  const meta = danceMetaOf(r);
+  if (!meta) return r.name || r.id || "";
+  return `${meta.genreLabel} · Track ${meta.music} · Take ${meta.round} · Dancer ${meta.dancer}`;
+}
+
+export function detailIdOf(r: Named): string | null {
+  const name = r.name ?? "", id = r.id ?? "";
+  const raw = AIST_NAME.test(name) ? name : AIST_NAME.test(id) ? id : name || id;
+  return !raw || raw === titleOf(r) ? null : raw;
+}
+
 // A battle is one music track in one genre: every AIST++ dancer who moves to
 // that track is in it, and the ch numbers are the choreography's rounds.
 export type Battle = { key: string; genre: Genre; music: string; label: string };

@@ -56,6 +56,7 @@ code { font-family: var(--mono); font-size: 11px; }
 .transport { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .transport .cmd { min-height: 32px; padding: 6px 12px; font-size: 13px; }
 .cmd { padding: 5px 10px; font-size: 12px; }
+.cmd.primary { font-weight: 650; }
 .scrub { flex: 1; height: 10px; background: var(--surface2); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; min-width: 120px; }
 .scrub-fill { height: 100%; background: var(--blue); }
 .inspector { display: flex; flex-direction: column; gap: 12px; }
@@ -124,6 +125,8 @@ code { font-family: var(--mono); font-size: 11px; }
 .row-thumb text { font: 8px var(--mono); fill: var(--muted); }
 .row-title { grid-area: title; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-width: 0; }
 .row-cat { font: 10px var(--mono); color: var(--muted); }
+.row-id { font: 10px var(--mono); color: var(--muted); user-select: all; overflow-wrap: anywhere; }
+.row-facts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-width: 0; }
 /* Nested facts: each group is a labelled branch, its values indented under a
    guide rule; keys and values align in real columns via display: contents. */
 .row-tree { grid-area: tree; display: flex; gap: 10px 32px; flex-wrap: wrap; align-items: flex-start; min-width: 0; }
