@@ -61,7 +61,9 @@ const LIMBS: { bone: string; r0: number; r1: number; t0?: number; t1?: number; s
   { bone: "spine.001", r0: 112, r1: 120, sz: 0.68 },
   { bone: "spine.002", r0: 120, r1: 136, sz: 0.7 },
   { bone: "spine.003", r0: 136, r1: 142, sz: 0.68 },
-  { bone: "spine.004", r0: 142, r1: 96, sz: 0.6 },
+  // The top of the chest tapers into the neck: its end cap must fit inside the
+  // neck-base sphere (r 50), or it reads as a flat collar disc around the neck.
+  { bone: "spine.004", r0: 142, r1: 48, sz: 0.6 },
   { bone: "spine.005", r0: 46, r1: 40 },
   { bone: "shoulder.L", r0: 34, r1: 52, t0: 0.15 },
   { bone: "shoulder.R", r0: 34, r1: 52, t0: 0.15 },
@@ -77,8 +79,10 @@ const LIMBS: { bone: string; r0: number; r1: number; t0?: number; t1?: number; s
   { bone: "shin.R", r0: 48, r1: 26 },
   { bone: "foot.L", r0: 28, r1: 16, sz: 0.7 },
   { bone: "foot.R", r0: 28, r1: 16, sz: 0.7 },
-  { bone: "toe.L", r0: 18, r1: 12 },
-  { bone: "toe.R", r0: 18, r1: 12 },
+  // The toe continues the foot: same cross-section, and it starts inside the
+  // foot so the two ends overlap instead of meeting as a ringed step.
+  { bone: "toe.L", r0: 16, r1: 12, t0: -0.2, sz: 0.7 },
+  { bone: "toe.R", r0: 16, r1: 12, t0: -0.2, sz: 0.7 },
 ];
 
 // Joint spheres, radius in millimetres at the bone head.
@@ -192,17 +196,46 @@ export function createRigify(color: number, skin: number): RigifyRig {
 
   // Skeleton layer: bone lines, joint points, skull. Depth-free and drawn last:
   // the overlay must read over a mesh body too, where the bones sit inside it.
+  // Left and right are tinted apart so a tangled freeze still says which limb
+  // is which; the centre chain keeps the plain skeleton colour.
+  const LEFT = new THREE.Color(0x5b8cff);
+  const RIGHT = new THREE.Color(0xff8a4c);
+  const sideOf = (name: string) => (name.endsWith(".L") ? "L" : name.endsWith(".R") ? "R" : "C");
+  const tint = (hex: number, side: string) => {
+    const c = new THREE.Color(hex);
+    if (side === "L") c.lerp(LEFT, 0.5);
+    else if (side === "R") c.lerp(RIGHT, 0.5);
+    return c;
+  };
   const lineGeo = new THREE.BufferGeometry();
   const positions = new Float32Array(KEEP.length * 6);
   lineGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  const lineMat = new THREE.LineBasicMaterial({ color, transparent: true, depthTest: false, depthWrite: false });
+  const lineColors = new Float32Array(KEEP.length * 6);
+  KEEP.forEach((name, i) => {
+    const c = tint(color, sideOf(name));
+    for (let v = 0; v < 2; v++) lineColors.set([c.r, c.g, c.b], i * 6 + v * 3);
+  });
+  lineGeo.setAttribute("color", new THREE.BufferAttribute(lineColors, 3));
+  const lineMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false });
   skelG.add(new THREE.LineSegments(lineGeo, lineMat));
-  const boneMat = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05, transparent: true, depthTest: false, depthWrite: false });
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), boneMat);
-  skull.scale.set(84, 96, 88);
+  const dotMats = new Map<string, THREE.MeshStandardMaterial>();
+  const dotMat = (name: string) => {
+    const side = sideOf(name);
+    let m = dotMats.get(side);
+    if (!m) {
+      m = new THREE.MeshStandardMaterial({ color: tint(color, side), roughness: 0.55, metalness: 0.05, transparent: true, depthTest: false, depthWrite: false });
+      dotMats.set(side, m);
+    }
+    return m;
+  };
+  // The skull is an orientation cue, not a mask over the neck: translucent and
+  // smaller than the mannequin's head so the shoulder line stays readable.
+  const skullMat = new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.05, transparent: true, opacity: 0.3, depthTest: false, depthWrite: false });
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), skullMat);
+  skull.scale.set(70, 80, 74);
   skelG.add(skull);
   const skelDots = KEEP.map((bone) => {
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(15, 10, 8), boneMat);
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(15, 10, 8), dotMat(bone));
     dot.userData.bone = bone;
     skelG.add(dot);
     return dot;
@@ -315,8 +348,14 @@ export function createRigify(color: number, skin: number): RigifyRig {
   }
 
   function setColor(hex: number) {
-    lineMat.color.setHex(hex);
-    boneMat.color.setHex(hex);
+    KEEP.forEach((name, i) => {
+      const c = tint(hex, sideOf(name));
+      lineColors.set([c.r, c.g, c.b], i * 6);
+      lineColors.set([c.r, c.g, c.b], i * 6 + 3);
+    });
+    (lineGeo.getAttribute("color") as THREE.BufferAttribute).needsUpdate = true;
+    for (const [side, m] of dotMats) m.color.copy(tint(hex, side));
+    skullMat.color.setHex(hex);
   }
 
   return {

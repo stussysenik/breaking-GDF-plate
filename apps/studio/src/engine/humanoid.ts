@@ -102,6 +102,25 @@ export function createHumanoid(asset: HumanoidAsset, jointMap: Record<string, st
   });
   const driveOf = new Map(drives.map((dr) => [dr.i, dr]));
 
+  // The pelvis is the one joint whose twist the record can see: the hip line
+  // lies in it too. The root is set from a full basis (hip line across,
+  // pelvis->spine up) instead of a shortest arc, so the mesh faces the same
+  // way as the skeleton; every child still inherits below it.
+  const pelvis = jointMap.pelvis ? boneIndex.get(jointMap.pelvis) : undefined;
+  const spine = jointMap.spine ? boneIndex.get(jointMap.spine) : undefined;
+  const lHip = jointMap.l_hip ? boneIndex.get(jointMap.l_hip) : undefined;
+  const rHip = jointMap.r_hip ? boneIndex.get(jointMap.r_hip) : undefined;
+  const rootAt = [pelvis, spine, lHip, rHip].every((v) => v !== undefined)
+    ? { root: pelvis!, spine: spine!, lHip: lHip!, rHip: rHip! }
+    : null;
+  const restBasisInv = new THREE.Matrix4();
+  if (rootAt) {
+    const up = rest[rootAt.spine].clone().sub(rest[rootAt.root]).normalize();
+    const right = rest[rootAt.rHip].clone().sub(rest[rootAt.lHip]);
+    right.addScaledVector(up, -right.dot(up)).normalize();
+    restBasisInv.makeBasis(right, up, new THREE.Vector3().crossVectors(right, up)).transpose();
+  }
+
   const heightMm = (() => {
     let lo = Infinity, hi = -Infinity;
     for (const v of asset.vertices) { lo = Math.min(lo, v[1]); hi = Math.max(hi, v[1]); }
@@ -116,6 +135,11 @@ export function createHumanoid(asset: HumanoidAsset, jointMap: Record<string, st
   const restWorld = new THREE.Vector3();
   const swing = new THREE.Quaternion();
   const invQ = new THREE.Quaternion();
+  const rootUp = new THREE.Vector3();
+  const rootRight = new THREE.Vector3();
+  const rootBack = new THREE.Vector3();
+  const rootBasis = new THREE.Matrix4();
+  const rootQ = new THREE.Quaternion();
 
   function setPose(pose: number[][], jointNames: string[]): void {
     for (let i = 0; i < n; i++) targets[i] = null;
@@ -124,6 +148,18 @@ export function createHumanoid(asset: HumanoidAsset, jointMap: Record<string, st
       if (!sm || !pose[j]) continue;
       const i = boneIndex.get(sm);
       if (i !== undefined) targets[i] = toYUp(pose[j]);
+    }
+    let hasRoot = false;
+    if (rootAt && targets[rootAt.root] && targets[rootAt.spine] && targets[rootAt.lHip] && targets[rootAt.rHip]) {
+      rootUp.copy(targets[rootAt.spine]!).sub(targets[rootAt.root]!).normalize();
+      rootRight.copy(targets[rootAt.rHip]!).sub(targets[rootAt.lHip]!).addScaledVector(rootUp, -rootRight.dot(rootUp));
+      if (rootRight.lengthSq() > 1e-8) {
+        rootRight.normalize();
+        rootBack.crossVectors(rootRight, rootUp);
+        rootBasis.makeBasis(rootRight, rootUp, rootBack);
+        rootQ.setFromRotationMatrix(rootBasis.multiply(restBasisInv));
+        hasRoot = true;
+      }
     }
     // Tree order: every joint's world orientation is fixed before its
     // children read it. A driven joint swings from where the parent already
@@ -134,7 +170,9 @@ export function createHumanoid(asset: HumanoidAsset, jointMap: Record<string, st
       const p = parentOf(i);
       const parentQ = p >= 0 ? W[p] : IDENTITY;
       const dr = driveOf.get(i);
-      if (dr && targets[i] && targets[dr.d]) {
+      if (i === rootAt?.root && hasRoot) {
+        W[i].copy(rootQ);
+      } else if (dr && targets[i] && targets[dr.d]) {
         want.copy(targets[dr.d]!).sub(targets[i]!).normalize();
         restWorld.copy(dr.restDir).applyQuaternion(parentQ);
         swing.setFromUnitVectors(restWorld, want);

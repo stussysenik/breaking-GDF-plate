@@ -3018,3 +3018,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/App.vue`: Skeleton checkbox + Skeleton colour input in the Stage display row, persisted at `bf.skeletonOn`.
 - `apps/studio/src/engine/palette.ts`: the skin default no longer collapses onto the skeleton colour (`#D9C7B4`); an old save with skin === body is split once on load.
 - Evidence: typecheck clean; rigify 71/71, palette 92/92, SMPL-X 18/18, Mixamo 46/46; per-rig shots in `docs/mocks/2026-12-12-rigs/` measured in the canvas crop: skeleton pixels 0 → 118 (SMPL-X), 0 → 113 (Rigify mannequin), 152 (Mixamo); colour change 77 green pixels, 0 of the replaced pink.
+
+## 2026-12-12 — Rig display accuracy: root basis, X-ray, L/R tint, collar and toe seams
+
+- `apps/studio/src/engine/humanoid.ts`: the pelvis root is set from a full rest basis (hip line = right, pelvis→spine = up, back = right × up) instead of a shortest arc, so a mesh rig faces the record; every child still inherits.
+- `apps/studio/scripts/mixamo.check.ts`: `Hips` is exempt from "twist inherits", and a new `pelvis faces the record` check asserts the root front dot > 0.999.
+- `apps/studio/src/engine/stage.ts`: X-ray body (`setBodyOpacity`, opacity 0.42, `depthWrite: false`) while the skeleton overlay is on, restored to 1 when off; dev-only `window.bfStage` handle for scripted visual QA.
+- `apps/studio/src/engine/rigify.ts`: left/right skeleton tint (0x5b8cff / 0xff8a4c, centre chain plain), skull shrunk to (70, 80, 74) at opacity 0.3, `spine.004` end radius 96 → 48 so the chest cap fits inside the neck-base sphere, and `toe.L/R` start inside the foot (`t0: -0.2`, `r0: 16`, `sz: 0.7`) so the caps overlap.
+- Evidence: typecheck clean; rigify 71/71, palette 92/92, SMPL-X 18/18, Mixamo 46/46; neck checked from 4 yaws at the `spine.004`/`spine.005` joint (no disc); toe connected at 4 yaws; Mixamo Y Bot torso mean luminance 167.0 → 190.5 with X-ray, skeleton tint 336 left / 214 right px.

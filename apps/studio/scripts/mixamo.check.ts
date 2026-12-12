@@ -75,15 +75,26 @@ for (const [ba, bb, sa, sb] of pairs) {
 // A driven bone must not roll about its own segment: the twist is unobservable
 // from joint positions, so it inherits from the parent chain. A shortest-arc
 // reset per bone passes every direction check above and still candy-wraps the
-// skin, which is exactly how it shipped once.
+// skin, which is exactly how it shipped once. The pelvis is the exception: the
+// hip line is in the record too, so the root's twist is set, not inherited.
 const restAxis = new Map(pairs.map(([ba, bb]) => [ba, restAt.get(bb)!.clone().sub(restAt.get(ba)!).normalize()]));
 const twistDeg = (q: THREE.Quaternion, axis: THREE.Vector3) =>
   THREE.MathUtils.radToDeg(2 * Math.atan2(q.x * axis.x + q.y * axis.y + q.z * axis.z, q.w));
 for (const [ba] of pairs) {
+  if (ba === "Hips") continue;
   const i = body.bones.findIndex((b) => b.name === ba);
   const tw = twistDeg(body.bones[i].quaternion, restAxis.get(ba)!);
   check(`${ba} twist inherits`, Math.abs(tw) < 0.5, `${tw.toFixed(1)} deg`);
 }
+const restUp = restAt.get("Spine1")!.clone().sub(restAt.get("Hips")!).normalize();
+const restRight = restAt.get("RightUpLeg")!.clone().sub(restAt.get("LeftUpLeg")!).normalize();
+const restFront = new THREE.Vector3().crossVectors(restUp, restRight).normalize();
+const posedFront = restFront.clone().applyQuaternion(body.bones[0].quaternion);
+const wantUp = solverAt("spine").sub(solverAt("pelvis")).normalize();
+const wantRight = solverAt("r_hip").sub(solverAt("l_hip")).normalize();
+const wantFront = new THREE.Vector3().crossVectors(wantUp, wantRight).normalize();
+const faceDot = posedFront.dot(wantFront);
+check("pelvis faces the record", faceDot > 0.999, `dot ${faceDot.toFixed(4)}`);
 const root = body.bones[0].getWorldPosition(new THREE.Vector3());
 const wantRoot = toYUp(pose[rec.joints.indexOf("pelvis")]);
 check("pelvis lands on the record", root.distanceTo(wantRoot) < 1e-6, `${root.distanceTo(wantRoot)} mm`);

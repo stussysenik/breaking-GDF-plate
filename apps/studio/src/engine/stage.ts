@@ -869,6 +869,15 @@ export function createStage(): Stage {
     activation = a;
     rigify.setActivation(a);
   }
+  // A translucent body turns a mesh rig into an X-ray mannequin: the skeleton
+  // overlay reads through the volume instead of fighting it for depth.
+  const XRAY = 0.42;
+  function setBodyOpacity(opacity: number) {
+    const mat = body.mesh.material as THREE.MeshStandardMaterial;
+    mat.transparent = opacity < 1;
+    mat.opacity = opacity;
+    mat.depthWrite = opacity >= 1;
+  }
   function setBodyRig(id: BodyRigId) {
     bodyRig = id;
     const src = bodyOf(id);
@@ -887,6 +896,7 @@ export function createStage(): Stage {
       body = src.kind === "mixamo" ? createMixamo(C.skin, 1, src.model) : createSmplx(C.skin, 1, src.model);
       bodyG.add(body.mesh);
     }
+    setBodyOpacity(skeletonOn && src !== null ? XRAY : 1);
     show();
   }
 
@@ -894,6 +904,7 @@ export function createStage(): Stage {
     skeletonOn = on;
     rigify.setSkeleton(on);
     rigify.group.visible = on || bodyRig === "rigify";
+    setBodyOpacity(on && bodyG.visible ? XRAY : 1);
     show();
   }
 
@@ -1834,6 +1845,12 @@ export function createStage(): Stage {
     camera.updateProjectionMatrix();
     applyFlatCam();
     render();
+  }
+
+  // Dev handle: the live scene, camera and rig, scriptable from the console
+  // for visual QA (zoom to a joint, hide one primitive, measure a pixel).
+  if (import.meta.env.DEV) {
+    (window as unknown as { bfStage: unknown }).bfStage = { scene, camera, cam, applyCam, render, rigify, bodyG, figure };
   }
 
   return {
