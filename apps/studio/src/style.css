@@ -156,7 +156,7 @@ code { font-family: var(--mono); font-size: 11px; }
 }
 .scrub-range { flex: 1; min-width: 120px; accent-color: var(--blue); }
 .stage-box { min-height: 460px; height: 56vh; padding: 0; overflow: hidden; }
-.stage-box canvas { width: 100% !important; height: 100% !important; display: block; cursor: grab; }
+.stage-box canvas { display: block; cursor: grab; }
 .stage-box canvas:active { cursor: grabbing; }
 /* Source video beside the stage: the stage keeps the work share, the clip
    gets the comparison share, and both read at the same height. */

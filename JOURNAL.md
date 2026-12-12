@@ -3102,3 +3102,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/engine/stage.ts`: a projected figurine floor shadow renders from the current pose and toggles independently of the deck.
 - `apps/studio/src/App.vue` + `apps/studio/src/engine/stage.ts`: each of the 9 floor plates has its own checkbox and persisted visibility.
 - Evidence: `pnpm --filter @breakfloor/studio run typecheck` exit 0 (vue-tsc --noEmit).
+
+## 2026-12-12 — Playback speed and export aspect
+
+- `apps/studio/src/engine/stage.ts`: the stage RAF clock scales by a speed factor (`stepAcc += (dt * fps * speed) / 1000`), so 0.25×–2× playback never touches the clip's own fps.
+- `apps/studio/src/App.vue` + `apps/studio/src/engine/stage.ts`: speed and aspect selects (Free / 16:9 / 9:16) in the transport bar; aspect presets size the stage canvas so `recordStage`'s WebM capture inherits the export aspect, 9:16 included.
+- `apps/studio/src/style.css`: the canvas keeps its computed size instead of a forced 100%×100%, so `.stage-box` centres a ratio-limited canvas and the drawing buffer equals the export aspect.
+- Evidence: `vue-tsc` clean; live page 52: 500 ms samples at 1× → +60 frames, 2× → +132; drawing buffer 846×458 free → 814×458 (16:9) → 258×458 (9:16).
