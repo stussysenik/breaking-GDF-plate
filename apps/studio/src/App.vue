@@ -107,6 +107,9 @@ const speed = ref(1);
 const aspect = ref<"free" | "16:9" | "9:16">("free");
 const evalState = ref<"idle"|"running"|"done">("idle");
 const evalNote = ref<string>("");
+// Load status of the open record's stored edits; kept apart from evalNote so a
+// restore can never overwrite a Gate verdict.
+const loadNote = ref<string>("");
 const importMeta = ref<[string, string][]>([]);
 const importNote = ref("No file loaded.");
 const stageEl = ref<HTMLElement | null>(null);
@@ -503,18 +506,19 @@ function keepEdits() {
 }
 function restoreEdits(id: string) {
   const stored = loadEdits(id);
+  loadNote.value = "";
   // Clips are annotations, not joint-dependent keys: they restore even when
   // the envelope's keys came from another rig.
   clips.value = stored?.clips ?? [];
   if (!stored) return;
   if (!editsMatchJoints(stored, rig.value?.joints ?? [])) {
-    evalNote.value = `stored edits for ${id} are from another rig; not restored`;
+    loadNote.value = `stored edits for ${id} are from another rig; not restored`;
     return;
   }
   stage.importKeys(stored.keys, stored.curves);
   const hist = loadHistory(id);
   const n = hist && editsMatchJoints(hist, rig.value?.joints ?? []) ? stage.importHistory(hist.entries) : 0;
-  evalNote.value = `restored ${stored.keys.length} keys${n ? ` · ${n} undo steps` : ""} for ${id}`;
+  loadNote.value = `restored ${stored.keys.length} keys${n ? ` · ${n} undo steps` : ""} for ${id}`;
 }
 function openRecord(r: RecordItem, to: View) {
   keepEdits();
@@ -2690,8 +2694,11 @@ onBeforeUnmount(() => {
           <span>Keyframes</span><span class="tabular">{{ keyframes.length }}</span>
           <span>Joints</span><span class="tabular">{{ joints.length || '—' }}</span>
         </div>
+        <div v-if="loadNote" class="muted" style="margin-top:6px">{{ loadNote }}</div>
       </div>
-      <div class="block" style="margin-top:12px">
+      <div class="modeler-grid">
+      <div class="modeler-col">
+      <div class="block">
         <div class="block-head">
           <h2>Stage</h2>
           <span class="pill" :class="flatView ? 'mode-2d' : 'mode-3d'">{{ flatView ? '2D · flat' : '3D · orbit' }}</span>
@@ -2716,36 +2723,7 @@ onBeforeUnmount(() => {
           <video data-footage :src="videoUrl" controls muted playsinline preload="metadata" />
         </div>
       </div>
-      <div class="block" style="margin-top:12px">
-        <h2>Analytics overlay</h2>
-        <div class="muted">Read-only views of this record's motion · the same toggles as the Studio sidebar</div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 12px;margin-top:6px">
-          <label v-for="a in ANA_ITEMS" :key="a.id" class="muted" :title="a.hint" style="display:flex;gap:6px;align-items:center">
-            <input :id="`modeler-ana-${a.id}`" :name="`modeler-ana-${a.id}`" type="checkbox" :checked="ana[a.id]" @change="setAna(a.id, ($event.target as HTMLInputElement).checked)" />
-            {{ a.label }}
-          </label>
-        </div>
-        <label v-if="ana.grid" class="muted" style="display:flex;gap:6px;align-items:center;margin-top:6px">
-          <span>Lattice spacing</span>
-          <select :value="laserId" aria-label="Laser lattice spacing" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="laserId = ($event.target as HTMLSelectElement).value as LaserDensityId">
-            <option v-for="d in LASER_DENSITIES" :key="d.id" :value="d.id">{{ d.label }}</option>
-          </select>
-        </label>
-        <div class="muted" style="margin-top:6px">Lead sequence · <span class="tabular">{{ leadSummary }}</span></div>
-        <div v-if="reading" style="display:flex;gap:14px;align-items:center;margin-top:8px">
-          <svg width="54" height="54" viewBox="-34 -34 68 68" role="img" aria-label="Spirit level over the support base">
-            <circle r="30" fill="none" stroke="currentColor" opacity=".35" />
-            <circle r="15" fill="none" stroke="currentColor" opacity=".18" />
-            <path d="M-32 0H32M0 -32V32" stroke="currentColor" opacity=".16" />
-            <circle v-if="reading.bubble" :cx="reading.bubble.x * 26" :cy="-reading.bubble.y * 26" r="6.5" :fill="bubbleColor" />
-          </svg>
-          <div class="muted" style="display:grid;gap:2px">
-            <span>COM <b class="tabular">{{ Math.round(reading.com[0]) }}, {{ Math.round(reading.com[1]) }}, {{ Math.round(reading.com[2]) }}</b> mm</span>
-            <span>Lean <b class="tabular">{{ deg(reading.tilt?.lean) }}</b> · margin <b class="tabular">{{ reading.bubble ? Math.round(reading.bubble.margin) : "–" }}</b> mm</span>
-          </div>
-        </div>
-      </div>
-      <div class="block" style="margin-top:12px">
+      <div class="block">
         <h2>Transport</h2>
         <div class="transport">
           <button class="cmd" @click="step(-1)">◀</button>
@@ -2759,6 +2737,7 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="redo">Redo</button>
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
         </div>
+        <div v-if="evalNote" class="muted" style="margin-top:6px">{{ evalNote }}</div>
         <div class="filters" style="margin-top:8px">
           <label class="muted"><input type="checkbox" :checked="tween" @change="setTween" /> Tween keys</label>
           <label class="muted"><input type="checkbox" :checked="loop" @change="setLoop" /> Loop keys</label>
@@ -2766,7 +2745,7 @@ onBeforeUnmount(() => {
         </div>
         <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
       </div>
-      <div class="block" style="margin-top:12px">
+      <div class="block">
         <h2>Keys</h2>
         <div v-if="!keyframes.length" class="muted">No keys yet: pose the record, then Add key.</div>
         <div v-else class="filters" style="max-height:160px;overflow:auto">
@@ -2776,7 +2755,9 @@ onBeforeUnmount(() => {
           </span>
         </div>
       </div>
-      <div class="block" style="margin-top:12px">
+      </div>
+      <aside class="modeler-col">
+      <div class="block">
         <h2>Pose</h2>
         <template v-if="!is2d">
           <div class="filters">
@@ -2804,7 +2785,7 @@ onBeforeUnmount(() => {
         </template>
         <div v-else class="muted">2D record · no 25-joint pose to edit; the flat drawing is the surface.</div>
       </div>
-      <div v-if="!is2d" class="block" style="margin-top:12px">
+      <div v-if="!is2d" class="block">
         <h2>Powermove reference · 3D</h2>
         <div class="muted">Ghost another capture in amber, then key its pose or bake its whole motion into keys. Both are undo steps.</div>
         <div class="filters" style="margin-top:8px">
@@ -2822,7 +2803,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="muted" style="margin-top:6px">{{ referenceNote || 'No reference keyed yet.' }}</div>
       </div>
-      <div v-if="!is2d" class="block" style="margin-top:12px">
+      <div v-if="!is2d" class="block">
         <h2>Powermove generator</h2>
         <div class="muted">Remix a measured 3D revolution into keys on this record: revolutions, tempo, plant side. Then tweak keys by hand and Evaluate. Vision: docs/modeler.md</div>
         <div class="filters" style="margin-top:8px">
@@ -2852,7 +2833,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="muted" style="margin-top:6px">{{ genNote || 'Not generated yet.' }}</div>
       </div>
-      <div class="block" style="margin-top:12px">
+      <div class="block">
         <h2>Structure</h2>
         <div class="filters">
           <button class="cmd" @click="insertFrame">Insert frame</button>
@@ -2872,13 +2853,43 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="clearRegion">Clear region</button>
         </div>
       </div>
-      <div class="block" style="margin-top:12px">
+      <div class="block">
         <h2>Keys file</h2>
         <div class="filters">
           <button class="cmd" @click="exportKeysFile">Export JSON</button>
           <label class="muted" style="cursor:pointer"><input type="file" accept="application/json" style="display:none" @change="onKeysFile" /> Import JSON</label>
-          <span class="muted">{{ evalNote }}</span>
         </div>
+      </div>
+      <details class="block">
+        <summary>Analytics overlay</summary>
+        <div class="muted">Read-only views of this record's motion · the same toggles as the Studio sidebar</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 12px;margin-top:6px">
+          <label v-for="a in ANA_ITEMS" :key="a.id" class="muted" :title="a.hint" style="display:flex;gap:6px;align-items:center">
+            <input :id="`modeler-ana-${a.id}`" :name="`modeler-ana-${a.id}`" type="checkbox" :checked="ana[a.id]" @change="setAna(a.id, ($event.target as HTMLInputElement).checked)" />
+            {{ a.label }}
+          </label>
+        </div>
+        <label v-if="ana.grid" class="muted" style="display:flex;gap:6px;align-items:center;margin-top:6px">
+          <span>Lattice spacing</span>
+          <select :value="laserId" aria-label="Laser lattice spacing" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="laserId = ($event.target as HTMLSelectElement).value as LaserDensityId">
+            <option v-for="d in LASER_DENSITIES" :key="d.id" :value="d.id">{{ d.label }}</option>
+          </select>
+        </label>
+        <div class="muted" style="margin-top:6px">Lead sequence · <span class="tabular">{{ leadSummary }}</span></div>
+        <div v-if="reading" style="display:flex;gap:14px;align-items:center;margin-top:8px">
+          <svg width="54" height="54" viewBox="-34 -34 68 68" role="img" aria-label="Spirit level over the support base">
+            <circle r="30" fill="none" stroke="currentColor" opacity=".35" />
+            <circle r="15" fill="none" stroke="currentColor" opacity=".18" />
+            <path d="M-32 0H32M0 -32V32" stroke="currentColor" opacity=".16" />
+            <circle v-if="reading.bubble" :cx="reading.bubble.x * 26" :cy="-reading.bubble.y * 26" r="6.5" :fill="bubbleColor" />
+          </svg>
+          <div class="muted" style="display:grid;gap:2px">
+            <span>COM <b class="tabular">{{ Math.round(reading.com[0]) }}, {{ Math.round(reading.com[1]) }}, {{ Math.round(reading.com[2]) }}</b> mm</span>
+            <span>Lean <b class="tabular">{{ deg(reading.tilt?.lean) }}</b> · margin <b class="tabular">{{ reading.bubble ? Math.round(reading.bubble.margin) : "–" }}</b> mm</span>
+          </div>
+        </div>
+      </details>
+      </aside>
       </div>
     </main>
     <UiConsole v-if="consoleOpen" />

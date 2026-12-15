@@ -3140,3 +3140,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/engine/stage.ts`: `generatePowermove` (one undo checkpoint, replaces keys, sets stage length) and `bakedKeypoints` (forced-tween interpolation via the existing `poseAt`).
 - `apps/studio/src/App.vue`: Powermove generator panel (source, revolutions, sec/rev, plant side, key step); Evaluate now solves `bakedKeypoints()` instead of the record raw keypoints — authored edits previously never reached the solver.
 - Evidence: `vue-tsc` clean; `node --test` 10/10 (7 new powermove tests); live at `#modeler` generated Windmill 404 frames/136 keys and, arbitrarily re-parameterised, Flare at 2 revs × 1.2 s/rev mirror plant = 289 frames/97 keys, mid-revolution pose screenshotted in `docs/mocks/2026-12-16-modeler-powermove/`; Evaluate round trip completes (`checking...` → keys restored after solve load).
+
+## 2026-12-16 — Modeler desk cleanup
+
+- `apps/studio/src/App.vue`: the modeler page is a two-column desk per `docs/modeler.md` 60/30/10 — work column (Stage, Transport, Keys) and a 360px side column (Pose, Powermove reference, Powermove generator, Structure, Keys file, Analytics overlay collapsed into `<details>`).
+- Note ownership split: `restoreEdits` writes the new `loadNote` (stored-edit status, header line) instead of clobbering `evalNote`, which stays the Gate/Evaluate verdict under the transport row; the Keys file block no longer repeats it.
+- `apps/studio/src/style.css`: `.modeler-grid`/`.modeler-col` rules, collapsed-summary style, single-column fallback under 1080px.
+- Evidence: live at 1440×900 via chrome-devtools, document height 2259 → 1347px, columns 716 + 360px, Gate verdict after Evaluate, header `restored 13`; `vue-tsc --noEmit` clean; `node --test` 10/10; `docs/mocks/2026-12-16-modeler-powermove/after.png`.
