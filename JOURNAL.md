@@ -3126,3 +3126,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/engine/stage.ts` (`boneGeometry`): bone lathes are cached like the unit spheres, so the figure rebuild stops allocating a LatheGeometry per bone per frame; FIFO-bounded, and evicted lathes are disposed only after every group has been rebuilt.
 - `apps/studio/src/engine/stage.ts` (`boneMesh`): scratch vectors replace two Vector3 allocations per bone.
 - Evidence: real Toprock replay (120 frames, figure+shadow) 2.60 → 1.49 ms/frame (-43%), heap 68 → 47 MB; all 22 `scripts/*.check.ts` green, `vue-tsc --noEmit` clean, `vite build` ok.
+
+## 2026-12-16 — Modeler back in the rail
+
+- `apps/studio/src/engine/views.ts`: `modeler` removed from `ARCHIVED_VIEWS`, so `NAV_VIEWS` (rail + command palette) lists 3D, Library and Modeler again; the `#modeler` route and page were already live.
+- `apps/studio/scripts/views.check.ts`: nav check now expects 3D, Library and Modeler and `NAV_VIEWS.length === 3`.
+- Evidence: `bun apps/studio/scripts/views.check.ts` 11/11, `bun apps/studio/scripts/routing.check.ts` 18/18.

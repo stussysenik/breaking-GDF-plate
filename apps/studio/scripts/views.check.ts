@@ -19,7 +19,7 @@ check("every view names a panel", VIEWS.every((v) => v.panel.length > 0));
 check("panels are unique", new Set(VIEWS.map((v) => v.panel)).size === VIEWS.length);
 check("nav is a subset of the table", NAV_VIEWS.every((v) => VIEW_IDS.includes(v.id)));
 check("nav drops every archived view", ARCHIVED_VIEWS.every((id) => !NAV_VIEWS.some((v) => v.id === id)));
-check("nav keeps 3D and Library", ["studio-3d", "library"].every((id) => NAV_VIEWS.some((v) => v.id === id)) && NAV_VIEWS.length === 2);
+check("nav keeps 3D, Library and Modeler", ["studio-3d", "library", "modeler"].every((id) => NAV_VIEWS.some((v) => v.id === id)) && NAV_VIEWS.length === 3);
 check("nav is non-empty", NAV_VIEWS.length > 0);
 
 console.log(`${checks}/${checks} checks passed`);
