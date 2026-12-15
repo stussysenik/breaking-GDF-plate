@@ -145,3 +145,12 @@ Dependency order P1→P2→P3→P4→P5→P6→P7→P8. Checkpoint after P4 and 
 - [x] `NAV_VIEWS` drops `studio`, `studio-2d`, `ground-force`, `deck`, `diagnostics`, `import`, `rig`, `modeler`; rail and palette render it; hash routes stay live
 - [x] Home route follows the nav (`NAV_VIEWS[0]` = `#studio-3d`)
 - Evidence: typecheck exit 0; views 11/11, routing 18/18, panels 10/10
+
+## 2026-12-16 — Modeler powermove vision locked
+
+- Vision contract in `docs/modeler.md`: template-first 3D (remix a measured 3D reference), BRACE 2D as timing/silhouette reference only, layout 60/30/10, five slices
+- [x] Slice 1 — powermove generator (revolutions, seconds/rev, plant mirror, key step) in `engine/powermove.ts` + stage + modeler panel
+- [ ] Slice 2 — pelvis/plant handles primary, joint sliders fine trim
+- [ ] Slice 3 — contacts panel + gate FAIL markers, click-to-frame
+- [ ] Slice 4 — curve panel for pelvis/yaw/tilt/roll channels
+- [ ] Slice 5 — BRACE 2D ghost pane, camera-matched, scrub-synced
