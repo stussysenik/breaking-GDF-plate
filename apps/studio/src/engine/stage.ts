@@ -30,6 +30,7 @@ import { comTrack, flowTracks, leadAt, leadRuns, limbOf, type AnalyticsLayers, t
 import { laserDensity, latticeLevels, type LaserDensityId } from "./levels";
 import { DEFAULT_PALETTE, hexToNum, type StagePalette } from "./palette";
 import { gate as gate2d, torsoScale as torsoScale2d } from "./analytics2d";
+import { generatePowermove as generatePowermoveKeys, type PowermoveParams } from "./powermove";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; curves?: [number, CurveName][] };
@@ -115,7 +116,12 @@ export type Stage = {
   // sampled into keys. "record" samples this record's own capture instead.
   keyReferencePose: () => string;
   keyMotion: (step: number, source: "record" | "reference") => string;
+  // Remix another 3D record's revolution into this stage's keys (one undo step).
+  generatePowermove: (sourceId: string, params: PowermoveParams) => string;
   exportKeys: () => { frame: number; pose: number[][] }[];
+  // The full displayed trajectory with authored keys interpolated between
+  // (what-you-see-is-solved); null when there are no keys or no 3D pose.
+  bakedKeypoints: () => number[][][] | null;
   exportCurves: () => [number, CurveName][];
   importKeys: (items: { frame: number; pose: number[][] }[], curves?: [number, CurveName][]) => number;
   undo: () => string | null;
@@ -1099,10 +1105,10 @@ export function createStage(): Stage {
     return k[i] ?? null;
   }
   function clonePose(p: number[][]): number[][] { return p.map((q) => q.slice()); }
-  function poseAt(i: number): number[][] | null {
+  function poseAt(i: number, forceTween = false): number[][] | null {
     const exact = keys.get(i);
     if (exact) return clonePose(exact);
-    if (!tween || keys.size < 2) return recordPose(i);
+    if ((!tween && !forceTween) || keys.size < 2) return recordPose(i);
     // One pass, no per-frame sort or spread: playback calls this every frame.
     // lo/hi bracket i; prev/next are the second neighbours the tangent needs.
     let lo = -1, hi = -1, prev = -1, next = -1;
@@ -2369,7 +2375,38 @@ export function createStage(): Stage {
       const span = (rows.length - 1) / fps;
       return `${source === "reference" ? "baked" : "keyed"} ${fs.length} frames · ${used.toFixed(2)} s${used + 1e-6 < span ? ` of ${span.toFixed(2)} s` : ""}`;
     },
+    generatePowermove: (sourceId, params) => {
+      if (space !== "3d") return "generator needs a 3D stage";
+      const src = bundle?.records.find((r) => r.id === sourceId) ?? null;
+      if (!src || src === rec) return "generator: pick another 3D move as the source revolution";
+      if (spaceOf(src) === "2d") return "generator: a 2D source has no depth to remix";
+      const rows = src.keypoints as number[][][] | undefined;
+      if (!rows?.length) return "generator: source has no poses";
+      const a = rec?.joints, b = src.joints;
+      if (a && b && (a.length !== b.length || a.some((n, i) => n !== b[i]))) return "generator: source was captured on a different rig";
+      const gen = generatePowermoveKeys(rows, jointNames, rec?.fps ?? 60, params, { mirror: (p) => mirrorPose(p, jointNames) });
+      if (!gen.ok) return gen.reason;
+      checkpoint("generate powermove");
+      replaceKeys(gen.keys);
+      totalOverride = gen.total;
+      region = null;
+      frame = 0;
+      refreshLoop();
+      refreshWorking();
+      show();
+      return `generated ${src.name || src.id} · ${gen.total} frames · ${gen.keys.size} keys · seam closed`;
+    },
     exportKeys: () => [...keys.entries()].sort((a, b) => a[0] - b[0]).map(([f, p]) => ({ frame: f, pose: clonePose(p) })),
+    bakedKeypoints: () => {
+      if (space !== "3d" || !keys.size) return null;
+      const out: number[][][] = [];
+      for (let i = 0; i < getTotal(); i++) {
+        const p = poseAt(i, true);
+        if (!p) return null;
+        out.push(p.map((q) => q.slice()));
+      }
+      return out;
+    },
     exportCurves: () => [...curves.entries()],
     importKeys: (items, curveItems) => {
       if (!items.length) return 0;

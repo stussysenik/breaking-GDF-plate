@@ -918,7 +918,7 @@ async function evaluatePhysics() {
     Effect.match(solveRecord({
       id: target?.id ?? "",
       name: target?.name ?? target?.id ?? "",
-      keypoints: target?.keypoints,
+      keypoints: stage.bakedKeypoints() ?? target?.keypoints,
       fps: target?.fps,
       mass_kg: target?.mass_kg,
       height_mm: target?.height_mm,
@@ -1102,6 +1102,32 @@ function keyReferencePose() {
 }
 function keyMotion(source: "record" | "reference") {
   referenceNote.value = stage.keyMotion(bakeStep.value, source);
+  syncTransport();
+}
+// Powermove generator: remix a measured 3D revolution (docs/modeler.md slice 1).
+const genSource = ref("");
+const genRevs = ref(4);
+const genSec = ref(0.84);
+const genPlant = ref<"captured" | "mirror">("captured");
+const genStep = ref(3);
+const genNote = ref("");
+function generatePowermove() {
+  const opts = referenceOptions.value;
+  const id =
+    genSource.value ||
+    opts.find((r) => `${r.name || r.id}`.toLowerCase().includes("windmill"))?.id ||
+    opts[0]?.id ||
+    "";
+  if (!id) {
+    genNote.value = "generator: no other 3D move loaded to remix";
+    return;
+  }
+  genNote.value = stage.generatePowermove(id, {
+    revs: genRevs.value,
+    secondsPerRev: genSec.value,
+    plant: genPlant.value,
+    step: genStep.value,
+  });
   syncTransport();
 }
 const peels = ref(0);
@@ -2795,6 +2821,36 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="keyMotion('record')">Key this motion</button>
         </div>
         <div class="muted" style="margin-top:6px">{{ referenceNote || 'No reference keyed yet.' }}</div>
+      </div>
+      <div v-if="!is2d" class="block" style="margin-top:12px">
+        <h2>Powermove generator</h2>
+        <div class="muted">Remix a measured 3D revolution into keys on this record: revolutions, tempo, plant side. Then tweak keys by hand and Evaluate. Vision: docs/modeler.md</div>
+        <div class="filters" style="margin-top:8px">
+          <label class="muted">Source
+            <select id="modeler-gen-source" name="modeler-gen-source" aria-label="Powermove source revolution" :value="genSource" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px;margin-left:6px" @change="genSource = ($event.target as HTMLSelectElement).value">
+              <option value="">Windmill or first 3D move</option>
+              <option v-for="r in referenceOptions" :key="r.id" :value="r.id">{{ r.name || r.id }} · {{ regime(r) }}</option>
+            </select>
+          </label>
+          <label class="muted">Revolutions
+            <input id="modeler-gen-revs" name="modeler-gen-revs" v-model.number="genRevs" type="number" min="1" max="16" step="1" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" />
+          </label>
+          <label class="muted">Sec / rev
+            <input id="modeler-gen-sec" name="modeler-gen-sec" v-model.number="genSec" type="number" min="0.3" max="5" step="0.01" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" />
+          </label>
+          <label class="muted">Plant
+            <select id="modeler-gen-plant" name="modeler-gen-plant" aria-label="Powermove plant side" v-model="genPlant" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px;margin-left:6px">
+              <option value="captured">As captured</option>
+              <option value="mirror">Mirror plant</option>
+            </select>
+          </label>
+          <label class="muted">Key every
+            <input id="modeler-gen-step" name="modeler-gen-step" v-model.number="genStep" type="number" min="1" max="30" step="1" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" />
+            frames
+          </label>
+          <button class="cmd" @click="generatePowermove">Generate powermove</button>
+        </div>
+        <div class="muted" style="margin-top:6px">{{ genNote || 'Not generated yet.' }}</div>
       </div>
       <div class="block" style="margin-top:12px">
         <h2>Structure</h2>
