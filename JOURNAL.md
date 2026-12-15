@@ -3132,3 +3132,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/engine/views.ts`: `modeler` removed from `ARCHIVED_VIEWS`, so `NAV_VIEWS` (rail + command palette) lists 3D, Library and Modeler again; the `#modeler` route and page were already live.
 - `apps/studio/scripts/views.check.ts`: nav check now expects 3D, Library and Modeler and `NAV_VIEWS.length === 3`.
 - Evidence: `bun apps/studio/scripts/views.check.ts` 11/11, `bun apps/studio/scripts/routing.check.ts` 18/18.
+
+## 2026-12-16 — Modeler powermove generator (slice 1)
+
+- `docs/modeler.md`: vision locked — template-first 3D remix of a measured revolution, BRACE 2D as timing/silhouette reference only, layout 60/30/10, slices 1–5 (`dd0e6e5`).
+- `apps/studio/src/engine/powermove.ts`: pure generator — closed sources repeat at their seam, open sources repeat whole, final key is the first pose by construction, phrases over the 600-frame stage cap refused by name.
+- `apps/studio/src/engine/stage.ts`: `generatePowermove` (one undo checkpoint, replaces keys, sets stage length) and `bakedKeypoints` (forced-tween interpolation via the existing `poseAt`).
+- `apps/studio/src/App.vue`: Powermove generator panel (source, revolutions, sec/rev, plant side, key step); Evaluate now solves `bakedKeypoints()` instead of the record raw keypoints — authored edits previously never reached the solver.
+- Evidence: `vue-tsc` clean; `node --test` 10/10 (7 new powermove tests); live at `#modeler` generated Windmill 404 frames/136 keys and, arbitrarily re-parameterised, Flare at 2 revs × 1.2 s/rev mirror plant = 289 frames/97 keys, mid-revolution pose screenshotted in `docs/mocks/2026-12-16-modeler-powermove/`; Evaluate round trip completes (`checking...` → keys restored after solve load).

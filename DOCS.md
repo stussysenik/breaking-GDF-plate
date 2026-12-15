@@ -149,7 +149,8 @@ Dependency order P1→P2→P3→P4→P5→P6→P7→P8. Checkpoint after P4 and 
 ## 2026-12-16 — Modeler powermove vision locked
 
 - Vision contract in `docs/modeler.md`: template-first 3D (remix a measured 3D reference), BRACE 2D as timing/silhouette reference only, layout 60/30/10, five slices
-- [x] Slice 1 — powermove generator (revolutions, seconds/rev, plant mirror, key step) in `engine/powermove.ts` + stage + modeler panel
+- [x] Slice 1 — powermove generator (revolutions, seconds/rev, plant mirror, key step) in `engine/powermove.ts` + stage + modeler panel; Evaluate solves baked authored keys (`f141271`)
+- Evidence: typecheck exit 0; node tests 10/10; live `#modeler` Windmill 404f/136k and Flare 2×1.2s mirror 289f/97k, screenshots in `docs/mocks/2026-12-16-modeler-powermove/`
 - [ ] Slice 2 — pelvis/plant handles primary, joint sliders fine trim
 - [ ] Slice 3 — contacts panel + gate FAIL markers, click-to-frame
 - [ ] Slice 4 — curve panel for pelvis/yaw/tilt/roll channels
