@@ -1480,6 +1480,7 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "sidebar.authoring", region: "sidebar", owner: "authoring", label: "Keyframe authoring", priority: 30 },
   // The Modeler page's panels, in the desk's default reading order. They group
   // as one page in the Windows console instead of mixing into the sidebar.
+  { id: "modeler.header", region: "modeler", owner: "modeler", label: "Desk header", priority: 5 },
   { id: "modeler.stage", region: "modeler", owner: "modeler", label: "Stage 3D", priority: 10 },
   { id: "modeler.transport", region: "modeler", owner: "modeler", label: "Transport", priority: 20 },
   { id: "modeler.keys", region: "modeler", owner: "modeler", label: "Keys", priority: 30 },
@@ -2827,7 +2828,7 @@ onBeforeUnmount(() => {
       </div>
     </main>
     <main v-else-if="view === 'modeler'" class="page">
-      <div class="block">
+      <div v-show="shown('modeler.header')" class="block">
         <h2>Modeler · 3D keyframe desk</h2>
         <div class="muted">Drag a joint on the stage to pose, scrub, then Add key. Every edit lands on the same record and the same undo history as the Studio.</div>
         <div class="kv" style="margin-top:10px">
