@@ -1161,10 +1161,12 @@ function onFold(id: string, e: Event) {
   writePref(FOLD_KEY, JSON.stringify(folds.value));
   if (open && id === "stage") nextTick(() => stage.resize());
 }
-// Panels also reorder by dragging their summary, remembered like the folds.
-// Order is a CSS `order` per panel, so it reshuffles within one column only.
+// Panels reorder by dragging their summary and can cross columns, remembered
+// like the folds. Order is a CSS `order`; the column is the Teleport target.
 const ORDER_KEY = "bf.modeler.order";
+const COL_KEY = "bf.modeler.cols";
 const PANEL_IDS = ["stage", "transport", "keys", "pose", "reference", "generator", "structure", "keysfile", "analytics"];
+const COL_DEFAULTS: Record<string, 1 | 2> = { pose: 2, reference: 2, generator: 2, structure: 2, keysfile: 2, analytics: 2 };
 function readOrder(): string[] {
   try {
     const data = JSON.parse(readPref(ORDER_KEY) ?? "[]") as unknown;
@@ -1176,25 +1178,56 @@ function readOrder(): string[] {
     return [...PANEL_IDS];
   }
 }
+function readCols(): Record<string, 1 | 2> {
+  const out = {} as Record<string, 1 | 2>;
+  for (const id of PANEL_IDS) out[id] = COL_DEFAULTS[id] ?? 1;
+  try {
+    const data = JSON.parse(readPref(COL_KEY) ?? "{}") as unknown;
+    if (data && typeof data === "object" && !Array.isArray(data))
+      for (const [id, col] of Object.entries(data))
+        if (PANEL_IDS.includes(id) && (col === 1 || col === 2)) out[id] = col;
+  } catch {
+    // a corrupt column map falls back to the desk's natural split
+  }
+  return out;
+}
 const panelOrder = ref<string[]>(readOrder());
+const panelCols = ref<Record<string, 1 | 2>>(readCols());
 const orderOf = (id: string) => panelOrder.value.indexOf(id);
+const colOf = (id: string) => panelCols.value[id] ?? 1;
+const colTarget = (id: string) => (colOf(id) === 2 ? "#modeler-col-2" : "#modeler-col-1");
 const dragId = ref<string | null>(null);
-let dragEl: HTMLElement | null = null;
 function onDragStart(id: string, e: DragEvent) {
   dragId.value = id;
-  dragEl = (e.currentTarget as HTMLElement).closest("details");
   if (e.dataTransfer) {
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", id);
   }
 }
-function onPanelDrop(target: string, e: DragEvent) {
+function place(id: string, col: 1 | 2) {
+  if (colOf(id) === col) return;
+  panelCols.value = { ...panelCols.value, [id]: col };
+  writePref(COL_KEY, JSON.stringify(panelCols.value));
+  // the stage canvas keeps its context through the move; only its size is stale
+  nextTick(() => stage.resize());
+}
+function onPanelDrop(target: string) {
   const from = dragId.value;
   dragId.value = null;
   if (!from || from === target) return;
-  if (dragEl?.parentElement !== (e.currentTarget as HTMLElement).parentElement) return;
+  place(from, colOf(target));
   const next = panelOrder.value.filter((id) => id !== from);
   next.splice(next.indexOf(target), 0, from);
+  panelOrder.value = next;
+  writePref(ORDER_KEY, JSON.stringify(next));
+}
+function onColumnDrop(col: 1 | 2) {
+  const from = dragId.value;
+  dragId.value = null;
+  if (!from) return;
+  place(from, col);
+  const next = panelOrder.value.filter((id) => id !== from);
+  next.push(from);
   panelOrder.value = next;
   writePref(ORDER_KEY, JSON.stringify(next));
 }
@@ -2761,199 +2794,215 @@ onBeforeUnmount(() => {
         <div v-if="loadNote" class="muted" style="margin-top:6px">{{ loadNote }}</div>
       </div>
       <div class="modeler-grid">
-      <div class="modeler-col">
-      <details class="block" :class="{ dragging: dragId === 'stage' }" :style="{ order: orderOf('stage') }" @dragover.prevent @drop.prevent="onPanelDrop('stage', $event)" :open="foldOpen('stage')" @toggle="onFold('stage', $event)">
-        <summary draggable="true" @dragstart="onDragStart('stage', $event)">
-          Stage
-          <span class="pill" :class="flatView ? 'mode-2d' : 'mode-3d'">{{ flatView ? '2D · flat' : '3D · orbit' }}</span>
-          <span class="muted">{{ selected ? spaceNote(selected) : 'no record' }}</span>
-        </summary>
-        <div ref="modelerEl" class="stage-box"></div>
-        <div class="filters" style="margin-top:8px">
-          <button v-for="v in viewNames" :key="v" class="cmd" @click="setView(v)">{{ v }}</button>
-          <button class="cmd" @click="goView('studio')">Studio panels</button>
-        </div>
-        <div class="filters" style="margin-top:8px">
-          <label class="cmd" style="cursor:pointer">Load footage<input type="file" accept="video/*" style="display:none" @change="onVideoInput" /></label>
-          <template v-if="videoUrl">
-            <span class="muted" :title="videoName">{{ videoName }}</span>
-            <button class="cmd" aria-label="close the source video" @click="clearVideo">×</button>
-            <label class="muted"><input type="checkbox" :checked="videoOn" @change="videoOn = ($event.target as HTMLInputElement).checked" /> Show</label>
-            <label class="muted"><input type="checkbox" :checked="videoSyncOn" @change="videoSyncOn = ($event.target as HTMLInputElement).checked" /> Sync</label>
-          </template>
-          <span v-else class="muted">no footage · session-only reference take</span>
-        </div>
-        <div v-if="videoUrl && videoOn" class="video-box">
-          <video data-footage :src="videoUrl" controls muted playsinline preload="metadata" />
-        </div>
-      </details>
-      <details class="block" :class="{ dragging: dragId === 'transport' }" :style="{ order: orderOf('transport') }" @dragover.prevent @drop.prevent="onPanelDrop('transport', $event)" :open="foldOpen('transport')" @toggle="onFold('transport', $event)">
-        <summary draggable="true" @dragstart="onDragStart('transport', $event)">Transport</summary>
-        <div class="transport">
-          <button class="cmd" @click="step(-1)">◀</button>
-          <button class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
-          <button class="cmd" @click="step(1)">▶</button>
-          <button class="cmd" @click="addKey">Add key</button>
-          <button class="cmd" @click="copyKey">Copy key</button>
-          <button class="cmd" @click="pasteKey">Paste key</button>
-          <button class="cmd" :disabled="is2d" :title="is2d ? 'Gate 2/3 UNRUN · needs 3D pose' : ''" @click="evaluatePhysics">Evaluate</button>
-          <button class="cmd" @click="undo">Undo</button>
-          <button class="cmd" @click="redo">Redo</button>
-          <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
-        </div>
-        <div v-if="evalNote" class="muted" style="margin-top:6px">{{ evalNote }}</div>
-        <div class="filters" style="margin-top:8px">
-          <label class="muted"><input type="checkbox" :checked="tween" @change="setTween" /> Tween keys</label>
-          <label class="muted"><input type="checkbox" :checked="loop" @change="setLoop" /> Loop keys</label>
-          <label class="muted"><input type="checkbox" :checked="snapToBeat" @change="snapToBeat = ($event.target as HTMLInputElement).checked" /> Snap to beat</label>
-        </div>
-        <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
-      </details>
-      <details class="block" :class="{ dragging: dragId === 'keys' }" :style="{ order: orderOf('keys') }" @dragover.prevent @drop.prevent="onPanelDrop('keys', $event)" :open="foldOpen('keys')" @toggle="onFold('keys', $event)">
-        <summary draggable="true" @dragstart="onDragStart('keys', $event)">Keys</summary>
-        <div v-if="!keyframes.length" class="muted">No keys yet: pose the record, then Add key.</div>
-        <div v-else class="filters" style="max-height:160px;overflow:auto">
-          <span v-for="k in keyframes" :key="k" style="display:inline-flex;gap:4px;align-items:center;margin:0 8px 6px 0">
-            <button class="cmd" :aria-pressed="frame === k" @click="scrubSeek(k)">{{ k }}</button>
-            <button class="cmd" :aria-label="`delete the key at frame ${k}`" @click="deleteKey(k)">×</button>
-          </span>
-        </div>
-      </details>
-      </div>
-      <aside class="modeler-col">
-      <details class="block" :class="{ dragging: dragId === 'pose' }" :style="{ order: orderOf('pose') }" @dragover.prevent @drop.prevent="onPanelDrop('pose', $event)" :open="foldOpen('pose')" @toggle="onFold('pose', $event)">
-        <summary draggable="true" @dragstart="onDragStart('pose', $event)">Pose</summary>
-        <template v-if="!is2d">
-          <div class="filters">
-            <label class="muted">Joint
-              <select id="modeler-joint-pick" name="modeler-joint-pick" v-model.number="joint" @change="stage.selectJoint(joint)" style="margin-left:6px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px">
-                <option v-for="(j,i) in joints" :key="i" :value="i">{{ i }} {{ j }}</option>
-              </select>
-            </label>
-            <button class="cmd" @click="mirrorPose">Mirror pose</button>
-            <button class="cmd" :aria-pressed="sym" @click="toggleSym">Sym</button>
-            <button class="cmd" @click="copyPoseToClip">Copy pose</button>
-            <button class="cmd" @click="pastePoseFromClip">Paste pose</button>
-            <span class="muted">{{ clipNote }}</span>
-          </div>
-          <div v-for="(ax, ai) in ['X','Y','Z']" :key="ax" style="display:flex;align-items:center;gap:8px;margin-top:6px">
-            <span class="muted tabular" style="width:14px">{{ ax }}</span>
-            <input :id="`modeler-joint-${ax}`" :name="`modeler-joint-${ax}`" :aria-label="`Joint ${joint} ${ax} offset in millimetres`" type="range" min="-1200" max="1200" step="1" :value="poseNow?.[joint]?.[ai] ?? 0" style="flex:1" @input="setJoint(ai as 0|1|2, Number(($event.target as HTMLInputElement).value))" />
-            <span class="tabular" style="width:56px;text-align:right">{{ Math.round(poseNow?.[joint]?.[ai] ?? 0) }} mm</span>
+      <div id="modeler-col-1" class="modeler-col" @dragover.prevent @drop.prevent="onColumnDrop(1)"></div>
+      <aside id="modeler-col-2" class="modeler-col" @dragover.prevent @drop.prevent="onColumnDrop(2)"></aside>
+      <Teleport defer :to="colTarget('stage')">
+        <details class="block" :class="{ dragging: dragId === 'stage' }" :style="{ order: orderOf('stage') }" @dragover.prevent @drop.prevent="onPanelDrop('stage')" :open="foldOpen('stage')" @toggle="onFold('stage', $event)">
+          <summary draggable="true" @dragstart="onDragStart('stage', $event)">
+            Stage
+            <span class="pill" :class="flatView ? 'mode-2d' : 'mode-3d'">{{ flatView ? '2D · flat' : '3D · orbit' }}</span>
+            <span class="muted">{{ selected ? spaceNote(selected) : 'no record' }}</span>
+          </summary>
+          <div ref="modelerEl" class="stage-box"></div>
+          <div class="filters" style="margin-top:8px">
+            <button v-for="v in viewNames" :key="v" class="cmd" @click="setView(v)">{{ v }}</button>
+            <button class="cmd" @click="goView('studio')">Studio panels</button>
           </div>
           <div class="filters" style="margin-top:8px">
-            <button class="cmd" @click="nudge(0,-10)">X−</button><button class="cmd" @click="nudge(0,10)">X+</button>
-            <button class="cmd" @click="nudge(1,-10)">Y−</button><button class="cmd" @click="nudge(1,10)">Y+</button>
-            <button class="cmd" @click="nudge(2,-10)">Z−</button><button class="cmd" @click="nudge(2,10)">Z+</button>
+            <label class="cmd" style="cursor:pointer">Load footage<input type="file" accept="video/*" style="display:none" @change="onVideoInput" /></label>
+            <template v-if="videoUrl">
+              <span class="muted" :title="videoName">{{ videoName }}</span>
+              <button class="cmd" aria-label="close the source video" @click="clearVideo">×</button>
+              <label class="muted"><input type="checkbox" :checked="videoOn" @change="videoOn = ($event.target as HTMLInputElement).checked" /> Show</label>
+              <label class="muted"><input type="checkbox" :checked="videoSyncOn" @change="videoSyncOn = ($event.target as HTMLInputElement).checked" /> Sync</label>
+            </template>
+            <span v-else class="muted">no footage · session-only reference take</span>
           </div>
-        </template>
-        <div v-else class="muted">2D record · no 25-joint pose to edit; the flat drawing is the surface.</div>
-      </details>
-      <details v-if="!is2d" class="block" :class="{ dragging: dragId === 'reference' }" :style="{ order: orderOf('reference') }" @dragover.prevent @drop.prevent="onPanelDrop('reference', $event)" :open="foldOpen('reference')" @toggle="onFold('reference', $event)">
-        <summary draggable="true" @dragstart="onDragStart('reference', $event)">Powermove reference · 3D</summary>
-        <div class="muted">Ghost another capture in amber, then key its pose or bake its whole motion into keys. Both are undo steps.</div>
-        <div class="filters" style="margin-top:8px">
-          <select id="modeler-reference" name="modeler-reference" aria-label="Powermove reference" :value="ghostId" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @change="setGhostMove(($event.target as HTMLSelectElement).value)">
-            <option value="">none</option>
-            <option v-for="r in referenceOptions" :key="r.id" :value="r.id">{{ r.name || r.id }} · {{ regimes.get(r.id) }}</option>
-          </select>
-          <label class="muted">Every
-            <input id="modeler-bake-step" name="modeler-bake-step" v-model.number="bakeStep" type="number" min="1" max="60" step="1" style="width:56px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px" />
-            frames
-          </label>
-          <button class="cmd" :disabled="!ghostId" @click="keyReferencePose">Key reference pose</button>
-          <button class="cmd" :disabled="!ghostId" @click="keyMotion('reference')">Bake reference</button>
-          <button class="cmd" @click="keyMotion('record')">Key this motion</button>
-        </div>
-        <div class="muted" style="margin-top:6px">{{ referenceNote || 'No reference keyed yet.' }}</div>
-      </details>
-      <details v-if="!is2d" class="block" :class="{ dragging: dragId === 'generator' }" :style="{ order: orderOf('generator') }" @dragover.prevent @drop.prevent="onPanelDrop('generator', $event)" :open="foldOpen('generator')" @toggle="onFold('generator', $event)">
-        <summary draggable="true" @dragstart="onDragStart('generator', $event)">Powermove generator</summary>
-        <div class="muted">Remix a measured 3D revolution into keys on this record: revolutions, tempo, plant side. Then tweak keys by hand and Evaluate. Vision: docs/modeler.md</div>
-        <div class="filters" style="margin-top:8px">
-          <label class="muted">Source
-            <select id="modeler-gen-source" name="modeler-gen-source" aria-label="Powermove source revolution" :value="genSource" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px;margin-left:6px" @change="genSource = ($event.target as HTMLSelectElement).value">
-              <option value="">Windmill or first 3D move</option>
+          <div v-if="videoUrl && videoOn" class="video-box">
+            <video data-footage :src="videoUrl" controls muted playsinline preload="metadata" />
+          </div>
+        </details>
+      </Teleport>
+      <Teleport defer :to="colTarget('transport')">
+        <details class="block" :class="{ dragging: dragId === 'transport' }" :style="{ order: orderOf('transport') }" @dragover.prevent @drop.prevent="onPanelDrop('transport')" :open="foldOpen('transport')" @toggle="onFold('transport', $event)">
+          <summary draggable="true" @dragstart="onDragStart('transport', $event)">Transport</summary>
+          <div class="transport">
+            <button class="cmd" @click="step(-1)">◀</button>
+            <button class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
+            <button class="cmd" @click="step(1)">▶</button>
+            <button class="cmd" @click="addKey">Add key</button>
+            <button class="cmd" @click="copyKey">Copy key</button>
+            <button class="cmd" @click="pasteKey">Paste key</button>
+            <button class="cmd" :disabled="is2d" :title="is2d ? 'Gate 2/3 UNRUN · needs 3D pose' : ''" @click="evaluatePhysics">Evaluate</button>
+            <button class="cmd" @click="undo">Undo</button>
+            <button class="cmd" @click="redo">Redo</button>
+            <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
+          </div>
+          <div v-if="evalNote" class="muted" style="margin-top:6px">{{ evalNote }}</div>
+          <div class="filters" style="margin-top:8px">
+            <label class="muted"><input type="checkbox" :checked="tween" @change="setTween" /> Tween keys</label>
+            <label class="muted"><input type="checkbox" :checked="loop" @change="setLoop" /> Loop keys</label>
+            <label class="muted"><input type="checkbox" :checked="snapToBeat" @change="snapToBeat = ($event.target as HTMLInputElement).checked" /> Snap to beat</label>
+          </div>
+          <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
+        </details>
+      </Teleport>
+      <Teleport defer :to="colTarget('keys')">
+        <details class="block" :class="{ dragging: dragId === 'keys' }" :style="{ order: orderOf('keys') }" @dragover.prevent @drop.prevent="onPanelDrop('keys')" :open="foldOpen('keys')" @toggle="onFold('keys', $event)">
+          <summary draggable="true" @dragstart="onDragStart('keys', $event)">Keys</summary>
+          <div v-if="!keyframes.length" class="muted">No keys yet: pose the record, then Add key.</div>
+          <div v-else class="filters" style="max-height:160px;overflow:auto">
+            <span v-for="k in keyframes" :key="k" style="display:inline-flex;gap:4px;align-items:center;margin:0 8px 6px 0">
+              <button class="cmd" :aria-pressed="frame === k" @click="scrubSeek(k)">{{ k }}</button>
+              <button class="cmd" :aria-label="`delete the key at frame ${k}`" @click="deleteKey(k)">×</button>
+            </span>
+          </div>
+        </details>
+      </Teleport>
+      <Teleport defer :to="colTarget('pose')">
+        <details class="block" :class="{ dragging: dragId === 'pose' }" :style="{ order: orderOf('pose') }" @dragover.prevent @drop.prevent="onPanelDrop('pose')" :open="foldOpen('pose')" @toggle="onFold('pose', $event)">
+          <summary draggable="true" @dragstart="onDragStart('pose', $event)">Pose</summary>
+          <template v-if="!is2d">
+            <div class="filters">
+              <label class="muted">Joint
+                <select id="modeler-joint-pick" name="modeler-joint-pick" v-model.number="joint" @change="stage.selectJoint(joint)" style="margin-left:6px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px">
+                  <option v-for="(j,i) in joints" :key="i" :value="i">{{ i }} {{ j }}</option>
+                </select>
+              </label>
+              <button class="cmd" @click="mirrorPose">Mirror pose</button>
+              <button class="cmd" :aria-pressed="sym" @click="toggleSym">Sym</button>
+              <button class="cmd" @click="copyPoseToClip">Copy pose</button>
+              <button class="cmd" @click="pastePoseFromClip">Paste pose</button>
+              <span class="muted">{{ clipNote }}</span>
+            </div>
+            <div v-for="(ax, ai) in ['X','Y','Z']" :key="ax" style="display:flex;align-items:center;gap:8px;margin-top:6px">
+              <span class="muted tabular" style="width:14px">{{ ax }}</span>
+              <input :id="`modeler-joint-${ax}`" :name="`modeler-joint-${ax}`" :aria-label="`Joint ${joint} ${ax} offset in millimetres`" type="range" min="-1200" max="1200" step="1" :value="poseNow?.[joint]?.[ai] ?? 0" style="flex:1" @input="setJoint(ai as 0|1|2, Number(($event.target as HTMLInputElement).value))" />
+              <span class="tabular" style="width:56px;text-align:right">{{ Math.round(poseNow?.[joint]?.[ai] ?? 0) }} mm</span>
+            </div>
+            <div class="filters" style="margin-top:8px">
+              <button class="cmd" @click="nudge(0,-10)">X−</button><button class="cmd" @click="nudge(0,10)">X+</button>
+              <button class="cmd" @click="nudge(1,-10)">Y−</button><button class="cmd" @click="nudge(1,10)">Y+</button>
+              <button class="cmd" @click="nudge(2,-10)">Z−</button><button class="cmd" @click="nudge(2,10)">Z+</button>
+            </div>
+          </template>
+          <div v-else class="muted">2D record · no 25-joint pose to edit; the flat drawing is the surface.</div>
+        </details>
+      </Teleport>
+      <Teleport defer :to="colTarget('reference')">
+        <details v-if="!is2d" class="block" :class="{ dragging: dragId === 'reference' }" :style="{ order: orderOf('reference') }" @dragover.prevent @drop.prevent="onPanelDrop('reference')" :open="foldOpen('reference')" @toggle="onFold('reference', $event)">
+          <summary draggable="true" @dragstart="onDragStart('reference', $event)">Powermove reference · 3D</summary>
+          <div class="muted">Ghost another capture in amber, then key its pose or bake its whole motion into keys. Both are undo steps.</div>
+          <div class="filters" style="margin-top:8px">
+            <select id="modeler-reference" name="modeler-reference" aria-label="Powermove reference" :value="ghostId" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @change="setGhostMove(($event.target as HTMLSelectElement).value)">
+              <option value="">none</option>
               <option v-for="r in referenceOptions" :key="r.id" :value="r.id">{{ r.name || r.id }} · {{ regimes.get(r.id) }}</option>
             </select>
-          </label>
-          <label class="muted">Revolutions
-            <input id="modeler-gen-revs" name="modeler-gen-revs" v-model.number="genRevs" type="number" min="1" max="16" step="1" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" />
-          </label>
-          <label class="muted">Sec / rev
-            <input id="modeler-gen-sec" name="modeler-gen-sec" v-model.number="genSec" type="number" min="0.3" max="5" step="0.01" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" />
-          </label>
-          <label class="muted">Plant
-            <select id="modeler-gen-plant" name="modeler-gen-plant" aria-label="Powermove plant side" v-model="genPlant" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px;margin-left:6px">
-              <option value="captured">As captured</option>
-              <option value="mirror">Mirror plant</option>
+            <label class="muted">Every
+              <input id="modeler-bake-step" name="modeler-bake-step" v-model.number="bakeStep" type="number" min="1" max="60" step="1" style="width:56px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px" />
+              frames
+            </label>
+            <button class="cmd" :disabled="!ghostId" @click="keyReferencePose">Key reference pose</button>
+            <button class="cmd" :disabled="!ghostId" @click="keyMotion('reference')">Bake reference</button>
+            <button class="cmd" @click="keyMotion('record')">Key this motion</button>
+          </div>
+          <div class="muted" style="margin-top:6px">{{ referenceNote || 'No reference keyed yet.' }}</div>
+        </details>
+      </Teleport>
+      <Teleport defer :to="colTarget('generator')">
+        <details v-if="!is2d" class="block" :class="{ dragging: dragId === 'generator' }" :style="{ order: orderOf('generator') }" @dragover.prevent @drop.prevent="onPanelDrop('generator')" :open="foldOpen('generator')" @toggle="onFold('generator', $event)">
+          <summary draggable="true" @dragstart="onDragStart('generator', $event)">Powermove generator</summary>
+          <div class="muted">Remix a measured 3D revolution into keys on this record: revolutions, tempo, plant side. Then tweak keys by hand and Evaluate. Vision: docs/modeler.md</div>
+          <div class="filters" style="margin-top:8px">
+            <label class="muted">Source
+              <select id="modeler-gen-source" name="modeler-gen-source" aria-label="Powermove source revolution" :value="genSource" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px;margin-left:6px" @change="genSource = ($event.target as HTMLSelectElement).value">
+                <option value="">Windmill or first 3D move</option>
+                <option v-for="r in referenceOptions" :key="r.id" :value="r.id">{{ r.name || r.id }} · {{ regimes.get(r.id) }}</option>
+              </select>
+            </label>
+            <label class="muted">Revolutions
+              <input id="modeler-gen-revs" name="modeler-gen-revs" v-model.number="genRevs" type="number" min="1" max="16" step="1" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" />
+            </label>
+            <label class="muted">Sec / rev
+              <input id="modeler-gen-sec" name="modeler-gen-sec" v-model.number="genSec" type="number" min="0.3" max="5" step="0.01" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" />
+            </label>
+            <label class="muted">Plant
+              <select id="modeler-gen-plant" name="modeler-gen-plant" aria-label="Powermove plant side" v-model="genPlant" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px;margin-left:6px">
+                <option value="captured">As captured</option>
+                <option value="mirror">Mirror plant</option>
+              </select>
+            </label>
+            <label class="muted">Key every
+              <input id="modeler-gen-step" name="modeler-gen-step" v-model.number="genStep" type="number" min="1" max="30" step="1" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" />
+              frames
+            </label>
+            <button class="cmd" @click="generatePowermove">Generate powermove</button>
+          </div>
+          <div class="muted" style="margin-top:6px">{{ genNote || 'Not generated yet.' }}</div>
+        </details>
+      </Teleport>
+      <Teleport defer :to="colTarget('structure')">
+        <details class="block" :class="{ dragging: dragId === 'structure' }" :style="{ order: orderOf('structure') }" @dragover.prevent @drop.prevent="onPanelDrop('structure')" :open="foldOpen('structure')" @toggle="onFold('structure', $event)">
+          <summary draggable="true" @dragstart="onDragStart('structure', $event)">Structure</summary>
+          <div class="filters">
+            <button class="cmd" @click="insertFrame">Insert frame</button>
+            <button class="cmd" @click="cutFrame">Cut frame</button>
+            <button class="cmd" @click="repeatSpan">Repeat span</button>
+            <label class="muted">Retime ×
+              <input type="number" min="0.1" max="4" step="0.1" :value="retimeFactor" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @input="retimeFactor = Number(($event.target as HTMLInputElement).value)" />
+              <button class="cmd" @click="retime">Apply</button>
+            </label>
+            <button class="cmd" @click="mirrorAll">Mirror all</button>
+            <button class="cmd" @click="clearKeys">Clear keys</button>
+          </div>
+          <div class="filters" style="margin-top:8px">
+            <span class="muted tabular">Region {{ regionA ?? '—' }} – {{ regionB ?? '—' }}</span>
+            <button class="cmd" @click="setRegion('a')">Region A</button>
+            <button class="cmd" @click="setRegion('b')">Region B</button>
+            <button class="cmd" @click="clearRegion">Clear region</button>
+          </div>
+        </details>
+      </Teleport>
+      <Teleport defer :to="colTarget('keysfile')">
+        <details class="block" :class="{ dragging: dragId === 'keysfile' }" :style="{ order: orderOf('keysfile') }" @dragover.prevent @drop.prevent="onPanelDrop('keysfile')" :open="foldOpen('keysfile')" @toggle="onFold('keysfile', $event)">
+          <summary draggable="true" @dragstart="onDragStart('keysfile', $event)">Keys file</summary>
+          <div class="filters">
+            <button class="cmd" @click="exportKeysFile">Export JSON</button>
+            <label class="muted" style="cursor:pointer"><input type="file" accept="application/json" style="display:none" @change="onKeysFile" /> Import JSON</label>
+          </div>
+        </details>
+      </Teleport>
+      <Teleport defer :to="colTarget('analytics')">
+        <details class="block" :class="{ dragging: dragId === 'analytics' }" :style="{ order: orderOf('analytics') }" @dragover.prevent @drop.prevent="onPanelDrop('analytics')" :open="foldOpen('analytics')" @toggle="onFold('analytics', $event)">
+          <summary draggable="true" @dragstart="onDragStart('analytics', $event)">Analytics overlay</summary>
+          <div class="muted">Read-only views of this record's motion · the same toggles as the Studio sidebar</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 12px;margin-top:6px">
+            <label v-for="a in ANA_ITEMS" :key="a.id" class="muted" :title="a.hint" style="display:flex;gap:6px;align-items:center">
+              <input :id="`modeler-ana-${a.id}`" :name="`modeler-ana-${a.id}`" type="checkbox" :checked="ana[a.id]" @change="setAna(a.id, ($event.target as HTMLInputElement).checked)" />
+              {{ a.label }}
+            </label>
+          </div>
+          <label v-if="ana.grid" class="muted" style="display:flex;gap:6px;align-items:center;margin-top:6px">
+            <span>Lattice spacing</span>
+            <select :value="laserId" aria-label="Laser lattice spacing" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="laserId = ($event.target as HTMLSelectElement).value as LaserDensityId">
+              <option v-for="d in LASER_DENSITIES" :key="d.id" :value="d.id">{{ d.label }}</option>
             </select>
           </label>
-          <label class="muted">Key every
-            <input id="modeler-gen-step" name="modeler-gen-step" v-model.number="genStep" type="number" min="1" max="30" step="1" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" />
-            frames
-          </label>
-          <button class="cmd" @click="generatePowermove">Generate powermove</button>
-        </div>
-        <div class="muted" style="margin-top:6px">{{ genNote || 'Not generated yet.' }}</div>
-      </details>
-      <details class="block" :class="{ dragging: dragId === 'structure' }" :style="{ order: orderOf('structure') }" @dragover.prevent @drop.prevent="onPanelDrop('structure', $event)" :open="foldOpen('structure')" @toggle="onFold('structure', $event)">
-        <summary draggable="true" @dragstart="onDragStart('structure', $event)">Structure</summary>
-        <div class="filters">
-          <button class="cmd" @click="insertFrame">Insert frame</button>
-          <button class="cmd" @click="cutFrame">Cut frame</button>
-          <button class="cmd" @click="repeatSpan">Repeat span</button>
-          <label class="muted">Retime ×
-            <input type="number" min="0.1" max="4" step="0.1" :value="retimeFactor" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @input="retimeFactor = Number(($event.target as HTMLInputElement).value)" />
-            <button class="cmd" @click="retime">Apply</button>
-          </label>
-          <button class="cmd" @click="mirrorAll">Mirror all</button>
-          <button class="cmd" @click="clearKeys">Clear keys</button>
-        </div>
-        <div class="filters" style="margin-top:8px">
-          <span class="muted tabular">Region {{ regionA ?? '—' }} – {{ regionB ?? '—' }}</span>
-          <button class="cmd" @click="setRegion('a')">Region A</button>
-          <button class="cmd" @click="setRegion('b')">Region B</button>
-          <button class="cmd" @click="clearRegion">Clear region</button>
-        </div>
-      </details>
-      <details class="block" :class="{ dragging: dragId === 'keysfile' }" :style="{ order: orderOf('keysfile') }" @dragover.prevent @drop.prevent="onPanelDrop('keysfile', $event)" :open="foldOpen('keysfile')" @toggle="onFold('keysfile', $event)">
-        <summary draggable="true" @dragstart="onDragStart('keysfile', $event)">Keys file</summary>
-        <div class="filters">
-          <button class="cmd" @click="exportKeysFile">Export JSON</button>
-          <label class="muted" style="cursor:pointer"><input type="file" accept="application/json" style="display:none" @change="onKeysFile" /> Import JSON</label>
-        </div>
-      </details>
-      <details class="block" :class="{ dragging: dragId === 'analytics' }" :style="{ order: orderOf('analytics') }" @dragover.prevent @drop.prevent="onPanelDrop('analytics', $event)" :open="foldOpen('analytics')" @toggle="onFold('analytics', $event)">
-        <summary draggable="true" @dragstart="onDragStart('analytics', $event)">Analytics overlay</summary>
-        <div class="muted">Read-only views of this record's motion · the same toggles as the Studio sidebar</div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 12px;margin-top:6px">
-          <label v-for="a in ANA_ITEMS" :key="a.id" class="muted" :title="a.hint" style="display:flex;gap:6px;align-items:center">
-            <input :id="`modeler-ana-${a.id}`" :name="`modeler-ana-${a.id}`" type="checkbox" :checked="ana[a.id]" @change="setAna(a.id, ($event.target as HTMLInputElement).checked)" />
-            {{ a.label }}
-          </label>
-        </div>
-        <label v-if="ana.grid" class="muted" style="display:flex;gap:6px;align-items:center;margin-top:6px">
-          <span>Lattice spacing</span>
-          <select :value="laserId" aria-label="Laser lattice spacing" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="laserId = ($event.target as HTMLSelectElement).value as LaserDensityId">
-            <option v-for="d in LASER_DENSITIES" :key="d.id" :value="d.id">{{ d.label }}</option>
-          </select>
-        </label>
-        <div class="muted" style="margin-top:6px">Lead sequence · <span class="tabular">{{ leadSummary }}</span></div>
-        <div v-if="reading" style="display:flex;gap:14px;align-items:center;margin-top:8px">
-          <svg width="54" height="54" viewBox="-34 -34 68 68" role="img" aria-label="Spirit level over the support base">
-            <circle r="30" fill="none" stroke="currentColor" opacity=".35" />
-            <circle r="15" fill="none" stroke="currentColor" opacity=".18" />
-            <path d="M-32 0H32M0 -32V32" stroke="currentColor" opacity=".16" />
-            <circle v-if="reading.bubble" :cx="reading.bubble.x * 26" :cy="-reading.bubble.y * 26" r="6.5" :fill="bubbleColor" />
-          </svg>
-          <div class="muted" style="display:grid;gap:2px">
-            <span>COM <b class="tabular">{{ Math.round(reading.com[0]) }}, {{ Math.round(reading.com[1]) }}, {{ Math.round(reading.com[2]) }}</b> mm</span>
-            <span>Lean <b class="tabular">{{ deg(reading.tilt?.lean) }}</b> · margin <b class="tabular">{{ reading.bubble ? Math.round(reading.bubble.margin) : "–" }}</b> mm</span>
+          <div class="muted" style="margin-top:6px">Lead sequence · <span class="tabular">{{ leadSummary }}</span></div>
+          <div v-if="reading" style="display:flex;gap:14px;align-items:center;margin-top:8px">
+            <svg width="54" height="54" viewBox="-34 -34 68 68" role="img" aria-label="Spirit level over the support base">
+              <circle r="30" fill="none" stroke="currentColor" opacity=".35" />
+              <circle r="15" fill="none" stroke="currentColor" opacity=".18" />
+              <path d="M-32 0H32M0 -32V32" stroke="currentColor" opacity=".16" />
+              <circle v-if="reading.bubble" :cx="reading.bubble.x * 26" :cy="-reading.bubble.y * 26" r="6.5" :fill="bubbleColor" />
+            </svg>
+            <div class="muted" style="display:grid;gap:2px">
+              <span>COM <b class="tabular">{{ Math.round(reading.com[0]) }}, {{ Math.round(reading.com[1]) }}, {{ Math.round(reading.com[2]) }}</b> mm</span>
+              <span>Lean <b class="tabular">{{ deg(reading.tilt?.lean) }}</b> · margin <b class="tabular">{{ reading.bubble ? Math.round(reading.bubble.margin) : "–" }}</b> mm</span>
+            </div>
           </div>
-        </div>
-      </details>
-      </aside>
+        </details>
+      </Teleport>
       </div>
     </main>
     <UiConsole v-if="consoleOpen" />

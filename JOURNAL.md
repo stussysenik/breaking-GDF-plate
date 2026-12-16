@@ -3168,3 +3168,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Order reshuffles inside one column only: the two columns are separate grid containers, so a cross-column drop is refused. The existing file-drop handler keeps `onDrop`; the panel handler is `onPanelDrop`.
 - `apps/studio/src/style.css`: grab/grabbing cursor on draggable summaries; `.dragging` dims the panel being carried.
 - Evidence: live at `#modeler` via chrome-devtools, 9 panels with order 0–8 and draggable summaries; synthetic drag Keys file → Pose wrote `bf.modeler.order` and the column painted Keys file first (y 246 vs 340); after reload the same order persisted (y 270 vs 363); cross-column Stage → Pose refused; `vue-tsc --noEmit` clean; `node --test` 10/10; `docs/mocks/2026-12-16-modeler-powermove/reorder.png`.
+
+## 2026-12-16 — Modeler panels cross columns
+
+- Supersedes the within-column limit of the previous entry: a drop also moves the panel to the target's column, and dropping on a column body moves it there.
+- `apps/studio/src/App.vue`: both columns are empty Teleport targets (`#modeler-col-1`, `#modeler-col-2`) and each panel is a `<Teleport defer :to="colTarget(id)">`, so a cross-column move relocates the real DOM node (the stage canvas keeps its context) instead of remounting it. `defer` is required because the targets are rendered by the same component.
+- Column per panel persists in `bf.modeler.cols` (`COL_KEY`/`COL_DEFAULTS`/`readCols`/`panelCols`/`colOf`); `place()` writes it and re-fits the stage after the move. A panel dropped on another takes that panel's column and its slot in `bf.modeler.order`; a drop on a column appends to it. An emptied column keeps a 120px dashed drop target.
+- Evidence: live at `#modeler`, Keys file dragged from the side column onto Transport landed in column 1 above it (y 1094 vs 1187) and stayed after reload (y 1117); a drop on the column body wrote `keys:2` and moved Keys; Stage → side → back kept one canvas alive at 688 → 332 → 688 px; zero console errors; `vue-tsc --noEmit` clean; `node --test` 10/10; `docs/mocks/2026-12-16-modeler-powermove/cross-column.png`.

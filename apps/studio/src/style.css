@@ -43,6 +43,8 @@ code { font-family: var(--mono); font-size: 11px; }
 /* Modeler desk: 60 work (stage, transport, keys) / 30 controls / 10 state. */
 .modeler-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 12px; align-items: start; margin-top: 12px; }
 .modeler-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-width: 0; }
+/* An emptied column stays a visible drop target. */
+.modeler-col:empty { min-height: 120px; border: 1px dashed var(--line); border-radius: var(--r0); }
 @media (max-width: 1080px) { .modeler-grid { grid-template-columns: minmax(0, 1fr); } }
 details.block > summary { cursor: pointer; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 details.block > summary[draggable="true"] { cursor: grab; }
