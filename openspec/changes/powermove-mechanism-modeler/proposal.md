@@ -1,35 +1,36 @@
 ## Why
 
-The three authored powermove keys (`Windmill`, `Flare`, `Airflare` in `bf/moves.py`) fail Gate 1 and read wrong, and per-move generator code is overdone: a move is data, not code. Slice 1 can remix one measured 3D revolution, but quality still depends on hand-keying joint poses. The stage also spends attention on anatomical decoration (ribs, skull detail, muscle volumes) that does not improve motion and reads as a medical model rather than a dancer.
+The viewer and modeler need two things working end to end: (1) a selectable list of real, multi-revolution **general powermoves** (Windmill, Flare, Airflare, Backspin, Swipe, Halo, Headspin) ready to pick and play in the 3D viewer and as generator sources, and (2) a reliable way to model and animate custom powermoves from a parametric mechanism instead of hand-posing 25 joints. The three old authored powermove keys (`Windmill`, `Flare`, `Airflare` in `bf/moves.py`) fail Gate 1 and read stiff; per-move generator code is overdone because a move is data, not code. Meanwhile, the stage defaults to an ugly anatomical skeleton (blue skull with eye sockets, ribcage, and a squashed anatomical floor shadow) over a translucent body instead of a clean, human-resembling digital twin, and powermoves lack structured biomechanical analysis of limb flows, symmetries, central points, and which limbs initiate versus offset angular momentum and torque.
 
 ## What Changes
 
-- Add a **mechanism record** as the modeler's primary authoring state, loaded from `data/mechanisms/<move>.json`: move name, plant pivot, pelvis orbit (radius, height, plane tilt), yaw (revolutions, direction, tempo curve), trunk (tilt, roll, twist), legs (tuck/extend phase, straddle), contact schedule, plant side, BPM and key step.
-- Add a Python generator, `bf/powermove.py`, that loads a mechanism source and expands it into Pose keys and IK joint keys with the closed seam by construction. It carries no per-move branches: a new move is a new JSON file, never code. Expose it as `POST /generate` on `bf serve` and `bf powermove generate` on the CLI, so one implementation owns the numbers.
-- Replace joint-slider-first authoring with **stage handles**: orbit ring, plant pivot, yaw ring, trunk arc, hand and foot targets, mm/degree readouts, deck snapping and onion skin. Joint sliders remain as fine trim.
-- Add a **timeline** carrying the beat grid, phase bands, key diamonds, loop-seam marker and per-frame gate failures. A failed frame is one click away.
-- Add a **curve panel** for pelvis XYZ, yaw, tilt, roll and contact targets, with C1 tangents and a kink warning before solving.
-- Add a **contacts panel**: per-joint intervals seeded from the mechanism source, pin/slip, and load share.
-- Add a **gate panel** that evaluates baked keys through the existing `/solve` and Gate 1, names every failure by joint/frame/limit, and never shows a fake green.
-- **Demote anatomy.** The default stage becomes a neutral movement mannequin with human proportions. The skeleton overlay becomes a debug view of joint centres and bone axes. Ribcage, skull detail and muscle volumes leave the default and survive only behind a debug toggle.
+- Add a **mechanism record** (`PowermoveMechanism`) as the modeler's primary authoring state, loaded from `data/mechanisms/<move>.json`: move name, summary, closed flag, plant pivot, pelvis orbit (radius, height, vertical pump, plane tilt), yaw (revolutions, direction, harmonic swing), trunk (tilt, roll, twist + cyclic amps), per-limb phase programs and contact schedule, plant side, BPM and key step.
+- Add a Python generator, `bf/powermove.py`, that discovers `data/mechanisms/*.json` and expands any mechanism into Pose keys and 25-joint IK keys with the closed seam by construction. It carries no per-move branches: a new move is a new JSON file, never code. Expose it as `GET /mechanisms` and `POST /generate` on `bf serve`, and `bf powermove list` / `bf powermove generate` on the CLI, so one implementation owns the numbers.
+- Author a general catalog of powermove mechanisms in `data/mechanisms/` (`windmill`, `flare`, `airflare`, `backspin`, `swipe`, `halo`, `headspin`), remove the hand-coded `Windmill`, `Flare` and `Airflare` spline builders from `bf/moves.py`, and surface all solved powermoves in `apps/web/records.json`, the 3D Viewer move selector, the Library, and the Modeler source picker.
+- Replace joint-slider-first authoring with **stage handles** (orbit ring, plant pivot, yaw ring, trunk arc, hand and foot targets with mm/degree readouts and deck snapping) plus the mechanism form, **unified timeline** (BPM beat grid, phase bands, key diamonds, loop-seam marker, clickable Gate failure markers), **C1 curve panel** (pelvis XYZ, yaw, tilt, roll, contact targets, kink warnings without auto-smoothing), **contacts panel** (`pin`/`slip` intervals, load share, measured slip), and **gate panel** (calls `/solve`, renders real Gate 1 rows and never fakes PASS). Joint sliders remain as fine trim.
+- **Human-resembling digital twin default.** Default the stage body to the smooth skinned human digital twin (`smplx-neutral`, with `smplx-male`, `smplx-female`, `mixamo-*`, and `rigify` selectable) with opaque surface shading, clean multi-directional stage lighting, and a clean geometric ground shadow. Demote the skeleton to an optional debug overlay (off by default) showing joint centres and bone axes only, with no anatomical ribcage, skull eyes, or muscle-bulge clutter in the default view.
+- **Powermove biomechanical analysis (`bf/analyze_pm.py` & Studio analysis panel).** For any powermove or 3D capture, compute and visualize:
+  - **Limb flows**: per-limb trajectory length, peak/mean speed, kinetic share, and phase lead sequence (`arm.L`, `arm.R`, `leg.L`, `leg.R`, `torso`, `head`).
+  - **Symmetries**: bilateral pose symmetry, L/R phase lag, and support load balance.
+  - **Central points**: COM orbit, static vs dynamic CoP (`dcop_err_mm`), support pivot & margin, and spin axis (`H / |H|`).
+  - **Torque & initiating vs offsetting angular momentum**: exact segment angular momentum decomposition $H = \sum_\ell H_\ell$ and rate $\tau_\ell = dH_\ell / dt$ projected onto the dominant spin axis, identifying which limbs initiate angular momentum (drive torque impulse and spin share), which limbs offset/counter-balance (opposing spin/transverse moments), inertia modulation ($I_{\max}/I_{\min}$ tuck pump), and the ground torque vs grip budget.
 - Persist mechanism, panel layout and undo/redo through the guarded storage boundary; export keys JSON and `motion-1`.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `powermove-modeler`: the mechanism record, its generator, stage handles, timeline, curve/contact/gate panels, body presentation, persistence and export.
+- `powermove-modeler`: the mechanism record, its generic generator, general powermove catalog, stage handles, timeline, curve/contact/gate panels, human digital twin presentation, biomechanical powermove analysis, persistence and export.
 
 ### Modified Capabilities
 
-- `move-solver`: the `Windmill`, `Flare` and `Airflare` authored keys leave the move library; their spec scenarios are retargeted to mechanisms generated by `bf powermove`.
+- `move-solver`: the `Windmill`, `Flare` and `Airflare` authored spline keys leave `bf/moves.py`; their spec scenarios are retargeted to mechanisms generated by `bf powermove`, while the viewer library keeps the full general powermove catalog solved through `bf/powermove.py`.
 
 ## Impact
 
-- **Python core**: new `packages/bf/src/bf/powermove.py`; `cli.py` and `serve.py` gain the generate path; the `Windmill`, `Flare` and `Airflare` key builders leave `bf/moves.py`; `packages/bf/tests/test_bf.py` gains mechanism and seam tests.
-- **Mechanism sources**: new `data/mechanisms/<move>.json`; a new move edits no Python.
-- **Contracts**: `packages/contracts/src/index.ts` gains the mechanism and generated-keys types.
-- **Studio**: `apps/studio/src/App.vue`, `stage.ts`, `rigify.ts`/`humanoid.ts`, `style.css`, new engine modules for mechanism, timeline, curves, contacts and gates; the slice-1 remix module `apps/studio/src/engine/powermove.ts` is replaced by the mechanism panel; headless `scripts/*.check.ts`.
-- **Records**: `data/records/*.npz` and `apps/web/records.json` are regenerated without the three deleted moves.
-- **Docs**: `docs/modeler.md` slices 2–4 become the implementation contract; `JOURNAL.md` and `DOCS.md` record the measured result.
-- **No record-contract break**: generated keys use the existing `motion-1` and Pose-key shapes.
+- **Python core**: new `packages/bf/src/bf/powermove.py` and `packages/bf/src/bf/analyze_pm.py`; `cli.py`, `serve.py`, and `moves.py` wire mechanisms into `bf web`, `bf serve`, and `bf powermove`; `packages/bf/tests/test_bf.py` and `test_powermove.py` test mechanisms, seams, no-branch scan, and momentum decomposition.
+- **Mechanism sources**: new `data/mechanisms/{windmill,flare,airflare,backspin,swipe,halo,headspin}.json`; adding a move edits no Python.
+- **Contracts**: `packages/contracts/src/index.ts` gains mechanism, generated-keys, and powermove-analysis types.
+- **Studio**: `apps/studio/src/App.vue`, `stage.ts`, `rigify.ts`, `style.css`, new engine modules (`mechanism.ts`, `curves.ts`, `powermoveAnalysis.ts`), and headless `scripts/*.check.ts` + `test/*.test.ts`.
+- **Records**: `data/records/*.npz` and `apps/web/records.json` regenerate with the solved general powermoves.
+- **Docs**: `docs/modeler.md`, `JOURNAL.md`, and `DOCS.md` record the measured numbers.
