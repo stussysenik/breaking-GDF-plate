@@ -3230,3 +3230,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `docs/mocks/`, `docs/GUI/`, `docs/assets/`, `docs/blueprint/`, `docs/reports/` stay in `docs/` - the design contract pins `docs/mocks/<date>-<slug>/`.
 - `ARCHITECTURE.md` created at root: ASCII map of the runtime chain (studio :5173 / web :8765 / api-gateway :8788 -> bf serve) plus one line per component; no mermaid because ASCII carries the whole picture.
 - Evidence: `git log --oneline -2`; `ls z-docs` -> 12 files; `grep` for `docs/<moved name>` outside the exempt files returns nothing.
+
+## 2026-12-17 - LEARNING.md added at root
+
+- `LEARNING.md` created at the root (it is in the ALL CAPS contracted set, so it does not live in `z-docs/`): block shape header / holes in understanding / evidence / foundations, one block per topic, append-only.
+- First block seeds the live unknown from the powermove session: the two deterministic red tests (`_WINDMILL_SPIN` import, Airflare 164.0° vs pinned 149.8°) wait on the owner's geometry decision.
+- `z-docs/` stays canonical for repo-wide docs and the five layer logs; `docs/` keeps only the pinned `mocks/` plus `GUI/`, `assets/`, `blueprint/`, `reports/`.
+- Evidence: `ls LEARNING.md`; `git log --oneline -1`.
