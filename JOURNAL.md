@@ -3161,3 +3161,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Reopening the Stage calls `stage.resize()` after `nextTick` because a hidden host measures 0px at mount.
 - `apps/studio/src/style.css`: open summaries get a 10px gap; `.pill`/`.muted` inside a summary keep their own voice (no uppercase, no letter-spacing).
 - Evidence: live at `#modeler` via chrome-devtools, 9 `<details>` found; toggling Structure wrote `structure:false` to localStorage and it stayed closed after reload; Stage canvas 688px wide after a close/reopen; `vue-tsc --noEmit` clean; `node --test` 10/10; folded desk in `docs/mocks/2026-12-16-modeler-powermove/folds.png`.
+
+## 2026-12-16 — Modeler panels reorder
+
+- `apps/studio/src/App.vue`: every modeler panel's summary is draggable; `ORDER_KEY`/`PANEL_IDS`/`readOrder`/`panelOrder`/`orderOf`/`onDragStart`/`onPanelDrop` persist a CSS `order` map in `bf.modeler.order` through the guarded `readPref`/`writePref`. A saved array is deduped, unknown ids dropped, missing ids appended; a corrupt value falls back to the natural order.
+- Order reshuffles inside one column only: the two columns are separate grid containers, so a cross-column drop is refused. The existing file-drop handler keeps `onDrop`; the panel handler is `onPanelDrop`.
+- `apps/studio/src/style.css`: grab/grabbing cursor on draggable summaries; `.dragging` dims the panel being carried.
+- Evidence: live at `#modeler` via chrome-devtools, 9 panels with order 0–8 and draggable summaries; synthetic drag Keys file → Pose wrote `bf.modeler.order` and the column painted Keys file first (y 246 vs 340); after reload the same order persisted (y 270 vs 363); cross-column Stage → Pose refused; `vue-tsc --noEmit` clean; `node --test` 10/10; `docs/mocks/2026-12-16-modeler-powermove/reorder.png`.

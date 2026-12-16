@@ -1161,6 +1161,43 @@ function onFold(id: string, e: Event) {
   writePref(FOLD_KEY, JSON.stringify(folds.value));
   if (open && id === "stage") nextTick(() => stage.resize());
 }
+// Panels also reorder by dragging their summary, remembered like the folds.
+// Order is a CSS `order` per panel, so it reshuffles within one column only.
+const ORDER_KEY = "bf.modeler.order";
+const PANEL_IDS = ["stage", "transport", "keys", "pose", "reference", "generator", "structure", "keysfile", "analytics"];
+function readOrder(): string[] {
+  try {
+    const data = JSON.parse(readPref(ORDER_KEY) ?? "[]") as unknown;
+    if (!Array.isArray(data)) return [...PANEL_IDS];
+    const saved = [...new Set(data.filter((id): id is string => typeof id === "string" && PANEL_IDS.includes(id)))];
+    return [...saved, ...PANEL_IDS.filter((id) => !saved.includes(id))];
+  } catch {
+    // a corrupt order falls back to the desk's natural order
+    return [...PANEL_IDS];
+  }
+}
+const panelOrder = ref<string[]>(readOrder());
+const orderOf = (id: string) => panelOrder.value.indexOf(id);
+const dragId = ref<string | null>(null);
+let dragEl: HTMLElement | null = null;
+function onDragStart(id: string, e: DragEvent) {
+  dragId.value = id;
+  dragEl = (e.currentTarget as HTMLElement).closest("details");
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", id);
+  }
+}
+function onPanelDrop(target: string, e: DragEvent) {
+  const from = dragId.value;
+  dragId.value = null;
+  if (!from || from === target) return;
+  if (dragEl?.parentElement !== (e.currentTarget as HTMLElement).parentElement) return;
+  const next = panelOrder.value.filter((id) => id !== from);
+  next.splice(next.indexOf(target), 0, from);
+  panelOrder.value = next;
+  writePref(ORDER_KEY, JSON.stringify(next));
+}
 const peels = ref(0);
 const showOrig = ref(false);
 const trail = ref(true);
@@ -2725,8 +2762,8 @@ onBeforeUnmount(() => {
       </div>
       <div class="modeler-grid">
       <div class="modeler-col">
-      <details class="block" :open="foldOpen('stage')" @toggle="onFold('stage', $event)">
-        <summary>
+      <details class="block" :class="{ dragging: dragId === 'stage' }" :style="{ order: orderOf('stage') }" @dragover.prevent @drop.prevent="onPanelDrop('stage', $event)" :open="foldOpen('stage')" @toggle="onFold('stage', $event)">
+        <summary draggable="true" @dragstart="onDragStart('stage', $event)">
           Stage
           <span class="pill" :class="flatView ? 'mode-2d' : 'mode-3d'">{{ flatView ? '2D · flat' : '3D · orbit' }}</span>
           <span class="muted">{{ selected ? spaceNote(selected) : 'no record' }}</span>
@@ -2750,8 +2787,8 @@ onBeforeUnmount(() => {
           <video data-footage :src="videoUrl" controls muted playsinline preload="metadata" />
         </div>
       </details>
-      <details class="block" :open="foldOpen('transport')" @toggle="onFold('transport', $event)">
-        <summary>Transport</summary>
+      <details class="block" :class="{ dragging: dragId === 'transport' }" :style="{ order: orderOf('transport') }" @dragover.prevent @drop.prevent="onPanelDrop('transport', $event)" :open="foldOpen('transport')" @toggle="onFold('transport', $event)">
+        <summary draggable="true" @dragstart="onDragStart('transport', $event)">Transport</summary>
         <div class="transport">
           <button class="cmd" @click="step(-1)">◀</button>
           <button class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
@@ -2772,8 +2809,8 @@ onBeforeUnmount(() => {
         </div>
         <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
       </details>
-      <details class="block" :open="foldOpen('keys')" @toggle="onFold('keys', $event)">
-        <summary>Keys</summary>
+      <details class="block" :class="{ dragging: dragId === 'keys' }" :style="{ order: orderOf('keys') }" @dragover.prevent @drop.prevent="onPanelDrop('keys', $event)" :open="foldOpen('keys')" @toggle="onFold('keys', $event)">
+        <summary draggable="true" @dragstart="onDragStart('keys', $event)">Keys</summary>
         <div v-if="!keyframes.length" class="muted">No keys yet: pose the record, then Add key.</div>
         <div v-else class="filters" style="max-height:160px;overflow:auto">
           <span v-for="k in keyframes" :key="k" style="display:inline-flex;gap:4px;align-items:center;margin:0 8px 6px 0">
@@ -2784,8 +2821,8 @@ onBeforeUnmount(() => {
       </details>
       </div>
       <aside class="modeler-col">
-      <details class="block" :open="foldOpen('pose')" @toggle="onFold('pose', $event)">
-        <summary>Pose</summary>
+      <details class="block" :class="{ dragging: dragId === 'pose' }" :style="{ order: orderOf('pose') }" @dragover.prevent @drop.prevent="onPanelDrop('pose', $event)" :open="foldOpen('pose')" @toggle="onFold('pose', $event)">
+        <summary draggable="true" @dragstart="onDragStart('pose', $event)">Pose</summary>
         <template v-if="!is2d">
           <div class="filters">
             <label class="muted">Joint
@@ -2812,8 +2849,8 @@ onBeforeUnmount(() => {
         </template>
         <div v-else class="muted">2D record · no 25-joint pose to edit; the flat drawing is the surface.</div>
       </details>
-      <details v-if="!is2d" class="block" :open="foldOpen('reference')" @toggle="onFold('reference', $event)">
-        <summary>Powermove reference · 3D</summary>
+      <details v-if="!is2d" class="block" :class="{ dragging: dragId === 'reference' }" :style="{ order: orderOf('reference') }" @dragover.prevent @drop.prevent="onPanelDrop('reference', $event)" :open="foldOpen('reference')" @toggle="onFold('reference', $event)">
+        <summary draggable="true" @dragstart="onDragStart('reference', $event)">Powermove reference · 3D</summary>
         <div class="muted">Ghost another capture in amber, then key its pose or bake its whole motion into keys. Both are undo steps.</div>
         <div class="filters" style="margin-top:8px">
           <select id="modeler-reference" name="modeler-reference" aria-label="Powermove reference" :value="ghostId" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @change="setGhostMove(($event.target as HTMLSelectElement).value)">
@@ -2830,8 +2867,8 @@ onBeforeUnmount(() => {
         </div>
         <div class="muted" style="margin-top:6px">{{ referenceNote || 'No reference keyed yet.' }}</div>
       </details>
-      <details v-if="!is2d" class="block" :open="foldOpen('generator')" @toggle="onFold('generator', $event)">
-        <summary>Powermove generator</summary>
+      <details v-if="!is2d" class="block" :class="{ dragging: dragId === 'generator' }" :style="{ order: orderOf('generator') }" @dragover.prevent @drop.prevent="onPanelDrop('generator', $event)" :open="foldOpen('generator')" @toggle="onFold('generator', $event)">
+        <summary draggable="true" @dragstart="onDragStart('generator', $event)">Powermove generator</summary>
         <div class="muted">Remix a measured 3D revolution into keys on this record: revolutions, tempo, plant side. Then tweak keys by hand and Evaluate. Vision: docs/modeler.md</div>
         <div class="filters" style="margin-top:8px">
           <label class="muted">Source
@@ -2860,8 +2897,8 @@ onBeforeUnmount(() => {
         </div>
         <div class="muted" style="margin-top:6px">{{ genNote || 'Not generated yet.' }}</div>
       </details>
-      <details class="block" :open="foldOpen('structure')" @toggle="onFold('structure', $event)">
-        <summary>Structure</summary>
+      <details class="block" :class="{ dragging: dragId === 'structure' }" :style="{ order: orderOf('structure') }" @dragover.prevent @drop.prevent="onPanelDrop('structure', $event)" :open="foldOpen('structure')" @toggle="onFold('structure', $event)">
+        <summary draggable="true" @dragstart="onDragStart('structure', $event)">Structure</summary>
         <div class="filters">
           <button class="cmd" @click="insertFrame">Insert frame</button>
           <button class="cmd" @click="cutFrame">Cut frame</button>
@@ -2880,15 +2917,15 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="clearRegion">Clear region</button>
         </div>
       </details>
-      <details class="block" :open="foldOpen('keysfile')" @toggle="onFold('keysfile', $event)">
-        <summary>Keys file</summary>
+      <details class="block" :class="{ dragging: dragId === 'keysfile' }" :style="{ order: orderOf('keysfile') }" @dragover.prevent @drop.prevent="onPanelDrop('keysfile', $event)" :open="foldOpen('keysfile')" @toggle="onFold('keysfile', $event)">
+        <summary draggable="true" @dragstart="onDragStart('keysfile', $event)">Keys file</summary>
         <div class="filters">
           <button class="cmd" @click="exportKeysFile">Export JSON</button>
           <label class="muted" style="cursor:pointer"><input type="file" accept="application/json" style="display:none" @change="onKeysFile" /> Import JSON</label>
         </div>
       </details>
-      <details class="block" :open="foldOpen('analytics')" @toggle="onFold('analytics', $event)">
-        <summary>Analytics overlay</summary>
+      <details class="block" :class="{ dragging: dragId === 'analytics' }" :style="{ order: orderOf('analytics') }" @dragover.prevent @drop.prevent="onPanelDrop('analytics', $event)" :open="foldOpen('analytics')" @toggle="onFold('analytics', $event)">
+        <summary draggable="true" @dragstart="onDragStart('analytics', $event)">Analytics overlay</summary>
         <div class="muted">Read-only views of this record's motion · the same toggles as the Studio sidebar</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 12px;margin-top:6px">
           <label v-for="a in ANA_ITEMS" :key="a.id" class="muted" :title="a.hint" style="display:flex;gap:6px;align-items:center">
