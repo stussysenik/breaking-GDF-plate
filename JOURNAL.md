@@ -3222,3 +3222,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Created all five with a title line only; no entries yet, they fill as the work teaches something.
 - Not done yet: moving the repo-wide docs in `docs/` (DIRECTIONS, figurine-sources, LICENSING, modeler, ONBOARDING, PRINCIPLES, RESEARCH-2D3D) into `z-docs/` - that restructure waits for the owner's yes per the irreversible-change gate.
 - Evidence: `ls z-docs` -> five files; `git status --short` shows only z-docs/ and this entry from this change.
+
+## 2026-12-17 - Docs moved under z-docs, architecture map added
+
+- Owner said yes to the restructure: `git mv` moved `DIRECTIONS.md`, `figurine-sources.md`, `LICENSING.md`, `modeler.md`, `ONBOARDING.md`, `PRINCIPLES.md`, `RESEARCH-2D3D.md` from `docs/` to `z-docs/` (commit `docs(rules): apply z-docs layout`).
+- Live references updated in `DOCS.md`, `README.md` and the moved files themselves; stale `docs/<name>` mentions left alone in `JOURNAL.md` (append-only), `IDEAS/IDEA9.md` (owner's manual markdown) and `openspec/changes/*` (dated planning records).
+- `docs/mocks/`, `docs/GUI/`, `docs/assets/`, `docs/blueprint/`, `docs/reports/` stay in `docs/` - the design contract pins `docs/mocks/<date>-<slug>/`.
+- `ARCHITECTURE.md` created at root: ASCII map of the runtime chain (studio :5173 / web :8765 / api-gateway :8788 -> bf serve) plus one line per component; no mermaid because ASCII carries the whole picture.
+- Evidence: `git log --oneline -2`; `ls z-docs` -> 12 files; `grep` for `docs/<moved name>` outside the exempt files returns nothing.
