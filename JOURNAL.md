@@ -3215,3 +3215,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Two deterministic failures come from the refactor: `test_windmill_spin_matches_the_measured_orbit` imports `_WINDMILL_SPIN`, which no longer exists in `bf.moves` (the orbit now lives in `data/mechanisms/windmill.json`); `test_the_powermoves_spread_a_hip_past_its_stop` reads Airflare hip abduction **164.0°** against the pinned **149.8°** from the old authored geometry.
 - Control: a clean `HEAD` worktree (`5d31d04`) passes the full suite, **148 passed, 0 failed**, so all six belong to the mechanism change, not the baseline.
 - Next: the owner decides the new expected geometry before the two pinned tests are retargeted; rewriting them to match current output would chase the gate, not test the physics.
+
+## 2026-12-16 - Layer logs created under z-docs
+
+- ULTIMATE.md (pulled to `079f1f8`) made five per-layer learning logs mandatory: `z-docs/interface.md`, `orchestration.md`, `core.md`, `persistence.md`, `environment.md` - append-only, one entry per fact, one file per layer.
+- Created all five with a title line only; no entries yet, they fill as the work teaches something.
+- Not done yet: moving the repo-wide docs in `docs/` (DIRECTIONS, figurine-sources, LICENSING, modeler, ONBOARDING, PRINCIPLES, RESEARCH-2D3D) into `z-docs/` - that restructure waits for the owner's yes per the irreversible-change gate.
+- Evidence: `ls z-docs` -> five files; `git status --short` shows only z-docs/ and this entry from this change.
