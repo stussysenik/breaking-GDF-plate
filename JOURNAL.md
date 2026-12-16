@@ -3147,3 +3147,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Note ownership split: `restoreEdits` writes the new `loadNote` (stored-edit status, header line) instead of clobbering `evalNote`, which stays the Gate/Evaluate verdict under the transport row; the Keys file block no longer repeats it.
 - `apps/studio/src/style.css`: `.modeler-grid`/`.modeler-col` rules, collapsed-summary style, single-column fallback under 1080px.
 - Evidence: live at 1440×900 via chrome-devtools, document height 2259 → 1347px, columns 716 + 360px, Gate verdict after Evaluate, header `restored 13`; `vue-tsc --noEmit` clean; `node --test` 10/10; `docs/mocks/2026-12-16-modeler-powermove/after.png`.
+
+## 2026-12-16 — Modeler playback: regime scan per render
+
+- Symptom: modeler playback laggy; a chrome-devtools trace of 85_05 playback (11.2 s) showed the main thread 100% busy, 8 tasks of ~1.6 s, 473 of 651 BeginFrames dropped.
+- Cause (V8 profile call tree): `_sfc_render → renderList → regime(r)` in the reference selects re-ran `regimeLabel → regimeOf → invertedPose → frames.some` over every keypoint frame of every record, through Vue's deep reactive proxies, on every render; 52% of samples in the scan, the rest in proxy get/track.
+- Fix: `apps/studio/src/App.vue` computes `regimes` once per record (`computed(() => new Map(records.value.map((r) => [r.id, regime(r)])))`) and the template reads the map at all four call sites.
+- Evidence: identical re-trace (17.1 s) shows 0 library.ts samples of 124198, 0 dropped frames (was 473), one >50 ms task left (a one-off 1.7 s task with no child events, not per-frame), main thread busy 7.9 s of 17.1 s; `vue-tsc --noEmit` clean; `node --test` 10/10.

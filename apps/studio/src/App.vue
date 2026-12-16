@@ -480,6 +480,9 @@ function regime(r: RecordItem): string {
   // A 2D record has no depth: regime is a 3D reading and stays unverified.
   return spaceOf(r) === "2d" ? "2D (unverified)" : regimeLabel(r);
 }
+// Regime scans every keypoint of a clip through reactive proxies; the template
+// asks per record per render, so it is computed once per record instead.
+const regimes = computed(() => new Map(records.value.map((r) => [r.id, regime(r)])));
 function toggleTheme() {
   theme.value = theme.value === "light" ? "dark" : "light";
   document.documentElement.dataset.theme = theme.value;
@@ -2062,7 +2065,7 @@ onBeforeUnmount(() => {
             <span>Catalog</span><span>{{ selected ? catalogOf(selected, bundle?.source) : "—" }}</span>
             <span>Footage</span><span>{{ selected ? settingLabel(selected, bundle?.source) : "—" }}</span>
             <span>Licence</span><span :title="licences.get(selected?.id ?? '')?.title">{{ licences.get(selected?.id ?? '')?.text ?? "—" }}</span>
-            <span>Regime</span><span>{{ selected ? regime(selected) : "—" }}</span>
+            <span>Regime</span><span>{{ selected ? regimes.get(selected.id) ?? "—" : "—" }}</span>
             <span>Frames</span><span class="tabular">{{ selected?.frames ?? "—" }}</span>
             <span>FPS</span><span class="tabular">{{ selected?.fps ?? "—" }}</span>
             <span>Space</span><span>{{ selected ? spaceNote(selected) : "—" }}</span>
@@ -2510,7 +2513,7 @@ onBeforeUnmount(() => {
                     <span class="pill">{{ familyOf(r, bundle?.source) }}</span>
                     <span class="pill">{{ spaceOf(r) === '2d' ? '2D · no depth' : '3D' }}</span>
                     <span v-if="danceMetaOf(r)" class="pill">{{ SEX_LABEL[danceMetaOf(r)!.sex] }}</span>
-                    <span class="pill">{{ regime(r) }}</span>
+                    <span class="pill">{{ regimes.get(r.id) }}</span>
                     <span v-if="licences.get(r.id)" class="pill" :title="licences.get(r.id)?.title">{{ licences.get(r.id)?.text }}</span>
                     <span v-if="isAuthored(r)" class="pill">authored</span>
                   </div>
@@ -2791,7 +2794,7 @@ onBeforeUnmount(() => {
         <div class="filters" style="margin-top:8px">
           <select id="modeler-reference" name="modeler-reference" aria-label="Powermove reference" :value="ghostId" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @change="setGhostMove(($event.target as HTMLSelectElement).value)">
             <option value="">none</option>
-            <option v-for="r in referenceOptions" :key="r.id" :value="r.id">{{ r.name || r.id }} · {{ regime(r) }}</option>
+            <option v-for="r in referenceOptions" :key="r.id" :value="r.id">{{ r.name || r.id }} · {{ regimes.get(r.id) }}</option>
           </select>
           <label class="muted">Every
             <input id="modeler-bake-step" name="modeler-bake-step" v-model.number="bakeStep" type="number" min="1" max="60" step="1" style="width:56px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px" />
@@ -2810,7 +2813,7 @@ onBeforeUnmount(() => {
           <label class="muted">Source
             <select id="modeler-gen-source" name="modeler-gen-source" aria-label="Powermove source revolution" :value="genSource" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px;margin-left:6px" @change="genSource = ($event.target as HTMLSelectElement).value">
               <option value="">Windmill or first 3D move</option>
-              <option v-for="r in referenceOptions" :key="r.id" :value="r.id">{{ r.name || r.id }} · {{ regime(r) }}</option>
+              <option v-for="r in referenceOptions" :key="r.id" :value="r.id">{{ r.name || r.id }} · {{ regimes.get(r.id) }}</option>
             </select>
           </label>
           <label class="muted">Revolutions
