@@ -22,8 +22,8 @@
   ],
   "orbit": {
     "radius_mm": 50.0,
-    "height_mm": 240.0,
-    "height_amp_mm": 8.0,
+    "height_mm": 128.0,
+    "height_amp_mm": 0.0,
     "height_phase_deg": 0.0,
     "phase_offset_deg": -90.0,
     "plane_tilt_deg": 0.0
@@ -34,11 +34,11 @@
     "start_deg": 0.0
   },
   "trunk": {
-    "tilt_deg": 66.0,
-    "tilt_amp_deg": 3.0,
+    "tilt_deg": 95.0,
+    "tilt_amp_deg": 0.0,
     "tilt_phase_deg": 0.0,
-    "roll_deg": 180.0,
-    "roll_amp_deg": 4.0,
+    "roll_deg": 0.0,
+    "roll_amp_deg": 0.0,
     "roll_phase_deg": 0.0,
     "roll_turns": 0,
     "twist_deg": 0.0

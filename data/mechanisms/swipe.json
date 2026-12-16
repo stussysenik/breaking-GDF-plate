@@ -30,7 +30,7 @@
   },
   "yaw": {
     "direction": 1,
-    "swing_deg": -10.0,
+    "swing_deg": -24.0,
     "start_deg": 0.0
   },
   "trunk": {
@@ -60,8 +60,8 @@
       "contact_intervals": [
         {
           "joint": "l_hand",
-          "start": 0.02,
-          "end": 0.54,
+          "start": 0.95,
+          "end": 0.6,
           "mode": "pin",
           "load_share": 0.6,
           "anchor": "shoulder"
@@ -84,8 +84,8 @@
       "contact_intervals": [
         {
           "joint": "r_hand",
-          "start": 0.48,
-          "end": 1.0,
+          "start": 0.45,
+          "end": 0.05,
           "mode": "pin",
           "load_share": 0.5,
           "anchor": "shoulder"
@@ -99,9 +99,9 @@
         -180.0
       ],
       "amp": [
-        70.0,
-        60.0,
-        90.0
+        30.0,
+        25.0,
+        35.0
       ],
       "phase_deg": 0.0,
       "freq": 1,
@@ -114,9 +114,9 @@
         -180.0
       ],
       "amp": [
-        70.0,
-        60.0,
-        90.0
+        30.0,
+        25.0,
+        35.0
       ],
       "phase_deg": 180.0,
       "freq": 1,
