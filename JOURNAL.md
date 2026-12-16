@@ -3206,3 +3206,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - The `Windmill`, `Flare` and `Airflare` keys leave `packages/bf/src/bf/moves.py`; the new `specs/move-solver/spec.md` delta retargets their scenarios to generated mechanisms; `data/records/*.npz` and `apps/web/records.json` regenerate in the same change.
 - `brace-2d-phase-basis` is no longer planned: BRACE is reference-only and its measured failure stands in `docs/RESEARCH-2D3D.md`. The change directory stays until the owner says delete it.
 - Evidence: `openspec validate powermove-mechanism-modeler --strict` → "is valid"; exit 0.
+
+## 2026-12-16 — Powermove mechanism work pushed, two tests red
+
+- Committed the pending mechanism-modeler work in three commits and pushed them: `05c7dd6 feat(bf): data-driven powermoves` (bf engine, `analyze_pm.py`, `powermove.py`, `data/mechanisms/`), `b6b7c5b feat(contracts): powermove endpoint types`, `3959430 docs(mocks): add powermove snapshots`. `origin/main` read back at `3959430` with `git ls-remote origin refs/heads/main`.
+- `apps/studio/src/App.vue` carried a stray `sub` token before the modeler `<h2>` mid-session; it was already gone when the commits were staged, so the file is unmodified and nothing was committed for it. A concurrent process may share this workspace.
+- Honest test state on the pushed tree: `make test` → **142 passed, 6 failed**; a re-run with tracebacks → **146 passed, 2 failed**. The four that failed only once (`test_snap_limit_scales_with_the_body`, `test_vision_aligns_real_contacts_to_the_deck`, `test_the_floor_decides_the_verdict_not_the_forces`, `test_grip_spin_account_closes_for_a_spin_move`) pass in isolation and on the re-run, so they are nondeterministic, not proven regressions.
+- Two deterministic failures come from the refactor: `test_windmill_spin_matches_the_measured_orbit` imports `_WINDMILL_SPIN`, which no longer exists in `bf.moves` (the orbit now lives in `data/mechanisms/windmill.json`); `test_the_powermoves_spread_a_hip_past_its_stop` reads Airflare hip abduction **164.0°** against the pinned **149.8°** from the old authored geometry.
+- Control: a clean `HEAD` worktree (`5d31d04`) passes the full suite, **148 passed, 0 failed**, so all six belong to the mechanism change, not the baseline.
+- Next: the owner decides the new expected geometry before the two pinned tests are retargeted; rewriting them to match current output would chase the gate, not test the physics.
