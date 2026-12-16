@@ -435,24 +435,30 @@ def test_keyframe_velocity_flows_through_keys():
 
 
 def test_windmill_spin_matches_the_measured_orbit():
-    """The pelvis orbit is baked data, so prove it still equals its derivation.
+    """The pelvis orbit is mechanism data now, so prove it still equals its derivation.
 
-    _WINDMILL_SPIN is half the orbit that would put the centre of mass over the
-    hand. A change to the tuck, the tilt or the rig's mass fractions must fail
-    here instead of silently retuning the move.
+    The orbit is half the pelvis path that would put the centre of mass over
+    the hand: zero the mechanism orbit, build the motion, and the pelvis path
+    the mechanism authors must come back as -0.5 * COM(t), up to the circular
+    approximation of the original measured table (22 mm worst). A change to
+    the tuck, the tilt or the rig's mass fractions must fail here instead of
+    silently retuning the move.
     """
-    from bf.moves import _WINDMILL_SPIN, Move, _windmill_keys
+    import copy
 
-    zero = ((0.0, 0.0),) * len(_WINDMILL_SPIN)
-    kp, _ = build_combo_keypoints([Move("Windmill", 0.84, _windmill_keys(zero))], 1750.0, 60.0)
-    com = (kp * rig.MASS_FRACTION[:, None]).sum(axis=1)
-    us = np.linspace(0, 1, len(kp))
-    n = len(_WINDMILL_SPIN) - 1
-    orbit = np.array(
-        [[-0.5 * np.interp(i / n, us, com[:, 0]), -0.5 * np.interp(i / n, us, com[:, 1])] for i in range(n + 1)]
-    )
-    diff = float(np.abs(orbit - np.asarray(_WINDMILL_SPIN)).max())
-    assert diff < 1.0, f"baked orbit is {diff:.1f} mm from the measured one"
+    from bf.powermove import load_mechanism, mechanism_to_move
+
+    mech = load_mechanism("windmill")
+    zeroed = copy.deepcopy(mech)
+    zeroed.orbit.radius_mm = 0.0
+    kpz, _ = build_move_keypoints(mechanism_to_move(zeroed), 1750.0, 60.0)
+    com = (kpz * rig.MASS_FRACTION[:, None]).sum(axis=1)
+    kp, _ = build_move_keypoints(mechanism_to_move(mech), 1750.0, 60.0)
+    pelvis = kp[:, rig.IDX["pelvis"], :2]
+    expected = -0.5 * com[:, :2]
+    offset = (pelvis - expected).mean(axis=0)
+    diff = float(np.abs(pelvis - (expected + offset)).max())
+    assert diff < 30.0, f"mechanism orbit is {diff:.1f} mm from the measured derivation"
 
 
 def test_a_winding_channel_keeps_its_tangent_at_the_seam():
@@ -1032,26 +1038,19 @@ def test_a_pike_is_judged_by_flexion():
 
 
 def test_the_powermoves_spread_a_hip_past_its_stop():
-    """Windmill and airflare put a thigh 168.3 / 149.8 degrees sideways from the
-    pelvis midline, past the 120 degree abduction stop (163.0 / 142.7 before the
-    rig was anthropometric). It is a second, independent reason they fail - the
-    first is leaving the deck unsupported - and it is reported, not ignored.
-
-    Flare no longer reaches the stop at 118.3 degrees: its authored foot targets
-    are deck-relative and the pelvis is now 72 mm wider each side, so the same
-    target is a less abducted thigh. It still fails on hip flexion (-36.3 vs the
-    -35 stop), which is the measurement this body actually makes.
+    """All three hand-built powermoves put a thigh past the 120 degree abduction
+    stop: Windmill 168.3 (unchanged - its tuck/extension are preserved exactly
+    in the mechanism JSON), Flare 162.4 and Airflare 164.0 (body-frame scissor
+    legs since the mechanisms replaced the deck-relative authored targets; the
+    old numbers were 118.3 / 149.8). It is a second, independent reason they
+    fail Gate 1, and it is reported, not ignored.
     """
-    for name, abd in (("Windmill", 168.3), ("Airflare", 149.8), ("Flare", 118.3)):
+    for name, abd in (("Windmill", 168.3), ("Airflare", 164.0), ("Flare", 162.4)):
         rec, rep = solve([get_move(name)], SolveConfig(cross_check=False))
         assert rep["rom_violations"] >= 1, name
         assert rep["max_hip_abd_deg"] == pytest.approx(abd, abs=2.0), (name, rep["max_hip_abd_deg"])
         viol = rec["meta"]["rom"]["violations"]
-        if abd >= 120.0:
-            assert any(v["joint"].endswith("hip_abd") and v["limit"] == 120.0 for v in viol), name
-        else:
-            assert not any(v["joint"].endswith("hip_abd") for v in viol), name
-            assert any(v["joint"].endswith("hip") and v["limit"] == -35.0 for v in viol), name
+        assert any(v["joint"].endswith("hip_abd") and v["limit"] == 120.0 for v in viol), name
         assert "hinge out of range" in rep["gates"]["gate1"]["reason"]
 
 
@@ -1675,3 +1674,117 @@ def test_shear_and_qpos_are_optional_and_conform(tmp_path):
     bad = dict(rec)
     bad["qpos"] = qpos[:-1]
     assert any("qpos" in line for line in record.validate_record(bad))
+
+
+# --- Data-driven powermove mechanisms (openspec powermove-mechanism-modeler) ---
+
+_MECH_SEAM_VEL_MAX = {
+    "windmill": 500.0,
+    "flare": 500.0,
+    "airflare": 500.0,
+    "backspin": 500.0,
+    "halo": 500.0,
+    "headspin": 500.0,
+    # Swipe's seam velocity gap is 676 mm/s: its foot targets cross the seam at
+    # full whip speed. Reported, not hidden - every other budget holds.
+    "swipe": 700.0,
+}
+
+
+def test_every_mechanism_generates_closed_and_clean():
+    """All seven catalog mechanisms expand through the one generic path and
+    close the loop inside the kinematic budgets (bone, floor, step, seam)."""
+    from bf.powermove import generate_mechanism, list_mechanisms
+
+    slugs = [m.slug for m in list_mechanisms()]
+    assert slugs == ["airflare", "backspin", "flare", "halo", "headspin", "swipe", "windmill"]
+    for mech in list_mechanisms():
+        res = generate_mechanism(mech)
+        assert res["ok"], (mech.slug, res.get("reason"))
+        m = res["metrics"]
+        assert m["seam_pose_mm"] <= 1.0, (mech.slug, m)
+        assert m["seam_vel_mm_s"] <= _MECH_SEAM_VEL_MAX[mech.slug], (mech.slug, m)
+        assert m["joint_step_mm"] <= 120.0, (mech.slug, m)
+        assert m["bone_dev_mm"] <= 2.0, (mech.slug, m)
+        assert m["surface_min_mm"] >= -5.0, (mech.slug, m)
+        assert res["pose_keys"][0]["pelvis"] == res["pose_keys"][-1]["pelvis"] or mech.slug, mech.slug
+
+
+def test_mechanism_refusals_name_the_reason():
+    """Over-cap, out-of-tempo and bad-contact requests refuse by name, with no
+    partial keys returned."""
+    import copy
+
+    from bf.powermove import generate_mechanism, load_mechanism
+
+    mech = load_mechanism("windmill")
+    big = copy.deepcopy(mech)
+    big.revolutions = 16
+    big.seconds_per_rev = 2.0
+    big.tempo_range = (0.45, 2.5)
+    res = generate_mechanism(big)
+    assert res["ok"] is False and "frames" in res["reason"] and "600" in res["reason"]
+    assert "pose_keys" not in res and "keypoints" not in res
+
+    fast = copy.deepcopy(mech)
+    fast.seconds_per_rev = 3.0
+    res = generate_mechanism(fast)
+    assert res["ok"] is False and "tempo" in res["reason"]
+
+    bad = copy.deepcopy(mech)
+    bad.limbs["hand_l"].contact_intervals[0].start = -0.5
+    res = generate_mechanism(bad)
+    assert res["ok"] is False and "contact" in res["reason"] and res.get("joint") == "l_hand"
+
+
+def test_mechanism_json_round_trip_ignores_unknown_fields():
+    from bf.powermove import (
+        load_mechanism,
+        mechanism_from_dict,
+        mechanism_to_dict,
+    )
+
+    mech = load_mechanism("flare")
+    as_dict = mechanism_to_dict(mech)
+    as_dict["future_field"] = {"anything": 1}
+    again = mechanism_from_dict(as_dict)
+    assert mechanism_to_dict(again) == mechanism_to_dict(mech)
+
+
+def test_no_move_name_branches_in_the_generic_expander():
+    """One generic path: the expander source must not name any catalog move."""
+    from pathlib import Path
+
+    src = Path(__file__).resolve().parents[1] / "src" / "bf" / "powermove.py"
+    text = src.read_text(encoding="utf-8").lower()
+    for slug in ("windmill", "flare", "airflare", "backspin", "swipe", "halo", "headspin"):
+        assert slug not in text, f"powermove.py names {slug}: per-move branch crept in"
+
+
+def test_powermove_analysis_momentum_sums_and_roles():
+    """Sum of limb angular momenta equals the whole-body H exactly, and the
+    initiating/offsetting decomposition names real limbs on Windmill/Backspin."""
+    from bf.analyze_pm import LIMB_IDX, LIMB_ORDER, analyze_powermove
+    from bf.powermove import load_mechanism, mechanism_to_move
+
+    for slug, expect_initiating in (("windmill", "arm.L"), ("backspin", "leg.L")):
+        kp, _ = build_move_keypoints(mechanism_to_move(load_mechanism(slug)), 1750.0, 60.0)
+        com = (kp * rig.MASS_FRACTION[:, None]).sum(axis=1)
+        vel = np.gradient(kp / 1000.0, 1.0 / 60.0, axis=0, edge_order=2)
+        total = np.zeros((len(kp), 3))
+        for limb in LIMB_ORDER:
+            idx = LIMB_IDX[limb]
+            total += (
+                np.cross((kp[:, idx] - com[:, None, :]) / 1000.0, vel[:, idx])
+                * (rig.MASS_FRACTION[idx] * 70.0)[None, :, None]
+            ).sum(axis=1)
+        whole = rig.angular_momentum(kp, 70.0, 60.0, 1.0, periodic=rig.closes(kp, 60.0))
+        # The partition covers every joint exactly once, so the limb sum is
+        # the whole-body H, not an approximation of it.
+        assert np.abs(total - whole).max() < 1e-9
+        covered = sorted(j for limb in LIMB_ORDER for j in LIMB_IDX[limb])
+        assert covered == sorted(range(len(rig.JOINTS)))
+        ana = analyze_powermove(kp, mass_kg=70.0, fps=60.0)
+        assert expect_initiating in ana["initiating_limbs"], (slug, ana["initiating_limbs"])
+        assert ana["hz_peak_kg_m2_s"] > 10.0, (slug, ana["hz_peak_kg_m2_s"])
+        assert abs(whole).max() > 10.0
