@@ -2827,7 +2827,7 @@ onBeforeUnmount(() => {
         <div class="muted">No CAD/mesh/photo assets bundled. Shows declared deck/camera constants only (honest).</div>
       </div>
     </main>
-    <main v-else-if="view === 'modeler'" class="page">
+    <main v-else-if="view === 'modeler'" class="page modeler-page">
       <div v-show="shown('modeler.header')" class="block">
         <h2>Modeler · 3D keyframe desk</h2>
         <div class="muted">Drag a joint on the stage to pose, scrub, then Add key. Every edit lands on the same record and the same undo history as the Studio.</div>

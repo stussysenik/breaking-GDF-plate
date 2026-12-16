@@ -40,6 +40,9 @@ code { font-family: var(--mono); font-size: 11px; }
 .tabular { font-variant-numeric: tabular-nums; font-family: var(--mono); }
 .studio { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; padding: 14px 16px; align-items: start; }
 .page { padding: 14px 16px; max-width: 1120px; }
+/* The desk is a wide surface, not prose: it spends the leftover width on its
+   widgets instead of leaving half a big screen empty. */
+.modeler-page { max-width: none; }
 /* Modeler desk: 60 work (stage, transport, keys) / 30 controls / 10 state. */
 .modeler-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 12px; align-items: start; margin-top: 12px; }
 .modeler-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-width: 0; }
