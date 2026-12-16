@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// The Windows console: every registered element, grouped by where it lives,
-// with a checkbox that takes effect on the stage in the same tick. It reads and
-// writes the one registry, so it can never disagree with what is on screen.
+// The Windows console: the visibility board. Every registered element,
+// grouped by the page it lives on, with a checkbox that takes effect in the
+// same tick. It answers "what is on screen?" and runs nothing; the command
+// palette is the action side of the same registry.
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { ui } from "../engine/ui";
 import type { UiLogEntry, UiRegion } from "../engine/uiRegistry";
@@ -11,7 +12,7 @@ const version = ref(0);
 const announced = ref("");
 const searchEl = ref<HTMLInputElement | null>(null);
 
-const REGION_ORDER: UiRegion[] = ["stage", "timeline", "sidebar", "rail", "hud", "overlay", "console"];
+const REGION_ORDER: UiRegion[] = ["stage", "timeline", "sidebar", "rail", "hud", "modeler", "overlay", "console"];
 const REGION_LABEL: Record<UiRegion, string> = {
   stage: "Stage",
   rail: "Rail",
@@ -20,6 +21,7 @@ const REGION_LABEL: Record<UiRegion, string> = {
   timeline: "Timeline",
   console: "Console",
   overlay: "Overlay",
+  modeler: "Modeler",
 };
 
 const off = ui.subscribe(() => {

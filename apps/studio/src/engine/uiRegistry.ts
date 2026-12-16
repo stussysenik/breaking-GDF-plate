@@ -2,7 +2,7 @@
 // region it lives in and whether it is visible. Views are stacks of registered
 // primitives; nothing renders that is not registered here. Every change lands
 // in a bounded log so a layout can be exported, replayed and restored.
-export type UiRegion = "stage" | "rail" | "sidebar" | "hud" | "timeline" | "console" | "overlay";
+export type UiRegion = "stage" | "rail" | "sidebar" | "hud" | "timeline" | "console" | "overlay" | "modeler";
 
 export type UiElement = {
   id: string;

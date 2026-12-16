@@ -1,7 +1,9 @@
 <script setup lang="ts">
-// The palette is one fuzzy list over the same registry the console reads, plus
-// view jumps. It never owns state: running an item calls the registry or emits
-// a view change, and the stage updates from there.
+// The command palette: the action runner. One fuzzy list over the same
+// registry the console reads (every element becomes Show/Hide), plus view
+// jumps and commands. It answers "what do you want to do?"; the Windows
+// console is the full visibility board. It never owns state: running an item
+// calls the registry or emits a view change, and the stage updates from there.
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { ui } from "../engine/ui";
 import { NAV_VIEWS } from "../engine/views";

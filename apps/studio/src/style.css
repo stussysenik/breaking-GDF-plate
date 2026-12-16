@@ -50,6 +50,13 @@ details.block > summary { cursor: pointer; font-size: 11px; font-weight: 600; le
 details.block > summary[draggable="true"] { cursor: grab; }
 details.block > summary[draggable="true"]:active { cursor: grabbing; }
 details.block.dragging { opacity: 0.45; }
+/* While a panel is dragged every other panel is a target; the one under the
+   pointer previews the slot it will take with a line on that edge, and a
+   column previews an append. */
+.modeler-grid.is-dragging details.block:not(.dragging) { outline: 1px dashed var(--hair); outline-offset: 2px; }
+details.block.drop-before { box-shadow: 0 -2px 0 0 var(--blue); }
+details.block.drop-after { box-shadow: 0 2px 0 0 var(--blue); }
+.modeler-col.drop-col { outline: 1px dashed var(--blue); outline-offset: -1px; }
 details.block[open] > summary { margin-bottom: 10px; }
 /* The stage summary carries live values; they keep their own voice. */
 details.block > summary .pill, details.block > summary .muted { text-transform: none; letter-spacing: 0; font-weight: 400; }

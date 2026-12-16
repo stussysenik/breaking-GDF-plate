@@ -1197,12 +1197,36 @@ const orderOf = (id: string) => panelOrder.value.indexOf(id);
 const colOf = (id: string) => panelCols.value[id] ?? 1;
 const colTarget = (id: string) => (colOf(id) === 2 ? "#modeler-col-2" : "#modeler-col-1");
 const dragId = ref<string | null>(null);
+// Where the dragged panel would land: an edge of a panel, or a column body.
+const overId = ref<string | null>(null);
+const overAfter = ref(false);
+const overCol = ref<1 | 2 | null>(null);
+function clearDrag() {
+  dragId.value = null;
+  overId.value = null;
+  overCol.value = null;
+}
 function onDragStart(id: string, e: DragEvent) {
   dragId.value = id;
   if (e.dataTransfer) {
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", id);
   }
+}
+function onDragEnd() {
+  clearDrag();
+}
+function onPanelOver(id: string, e: DragEvent) {
+  if (!dragId.value || dragId.value === id) return;
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  overId.value = id;
+  overAfter.value = e.clientY > r.top + r.height / 2;
+  overCol.value = null;
+}
+function onColumnOver(col: 1 | 2) {
+  if (!dragId.value) return;
+  overCol.value = col;
+  overId.value = null;
 }
 function place(id: string, col: 1 | 2) {
   if (colOf(id) === col) return;
@@ -1213,23 +1237,23 @@ function place(id: string, col: 1 | 2) {
 }
 function onPanelDrop(target: string) {
   const from = dragId.value;
-  dragId.value = null;
-  if (!from || from === target) return;
+  if (!from || from === target) return clearDrag();
   place(from, colOf(target));
   const next = panelOrder.value.filter((id) => id !== from);
-  next.splice(next.indexOf(target), 0, from);
+  next.splice(next.indexOf(target) + (overAfter.value ? 1 : 0), 0, from);
   panelOrder.value = next;
   writePref(ORDER_KEY, JSON.stringify(next));
+  clearDrag();
 }
 function onColumnDrop(col: 1 | 2) {
   const from = dragId.value;
-  dragId.value = null;
   if (!from) return;
   place(from, col);
   const next = panelOrder.value.filter((id) => id !== from);
   next.push(from);
   panelOrder.value = next;
   writePref(ORDER_KEY, JSON.stringify(next));
+  clearDrag();
 }
 const peels = ref(0);
 const showOrig = ref(false);
@@ -1454,6 +1478,17 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "sidebar.stage", region: "sidebar", owner: "stage", label: "Stage display", priority: 27 },
   { id: "sidebar.music", region: "sidebar", owner: "music", label: "Music track", priority: 28 },
   { id: "sidebar.authoring", region: "sidebar", owner: "authoring", label: "Keyframe authoring", priority: 30 },
+  // The Modeler page's panels, in the desk's default reading order. They group
+  // as one page in the Windows console instead of mixing into the sidebar.
+  { id: "modeler.stage", region: "modeler", owner: "modeler", label: "Stage 3D", priority: 10 },
+  { id: "modeler.transport", region: "modeler", owner: "modeler", label: "Transport", priority: 20 },
+  { id: "modeler.keys", region: "modeler", owner: "modeler", label: "Keys", priority: 30 },
+  { id: "modeler.pose", region: "modeler", owner: "modeler", label: "Pose", priority: 40 },
+  { id: "modeler.reference", region: "modeler", owner: "modeler", label: "Powermove reference", priority: 50 },
+  { id: "modeler.generator", region: "modeler", owner: "modeler", label: "Powermove generator", priority: 60 },
+  { id: "modeler.structure", region: "modeler", owner: "modeler", label: "Structure", priority: 70 },
+  { id: "modeler.keysfile", region: "modeler", owner: "modeler", label: "Keys file", priority: 80 },
+  { id: "modeler.analytics", region: "modeler", owner: "modeler", label: "Analytics overlay", priority: 90 },
   { id: "overlay.console", region: "overlay", owner: "shell", label: "Windows console", priority: 10, defaultVisible: false },
   { id: "overlay.palette", region: "overlay", owner: "shell", label: "Command palette", priority: 20, defaultVisible: false },
 ];
@@ -1513,6 +1548,16 @@ ui.subscribe(() => {
   stage.setGhosts(ui.visible("stage.ghostPrev"), ui.visible("stage.ghostNext"));
   stage.setOverlay2d(ui.visible("stage.overlay2d"));
 });
+// Hiding the stage keeps the canvas alive (v-show); re-fit it when it returns.
+watch(
+  () => shown("modeler.stage"),
+  async (on) => {
+    if (on) {
+      await nextTick();
+      stage.resize();
+    }
+  },
+);
 // Recipes: movements as plain JSON with joint names. Built-ins ship in
 // apps/studio/recipes; any recipe file loads through the same parser.
 const builtinRecipes = (Object.values(import.meta.glob("../recipes/*.json", { eager: true, query: "?raw", import: "default" })) as string[])
@@ -2793,12 +2838,12 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="loadNote" class="muted" style="margin-top:6px">{{ loadNote }}</div>
       </div>
-      <div class="modeler-grid">
-      <div id="modeler-col-1" class="modeler-col" @dragover.prevent @drop.prevent="onColumnDrop(1)"></div>
-      <aside id="modeler-col-2" class="modeler-col" @dragover.prevent @drop.prevent="onColumnDrop(2)"></aside>
+      <div class="modeler-grid" :class="{ 'is-dragging': dragId !== null }">
+      <div id="modeler-col-1" class="modeler-col" :class="{ 'drop-col': overCol === 1 }" @dragover.prevent="onColumnOver(1)" @drop.prevent="onColumnDrop(1)"></div>
+      <aside id="modeler-col-2" class="modeler-col" :class="{ 'drop-col': overCol === 2 }" @dragover.prevent="onColumnOver(2)" @drop.prevent="onColumnDrop(2)"></aside>
       <Teleport defer :to="colTarget('stage')">
-        <details class="block" :class="{ dragging: dragId === 'stage' }" :style="{ order: orderOf('stage') }" @dragover.prevent @drop.prevent="onPanelDrop('stage')" :open="foldOpen('stage')" @toggle="onFold('stage', $event)">
-          <summary draggable="true" @dragstart="onDragStart('stage', $event)">
+        <details v-show="shown('modeler.stage')" class="block" :class="{ dragging: dragId === 'stage', 'drop-before': overId === 'stage' && !overAfter, 'drop-after': overId === 'stage' && overAfter }" :style="{ order: orderOf('stage') }" @dragover.prevent.stop="onPanelOver('stage', $event)" @drop.prevent.stop="onPanelDrop('stage')" :open="foldOpen('stage')" @toggle="onFold('stage', $event)">
+          <summary draggable="true" @dragstart="onDragStart('stage', $event)" @dragend="onDragEnd">
             Stage
             <span class="pill" :class="flatView ? 'mode-2d' : 'mode-3d'">{{ flatView ? '2D · flat' : '3D · orbit' }}</span>
             <span class="muted">{{ selected ? spaceNote(selected) : 'no record' }}</span>
@@ -2824,8 +2869,8 @@ onBeforeUnmount(() => {
         </details>
       </Teleport>
       <Teleport defer :to="colTarget('transport')">
-        <details class="block" :class="{ dragging: dragId === 'transport' }" :style="{ order: orderOf('transport') }" @dragover.prevent @drop.prevent="onPanelDrop('transport')" :open="foldOpen('transport')" @toggle="onFold('transport', $event)">
-          <summary draggable="true" @dragstart="onDragStart('transport', $event)">Transport</summary>
+        <details v-show="shown('modeler.transport')" class="block" :class="{ dragging: dragId === 'transport', 'drop-before': overId === 'transport' && !overAfter, 'drop-after': overId === 'transport' && overAfter }" :style="{ order: orderOf('transport') }" @dragover.prevent.stop="onPanelOver('transport', $event)" @drop.prevent.stop="onPanelDrop('transport')" :open="foldOpen('transport')" @toggle="onFold('transport', $event)">
+          <summary draggable="true" @dragstart="onDragStart('transport', $event)" @dragend="onDragEnd">Transport</summary>
           <div class="transport">
             <button class="cmd" @click="step(-1)">◀</button>
             <button class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
@@ -2848,8 +2893,8 @@ onBeforeUnmount(() => {
         </details>
       </Teleport>
       <Teleport defer :to="colTarget('keys')">
-        <details class="block" :class="{ dragging: dragId === 'keys' }" :style="{ order: orderOf('keys') }" @dragover.prevent @drop.prevent="onPanelDrop('keys')" :open="foldOpen('keys')" @toggle="onFold('keys', $event)">
-          <summary draggable="true" @dragstart="onDragStart('keys', $event)">Keys</summary>
+        <details v-show="shown('modeler.keys')" class="block" :class="{ dragging: dragId === 'keys', 'drop-before': overId === 'keys' && !overAfter, 'drop-after': overId === 'keys' && overAfter }" :style="{ order: orderOf('keys') }" @dragover.prevent.stop="onPanelOver('keys', $event)" @drop.prevent.stop="onPanelDrop('keys')" :open="foldOpen('keys')" @toggle="onFold('keys', $event)">
+          <summary draggable="true" @dragstart="onDragStart('keys', $event)" @dragend="onDragEnd">Keys</summary>
           <div v-if="!keyframes.length" class="muted">No keys yet: pose the record, then Add key.</div>
           <div v-else class="filters" style="max-height:160px;overflow:auto">
             <span v-for="k in keyframes" :key="k" style="display:inline-flex;gap:4px;align-items:center;margin:0 8px 6px 0">
@@ -2860,8 +2905,8 @@ onBeforeUnmount(() => {
         </details>
       </Teleport>
       <Teleport defer :to="colTarget('pose')">
-        <details class="block" :class="{ dragging: dragId === 'pose' }" :style="{ order: orderOf('pose') }" @dragover.prevent @drop.prevent="onPanelDrop('pose')" :open="foldOpen('pose')" @toggle="onFold('pose', $event)">
-          <summary draggable="true" @dragstart="onDragStart('pose', $event)">Pose</summary>
+        <details v-show="shown('modeler.pose')" class="block" :class="{ dragging: dragId === 'pose', 'drop-before': overId === 'pose' && !overAfter, 'drop-after': overId === 'pose' && overAfter }" :style="{ order: orderOf('pose') }" @dragover.prevent.stop="onPanelOver('pose', $event)" @drop.prevent.stop="onPanelDrop('pose')" :open="foldOpen('pose')" @toggle="onFold('pose', $event)">
+          <summary draggable="true" @dragstart="onDragStart('pose', $event)" @dragend="onDragEnd">Pose</summary>
           <template v-if="!is2d">
             <div class="filters">
               <label class="muted">Joint
@@ -2890,8 +2935,8 @@ onBeforeUnmount(() => {
         </details>
       </Teleport>
       <Teleport defer :to="colTarget('reference')">
-        <details v-if="!is2d" class="block" :class="{ dragging: dragId === 'reference' }" :style="{ order: orderOf('reference') }" @dragover.prevent @drop.prevent="onPanelDrop('reference')" :open="foldOpen('reference')" @toggle="onFold('reference', $event)">
-          <summary draggable="true" @dragstart="onDragStart('reference', $event)">Powermove reference · 3D</summary>
+        <details v-if="!is2d" v-show="shown('modeler.reference')" class="block" :class="{ dragging: dragId === 'reference', 'drop-before': overId === 'reference' && !overAfter, 'drop-after': overId === 'reference' && overAfter }" :style="{ order: orderOf('reference') }" @dragover.prevent.stop="onPanelOver('reference', $event)" @drop.prevent.stop="onPanelDrop('reference')" :open="foldOpen('reference')" @toggle="onFold('reference', $event)">
+          <summary draggable="true" @dragstart="onDragStart('reference', $event)" @dragend="onDragEnd">Powermove reference · 3D</summary>
           <div class="muted">Ghost another capture in amber, then key its pose or bake its whole motion into keys. Both are undo steps.</div>
           <div class="filters" style="margin-top:8px">
             <select id="modeler-reference" name="modeler-reference" aria-label="Powermove reference" :value="ghostId" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @change="setGhostMove(($event.target as HTMLSelectElement).value)">
@@ -2910,8 +2955,8 @@ onBeforeUnmount(() => {
         </details>
       </Teleport>
       <Teleport defer :to="colTarget('generator')">
-        <details v-if="!is2d" class="block" :class="{ dragging: dragId === 'generator' }" :style="{ order: orderOf('generator') }" @dragover.prevent @drop.prevent="onPanelDrop('generator')" :open="foldOpen('generator')" @toggle="onFold('generator', $event)">
-          <summary draggable="true" @dragstart="onDragStart('generator', $event)">Powermove generator</summary>
+        <details v-if="!is2d" v-show="shown('modeler.generator')" class="block" :class="{ dragging: dragId === 'generator', 'drop-before': overId === 'generator' && !overAfter, 'drop-after': overId === 'generator' && overAfter }" :style="{ order: orderOf('generator') }" @dragover.prevent.stop="onPanelOver('generator', $event)" @drop.prevent.stop="onPanelDrop('generator')" :open="foldOpen('generator')" @toggle="onFold('generator', $event)">
+          <summary draggable="true" @dragstart="onDragStart('generator', $event)" @dragend="onDragEnd">Powermove generator</summary>
           <div class="muted">Remix a measured 3D revolution into keys on this record: revolutions, tempo, plant side. Then tweak keys by hand and Evaluate. Vision: docs/modeler.md</div>
           <div class="filters" style="margin-top:8px">
             <label class="muted">Source
@@ -2942,8 +2987,8 @@ onBeforeUnmount(() => {
         </details>
       </Teleport>
       <Teleport defer :to="colTarget('structure')">
-        <details class="block" :class="{ dragging: dragId === 'structure' }" :style="{ order: orderOf('structure') }" @dragover.prevent @drop.prevent="onPanelDrop('structure')" :open="foldOpen('structure')" @toggle="onFold('structure', $event)">
-          <summary draggable="true" @dragstart="onDragStart('structure', $event)">Structure</summary>
+        <details v-show="shown('modeler.structure')" class="block" :class="{ dragging: dragId === 'structure', 'drop-before': overId === 'structure' && !overAfter, 'drop-after': overId === 'structure' && overAfter }" :style="{ order: orderOf('structure') }" @dragover.prevent.stop="onPanelOver('structure', $event)" @drop.prevent.stop="onPanelDrop('structure')" :open="foldOpen('structure')" @toggle="onFold('structure', $event)">
+          <summary draggable="true" @dragstart="onDragStart('structure', $event)" @dragend="onDragEnd">Structure</summary>
           <div class="filters">
             <button class="cmd" @click="insertFrame">Insert frame</button>
             <button class="cmd" @click="cutFrame">Cut frame</button>
@@ -2964,8 +3009,8 @@ onBeforeUnmount(() => {
         </details>
       </Teleport>
       <Teleport defer :to="colTarget('keysfile')">
-        <details class="block" :class="{ dragging: dragId === 'keysfile' }" :style="{ order: orderOf('keysfile') }" @dragover.prevent @drop.prevent="onPanelDrop('keysfile')" :open="foldOpen('keysfile')" @toggle="onFold('keysfile', $event)">
-          <summary draggable="true" @dragstart="onDragStart('keysfile', $event)">Keys file</summary>
+        <details v-show="shown('modeler.keysfile')" class="block" :class="{ dragging: dragId === 'keysfile', 'drop-before': overId === 'keysfile' && !overAfter, 'drop-after': overId === 'keysfile' && overAfter }" :style="{ order: orderOf('keysfile') }" @dragover.prevent.stop="onPanelOver('keysfile', $event)" @drop.prevent.stop="onPanelDrop('keysfile')" :open="foldOpen('keysfile')" @toggle="onFold('keysfile', $event)">
+          <summary draggable="true" @dragstart="onDragStart('keysfile', $event)" @dragend="onDragEnd">Keys file</summary>
           <div class="filters">
             <button class="cmd" @click="exportKeysFile">Export JSON</button>
             <label class="muted" style="cursor:pointer"><input type="file" accept="application/json" style="display:none" @change="onKeysFile" /> Import JSON</label>
@@ -2973,8 +3018,8 @@ onBeforeUnmount(() => {
         </details>
       </Teleport>
       <Teleport defer :to="colTarget('analytics')">
-        <details class="block" :class="{ dragging: dragId === 'analytics' }" :style="{ order: orderOf('analytics') }" @dragover.prevent @drop.prevent="onPanelDrop('analytics')" :open="foldOpen('analytics')" @toggle="onFold('analytics', $event)">
-          <summary draggable="true" @dragstart="onDragStart('analytics', $event)">Analytics overlay</summary>
+        <details v-show="shown('modeler.analytics')" class="block" :class="{ dragging: dragId === 'analytics', 'drop-before': overId === 'analytics' && !overAfter, 'drop-after': overId === 'analytics' && overAfter }" :style="{ order: orderOf('analytics') }" @dragover.prevent.stop="onPanelOver('analytics', $event)" @drop.prevent.stop="onPanelDrop('analytics')" :open="foldOpen('analytics')" @toggle="onFold('analytics', $event)">
+          <summary draggable="true" @dragstart="onDragStart('analytics', $event)" @dragend="onDragEnd">Analytics overlay</summary>
           <div class="muted">Read-only views of this record's motion · the same toggles as the Studio sidebar</div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 12px;margin-top:6px">
             <label v-for="a in ANA_ITEMS" :key="a.id" class="muted" :title="a.hint" style="display:flex;gap:6px;align-items:center">
