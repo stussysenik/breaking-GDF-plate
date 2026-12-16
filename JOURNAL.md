@@ -3198,3 +3198,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `brace-2d-phase-basis`: `bf brace basis` emits `basis-1` (mean cycle, up to six PCA components with variance, coverage per field, contact-switch phase, silhouette envelope) from torso-normalized, gate-filtered BRACE angles aligned by DTW; explicit seed-label protocol when `move` values are coarse; Studio basis panel edits timing only; camera-matched 2D ghost with phase error, joint RMSE and silhouette IoU; S-Lab 1.0 quarantine guard test. No depth is emitted anywhere.
 - Why two changes: the mechanism modeler ships without BRACE; the basis is additive timing evidence and can land after, so neither blocks the other.
 - Evidence: `openspec validate powermove-mechanism-modeler --strict` → "is valid"; `openspec validate brace-2d-phase-basis --strict` → "is valid"; exit 0.
+
+## 2026-12-16 — The powermove generator loads its source
+
+- Supersedes the template-registry decision in the entry above: per-move generator code is overdone, so a move is now pure data.
+- `openspec/changes/powermove-mechanism-modeler/`: `data/mechanisms/<move>.json` holds contacts, pivot, axis, orbit, limb phase, tempo and symmetry; `bf/powermove.py` is one generic expander with no per-move branch (a scan test asserts no move name appears).
+- The `Windmill`, `Flare` and `Airflare` keys leave `packages/bf/src/bf/moves.py`; the new `specs/move-solver/spec.md` delta retargets their scenarios to generated mechanisms; `data/records/*.npz` and `apps/web/records.json` regenerate in the same change.
+- `brace-2d-phase-basis` is no longer planned: BRACE is reference-only and its measured failure stands in `docs/RESEARCH-2D3D.md`. The change directory stays until the owner says delete it.
+- Evidence: `openspec validate powermove-mechanism-modeler --strict` → "is valid"; exit 0.

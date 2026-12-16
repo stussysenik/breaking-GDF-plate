@@ -2,21 +2,21 @@
 
 ### Requirement: Mechanism record is the authoring source of truth
 
-The modeler SHALL represent a powermove as a `PowermoveMechanism` record containing a template id, a reference motion, a plant pivot, a pelvis orbit (radius, height, plane tilt), yaw (revolutions, direction, tempo), trunk attitude (tilt, roll, twist), leg phase (tuck/extend, straddle), a contact schedule, plant side, BPM and key step. The mechanism MUST be serializable, restorable, and validated before generation. Joint keys MUST be derived from it; a hand-edited key set is a working copy, not a second source of truth.
+The modeler SHALL represent a powermove as a `PowermoveMechanism` record containing a move name, an optional reference motion, a plant pivot, a pelvis orbit (radius, height, plane tilt), yaw (revolutions, direction, tempo), trunk attitude (tilt, roll, twist), leg phase (tuck/extend, straddle), a contact schedule, plant side, BPM and key step. The mechanism MUST be serializable, restorable, and validated before generation. Joint keys MUST be derived from it; a hand-edited key set is a working copy, not a second source of truth.
 
 #### Scenario: Generate from a mechanism
 
-- **WHEN** the user sets a windmill template, a left-hand pivot, four revolutions and 0.84 s/rev
+- **WHEN** the user loads the windmill mechanism source, sets a left-hand pivot, four revolutions and 0.84 s/rev
 - **THEN** the modeler stores those values in one mechanism record and generates keys from it
 
 #### Scenario: Invalid mechanism is refused by name
 
-- **WHEN** a mechanism omits the template or carries a non-finite orbit radius
+- **WHEN** a mechanism omits the move name or carries a non-finite orbit radius
 - **THEN** generation is refused with the missing field named, and no keys are replaced
 
 ### Requirement: Generator derives closed keys from a mechanism
 
-The system SHALL expand a mechanism into Pose keys (pelvis, yaw/tilt/roll, hand and foot targets) and then into IK joint keys. A closed template MUST place the first pose again as the final key; an open template MUST repeat whole and name the repeat. The generator MUST refuse a request above the 600-frame stage cap, a tempo outside the template range, or an orbit that puts a target out of IK reach, and MUST name the frame or joint that caused the refusal.
+The system SHALL expand a mechanism into Pose keys (pelvis, yaw/tilt/roll, hand and foot targets) and then into IK joint keys. A closed representation MUST place the first pose again as the final key; an open representation MUST repeat whole and name the repeat. The generator MUST refuse a request above the 600-frame stage cap, a tempo outside the representation's declared range, or an orbit that puts a target out of IK reach, and MUST name the frame or joint that caused the refusal.
 
 #### Scenario: Closed seam by construction
 
@@ -35,7 +35,7 @@ The system SHALL expand a mechanism into Pose keys (pelvis, yaw/tilt/roll, hand 
 
 ### Requirement: One generator implementation
 
-The generator SHALL live in the Python core and be reachable as both `bf powermove generate` and `POST /generate` on `bf serve`. For the same mechanism and the same body, both entry points MUST return identical keys. The Studio MUST call the endpoint rather than reimplementing IK or the template math in TypeScript.
+The generator SHALL live in the Python core and be reachable as both `bf powermove generate` and `POST /generate` on `bf serve`. For the same mechanism and the same body, both entry points MUST return identical keys. The Studio MUST call the endpoint rather than reimplementing IK or the mechanism math in TypeScript.
 
 #### Scenario: CLI and HTTP agree
 
@@ -47,9 +47,23 @@ The generator SHALL live in the Python core and be reachable as both `bf powermo
 - **WHEN** the user presses Generate in the modeler
 - **THEN** the request goes to the Python core and the returned keys populate the stage
 
+### Requirement: The generator carries no per-move code
+
+`bf/powermove.py` SHALL expand every move through one code path. Move-specific knowledge (contacts, pivot, axis, orbit, limb phase, tempo, symmetry) MUST live in `data/mechanisms/<move>.json`, and adding a move MUST NOT require editing Python. A test SHALL assert that no move name appears as a branch in the generator source.
+
+#### Scenario: New move, no code change
+
+- **WHEN** a new `data/mechanisms/<move>.json` is added and `bf powermove generate` runs with its name
+- **THEN** keys are generated without any Python edit
+
+#### Scenario: No per-move branches
+
+- **WHEN** the generator source is scanned for move names or per-move conditionals
+- **THEN** the scan finds none
+
 ### Requirement: Stage handles edit mechanism parameters
 
-The stage SHALL provide direct handles for the pelvis orbit, plant pivot, yaw ring, trunk arc, and hand/foot targets. Dragging a handle MUST update the corresponding mechanism parameter, show a millimetre or degree readout, and refresh the preview. A handle MUST snap to deck contacts where the template allows it; a refused edit MUST leave the previous parameter visible with the reason.
+The stage SHALL provide direct handles for the pelvis orbit, plant pivot, yaw ring, trunk arc, and hand/foot targets. Dragging a handle MUST update the corresponding mechanism parameter, show a millimetre or degree readout, and refresh the preview. A handle MUST snap to deck contacts where the representation allows it; a refused edit MUST leave the previous parameter visible with the reason.
 
 #### Scenario: Orbit radius drag
 
@@ -91,7 +105,7 @@ The modeler SHALL expose pelvis XYZ, yaw, tilt, roll and contact-target channels
 
 ### Requirement: Contacts panel owns the contact schedule
 
-The modeler SHALL list each contact interval with joint, start phase, end phase, mode (`pin` or `slip`) and load share. The template MUST supply a default schedule; the user MUST be able to add, remove and retime intervals on the timeline. A pinned interval MUST report zero horizontal slip; a slipping interval MUST report its measured displacement.
+The modeler SHALL list each contact interval with joint, start phase, end phase, mode (`pin` or `slip`) and load share. The mechanism source MUST supply the default schedule; the user MUST be able to add, remove and retime intervals on the timeline. A pinned interval MUST report zero horizontal slip; a slipping interval MUST report its measured displacement.
 
 #### Scenario: Add a contact interval
 
