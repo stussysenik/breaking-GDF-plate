@@ -57,3 +57,182 @@ export type Rig = {
   mass_fraction?: number[];
   base_height_mm?: number;
 };
+
+export type PlantSide = "left" | "right";
+export type ContactMode = "pin" | "slip";
+
+export type ContactInterval = {
+  joint: string;
+  start: number;
+  end: number;
+  mode: ContactMode;
+  load_share: number;
+  anchor?: "pivot" | "offset" | "shoulder" | "hip";
+  offset_mm?: [number, number];
+  z_mm?: number;
+  orbit_radius_mm?: number;
+  orbit_phase_deg?: number;
+};
+
+export type LimbProgram = {
+  hang_offset: [number, number, number];
+  amp: [number, number, number];
+  phase_deg: number;
+  freq: number;
+  counter_roll?: number;
+  contact_intervals: ContactInterval[];
+};
+
+export type PowermoveMechanism = {
+  name: string;
+  slug: string;
+  summary?: string;
+  closed: boolean;
+  authored_plant_side: PlantSide;
+  plant_side: PlantSide;
+  revolutions: number;
+  seconds_per_rev: number;
+  tempo_range: [number, number];
+  bpm: number;
+  fps: number;
+  key_step: number;
+  samples_per_rev: number;
+  pivot: [number, number, number];
+  orbit: {
+    radius_mm: number;
+    height_mm: number;
+    height_amp_mm: number;
+    height_phase_deg: number;
+    phase_offset_deg: number;
+    plane_tilt_deg: number;
+  };
+  yaw: {
+    direction: 1 | -1;
+    swing_deg: number;
+    start_deg: number;
+  };
+  trunk: {
+    tilt_deg: number;
+    tilt_amp_deg: number;
+    tilt_phase_deg: number;
+    roll_deg: number;
+    roll_amp_deg: number;
+    roll_phase_deg: number;
+    roll_turns: number;
+    twist_deg: number;
+  };
+  limbs: {
+    hand_l: LimbProgram;
+    hand_r: LimbProgram;
+    foot_l: LimbProgram;
+    foot_r: LimbProgram;
+  };
+  extra_contacts?: ContactInterval[];
+  tags?: string[];
+  pose_overrides?: Array<{
+    u: number;
+    pelvis?: [number, number, number];
+    tilt?: number;
+    yaw?: number;
+    roll?: number;
+    hand_l?: [number, number, number, number];
+    hand_r?: [number, number, number, number];
+    foot_l?: [number, number, number, number];
+    foot_r?: [number, number, number, number];
+  }>;
+};
+
+export type PoseKey = {
+  frame: number;
+  u: number;
+  pelvis: [number, number, number];
+  tilt: number;
+  yaw: number;
+  roll: number;
+  hand_l: [number | null, number | null, number, number];
+  hand_r: [number | null, number | null, number, number];
+  foot_l: [number | null, number | null, number, number];
+  foot_r: [number | null, number | null, number, number];
+};
+
+export type GeneratedKeysOk = {
+  ok: true;
+  mechanism: PowermoveMechanism;
+  frames: number;
+  fps: number;
+  joints: string[];
+  pose_keys: PoseKey[];
+  keys: Array<{ frame: number; pose: number[][] }>;
+  keypoints: number[][][];
+  contacts: ContactInterval[];
+  metrics: {
+    seam_pose_mm: number;
+    seam_vel_mm_s: number;
+    joint_step_mm: number;
+    bone_dev_mm: number;
+    surface_min_mm: number;
+    trunk_min_mm: number;
+    reach_mm: number;
+  };
+};
+
+export type GeneratedKeysRefusal = {
+  ok: false;
+  reason: string;
+  frame?: number;
+  joint?: string;
+};
+
+export type GeneratedKeys = GeneratedKeysOk | GeneratedKeysRefusal;
+
+export type LimbMomentumRole = {
+  limb: "arm.L" | "arm.R" | "leg.L" | "leg.R" | "torso" | "head";
+  role: "initiating" | "offsetting" | "neutral";
+  spin_share_pct: number;
+  mean_spin_n_m_s: number;
+  drive_impulse_n_m_s: number;
+  offset_share_pct: number;
+  transverse_cancel_pct: number;
+  path_m: number;
+  peak_speed_mm_s: number;
+  mean_speed_mm_s: number;
+  energy_share_pct: number;
+};
+
+export type PowermoveAnalysis = {
+  frames: number;
+  fps: number;
+  dominant_axis: [number, number, number];
+  h_peak_kg_m2_s: number;
+  hz_peak_kg_m2_s: number;
+  mean_omega_rad_s: number;
+  omega_peak_rad_s: number;
+  inertia_min_kg_m2: number;
+  inertia_max_kg_m2: number;
+  inertia_modulation_pct: number;
+  initiating_limbs: string[];
+  offsetting_limbs: string[];
+  limbs: LimbMomentumRole[];
+  lead_sequence: Array<{ limb: string; from: number; to: number }>;
+  symmetries: {
+    bilateral_pose_pct: number;
+    lr_phase_lag_deg: number;
+    support_balance_pct: number;
+  };
+  central_points: {
+    com_mean_mm: [number, number, number];
+    com_orbit_radius_mm: number;
+    pivot_mean_mm: [number, number, number];
+    pivot_drift_mm: number;
+    support_margin_min_mm: number;
+    dcop_err_max_mm: number;
+    spin_tilt_deg: number;
+  };
+  torque: {
+    spin_required_nm: number;
+    tipping_peak_nm: number;
+    grip_supplied_nm: number;
+    unmet_spin_nm: number;
+    vertical_floor_nm: number;
+  };
+};
