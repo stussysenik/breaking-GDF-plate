@@ -351,7 +351,7 @@ Enable 32-bit ImGui indices before drawing heatmaps.
 | `IDEA2.md`, `IDEA2.nmd` | Physics stack synthesis and trial contract — owner kept, hands off |
 | `JOURNAL.md` | Why. Append-only, dated |
 | `DOCS.md` | Developer's board — active state and task ledger |
-| `docs/ONBOARDING.md` | This brief |
+| `z-docs/ONBOARDING.md` | This brief |
 | `docs/blueprint/` | BOM, design constraints, engineering sheets |
 | `docs/mocks/2026-11-29-break-workbench/` | The workbench mock, its design record and five screenshots |
 | `cad/` | FreeCAD models, A1 pages, generation and check scripts |

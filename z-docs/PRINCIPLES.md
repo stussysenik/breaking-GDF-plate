@@ -1,6 +1,6 @@
 # Ruling Principles — BREAKFLOOR
 
-Architectural and scientific laws for turning real human breaking motion into Newtonian floor physics. Supersedes exploratory notes in `IDEA*.md` and stale dependency lists in `docs/ONBOARDING.md`.
+Architectural and scientific laws for turning real human breaking motion into Newtonian floor physics. Supersedes exploratory notes in `IDEA*.md` and stale dependency lists in `z-docs/ONBOARDING.md`.
 
 ## 1. Real Human Motion Over Hand-Typed Keyframes
 
@@ -57,6 +57,6 @@ Verified runtime ground truth on this machine (`arm64`, Python `3.12.1`):
 
 ## 5. Licensing, Provenance & Repo Hygiene
 
-- **Strict non-commercial quarantine:** `BRACE` (`S-Lab 1.0`) and `AIST++` / `SMPL` (academic/non-commercial without separate commercial agreements) MUST NEVER be baked into `apps/web/records.json` or distributed binaries (`docs/LICENSING.md`).
+- **Strict non-commercial quarantine:** `BRACE` (`S-Lab 1.0`) and `AIST++` / `SMPL` (academic/non-commercial without separate commercial agreements) MUST NEVER be baked into `apps/web/records.json` or distributed binaries (`z-docs/LICENSING.md`).
 - **One path convention:** Remove stale Linux paths (`/home/senik/.local/aider-venv/...`) from `Makefile`, `scripts/*.sh`, and `README.md`; resolve dynamically via `python3` / `uv` / active `VIRTUAL_ENV`.
 - **No speculative OpenSpec drift:** Keep a single active OpenSpec change matching actual work; do not patch solver rules in code without updating specs and tests together.

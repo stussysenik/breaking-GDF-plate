@@ -1,6 +1,6 @@
 # Realism, measured — the 2D → 3D pipeline
 
-Research note, 2026-12-07. Supersedes the inference in `docs/DIRECTIONS.md` §1A
+Research note, 2026-12-07. Supersedes the inference in `z-docs/DIRECTIONS.md` §1A
 about *why* lifted breaking poses look wrong. Every number below was produced on
 this machine in this session; the commands are at the end.
 
@@ -343,7 +343,7 @@ per-run budget. Applied here:
 |---|---|
 | `prepare.py` (immutable) | `bf/liftbench.py`, `bf/bench.py`, the split files, the metric code |
 | `train.py` (editable) | `bf/lift.py` (or a replacement module) — the agent's sandbox |
-| `program.md` | `docs/RESEARCH-2D3D.md` §5 + the acceptance table |
+| `program.md` | `z-docs/RESEARCH-2D3D.md` §5 + the acceptance table |
 | `results.tsv` | `data/liftbench/results.tsv` (append-only) |
 | run command | `python3.12 -m bf liftbench --motion <dev clip> …` + `bf brace bench` |
 
