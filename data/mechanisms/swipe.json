@@ -1,0 +1,131 @@
+{
+  "name": "Swipe",
+  "slug": "swipe",
+  "summary": "Alternating hand plants under a wide double-leg whip",
+  "closed": true,
+  "authored_plant_side": "left",
+  "plant_side": "left",
+  "revolutions": 3,
+  "seconds_per_rev": 0.96,
+  "tempo_range": [
+    0.65,
+    1.5
+  ],
+  "bpm": 120.0,
+  "fps": 60.0,
+  "key_step": 3,
+  "samples_per_rev": 24,
+  "pivot": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "orbit": {
+    "radius_mm": 45.0,
+    "height_mm": 435.0,
+    "height_amp_mm": 25.0,
+    "height_phase_deg": 180.0,
+    "phase_offset_deg": -90.0,
+    "plane_tilt_deg": 0.0
+  },
+  "yaw": {
+    "direction": 1,
+    "swing_deg": -10.0,
+    "start_deg": 0.0
+  },
+  "trunk": {
+    "tilt_deg": 80.0,
+    "tilt_amp_deg": 5.0,
+    "tilt_phase_deg": 0.0,
+    "roll_deg": 0.0,
+    "roll_amp_deg": 8.0,
+    "roll_phase_deg": 90.0,
+    "roll_turns": 0,
+    "twist_deg": 0.0
+  },
+  "limbs": {
+    "hand_l": {
+      "hang_offset": [
+        228,
+        374,
+        438
+      ],
+      "amp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "phase_deg": 0.0,
+      "freq": 1,
+      "contact_intervals": [
+        {
+          "joint": "l_hand",
+          "start": 0.02,
+          "end": 0.54,
+          "mode": "pin",
+          "load_share": 0.6,
+          "anchor": "shoulder"
+        }
+      ]
+    },
+    "hand_r": {
+      "hang_offset": [
+        -226,
+        374,
+        438
+      ],
+      "amp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "phase_deg": 0.0,
+      "freq": 1,
+      "contact_intervals": [
+        {
+          "joint": "r_hand",
+          "start": 0.48,
+          "end": 1.0,
+          "mode": "pin",
+          "load_share": 0.5,
+          "anchor": "shoulder"
+        }
+      ]
+    },
+    "foot_l": {
+      "hang_offset": [
+        430.0,
+        -60.0,
+        -180.0
+      ],
+      "amp": [
+        70.0,
+        60.0,
+        90.0
+      ],
+      "phase_deg": 0.0,
+      "freq": 1,
+      "contact_intervals": []
+    },
+    "foot_r": {
+      "hang_offset": [
+        -430.0,
+        -60.0,
+        -180.0
+      ],
+      "amp": [
+        70.0,
+        60.0,
+        90.0
+      ],
+      "phase_deg": 180.0,
+      "freq": 1,
+      "contact_intervals": []
+    }
+  },
+  "extra_contacts": [],
+  "tags": [
+    "powermove",
+    "rotation"
+  ]
+}

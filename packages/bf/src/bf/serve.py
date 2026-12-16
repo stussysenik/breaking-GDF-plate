@@ -18,7 +18,15 @@ from urllib.parse import parse_qs, urlparse
 
 import numpy as np
 
+from .analyze_pm import analyze_powermove
 from .moves import MOVES, get_move, move_from_dict
+from .powermove import (
+    generate_mechanism,
+    list_mechanisms,
+    load_mechanism,
+    mechanism_to_dict,
+    mechanism_to_move,
+)
 from .rig import BASE_HEIGHT_MM, BONES, JOINTS, MASS_FRACTION
 from .solve import SolveConfig, solve, solve_keypoints
 from .webexport import bundle_payload
@@ -57,9 +65,13 @@ def _number(params: dict, name: str, default: float, low: float, high: float) ->
         return default
 
 
+def _all_moves() -> list:
+    return list(MOVES) + [mechanism_to_move(m) for m in list_mechanisms()]
+
+
 def _move_list(spec: str) -> list:
     if not spec.strip() or spec.strip().lower() == "all":
-        return list(MOVES)
+        return _all_moves()
     return [get_move(part) for part in spec.split(",") if part.strip()]
 
 
@@ -146,7 +158,15 @@ def make_handler(directory: Path, cache: Cache):
         def do_GET(self):  # noqa: N802 - http.server API
             parsed = urlparse(self.path)
             if parsed.path == "/health":
-                self._json({"ok": True, "solver": "bf", "moves": [m.name for m in MOVES]})
+                self._json({"ok": True, "solver": "bf", "moves": [m.name for m in _all_moves()]})
+                return
+            if parsed.path == "/mechanisms":
+                self._json(
+                    {
+                        "ok": True,
+                        "mechanisms": [mechanism_to_dict(m) for m in list_mechanisms()],
+                    }
+                )
                 return
             if parsed.path == "/rig":
                 # One source of truth for joint names and bone edges: the solver's own rig.
@@ -191,6 +211,46 @@ def make_handler(directory: Path, cache: Cache):
 
         def do_POST(self):  # noqa: N802 - http.server API
             parsed = urlparse(self.path)
+            if parsed.path == "/generate":
+                payload = self._read_json()
+                height_mm = float(payload.get("height_mm") or BASE_HEIGHT_MM)
+                try:
+                    if isinstance(payload.get("mechanism"), dict):
+                        res = generate_mechanism(payload["mechanism"], height_mm=height_mm)
+                    elif payload.get("name"):
+                        mech = load_mechanism(str(payload["name"]))
+                        if "revolutions" in payload:
+                            mech.revolutions = int(payload["revolutions"])
+                        if "seconds_per_rev" in payload:
+                            mech.seconds_per_rev = float(payload["seconds_per_rev"])
+                        if "plant_side" in payload:
+                            mech.plant_side = str(payload["plant_side"])
+                        if "key_step" in payload:
+                            mech.key_step = int(payload["key_step"])
+                        res = generate_mechanism(mech, height_mm=height_mm)
+                    else:
+                        res = {"ok": False, "reason": "generate: provide 'mechanism' or 'name'"}
+                except KeyError as exc:
+                    res = {"ok": False, "reason": str(exc).strip("'\"")}
+                except Exception as exc:  # noqa: BLE001 - report, never traceback
+                    res = {"ok": False, "reason": f"{type(exc).__name__}: {exc}"}
+                self._json(res, 200 if res.get("ok") else 400)
+                return
+            if parsed.path == "/analyze":
+                payload = self._read_json()
+                try:
+                    kp = np.asarray(payload.get("keypoints"), dtype=np.float64)
+                    if kp.ndim != 3 or kp.shape[1:] != (len(JOINTS), 3) or kp.shape[0] < 3:
+                        raise ValueError(f"keypoints must be (frames, {len(JOINTS)}, 3) with at least 3 frames")
+                    analysis = analyze_powermove(
+                        kp,
+                        mass_kg=float(payload.get("mass_kg", 70.0)),
+                        fps=float(payload.get("fps", 60.0)),
+                    )
+                    self._json({"ok": True, "analysis": analysis})
+                except Exception as exc:  # noqa: BLE001
+                    self._json({"ok": False, "reason": f"{type(exc).__name__}: {exc}"}, 400)
+                return
             if parsed.path != "/solve":
                 self._json({"error": "not found"}, 404)
                 return

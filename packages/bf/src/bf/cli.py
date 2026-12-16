@@ -11,6 +11,12 @@ import numpy as np
 
 from . import __version__, gates, record
 from .moves import COMBO, MOVES, get_move
+from .powermove import (
+    generate_mechanism,
+    list_mechanisms,
+    load_mechanism,
+    mechanism_to_move,
+)
 from .solve import SolveConfig, solve, solve_keypoints
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -21,15 +27,19 @@ def _slug(moves) -> str:
     return "-".join(m.name.lower().replace(" ", "-") for m in moves)
 
 
+def _all_moves():
+    return list(MOVES) + [mechanism_to_move(m) for m in list_mechanisms()]
+
+
 def _parse_moves(spec: str):
     if spec.strip().lower() == "all":
-        return list(MOVES)
+        return _all_moves()
     return [get_move(part) for part in spec.split(",") if part.strip()]
 
 
 def cmd_moves_list(_args) -> int:
     print(f"{'move':14s} {'dur':>5s} {'frames':>6s}  tags")
-    for m in MOVES:
+    for m in _all_moves():
         print(f"{m.name:14s} {m.duration:5.1f} {m.frames:6d}  {', '.join(m.tags)}")
     return 0
 
@@ -123,7 +133,7 @@ def cmd_web(args) -> int:
 
     cfg_kwargs = dict(mass_kg=args.mass, speed=args.speed, friction=args.friction)
     entries: list[tuple[str, list[str], dict]] = []
-    for move in MOVES:
+    for move in _all_moves():
         rec, _rep = solve([move], SolveConfig(**cfg_kwargs))
         entries.append((move.name, list(move.tags), rec))
     order = [get_move(name) for name in COMBO]
@@ -406,6 +416,54 @@ def cmd_studio(args) -> int:
     )
 
 
+def cmd_powermove(args) -> int:
+    if args.pm_cmd == "list":
+        for m in list_mechanisms():
+            print(
+                f"{m.slug:12s} {m.name:14s} {m.revolutions}x{m.seconds_per_rev:.2f}s "
+                f"[{m.tempo_range[0]:.2f}..{m.tempo_range[1]:.2f}] plant={m.plant_side}"
+            )
+        return 0
+    if args.pm_cmd == "generate":
+        if args.file:
+            from .powermove import read_mechanism
+
+            mech = read_mechanism(args.file)
+        else:
+            mech = load_mechanism(args.move)
+        if args.revs is not None:
+            mech.revolutions = args.revs
+        if args.sec is not None:
+            mech.seconds_per_rev = args.sec
+        if args.plant is not None:
+            mech.plant_side = args.plant
+        if args.step is not None:
+            mech.key_step = args.step
+        res = generate_mechanism(mech, height_mm=args.height)
+        if args.json:
+            print(json.dumps(res, separators=(",", ":")))
+        elif res.get("ok"):
+            m = res["metrics"]
+            print(
+                f"{mech.name}: {res['frames']}f · {len(res['pose_keys'])} keys · "
+                f"bone {m['bone_dev_mm']}mm · floor {m['surface_min_mm']}mm · "
+                f"seam {m['seam_pose_mm']}mm / {m['seam_vel_mm_s']}mm/s · "
+                f"step {m['joint_step_mm']}mm · trunk {m['trunk_min_mm']}mm"
+            )
+        else:
+            print(f"REFUSED: {res.get('reason')}", file=sys.stderr)
+        return 0 if res.get("ok") else 1
+    if args.pm_cmd == "analyze":
+        from .analyze_pm import analyze_powermove
+
+        move = get_move(args.move)
+        rec, rep = solve([move], SolveConfig(mass_kg=args.mass, height_mm=args.height))
+        ana = rep.get("analysis") or analyze_powermove(rec["keypoints"], mass_kg=args.mass)
+        print(json.dumps(ana, indent=2))
+        return 0
+    return 2
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="bf", description="Breaking workbench")
     p.add_argument("--version", action="version", version=f"bf {__version__}")
@@ -565,6 +623,26 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("--height", type=int, default=900)
     st.add_argument("--shot-dir", default="docs/mocks/2026-11-29-break-workbench")
     st.set_defaults(func=cmd_studio)
+
+    pm = sub.add_parser("powermove", help="list, generate, and analyze data-driven powermoves")
+    pmsub = pm.add_subparsers(dest="pm_cmd", required=True)
+    pml = pmsub.add_parser("list", help="list available mechanism JSON sources")
+    pml.set_defaults(func=cmd_powermove)
+    pmg = pmsub.add_parser("generate", help="expand a powermove mechanism into Pose and IK keys")
+    pmg.add_argument("move", nargs="?", default="windmill")
+    pmg.add_argument("--file", help="path to mechanism JSON")
+    pmg.add_argument("--revs", type=int)
+    pmg.add_argument("--sec", type=float)
+    pmg.add_argument("--plant", choices=("left", "right"))
+    pmg.add_argument("--step", type=int)
+    pmg.add_argument("--height", type=float, default=1750.0)
+    pmg.add_argument("--json", action="store_true")
+    pmg.set_defaults(func=cmd_powermove)
+    pma = pmsub.add_parser("analyze", help="run momentum/flow/symmetry analysis on a powermove")
+    pma.add_argument("move", default="windmill")
+    pma.add_argument("--mass", type=float, default=70.0)
+    pma.add_argument("--height", type=float, default=1750.0)
+    pma.set_defaults(func=cmd_powermove)
     return p
 
 

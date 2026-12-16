@@ -13,6 +13,7 @@ from datetime import date
 import numpy as np
 
 from . import gates, physics_solve, record, rig
+from .analyze_pm import analyze_powermove
 from .moves import FPS, Move, build_combo_keypoints
 
 SOLVER = "bf 0.1.0"
@@ -364,6 +365,21 @@ def solve_keypoints(
     moment = rig.moment_of_force(cells, force, com)
     tipping_torque = float(np.abs(moment[:, :2]).max()) if frames else 0.0
     vertical_torque = float(np.abs(moment[:, 2]).max()) if frames else 0.0
+    analysis_block = (
+        analyze_powermove(
+            kp,
+            mass_kg=cfg.mass_kg,
+            fps=cfg.fps * cfg.speed,
+            dcop=dcop,
+            mu_req=friction_req,
+            grip_torque_nm=grip_spin_nm,
+            unmet_spin_nm=unmet_spin_nm,
+            tipping_peak_nm=tipping_torque,
+            spin_required_nm=spin_torque,
+        )
+        if frames >= 3
+        else None
+    )
 
     gate_block = gates.verdicts(
         height_mm=cfg.height_mm,
@@ -508,10 +524,16 @@ def solve_keypoints(
                     "bound on the friction the move needs"
                 ),
             },
+            **(
+                {"analysis": analysis_block}
+                if analysis_block is not None
+                else {}
+            ),
             **(extra_meta or {}),
         },
     }
     report = {
+        **({"analysis": analysis_block} if analysis_block is not None else {}),
         "frames": frames,
         "duration_s": round(frames / cfg.fps, 3),
         "moves": [m.name for m in (moves or [])],

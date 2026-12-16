@@ -75,66 +75,6 @@ PLANT = (NAN, NAN, 0.0, 1.0)
 GROUND = SEG["foot_height"]
 STAND = (NAN, NAN, GROUND, 1.0)
 
-_WINDMILL_SECONDS = 0.84
-_WINDMILL_TILT = 78.0
-# The yaw speeds up mid-cycle and slows at the seam; at 0.84 s a uniform spin
-# leaves the seam the one frame with the largest one-sided acceleration, and
-# the swing keeps the wrap inside the seam velocity budget (328 of 500 mm/s).
-_WINDMILL_SWING = -6.0
-_WINDMILL_TUCK = (0.0, -300.0, 220.0)
-_WINDMILL_EXT = (-300.0, -80.0, 340.0)
-# Pelvis offset per key (u = i / 12): half the orbit that would put the centre
-# of mass exactly over the hand. Full cancellation is a rigid spin with nothing
-# left for grip to supply, and a spin needs an off-centre push; half keeps mu at
-# 0.91 while grip carries the couple. The orbit is measured from the built
-# motion (test_windmill_spin_matches_the_measured_orbit re-derives it), not
-# fitted by hand.
-_WINDMILL_SPIN = (
-    (9.64, -122.39),
-    (62.56, -107.26),
-    (103.95, -68.17),
-    (122.50, -11.06),
-    (109.05, 50.94),
-    (63.06, 98.55),
-    (-2.80, 113.87),
-    (-65.94, 90.78),
-    (-105.50, 38.89),
-    (-112.03, -23.06),
-    (-88.36, -77.09),
-    (-44.16, -111.87),
-    (9.64, -122.39),
-)
-
-
-def _windmill_keys(
-    shift: tuple[tuple[float, float], ...] | None = None,
-) -> list[tuple[float, Pose]]:
-    orbit = _WINDMILL_SPIN if shift is None else shift
-    keys = []
-    tuck = np.asarray(_WINDMILL_TUCK, dtype=float)
-    ext = np.asarray(_WINDMILL_EXT, dtype=float)
-    for i, (dx, dy) in enumerate(orbit):
-        u = i / (len(orbit) - 1)
-        yaw = 360.0 * u + _WINDMILL_SWING * np.sin(2 * np.pi * u)
-        pelvis = np.array([dx, dy, 300.0])
-        r = rotation(yaw, _WINDMILL_TILT, 0.0)
-        keys.append(
-            (
-                u,
-                _p(
-                    tuple(pelvis),
-                    _WINDMILL_TILT,
-                    yaw,
-                    0.0,
-                    hl=PLANT,
-                    hr=(NAN, NAN, 0.0, 0.0),
-                    fl=(*(pelvis + r @ tuck), 1.0),
-                    fr=(*(pelvis + r @ ext), 1.0),
-                ),
-            )
-        )
-    return keys
-
 MOVES: tuple[Move, ...] = (
     Move(
         "Toprock",
@@ -203,58 +143,10 @@ MOVES: tuple[Move, ...] = (
         ],
         tags=("freeze", "hand-plant"),
     ),
-    # Windmill: a hand-pivot spin at real tempo. The legs keep one shape in the
-    # body frame (a tuck and an extension that never twist the feet against the
-    # shins), the yaw turns a full cycle, and the pelvis orbits so the centre of
-    # mass stays over the planted hand. The roll over the shoulder is still not
-    # modelled: the trunk is a 2-DOF (yaw, tilt) hinge, so the body spins around
-    # the hand instead of rolling across the back. _WINDMILL_SPIN is measured
-    # data (see its comment), guarded by
-    # test_windmill_spin_matches_the_measured_orbit.
-    Move(
-        "Windmill",
-        _WINDMILL_SECONDS,
-        _windmill_keys(),
-        tags=("powermove", "rotation"),
-    ),
-    # Support is continuous: each hand-off keeps both hands down for a moment
-    # and the outgoing hand lifts only after the incoming one has landed. Keys
-    # joined by a hand target that fades to a hang leave the body hanging from
-    # two hands in mid-air between plants - the Flare was never supported.
-    Move(
-        "Flare",
-        2.0,
-        [
-            (0.00, _p((0, 0, 400), 70, 0, hl=PLANT, fl=(260, 160, 620, 1), fr=(-260, 160, 620, 1))),
-            (0.30, _p((0, 0, 396), 72, 120, hl=PLANT, hr=PLANT, fl=(300, -180, 660, 1), fr=(-220, 220, 600, 1))),
-            (0.42, _p((0, 0, 396), 72, 166, hr=PLANT, fl=(278, -209, 644, 1), fr=(-242, 211, 616, 1))),
-            (0.65, _p((0, 0, 396), 72, 250, hl=PLANT, hr=PLANT, fl=(220, -220, 600, 1), fr=(-300, 180, 660, 1))),
-            (0.77, _p((0, 0, 397), 71.5, 288, hl=PLANT, fl=(228, -117, 603, 1), fr=(-292, 170, 652, 1))),
-            (1.00, _p((0, 0, 400), 70, 360, hl=PLANT, fl=(260, 160, 620, 1), fr=(-260, 160, 620, 1))),
-        ],
-        tags=("powermove", "rotation"),
-    ),
-    Move(
-        "Airflare",
-        2.0,
-        [
-            (0.00, _p((0, 0, 470), 82, 0, hl=PLANT, fl=(220, 120, 760, 1), fr=(-220, 120, 790, 1))),
-            (0.28, _p((0, 0, 476), 84, 110, hl=PLANT, fl=(260, -120, 820, 1), fr=(-200, 180, 810, 1))),
-            (0.55, _p((0, 0, 480), 84, 220, hr=PLANT, fl=(200, -180, 780, 1), fr=(-260, 120, 820, 1))),
-            (0.80, _p((0, 0, 474), 82, 310, hr=PLANT, fl=(240, 140, 740, 1), fr=(-220, 100, 740, 1))),
-            (1.00, _p((0, 0, 470), 82, 360, hl=PLANT, fl=(220, 120, 760, 1), fr=(-220, 120, 790, 1))),
-        ],
-        tags=("powermove", "rotation", "airborne"),
-    ),
 )
 
 BY_NAME = {m.name.lower(): m for m in MOVES}
 
-# The default demo sequence, ordered by measured seam cost rather than by
-# teaching order. Every adjacent pair was solved alone and its 24-frame blend
-# read for peak mu and joint step; this order minimises the worse of the two
-# against their gates (1.13, on Flare -> Chair). The next best is 1.21, and the
-# library order is far behind.
 COMBO: tuple[str, ...] = (
     "Toprock",
     "Drop",
@@ -271,7 +163,12 @@ def get_move(name: str) -> Move:
     for candidate, move in BY_NAME.items():
         if candidate.replace(" ", "-") == key:
             return move
-    raise KeyError(f"unknown move: {name}. Known: {', '.join(m.name for m in MOVES)}")
+    from .powermove import load_mechanism, mechanism_to_move
+
+    try:
+        return mechanism_to_move(load_mechanism(name))
+    except KeyError as exc:
+        raise KeyError(f"unknown move: {name}. Known: {', '.join(m.name for m in MOVES)}") from exc
 
 
 def _smooth(t: float) -> float:
@@ -326,7 +223,7 @@ def _key_tracks(move: Move) -> tuple[np.ndarray, np.ndarray]:
 # while the pose they produce is identical. Everything else wraps only when the
 # channel's own endpoints are equal.
 _TRACK_PERIODS = np.array(
-    [0.0, 0.0, 0.0, 0.0, 360.0, 0.0] + [0.0] * 16,
+    [0.0, 0.0, 0.0, 0.0, 360.0, 360.0] + [0.0] * 16,
     dtype=float,
 )
 
@@ -746,6 +643,7 @@ def build_combo_keypoints(
         # never made.
         block = block.copy()
         block[:, 4] += 360.0 * round((rows[len(rows) - n, 4] - block[0, 4]) / 360.0)
+        block[:, 5] += 360.0 * round((rows[len(rows) - n, 5] - block[0, 5]) / 360.0)
         for i in range(n):
             j = len(rows) - n + i
             w = _smooth((i + 1) / (n + 1))

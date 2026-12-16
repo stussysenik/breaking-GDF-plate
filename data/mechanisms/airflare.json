@@ -1,0 +1,132 @@
+{
+  "name": "Airflare",
+  "slug": "airflare",
+  "summary": "Inverted hand-to-hand whip, legs scissoring in the body frame",
+  "closed": true,
+  "authored_plant_side": "left",
+  "plant_side": "left",
+  "revolutions": 2,
+  "seconds_per_rev": 1.0,
+  "tempo_range": [
+    0.6,
+    1.6
+  ],
+  "bpm": 120.0,
+  "fps": 60.0,
+  "key_step": 3,
+  "samples_per_rev": 24,
+  "pivot": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "orbit": {
+    "radius_mm": 0.0,
+    "height_mm": 475.0,
+    "height_amp_mm": 5.0,
+    "height_phase_deg": 0.0,
+    "phase_offset_deg": 0.0,
+    "plane_tilt_deg": 0.0
+  },
+  "yaw": {
+    "direction": 1,
+    "swing_deg": -10.0,
+    "start_deg": 0.0
+  },
+  "trunk": {
+    "tilt_deg": 83.0,
+    "tilt_amp_deg": 1.0,
+    "tilt_phase_deg": 0.0,
+    "roll_deg": 0.0,
+    "roll_amp_deg": 0.0,
+    "roll_phase_deg": 0.0,
+    "roll_turns": 0,
+    "twist_deg": 0.0
+  },
+  "limbs": {
+    "hand_l": {
+      "hang_offset": [
+        227,
+        377,
+        458
+      ],
+      "amp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "phase_deg": 0.0,
+      "freq": 1,
+      "contact_intervals": [
+        {
+          "joint": "l_hand",
+          "start": 0.8,
+          "end": 0.4,
+          "mode": "pin",
+          "load_share": 1.0,
+          "anchor": "shoulder"
+        }
+      ]
+    },
+    "hand_r": {
+      "hang_offset": [
+        -227,
+        377,
+        458
+      ],
+      "amp": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "phase_deg": 0.0,
+      "freq": 1,
+      "contact_intervals": [
+        {
+          "joint": "r_hand",
+          "start": 0.4,
+          "end": 0.94,
+          "mode": "pin",
+          "load_share": 1.0,
+          "anchor": "shoulder"
+        }
+      ]
+    },
+    "foot_l": {
+      "hang_offset": [
+        0.0,
+        -280.0,
+        140.0
+      ],
+      "amp": [
+        210.0,
+        60.0,
+        200.0
+      ],
+      "phase_deg": 10.0,
+      "freq": 1,
+      "contact_intervals": []
+    },
+    "foot_r": {
+      "hang_offset": [
+        -20.0,
+        -310.0,
+        0.0
+      ],
+      "amp": [
+        220.0,
+        60.0,
+        180.0
+      ],
+      "phase_deg": 190.0,
+      "freq": 1,
+      "contact_intervals": []
+    }
+  },
+  "extra_contacts": [],
+  "tags": [
+    "powermove",
+    "rotation",
+    "airborne"
+  ]
+}
