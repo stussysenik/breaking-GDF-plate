@@ -3154,3 +3154,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Cause (V8 profile call tree): `_sfc_render → renderList → regime(r)` in the reference selects re-ran `regimeLabel → regimeOf → invertedPose → frames.some` over every keypoint frame of every record, through Vue's deep reactive proxies, on every render; 52% of samples in the scan, the rest in proxy get/track.
 - Fix: `apps/studio/src/App.vue` computes `regimes` once per record (`computed(() => new Map(records.value.map((r) => [r.id, regime(r)])))`) and the template reads the map at all four call sites.
 - Evidence: identical re-trace (17.1 s) shows 0 library.ts samples of 124198, 0 dropped frames (was 473), one >50 ms task left (a one-off 1.7 s task with no child events, not per-frame), main thread busy 7.9 s of 17.1 s; `vue-tsc --noEmit` clean; `node --test` 10/10.
+
+## 2026-12-16 — Modeler folds persist
+
+- `apps/studio/src/App.vue`: the nine modeler panels are `<details class="block">` widgets; `FOLD_KEY`/`FOLD_DEFAULTS`/`readFolds`/`folds`/`foldOpen`/`onFold` store open state in `bf.modeler.folds` through the guarded `readPref`/`writePref`. Defaults `{ analytics: false }`, an unknown id keeps its default, a corrupt map falls back to defaults.
+- Reopening the Stage calls `stage.resize()` after `nextTick` because a hidden host measures 0px at mount.
+- `apps/studio/src/style.css`: open summaries get a 10px gap; `.pill`/`.muted` inside a summary keep their own voice (no uppercase, no letter-spacing).
+- Evidence: live at `#modeler` via chrome-devtools, 9 `<details>` found; toggling Structure wrote `structure:false` to localStorage and it stayed closed after reload; Stage canvas 688px wide after a close/reopen; `vue-tsc --noEmit` clean; `node --test` 10/10; folded desk in `docs/mocks/2026-12-16-modeler-powermove/folds.png`.

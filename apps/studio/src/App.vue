@@ -1137,6 +1137,30 @@ function generatePowermove() {
   });
   syncTransport();
 }
+// Modeler panels fold like widgets and remember it across loads. Defaults are
+// the desk's first impression; a saved id wins, an unknown id keeps its default,
+// and the stage re-fits its canvas when it reopens (a hidden host measures 0px).
+const FOLD_KEY = "bf.modeler.folds";
+const FOLD_DEFAULTS: Record<string, boolean> = { analytics: false };
+function readFolds(): Record<string, boolean> {
+  const out = { ...FOLD_DEFAULTS };
+  try {
+    const data = JSON.parse(readPref(FOLD_KEY) ?? "{}") as unknown;
+    if (data && typeof data === "object" && !Array.isArray(data))
+      for (const [id, open] of Object.entries(data)) if (typeof open === "boolean") out[id] = open;
+  } catch {
+    // a corrupt fold map falls back to the defaults instead of bricking the desk
+  }
+  return out;
+}
+const folds = ref<Record<string, boolean>>(readFolds());
+const foldOpen = (id: string) => folds.value[id] ?? true;
+function onFold(id: string, e: Event) {
+  const open = (e.target as HTMLDetailsElement).open;
+  folds.value = { ...folds.value, [id]: open };
+  writePref(FOLD_KEY, JSON.stringify(folds.value));
+  if (open && id === "stage") nextTick(() => stage.resize());
+}
 const peels = ref(0);
 const showOrig = ref(false);
 const trail = ref(true);
@@ -2701,12 +2725,12 @@ onBeforeUnmount(() => {
       </div>
       <div class="modeler-grid">
       <div class="modeler-col">
-      <div class="block">
-        <div class="block-head">
-          <h2>Stage</h2>
+      <details class="block" :open="foldOpen('stage')" @toggle="onFold('stage', $event)">
+        <summary>
+          Stage
           <span class="pill" :class="flatView ? 'mode-2d' : 'mode-3d'">{{ flatView ? '2D · flat' : '3D · orbit' }}</span>
           <span class="muted">{{ selected ? spaceNote(selected) : 'no record' }}</span>
-        </div>
+        </summary>
         <div ref="modelerEl" class="stage-box"></div>
         <div class="filters" style="margin-top:8px">
           <button v-for="v in viewNames" :key="v" class="cmd" @click="setView(v)">{{ v }}</button>
@@ -2725,9 +2749,9 @@ onBeforeUnmount(() => {
         <div v-if="videoUrl && videoOn" class="video-box">
           <video data-footage :src="videoUrl" controls muted playsinline preload="metadata" />
         </div>
-      </div>
-      <div class="block">
-        <h2>Transport</h2>
+      </details>
+      <details class="block" :open="foldOpen('transport')" @toggle="onFold('transport', $event)">
+        <summary>Transport</summary>
         <div class="transport">
           <button class="cmd" @click="step(-1)">◀</button>
           <button class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
@@ -2747,9 +2771,9 @@ onBeforeUnmount(() => {
           <label class="muted"><input type="checkbox" :checked="snapToBeat" @change="snapToBeat = ($event.target as HTMLInputElement).checked" /> Snap to beat</label>
         </div>
         <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
-      </div>
-      <div class="block">
-        <h2>Keys</h2>
+      </details>
+      <details class="block" :open="foldOpen('keys')" @toggle="onFold('keys', $event)">
+        <summary>Keys</summary>
         <div v-if="!keyframes.length" class="muted">No keys yet: pose the record, then Add key.</div>
         <div v-else class="filters" style="max-height:160px;overflow:auto">
           <span v-for="k in keyframes" :key="k" style="display:inline-flex;gap:4px;align-items:center;margin:0 8px 6px 0">
@@ -2757,11 +2781,11 @@ onBeforeUnmount(() => {
             <button class="cmd" :aria-label="`delete the key at frame ${k}`" @click="deleteKey(k)">×</button>
           </span>
         </div>
-      </div>
+      </details>
       </div>
       <aside class="modeler-col">
-      <div class="block">
-        <h2>Pose</h2>
+      <details class="block" :open="foldOpen('pose')" @toggle="onFold('pose', $event)">
+        <summary>Pose</summary>
         <template v-if="!is2d">
           <div class="filters">
             <label class="muted">Joint
@@ -2787,9 +2811,9 @@ onBeforeUnmount(() => {
           </div>
         </template>
         <div v-else class="muted">2D record · no 25-joint pose to edit; the flat drawing is the surface.</div>
-      </div>
-      <div v-if="!is2d" class="block">
-        <h2>Powermove reference · 3D</h2>
+      </details>
+      <details v-if="!is2d" class="block" :open="foldOpen('reference')" @toggle="onFold('reference', $event)">
+        <summary>Powermove reference · 3D</summary>
         <div class="muted">Ghost another capture in amber, then key its pose or bake its whole motion into keys. Both are undo steps.</div>
         <div class="filters" style="margin-top:8px">
           <select id="modeler-reference" name="modeler-reference" aria-label="Powermove reference" :value="ghostId" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @change="setGhostMove(($event.target as HTMLSelectElement).value)">
@@ -2805,9 +2829,9 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="keyMotion('record')">Key this motion</button>
         </div>
         <div class="muted" style="margin-top:6px">{{ referenceNote || 'No reference keyed yet.' }}</div>
-      </div>
-      <div v-if="!is2d" class="block">
-        <h2>Powermove generator</h2>
+      </details>
+      <details v-if="!is2d" class="block" :open="foldOpen('generator')" @toggle="onFold('generator', $event)">
+        <summary>Powermove generator</summary>
         <div class="muted">Remix a measured 3D revolution into keys on this record: revolutions, tempo, plant side. Then tweak keys by hand and Evaluate. Vision: docs/modeler.md</div>
         <div class="filters" style="margin-top:8px">
           <label class="muted">Source
@@ -2835,9 +2859,9 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="generatePowermove">Generate powermove</button>
         </div>
         <div class="muted" style="margin-top:6px">{{ genNote || 'Not generated yet.' }}</div>
-      </div>
-      <div class="block">
-        <h2>Structure</h2>
+      </details>
+      <details class="block" :open="foldOpen('structure')" @toggle="onFold('structure', $event)">
+        <summary>Structure</summary>
         <div class="filters">
           <button class="cmd" @click="insertFrame">Insert frame</button>
           <button class="cmd" @click="cutFrame">Cut frame</button>
@@ -2855,15 +2879,15 @@ onBeforeUnmount(() => {
           <button class="cmd" @click="setRegion('b')">Region B</button>
           <button class="cmd" @click="clearRegion">Clear region</button>
         </div>
-      </div>
-      <div class="block">
-        <h2>Keys file</h2>
+      </details>
+      <details class="block" :open="foldOpen('keysfile')" @toggle="onFold('keysfile', $event)">
+        <summary>Keys file</summary>
         <div class="filters">
           <button class="cmd" @click="exportKeysFile">Export JSON</button>
           <label class="muted" style="cursor:pointer"><input type="file" accept="application/json" style="display:none" @change="onKeysFile" /> Import JSON</label>
         </div>
-      </div>
-      <details class="block">
+      </details>
+      <details class="block" :open="foldOpen('analytics')" @toggle="onFold('analytics', $event)">
         <summary>Analytics overlay</summary>
         <div class="muted">Read-only views of this record's motion · the same toggles as the Studio sidebar</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 12px;margin-top:6px">
