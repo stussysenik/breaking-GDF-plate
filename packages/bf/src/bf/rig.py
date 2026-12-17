@@ -1170,6 +1170,35 @@ def moment_of_force(cells: np.ndarray, force: np.ndarray, com: np.ndarray) -> np
     return np.stack([mx, my, mz], axis=1) / 1000.0
 
 
+# A contact carrying less than this cannot state a friction coefficient:
+# |t| / N is unbounded as N -> 0, so the ratio would report how the tangential
+# field was split, not what grip the move needs. Exclusions are counted, never
+# silently dropped.
+LOAD_FLOOR_N = 1.0
+
+
+def friction_report(
+    tangent_n: np.ndarray, normal_n: np.ndarray
+) -> tuple[float, int, float, int]:
+    """(mu, worst contact, its load N, excluded count) under the load floor.
+
+    Only a contact that carries at least `LOAD_FLOOR_N` states a coefficient.
+    With no such contact there is no claim to make, so mu is zero and the
+    excluded contacts are still counted.
+    """
+    t = np.asarray(tangent_n, dtype=float).reshape(-1, 2)
+    loads = np.maximum(np.asarray(normal_n, dtype=float).reshape(-1), 0.0)
+    if t.shape[0] != loads.shape[0]:
+        raise ValueError(f"tangent {t.shape} vs load {loads.shape}")
+    excluded = int(((loads > 0.0) & (loads < LOAD_FLOOR_N)).sum())
+    loaded = loads >= LOAD_FLOOR_N
+    if not loaded.any():
+        return 0.0, -1, 0.0, excluded
+    ratio = np.linalg.norm(t, axis=1) / np.where(loaded, loads, np.inf)
+    joint = int(np.argmax(ratio))
+    return float(ratio[joint]), joint, float(loads[joint]), excluded
+
+
 def tangential_friction(
     contact_xy: np.ndarray,
     com_xy: np.ndarray,
@@ -1235,9 +1264,7 @@ def tangential_friction(
             u = u0 + freedom @ (c * ((float(tau_z_nm) - float(lever @ u0)) / room))
 
     tangent = (u * scale).reshape(k, 2)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        ratio = np.linalg.norm(tangent, axis=1) / loads
-    mu = float(np.nanmax(np.where(loads > 1e-9, ratio, 0.0)))
+    mu = friction_report(tangent, loads)[0]
     supplied = float(lever @ u)
     return tangent, mu, supplied, float(tau_z_nm) - supplied
 

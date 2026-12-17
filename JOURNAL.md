@@ -3254,3 +3254,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `ghostPose()` (`stage.ts:957`) now refuses a reference in another space, so a 2D COCO-17 clip is never drawn through the 25-joint 3D figure code (`mocap.ts` contract: 2D is never fed through 3D pose math). `referenceRows()` reuses the same guard.
 - Test `apps/studio/test/reference.test.ts` (4 cases) wired into `npm test`: 9/9 pass, `npm run typecheck` clean.
 - Next: load the matching reference clip as a record and pick it in the ghost control; the skeleton is the record's own figure, so no new visualization is needed.
+
+## 2026-12-17 - Load floor on the friction demand
+
+- `rig.LOAD_FLOOR_N = 1.0` and `rig.friction_report(tangent, loads) -> (mu, worst contact, its load, excluded count)`: a contact carrying less than the floor cannot state a coefficient (|t|/N is unbounded as N -> 0), so it is excluded and counted, never silently dropped; `tangential_friction` now takes its `mu` from the same helper (one implementation).
+- `solve` reports `mu_req_joint`, `mu_req_load_n`, `load_floor_n`, `excluded_load_contacts` in `rec["meta"]` and the grip block; the Gate 1 rule `max_friction_req > friction -> slip` and every threshold are untouched.
+- Windmill is unchanged: `mu 57.521` at frame 106, `mu_req_joint l_shoulder`, `mu_req_load_n 7.13`, `excluded_load_contacts 0` - the shoulder contact is above the floor, so the floor does not move the verdict and `test_the_floor_decides_the_verdict_not_the_forces` stays red by design.
+- Bare harness check (`python3 scripts/benchmark_powermoves.py`): all seven mechanisms match the baseline exactly, "no regression"; no baseline update because no metric moved (a baseline row is rewritten only after a recorded keep).
+- Rejected: settling each frame so the lowest contact surface sits exactly on the deck. `pulled 112 -> 114`, `mu 57.5 -> 50.1`, surface min 0.0, max shift 22.4 mm - the authored pelvis height already pins support, so the defect is the rotation dynamics, not a height offset; a cone-aware raise needs pose-level IK that keeps contacts on the deck, which is the next build.
+- Next: declared `contact_intervals`/`extra_contacts` reach the solver (task 4), or pose-level repair inside the contact window.

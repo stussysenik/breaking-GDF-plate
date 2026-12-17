@@ -1312,6 +1312,35 @@ def test_a_still_body_demands_no_grip():
     assert supplied == 0.0 and unmet == 0.0
 
 
+def test_load_floor_excludes_a_featherweight_contact():
+    """A 0.2 N contact cannot state a friction coefficient; a 300 N one can.
+
+    |t|/N is unbounded as N -> 0, so a contact that barely touches the deck
+    must not decide the verdict. It is excluded and counted, and the demand
+    comes from the loaded contact: 0.1/0.2 = 0.5 would otherwise win over
+    60/300 = 0.2.
+    """
+    mu, joint, load_n, excluded = rig.friction_report(
+        np.array([[0.0, 0.1], [0.0, 60.0]]), np.array([0.2, 300.0])
+    )
+    assert joint == 1
+    assert load_n == pytest.approx(300.0)
+    assert mu == pytest.approx(0.2, rel=1e-9)
+    assert excluded == 1
+
+
+def test_no_loaded_contact_means_no_friction_claim():
+    """All contacts under the floor: no coefficient is claimed, and the
+    exclusion is counted instead of a ratio exploding."""
+    mu, joint, load_n, excluded = rig.friction_report(
+        np.array([[0.0, 0.1], [0.0, 0.2]]), np.array([0.2, 0.3])
+    )
+    assert mu == 0.0
+    assert joint == -1
+    assert load_n == 0.0
+    assert excluded == 2
+
+
 def test_the_floor_decides_the_verdict_not_the_forces():
     """Lowering mu must not change the motion or its demand, only the verdict.
 

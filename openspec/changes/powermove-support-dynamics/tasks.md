@@ -1,8 +1,9 @@
 ## 1. Baseline and contract
 
-- [ ] 1.1 Capture the pre-repair numbers for Windmill (frame 134 `fz min -943.8`, frame 106 `mu 57.5` on `fz 7.1`, pelvis `a_z` `-23 -> +43`, seam `680.16 / 97.67`) into the finding record before touching code
+- [x] 1.1 Capture the pre-repair numbers for Windmill (frame 134 `fz min -943.8`, frame 106 `mu 57.5` on `fz 7.1`, pelvis `a_z` `-23 -> +43`, seam `680.16 / 97.67`) into the finding record before touching code
 - [ ] 1.2 Extend the solve record / contract types with `pulled_frames`, `repair_delta`, `mu_req_joint`, `mu_req_load_n`, `load_floor`, `excluded_load_contacts`
-- [ ] 1.3 Add `load_floor` (default `1.0 N`) as a named constant with the reason it exists
+  - mu fields landed 2026-12-17 in `rec["meta"]` (`mu_req_joint`, `mu_req_load_n`, `load_floor_n`, `excluded_load_contacts`; `pulled_frames` already there); `repair_delta` waits on 2.3
+- [x] 1.3 Add `load_floor` (default `1.0 N`) as a named constant with the reason it exists
 
 ## 2. Support repair inside contact windows
 
@@ -14,10 +15,10 @@
 
 ## 3. Load-weighted friction demand
 
-- [ ] 3.1 Update `rig.tangential_friction` / `solve.py` aggregation: `mu_req = max_{load_i >= load_floor} |tangent_i| / load_i`, report `mu_req_frame`, `mu_req_joint`, `mu_req_load_n`, `excluded_load_contacts`
-- [ ] 3.2 Keep `total load <= 1e-9 -> mu = 0`; a sub-floor contact never contributes an unbounded ratio
-- [ ] 3.3 Unit test: a contact with `fz = 0.2 N` and another with `fz = 300 N` gives the 300 N contact's demand as `mu_req` and counts the 0.2 N contact as excluded
-- [ ] 3.4 Confirm the Gate 1 friction rule (`max_friction_req > friction` -> `slip`) and Gate 1 thresholds are unchanged
+- [x] 3.1 Update `rig.tangential_friction` / `solve.py` aggregation: `mu_req = max_{load_i >= load_floor} |tangent_i| / load_i`, report `mu_req_frame`, `mu_req_joint`, `mu_req_load_n`, `excluded_load_contacts`
+- [x] 3.2 Keep `total load <= 1e-9 -> mu = 0`; a sub-floor contact never contributes an unbounded ratio
+- [x] 3.3 Unit test: a contact with `fz = 0.2 N` and another with `fz = 300 N` gives the 300 N contact's demand as `mu_req` and counts the 0.2 N contact as excluded
+- [x] 3.4 Confirm the Gate 1 friction rule (`max_friction_req > friction` -> `slip`) and Gate 1 thresholds are unchanged
 
 ## 4. Declared contacts reach the solver
 

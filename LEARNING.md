@@ -48,3 +48,19 @@ Status: open — `test_the_floor_decides_the_verdict_not_the_forces` is red by d
 
 ### Foundations reference
 - A pull is the deck needing to pull the body down when `sum(fz) < 0` on a supported frame; never clamp the force to zero, repair the trajectory instead.
+
+## 2026-12-17 - Friction demand under a load floor - measured
+
+Status: settled for the aggregation; the windmill slip verdict is still open.
+
+### Holes in understanding (live)
+- Can the windmill slip/pull family be repaired at the keypoint level at all? Settling each frame onto the deck did not help (pulled 114 vs 112, mu 50.1 vs 57.5); a candidate that raises the normal inside the contact window needs pose-level IK to keep the planted contact on the deck.
+- `excluded_load_contacts` was 0 on windmill's worst frame, so the floor changes no verdict today; it only bounds the ratio where a real contact exists.
+
+### Evidence / sources
+- `rig.friction_report`: `mu = max_{load >= 1.0 N} |t|/N`; unit tests `test_load_floor_excludes_a_featherweight_contact` and `test_no_loaded_contact_means_no_friction_claim` in `packages/bf/tests/test_bf.py`.
+- Harness bare check after the change: seven mechanisms identical to `data/mechanisms/benchmark-baseline.json`; windmill `mu 57.521 @ frame 106` on `7.13 N` at `l_shoulder`.
+
+### Foundations reference
+- `max_i |t_i|/N_i` is a lower bound on the friction the whole contact set needs: the load-weighted mean ratio equals `|sum t| / sum N`, so a single loaded point cannot hide a large total horizontal demand.
+- A coefficient stated on a near-zero normal is an artifact of how the tangential field was split, not a property of the move; the load behind every coefficient is part of the claim.

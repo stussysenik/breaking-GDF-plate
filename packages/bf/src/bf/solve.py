@@ -269,6 +269,11 @@ def solve_keypoints(
     friction_req = np.zeros(frames)
     friction_spin = np.zeros(frames)
     unmet_spin = np.zeros(frames)
+    # Who states the friction demand and with how much load, per frame: the
+    # coefficient alone is not auditable without the normal force behind it.
+    mu_joint = np.full(frames, -1, dtype=int)
+    mu_load = np.zeros(frames)
+    excluded_load = 0
     # Tangential force at each contact joint, N in the deck plane. Zero where
     # the joint is not a contact. This is the grip the move needs, per point.
     grip = np.zeros((frames, record.N_JOINTS, 2))
@@ -309,6 +314,10 @@ def solve_keypoints(
         friction_req[t] = mu
         friction_spin[t] = supplied
         unmet_spin[t] = unmet
+        _mu, worst, load_n, excluded = rig.friction_report(tangent, shares * fz)
+        mu_joint[t] = idx[worst] if worst >= 0 else -1
+        mu_load[t] = load_n
+        excluded_load += excluded
 
     # Tangential cell forces: the horizontal reaction and the spin couple are
     # the part the normal field cannot supply at z = 0.
@@ -359,6 +368,10 @@ def solve_keypoints(
     min_force = float(force.min()) if force.size else 0.0
     worst_friction = float(friction_req.max()) if frames else 0.0
     mu_frame = int(np.argmax(friction_req)) if frames else -1
+    mu_joint_name = (
+        rig.JOINTS[mu_joint[mu_frame]] if mu_frame >= 0 and mu_joint[mu_frame] >= 0 else ""
+    )
+    mu_load_n = float(mu_load[mu_frame]) if mu_frame >= 0 else 0.0
     grip_spin_nm = float(np.abs(friction_spin).max()) if frames else 0.0
     unmet_spin_nm = float(np.abs(unmet_spin).max()) if frames else 0.0
 
@@ -479,6 +492,10 @@ def solve_keypoints(
             "horizontal_peak_n": round(float(total_fh.max()), 2),
             "unsupported_frames": int(unsupported),
             "pulled_frames": int(pulled),
+            "mu_req_joint": mu_joint_name,
+            "mu_req_load_n": round(mu_load_n, 2),
+            "load_floor_n": rig.LOAD_FLOOR_N,
+            "excluded_load_contacts": int(excluded_load),
             "loop": loop,
             "seam_pose_mm": round(seam_pose_mm, 4),
             "seam_vel_mm_s": round(seam_vel_mm_s, 2),
@@ -517,6 +534,10 @@ def solve_keypoints(
             "grip": {
                 "mu_req": round(worst_friction, 3),
                 "mu_req_frame": int(mu_frame),
+                "mu_req_joint": mu_joint_name,
+                "mu_req_load_n": round(mu_load_n, 2),
+                "load_floor_n": rig.LOAD_FLOOR_N,
+                "excluded_load_contacts": int(excluded_load),
                 "floor_mu": cfg.friction,
                 "law": (
                     "F = m a_xy and tau_z = dH_z/dt are exact; the smallest tangential "
