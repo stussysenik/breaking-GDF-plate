@@ -3282,3 +3282,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Measured on all seven: windmill needs `max|d| 108.7 mm` (176 corrected frames, 112 pulled) and refuses by cap; the other six have no pulled frames and report `no pulled frames`. No mechanism exercises the accepted-replay path yet - the windmill refusal is the honest outcome, recorded rather than hidden.
 - Seam after refusal unchanged (windmill 680.16 mm/s, step 97.67); harness "no regression across 7 mechanisms"; full suite 182 passed, 1 known red.
 - Next: task 5 - windmill's pull sits at support-run entry where the planted hand meets the ballistic parabola with the arm at reach limit, so re-author the key path/timing (or the contact schedule) instead of widening the cap.
+
+## 2026-12-18 - Multi-view terminology lock and sync gates
+
+- `z-docs/RESEARCH-MULTIVIEW.md` maps the FoCV SFM + uncalibrated-stereo vocabulary onto the four iPhone clips, with the measured sync and calibration state and an 8-stage pipeline (S0 ingest -> S7 motion-1 export) with a gate per stage.
+- Sync on take 2: `d = -5.0 s` accepted (windowed log-mel NCC median 0.693, p10 0.512, EXIF agrees); take 1 unresolved (best 0.123 at -0.89 s) - listening mixes in `/tmp/rf/mix_t*.wav` for the owner's ear.
+- A lag with only 4.1 s of overlap scored 0.76: boundary peaks are artifacts, so every lag scan is now gated on >= 60 s overlap.
+- Self-calibration on the room: `F` is well supported (157-499 inliers per pair) but `f` is not identifiable from it (essential-gap minimum at the search boundary; recoverPose cheirality 13-63 %). `K` stays at the EXIF prior, refined in bundle adjustment, validated on reprojection RMS only.
+- Next: owner ear on the mixes, then room SfM with the dancer masked on take 2.
