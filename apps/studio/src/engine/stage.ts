@@ -17,6 +17,7 @@ import { createMixamo } from "./mixamo";
 import { bodyOf, type BodyRigId } from "./body";
 import type { Humanoid } from "./humanoid";
 import { createRigify } from "./rigify";
+import { sameJointRows } from "./reference";
 import { mirrorDeltas } from "./symmetry";
 import { canPose, chainDeltas, depthDelta } from "./drag";
 import { camFrom, camPosition, orbit, pan, zoom, type Cam } from "./camera";
@@ -956,7 +957,10 @@ export function createStage(): Stage {
   function ghostPose(): number[][] | null {
     const g = ghostRecord();
     const k = g?.keypoints as number[][][] | undefined;
-    if (!k?.length) return null;
+    if (!g || !k?.length) return null;
+    // The ghost is drawn by the figure code of the selected record's space:
+    // a 2D reference never becomes a 3D pose, and rows are matched by index.
+    if (spaceOf(g) !== space || !sameJointRows(rec, g)) return null;
     // The ghost is a reference clip with its own fps: it plays at the stage's
     // clock by time, so the amber pose is the one the reference would show.
     return k[referenceIndex(frame, rec?.fps ?? g?.fps ?? 60, k.length, g?.fps ?? rec?.fps ?? 60)] ?? null;
@@ -966,11 +970,7 @@ export function createStage(): Stage {
   function referenceRows(): { rows: number[][][]; fps: number } | null {
     const g = ghostRecord();
     const k = g?.keypoints as number[][][] | undefined;
-    if (!g || !k?.length || space !== "3d" || spaceOf(g) === "2d") return null;
-    const a = rec?.joints, b = g.joints;
-    if (a && b && (a.length !== b.length || a.some((n, i) => n !== b[i]))) return null;
-    const own = (rec?.keypoints as number[][][] | undefined)?.[0]?.length;
-    if (own && k[0]?.length && k[0].length !== own) return null;
+    if (!g || !k?.length || space !== "3d" || spaceOf(g) === "2d" || !sameJointRows(rec, g)) return null;
     return { rows: k, fps: g.fps ?? rec?.fps ?? 60 };
   }
   function refreshLoop() {

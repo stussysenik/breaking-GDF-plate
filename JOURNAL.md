@@ -3246,3 +3246,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Tests: `test_depth.py`, `test_winding.py`, `test_key_poses.py` 15 passed in 4.2 s. The five selected stale/support tests: 4 passed, 1 failed in 76.4 s — `test_the_floor_decides_the_verdict_not_the_forces` stays red on `"slip" not in gate1.reason` (needs `mu 57.52` at frame 106 > floor `1.20`; also `r_hip 156.3 deg` frame 25, `r_knee 17 mm` frame 137). Studio `npm run typecheck` clean, `npm test` 5 pass.
 - Rejected paths carried from the sprint: 32 keys/rev (`mu` 57.5 -> 5.13 but seam 680 -> 2504 mm/s; plant ramp starts at the seam), extra midpoint key at the trough (no effect: `fz` min `-943.6`, `mu 57.40`), `TAU=40` (overshoot 2554.8), smoothstep blend (joint_step 97.67 -> 103.54). `TAU 6 -> 25` was the only kept equalisation change (seam 753.6 -> 680.6).
 - Next: implement `powermove-autoresearch-loop` harness (frozen thresholds, failing scorer with trips, ledger, run wrapper), then run support dynamics as the first candidate. The loop must keep the `mu`/`pulled` debt visible — a baseline pass cannot hide it.
+
+## 2026-12-17 - Reference ghost draws only matching data
+
+- Owner direction: reuse the skeleton ghost, and frame it as a data-to-load problem. The existing amber reference ghost in `apps/studio/src/engine/stage.ts` is the skeleton; what it lacked was a schema check before drawing.
+- New pure module `apps/studio/src/engine/reference.ts`: `sameJointRows` compares declared joint names first (order matters), then per-frame row counts when names are undeclared.
+- `ghostPose()` (`stage.ts:957`) now refuses a reference in another space, so a 2D COCO-17 clip is never drawn through the 25-joint 3D figure code (`mocap.ts` contract: 2D is never fed through 3D pose math). `referenceRows()` reuses the same guard.
+- Test `apps/studio/test/reference.test.ts` (4 cases) wired into `npm test`: 9/9 pass, `npm run typecheck` clean.
+- Next: load the matching reference clip as a record and pick it in the ghost control; the skeleton is the record's own figure, so no new visualization is needed.
