@@ -493,6 +493,43 @@ def test_contact_sets_include_planted_feet():
     assert all(len(c) >= 2 for c in contacts)
 
 
+def test_declared_contact_counts_only_when_geometry_touches():
+    """An authored window is support only where the joint is within its radius.
+
+    A declared interval can never assert a contact the geometry does not show:
+    the chest at its radius joins the set, the chest held high does not - and
+    the high run is reported by joint and frame range instead of being dropped.
+    """
+    kp = np.full((6, rig.N, 3), 800.0)
+    kp[:, rig.IDX["chest"], 2] = 95.0  # surface exactly on the deck
+    declared = [(rig.ContactWindow("chest", 0.0, 1.0, "slip"),) for _ in range(6)]
+    for idx in rig.contact_sets(kp, declared):
+        assert rig.IDX["chest"] in idx
+    assert rig.declared_contact_gaps(kp, declared) == []
+
+    high = kp.copy()
+    high[3:, rig.IDX["chest"], 2] = 400.0
+    sets = rig.contact_sets(high, declared)
+    assert all(rig.IDX["chest"] in idx for idx in sets[:3])
+    assert all(rig.IDX["chest"] not in idx for idx in sets[3:])
+    assert rig.declared_contact_gaps(high, declared) == [("chest", 3, 5, "slip")]
+
+
+def test_mechanism_contacts_reach_the_solver():
+    """Every authored window is expanded once per revolution into the record."""
+    move = get_move("windmill")
+    assert len(move.contacts) == 6 * 4
+    assert {iv.joint for iv in move.contacts} >= {"l_hand", "r_hand", "chest"}
+    assert all(0.0 <= iv.start <= iv.end <= 1.0 for iv in move.contacts)
+    rec, _rep = solve([move], SolveConfig(cross_check=False))
+    meta = rec["meta"]
+    assert len(meta["declared_contact_windows"]) == len(move.contacts)
+    assert meta["declared_support_frames"] >= 0
+    # A contradicted window is named by joint and frame range, never silently kept.
+    for gap in meta["declared_contact_gaps"]:
+        assert len(gap) == 4 and gap[1] <= gap[2]
+
+
 def test_whole_skeleton_contact_carries_joint_mass():
     """A knee on the deck is a contact with the knee's own rig mass.
 

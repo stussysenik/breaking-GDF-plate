@@ -9,6 +9,7 @@ instead of a table of angles.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import NamedTuple
 
 import numpy as np
 from scipy.signal import savgol_filter
@@ -216,17 +217,72 @@ def contact_heights(keypoints: np.ndarray) -> np.ndarray:
     return kp[:, CONTACT_IDX, 2] - CONTACT_RADIUS[None, :]
 
 
-def contact_sets(keypoints: np.ndarray) -> list[np.ndarray]:
+class ContactWindow(NamedTuple):
+    """One authored contact claim, in whole-move phase [0, 1]."""
+
+    joint: str
+    start: float
+    end: float
+    mode: str = "pin"
+
+
+# Position of each contact joint inside CONTACTS, for resolving a declared
+# window by name against the same radius test the geometry uses.
+_CONTACT_POS = {name: i for i, name in enumerate(CONTACTS)}
+
+
+def contact_sets(
+    keypoints: np.ndarray, declared: list[tuple[ContactWindow, ...]] | None = None
+) -> list[np.ndarray]:
     """Per frame, the joints whose contact *surface* is on the deck.
 
     A shoulder or a back touches when its surface does, which is the joint
     height minus the capsule radius - not when the joint centre reaches zero.
+    `declared` is the mechanism's authored schedule, one tuple of windows per
+    frame: a declared joint joins the set only while its surface is on the
+    deck, so an interval can never assert a contact the geometry does not show.
     """
     z = contact_heights(keypoints)
     out = []
     for t in range(z.shape[0]):
-        local = np.where(z[t] < CONTACT_Z_MM)[0]
-        out.append(np.array([CONTACT_IDX[i] for i in local], dtype=int))
+        local = set(np.where(z[t] < CONTACT_Z_MM)[0].tolist())
+        for iv in declared[t] if declared is not None else ():
+            j = _CONTACT_POS.get(iv.joint)
+            if j is not None and z[t, j] < CONTACT_Z_MM:
+                local.add(j)
+        out.append(np.array([CONTACT_IDX[i] for i in sorted(local)], dtype=int))
+    return out
+
+
+def declared_contact_gaps(
+    keypoints: np.ndarray, declared: list[tuple[ContactWindow, ...]]
+) -> list[tuple[str, int, int, str]]:
+    """Maximal frame runs where a declared window's joint is not on the deck.
+
+    A declared interval is a claim about support. When the geometry never
+    brings the joint within its radius the claim is contradicted, and the run
+    is named (joint, first frame, last frame, mode) rather than counting as
+    nothing.
+    """
+    z = contact_heights(keypoints)
+    out: list[tuple[str, int, int, str]] = []
+    open_runs: dict[tuple[str, str], list] = {}
+    for t in range(z.shape[0]):
+        active = {(iv.joint, iv.mode) for iv in declared[t]}
+        for key in [k for k in open_runs if k not in active]:
+            out.append(tuple(open_runs.pop(key)))
+        for iv in declared[t]:
+            key = (iv.joint, iv.mode)
+            j = _CONTACT_POS.get(iv.joint)
+            if j is not None and z[t, j] < CONTACT_Z_MM:
+                if key in open_runs:  # the claim became true: close the run
+                    out.append(tuple(open_runs.pop(key)))
+                continue
+            if key in open_runs:
+                open_runs[key][2] = t
+            else:
+                open_runs[key] = [iv.joint, t, t, iv.mode]
+    out.extend(tuple(run) for run in open_runs.values())
     return out
 
 

@@ -22,10 +22,10 @@
 
 ## 4. Declared contacts reach the solver
 
-- [ ] 4.1 Pass expanded mechanism `contact_intervals` and `extra_contacts` through `powermove.mechanism_to_move` into solve metadata
-- [ ] 4.2 Resolve declared intervals into `rig.contact_sets` by joint name and phase range (`pin`/`slip`); use them for supported-frame count and repair eligibility
-- [ ] 4.3 Report contradictions by joint and frame range when a declared interval never brings the joint within its radius
-- [ ] 4.4 Test: a declared chest/shoulder interval counts as support when the joint is within radius and is reported as absent otherwise
+- [x] 4.1 Pass expanded mechanism `contact_intervals` and `extra_contacts` through `powermove.mechanism_to_move` into solve metadata
+- [x] 4.2 Resolve declared intervals into `rig.contact_sets` by joint name and phase range (`pin`/`slip`); use them for supported-frame count and repair eligibility
+- [x] 4.3 Report contradictions by joint and frame range when a declared interval never brings the joint within its radius
+- [x] 4.4 Test: a declared chest/shoulder interval counts as support when the joint is within radius and is reported as absent otherwise
 
 ## 5. Windmill re-solve and re-derived tests
 

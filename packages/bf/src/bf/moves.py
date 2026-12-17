@@ -14,6 +14,7 @@ import numpy as np
 
 from .rig import (
     JOINT_LIMITS,
+    ContactWindow,
     Pose,
     SEG,
     anchor_for,
@@ -37,6 +38,10 @@ class Move:
     # A cycle returns to its first pose and can be looped; a transition
     # (standing to floor) cannot, and the seam tolerances do not apply to it.
     loop: bool = True
+    # The mechanism's authored contact schedule, expanded to whole-move phase:
+    # joint, start, end, mode. Empty for hand-authored moves. `solve` resolves
+    # it against geometry; a window is a claim, never support by itself.
+    contacts: tuple[ContactWindow, ...] = ()
 
     @property
     def frames(self) -> int:
@@ -670,3 +675,31 @@ def build_combo_keypoints(
     kp = np.stack(frames)
     frames, _ = ballistic_repair(kp, fps, contact_sets(kp))
     return frames, reach
+
+
+def contact_windows_by_frame(
+    moves: list[Move], frames: int, fps: float = FPS, blend_frames: int = 24
+) -> list[tuple[ContactWindow, ...]]:
+    """Per frame of the solved stream, the declared contact windows covering it.
+
+    A move's windows are authored in its own phase [0, 1]; this maps them onto
+    the concatenated frames exactly as `build_combo_keypoints` lays the blocks
+    out (each later move starts `blend` frames before the stream's end). The
+    final row count is checked against `frames`, so the mapping cannot drift
+    from the builder silently.
+    """
+    out: list[list[ContactWindow]] = [[] for _ in range(frames)]
+    rows = 0
+    for k, move in enumerate(moves):
+        n = max(2, int(round(move.duration * fps)))
+        blend = 0 if k == 0 else min(blend_frames, rows, n)
+        offset = rows - blend
+        for iv in move.contacts:
+            lo = offset + int(round(iv.start * (n - 1)))
+            hi = offset + int(round(iv.end * (n - 1)))
+            for t in range(max(0, lo), min(frames - 1, hi) + 1):
+                out[t].append(iv)
+        rows = offset + n
+    if rows != frames:
+        raise ValueError(f"contact layout {rows} does not match solved {frames} frames")
+    return [tuple(w) for w in out]

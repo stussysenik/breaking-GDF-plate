@@ -14,7 +14,7 @@ import numpy as np
 
 from . import gates, physics_solve, record, rig
 from .analyze_pm import analyze_powermove
-from .moves import FPS, Move, build_combo_keypoints
+from .moves import FPS, Move, build_combo_keypoints, contact_windows_by_frame
 
 SOLVER = "bf 0.1.0"
 SOFT_MM2 = 1.0e4  # 100 mm softening on both distance kernels
@@ -280,7 +280,19 @@ def solve_keypoints(
     force_xy = cfg.mass_kg * acc[:, :2]
     cue = -1
 
-    contacts = rig.contact_sets(kp)
+    declared = (
+        contact_windows_by_frame(moves, frames, cfg.fps)
+        if moves
+        else [() for _ in range(frames)]
+    )
+    contacts = rig.contact_sets(kp, declared)
+    declared_gaps = rig.declared_contact_gaps(kp, declared)
+    contact_joints = [{rig.JOINTS[i] for i in idx} for idx in contacts]
+    declared_support = sum(
+        1
+        for t in range(frames)
+        if any(iv.joint in contact_joints[t] for iv in declared[t])
+    )
     for t, idx in enumerate(contacts):
         demand = float(total_fz[t])
         # Two impossible states: the body needs upward support with nothing on
@@ -492,6 +504,13 @@ def solve_keypoints(
             "horizontal_peak_n": round(float(total_fh.max()), 2),
             "unsupported_frames": int(unsupported),
             "pulled_frames": int(pulled),
+            "declared_contact_windows": [
+                [iv.joint, round(iv.start, 4), round(iv.end, 4), iv.mode]
+                for m in (moves or [])
+                for iv in m.contacts
+            ],
+            "declared_support_frames": int(declared_support),
+            "declared_contact_gaps": [list(gap) for gap in declared_gaps],
             "mu_req_joint": mu_joint_name,
             "mu_req_load_n": round(mu_load_n, 2),
             "load_floor_n": rig.LOAD_FLOOR_N,

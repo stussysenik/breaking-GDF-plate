@@ -728,6 +728,34 @@ def _key_pose(
     )
 
 
+def _contact_windows(mech: PowermoveMechanism, revs: int) -> tuple[rig.ContactWindow, ...]:
+    """The mechanism's contact schedule, expanded to whole-move phase.
+
+    Intervals are authored per cycle and the move repeats the cycle `revs`
+    times, so each interval appears once per revolution at
+    `(rev + phase) / revs`. An interval that wraps the cycle is split at the
+    seam rather than carried as a negative span.
+    """
+    intervals = [
+        iv for limb in mech.limbs.values() for iv in limb.contact_intervals
+    ] + list(mech.extra_contacts)
+    windows: list[rig.ContactWindow] = []
+    for iv in intervals:
+        spans = (
+            [(iv.start, iv.end)]
+            if iv.end >= iv.start
+            else [(iv.start, 1.0), (0.0, iv.end)]
+        )
+        for rev in range(revs):
+            for a, b in spans:
+                windows.append(
+                    rig.ContactWindow(
+                        iv.joint, (rev + a) / revs, (rev + b) / revs, iv.mode
+                    )
+                )
+    return tuple(windows)
+
+
 def mechanism_to_move(mech: PowermoveMechanism) -> moves.Move:
     """Compile a mechanism into a `bf.moves.Move`."""
     oriented = _oriented_mechanism(mech)
@@ -792,6 +820,7 @@ def mechanism_to_move(mech: PowermoveMechanism) -> moves.Move:
         bpm=oriented.bpm,
         tags=oriented.tags,
         loop=oriented.closed,
+        contacts=_contact_windows(oriented, revs),
     )
 
 

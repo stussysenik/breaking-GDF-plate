@@ -64,3 +64,17 @@ Status: settled for the aggregation; the windmill slip verdict is still open.
 ### Foundations reference
 - `max_i |t_i|/N_i` is a lower bound on the friction the whole contact set needs: the load-weighted mean ratio equals `|sum t| / sum N`, so a single loaded point cannot hide a large total horizontal demand.
 - A coefficient stated on a near-zero normal is an artifact of how the tangential field was split, not a property of the move; the load behind every coefficient is part of the claim.
+
+## 2026-12-17 - Declared contact schedule vs keyed cycle
+
+Status: the contradiction is measured; the re-authoring is open.
+
+### Holes in understanding (live)
+- Which is the spec: the authored contact intervals or the keyed poses? They disagree on every windmill window, so task 5 has to pick one and make the other follow.
+
+### Evidence / sources
+- `rig.declared_contact_gaps` on windmill: 24 windows declared, 8 support frames resolved; the `r_hand` pin [11, 23] has the hand surface 558 -> 60 mm above the deck.
+- `moves.contact_windows_by_frame` refuses a layout mismatch against the solved frame count, so the phase mapping cannot drift silently.
+
+### Foundations reference
+- A declared contact is a claim, not support: it joins the set only through the same radius test as geometry, and a contradicted claim is reported by joint and frame range.

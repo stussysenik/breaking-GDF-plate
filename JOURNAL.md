@@ -3263,3 +3263,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Bare harness check (`python3 scripts/benchmark_powermoves.py`): all seven mechanisms match the baseline exactly, "no regression"; no baseline update because no metric moved (a baseline row is rewritten only after a recorded keep).
 - Rejected: settling each frame so the lowest contact surface sits exactly on the deck. `pulled 112 -> 114`, `mu 57.5 -> 50.1`, surface min 0.0, max shift 22.4 mm - the authored pelvis height already pins support, so the defect is the rotation dynamics, not a height offset; a cone-aware raise needs pose-level IK that keeps contacts on the deck, which is the next build.
 - Next: declared `contact_intervals`/`extra_contacts` reach the solver (task 4), or pose-level repair inside the contact window.
+
+## 2026-12-17 - Declared contacts reach the solver
+
+- `Move.contacts` carries the mechanism's contact schedule expanded to whole-move phase (once per revolution; a wrapping interval is split at the seam), filled by `powermove.mechanism_to_move`; `moves.contact_windows_by_frame` maps it onto the solved stream with the same block layout as `build_combo_keypoints` and refuses a layout/frame-count mismatch.
+- `rig.contact_sets(kp, declared)` merges a declared joint only while its surface is within `CONTACT_Z_MM`, so a window can never assert support the geometry does not show; `rig.declared_contact_gaps` reports contradicted runs as (joint, first frame, last frame, mode).
+- `solve` reports `declared_contact_windows`, `declared_support_frames` and `declared_contact_gaps` in `rec["meta"]`; unsupported/pulled counts and Gate 1 are unchanged.
+- Measured: windmill declares 24 windows (6 per cycle x 4 revs) and only 8 frames resolve as declared support. During the declared `r_hand` pin (frames 11-23) that hand's surface sits 558 -> 60 mm above the deck; the declared chest windows stay at least 8.5 mm up. Every window is contradicted for part of its span: the schedule still describes the trigonometric sampler, not the keyed cycle.
+- Consequence: declared windows change no support count yet, and repair eligibility is honest but nearly empty. Task 5 must re-author the intervals against the key poses (or make the keyed cycle honour them) before support repair can act inside them.
+- Harness: no regression across 7 mechanisms; full suite 179 passed, 1 known red (`test_the_floor_decides_the_verdict_not_the_forces`).
