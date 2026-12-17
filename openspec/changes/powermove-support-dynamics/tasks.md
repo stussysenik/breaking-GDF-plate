@@ -1,17 +1,20 @@
 ## 1. Baseline and contract
 
 - [x] 1.1 Capture the pre-repair numbers for Windmill (frame 134 `fz min -943.8`, frame 106 `mu 57.5` on `fz 7.1`, pelvis `a_z` `-23 -> +43`, seam `680.16 / 97.67`) into the finding record before touching code
-- [ ] 1.2 Extend the solve record / contract types with `pulled_frames`, `repair_delta`, `mu_req_joint`, `mu_req_load_n`, `load_floor`, `excluded_load_contacts`
-  - mu fields landed 2026-12-17 in `rec["meta"]` (`mu_req_joint`, `mu_req_load_n`, `load_floor_n`, `excluded_load_contacts`; `pulled_frames` already there); `repair_delta` waits on 2.3
+- [x] 1.2 Extend the solve record / contract types with `pulled_frames`, `repair_delta`, `mu_req_joint`, `mu_req_load_n`, `load_floor`, `excluded_load_contacts`
+  - `rec["meta"]` carries `mu_req_joint`, `mu_req_load_n`, `load_floor_n`, `excluded_load_contacts`, `repair_delta_mm`, `repair_frames`, `repair_refusals` (2026-12-17)
 - [x] 1.3 Add `load_floor` (default `1.0 N`) as a named constant with the reason it exists
 
 ## 2. Support repair inside contact windows
 
-- [ ] 2.1 Extend `rig.ballistic_repair` (or extract a supported-window path beside it at `rig.py:283`) to project frames with `sum(fz) < 0` inside active `pin`/`slip` intervals onto the zero-pull boundary (`a_z = -g`) with a bounded per-frame correction
+- [x] 2.1 Extend `rig.ballistic_repair` (or extract a supported-window path beside it at `rig.py:283`) to project frames with `sum(fz) < 0` inside active `pin`/`slip` intervals onto the zero-pull boundary (`a_z = -g`) with a bounded per-frame correction
+  - landed as the sibling path `rig.project_support` (active-set QP on the solver's own Savgol rows), not as an extension of `ballistic_repair`
 - [ ] 2.2 Re-run IK and contact resolution for repaired frames; leave free-flight frames untouched
-- [ ] 2.3 Report per-frame repair delta and corrected frame count; refuse with a named reason if correction exceeds the cap
-- [ ] 2.4 Re-evaluate seam pose and seam velocity after repair; verify Windmill seam stays within the `700 mm/s` cap and all seven mechanisms keep their caps
-- [ ] 2.5 Unit test: a synthetic profile with one negative-`fz` supported frame is repaired, the resulting `sum(fz)` is `>= 0`, and a contact-free frame is unchanged
+  - implemented (`moves._build_move(pelvis_dz=...)` replays IK with planted targets; `_move_solution` re-resolves contacts), but unexercised: windmill refuses by cap before the replay runs, and no other mechanism has pulled frames
+- [x] 2.3 Report per-frame repair delta and corrected frame count; refuse with a named reason if correction exceeds the cap
+- [x] 2.4 Re-evaluate seam pose and seam velocity after repair; verify Windmill seam stays within the `700 mm/s` cap and all seven mechanisms keep their caps
+  - after refusal windmill seam is unchanged (680.16 mm/s, step 97.67) and the harness reports no regression across all seven; the accepted-replay seam check is implemented in `_move_solution` but unexercised (see 2.2)
+- [x] 2.5 Unit test: a synthetic profile with one negative-`fz` supported frame is repaired, the resulting `sum(fz)` is `>= 0`, and a contact-free frame is unchanged
 
 ## 3. Load-weighted friction demand
 

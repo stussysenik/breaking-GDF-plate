@@ -204,14 +204,32 @@ def hull_distance(point: np.ndarray, pts: np.ndarray) -> float:
     return best
 
 
+def _repair_meta(repairs: list[dict]) -> dict | None:
+    """Summary of the support repair for the solve record."""
+    if not repairs:
+        return None
+    return {
+        "repair_delta_mm": max(r["max_delta_mm"] for r in repairs),
+        "repair_frames": sum(r["corrected_frames"] for r in repairs),
+        "repair_refusals": [r["reason"] for r in repairs if r["refused"]],
+    }
+
+
 def solve(
     moves: list[Move], cfg: SolveConfig = SolveConfig()
 ) -> tuple[dict, dict]:
     """Solve authored intentions into a record."""
     if not moves:
         raise ValueError("at least one move is required")
-    kp, reach = build_combo_keypoints(moves, cfg.height_mm, cfg.fps)
-    return solve_keypoints(kp, cfg, reach=float(reach.max()), moves=moves)
+    repairs: list[dict] = []
+    kp, reach = build_combo_keypoints(moves, cfg.height_mm, cfg.fps, repairs=repairs)
+    return solve_keypoints(
+        kp,
+        cfg,
+        reach=float(reach.max()),
+        moves=moves,
+        extra_meta=_repair_meta(repairs),
+    )
 
 
 def solve_keypoints(

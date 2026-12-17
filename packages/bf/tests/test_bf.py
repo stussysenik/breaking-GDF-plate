@@ -1378,6 +1378,62 @@ def test_no_loaded_contact_means_no_friction_claim():
     assert excluded == 2
 
 
+def test_support_projection_uses_the_solver_estimator():
+    """The projection's rows are com_derivatives' own second derivative.
+
+    If the two estimators diverge, the repair satisfies a force the solver
+    never reports: the constraint reads green while the gate stays red.
+    """
+    n = 40
+    t = np.arange(n)
+    kp = np.zeros((n, rig.N, 3))
+    kp[:, 0, 2] = 500.0 + 30.0 * np.sin(2 * np.pi * t / n)
+    com = (kp * rig.MASS_FRACTION[:, None]).sum(axis=1)
+    acc = rig.com_derivatives(kp, 60.0, periodic=True)[2][:, 2] * 1000.0
+    np.testing.assert_allclose(
+        rig._savgol_acc_rows(n, 60.0, True) @ com[:, 2], acc, atol=1e-8
+    )
+
+
+def test_support_projection_repairs_a_pulled_frame():
+    """One supported frame falls faster than gravity; the projection lifts it.
+
+    Free-flight frames are pinned: their height must not move, because only
+    the path inside a contact window is the repair's business.
+    """
+    n = 60
+    z = 300.0 * np.sin(2 * np.pi * np.arange(n) / n)
+    acc = rig._savgol_acc_rows(n, 60.0, True) @ z
+    trough = int(np.argmin(acc))
+    assert acc[trough] < -9810.0  # the fixture is actually pulling
+    supported = np.zeros(n, dtype=bool)
+    supported[trough] = True
+    delta, report = rig.project_support(z, 60.0, supported)
+    assert report["applied"]
+    assert report["pulled_frames_before"] == 1
+    assert report["max_delta_mm"] <= rig.MAX_REPAIR_MM
+    assert (rig._savgol_acc_rows(n, 60.0, True) @ (z + delta))[trough] >= -9810.0 - 1e-6
+    assert np.all(delta[~supported] == 0.0)
+
+
+def test_support_projection_refuses_past_the_cap():
+    """A pull that needs more than the cap is named, not half-applied.
+
+    A planted limb absorbs a correction by re-solving its IK; past the cap it
+    would leave the deck. The report keeps the needed number visible and the
+    motion is returned unchanged.
+    """
+    n = 60
+    z = 300.0 * np.sin(2 * np.pi * np.arange(n) / n)
+    supported = np.ones(n, dtype=bool)
+    delta, report = rig.project_support(z, 60.0, supported, cap_mm=0.5)
+    assert not report["applied"]
+    assert report["refused"]
+    assert "exceeds cap" in report["reason"]
+    assert report["max_delta_mm"] > 0.5
+    assert np.all(delta == 0.0)
+
+
 def test_the_floor_decides_the_verdict_not_the_forces():
     """Lowering mu must not change the motion or its demand, only the verdict.
 

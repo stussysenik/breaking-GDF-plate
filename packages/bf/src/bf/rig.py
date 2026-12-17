@@ -407,6 +407,175 @@ def ballistic_repair(
     return out, report
 
 
+# The largest vertical COM correction the projection may ask for. A planted
+# limb absorbs a correction by re-solving its IK; past this the limb is at its
+# length limit and the hand or foot leaves the deck, trading a pull for a lost
+# contact. The projection refuses instead of doing that silently.
+MAX_REPAIR_MM = 50.0
+
+# A frame within 1 mm/s^2 of the zero-pull boundary is cleared: the projection
+# lands exactly on it, and a strict comparison would read its own round-off as
+# a pull.
+PULL_TOL_MM_S2 = 1.0
+
+
+def _savgol_acc_rows(n: int, fps: float, periodic: bool) -> np.ndarray:
+    """The second-derivative operator com_derivatives applies, as explicit rows.
+
+    Built by filtering unit impulses, so the projection can never drift onto a
+    different estimator than the force report it is meant to satisfy.
+    """
+    window = min(11, n if n % 2 else n - 1)
+    mode = "wrap" if periodic else "interp"
+    rows = np.zeros((n, n))
+    for t in range(n):
+        impulse = np.zeros((n, 1))
+        impulse[t, 0] = 1.0
+        rows[t] = savgol_filter(
+            impulse, window, 3, deriv=2, delta=1.0 / fps, axis=0, mode=mode
+        )[:, 0]
+    return rows
+
+
+def project_support(
+    z_mm: np.ndarray,
+    fps: float,
+    supported: np.ndarray,
+    cap_mm: float = MAX_REPAIR_MM,
+    periodic: bool = True,
+) -> tuple[np.ndarray, dict]:
+    """Minimal vertical offset keeping a supported COM from pulling the deck.
+
+    A frame with a contact must satisfy sum(fz) >= 0, i.e. a_z >= -g under the
+    solver's own estimator. Where the authored path falls faster than gravity,
+    this solves min ||D2 d||^2 subject to A d >= -(g + a_z) on supported frames
+    and d = 0 on free-flight frames: a projection of the path, never a clamp of
+    the force. The correction is a COM offset in mm, bounded by cap_mm; past
+    the cap, or if the projection cannot clear the pull, nothing is applied and
+    the report names the refusal.
+    """
+    z = np.asarray(z_mm, dtype=np.float64)
+    n = z.shape[0]
+    sup = np.asarray(supported, dtype=bool)
+    zero = np.zeros(n)
+    report = {
+        "applied": False,
+        "refused": False,
+        "reason": "",
+        "cap_mm": float(cap_mm),
+        "max_delta_mm": 0.0,
+        "corrected_frames": 0,
+        "active_constraints": 0,
+        "pulled_frames_before": 0,
+        "pulled_frames_after": 0,
+    }
+    if n < 5:
+        report.update(refused=True, reason="too few frames to differentiate")
+        return zero, report
+    a = _savgol_acc_rows(n, fps, periodic)
+    acc = a @ z
+    report["pulled_frames_before"] = int((sup & (acc < -9810.0)).sum())
+    idx = np.where(sup)[0]
+    if not len(idx):
+        report["reason"] = "no supported frames"
+        return zero, report
+    v = -(9810.0 + acc[idx])
+    if not (v > 0.0).any():
+        report["reason"] = "no pulled frames"
+        return zero, report
+
+    rows = a[idx]
+    scale = np.abs(rows).sum(axis=1)
+    a_s = rows / scale[:, None]
+    v_s = v / scale
+
+    m = idx
+    if periodic:
+        d2 = np.zeros((n, n))
+        for i in range(n):
+            d2[i, i] = -2.0
+            d2[i, (i + 1) % n] += 1.0
+            d2[i, (i - 1) % n] += 1.0
+    else:
+        d2 = np.zeros((n - 2, n))
+        for i in range(n - 2):
+            d2[i, i : i + 3] = (1.0, -2.0, 1.0)
+    # Free-flight frames are not unknowns: solving in the supported columns
+    # keeps them exactly untouched instead of pinning them with a soft row.
+    h_inv = np.linalg.inv((d2.T @ d2)[np.ix_(m, m)] + 1e-3 * np.eye(len(m)))
+    a_s = a[np.ix_(m, m)] / scale[:, None]
+    active = [j for j in range(len(m)) if v_s[j] > 0.0]
+    d_m = np.zeros(len(m))
+    for _ in range(4 * len(m) + 10):
+        a_a = a_s[active]
+        lam = np.linalg.lstsq(a_a @ h_inv @ a_a.T, v_s[active], rcond=1e-10)[0]
+        d_m = h_inv @ (a_a.T @ lam)
+        slack = a_s @ d_m - v_s
+        worst = int(np.argmin(slack))
+        if slack[worst] >= -1e-6 or worst in active:
+            break
+        active.append(worst)
+
+    delta = zero.copy()
+    delta[m] = d_m
+    after = a @ (z + delta)
+    report["pulled_frames_after"] = int((sup & (after < -9810.0 - PULL_TOL_MM_S2)).sum())
+    max_delta = float(np.abs(delta).max())
+    report["max_delta_mm"] = round(max_delta, 1)
+    report["corrected_frames"] = int((np.abs(delta) > 1e-6).sum())
+    report["active_constraints"] = len(active)
+    if max_delta > cap_mm:
+        report.update(
+            refused=True,
+            reason=f"correction {max_delta:.1f} mm exceeds cap {cap_mm:.1f} mm",
+        )
+        return zero, report
+    if report["pulled_frames_after"]:
+        report.update(refused=True, reason="projection did not clear every pulled frame")
+        return zero, report
+    report["applied"] = True
+    return delta, report
+
+
+def support_repair(
+    keypoints: np.ndarray,
+    fps: float = 60.0,
+    contacts: list[np.ndarray] | None = None,
+    cap_mm: float = MAX_REPAIR_MM,
+    periodic: bool = True,
+) -> tuple[np.ndarray, dict]:
+    """Vertical COM correction for frames that are in contact yet pulling.
+
+    The projection works on the centre of mass, the only point whose
+    acceleration the force report reads. Applying it to the pose is the
+    caller's job: only the caller can replay the move's pole state and
+    re-resolve contacts after the pelvis moves.
+    """
+    kp = np.asarray(keypoints, dtype=np.float64)
+    if contacts is None:
+        contacts = contact_sets(kp)
+    com = (kp * MASS_FRACTION[:, None]).sum(axis=1)
+    supported = np.array([len(c) > 0 for c in contacts], dtype=bool)
+    return project_support(com[:, 2], fps, supported, cap_mm=cap_mm, periodic=periodic)
+
+
+def pulled_frames(
+    keypoints: np.ndarray,
+    fps: float = 60.0,
+    contacts: list[np.ndarray] | None = None,
+    periodic: bool = True,
+) -> int:
+    """Frames with a contact whose COM falls faster than gravity."""
+    kp = np.asarray(keypoints, dtype=np.float64)
+    if kp.shape[0] < 5:
+        return 0
+    if contacts is None:
+        contacts = contact_sets(kp)
+    supported = np.array([len(c) > 0 for c in contacts], dtype=bool)
+    acc = com_derivatives(kp, fps, periodic=periodic)[2][:, 2] * 1000.0
+    return int((supported & (acc < -9810.0 - PULL_TOL_MM_S2)).sum())
+
+
 def floor_penetration(keypoints: np.ndarray) -> dict:
     """Deepest contact surface below the deck, and which one.
 

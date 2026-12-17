@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .rig import (
+    BASE_HEIGHT_MM,
     JOINT_LIMITS,
     ContactWindow,
     Pose,
@@ -21,8 +22,11 @@ from .rig import (
     ballistic_repair,
     build_keypoints,
     contact_sets,
+    pulled_frames,
     rotation,
+    seam_gaps,
     slerp,
+    support_repair,
 )
 
 FPS = 60.0
@@ -407,22 +411,37 @@ def _unit_axis(v: np.ndarray) -> np.ndarray:
 
 
 def _build_move(
-    move: Move, height_mm: float, fps: float, twist_of=None, field: list | None = None
+    move: Move,
+    height_mm: float,
+    fps: float,
+    twist_of=None,
+    field: list | None = None,
+    pelvis_dz: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, dict, dict]:
     """One pass over the move. Returns (keypoints, reach, poles at 0, at last).
 
     `field`, when given, collects the carried bend directions after every
     frame, so a combo can adopt this move's own pole field instead of
     inheriting whatever the previous move left.
+    `pelvis_dz`, when given, is a per-frame COM-height correction in mm. It is
+    applied to the pelvis before IK, so planted targets are re-solved against
+    the moved body instead of being translated off the deck with it.
     """
     n = max(2, int(round(move.duration * fps)))
     frames = []
     reach = np.zeros(n)
+    scale = height_mm / BASE_HEIGHT_MM
     poles: dict[str, np.ndarray] = {}
     first: dict = {}
     for i in range(n):
         report: dict[str, tuple[float, float]] = {}
         pose = sample_pose(move, i / (n - 1))
+        if pelvis_dz is not None:
+            pose.pelvis = (
+                pose.pelvis[0],
+                pose.pelvis[1],
+                pose.pelvis[2] + pelvis_dz[i] / scale,
+            )
         twist = twist_of(i, n) if twist_of is not None else None
         frames.append(build_keypoints(pose, height_mm, report, poles, twist))
         if i == 0:
@@ -435,7 +454,7 @@ def _build_move(
 
 
 def _move_solution(
-    move: Move, height_mm: float, fps: float = FPS
+    move: Move, height_mm: float, fps: float = FPS, repairs: list | None = None
 ) -> tuple[np.ndarray, np.ndarray, list]:
     """Solve one move as it plays alone, and keep its per-frame pole field.
 
@@ -444,10 +463,17 @@ def _move_solution(
     the frames, so the last frame lands on the first frame's joint
     configuration. A move that genuinely does not close gets no twist and stays
     open, reported as open.
+
+    A third pass repairs support: where a contact is active the COM may not
+    fall faster than gravity, so the projection asks for a pelvis correction
+    and the move is replayed with it. The repair is kept only if the re-measured
+    motion improves the pull, keeps every contact planted, and does not regress
+    the seam; otherwise the original keys stay and the report says why.
     """
     field: list = []
     probe, probe_reach, first, last = _build_move(move, height_mm, fps, field=field)
     twist = _seam_twist(first, last)
+    schedule = None
     if twist:
 
         def schedule(i: int, n: int) -> dict[str, float]:
@@ -459,14 +485,43 @@ def _move_solution(
     # The pole field is read off the poses, which the repair only translates,
     # so it is collected before the flight is made ballistic.
     probe, _ = ballistic_repair(probe, fps, contact_sets(probe))
+    delta, report = support_repair(probe, fps, contact_sets(probe), periodic=move.loop)
+    if report["applied"]:
+        before_contacts = contact_sets(probe)
+        before_seam = seam_gaps(probe, fps) if move.loop else (0.0, 0.0)
+        replay, replay_reach, _, _ = _build_move(
+            move, height_mm, fps, schedule, pelvis_dz=delta
+        )
+        replay, _ = ballistic_repair(replay, fps, contact_sets(replay))
+        after_contacts = contact_sets(replay)
+        unplanted = sum(
+            1 for a, b in zip(before_contacts, after_contacts) if len(a) and not len(b)
+        )
+        after_pull = pulled_frames(replay, fps, after_contacts, periodic=move.loop)
+        after_seam = seam_gaps(replay, fps) if move.loop else (0.0, 0.0)
+        report["pulled_frames_after"] = after_pull
+        report["seam_before_mm_s"] = round(float(before_seam[1]), 2)
+        report["seam_after_mm_s"] = round(float(after_seam[1]), 2)
+        if after_pull >= report["pulled_frames_before"]:
+            report.update(applied=False, refused=True, reason="pull did not improve")
+        elif unplanted:
+            report.update(
+                applied=False, refused=True, reason=f"repair unplanted {unplanted} frames"
+            )
+        elif move.loop and after_seam[1] > before_seam[1] + 50.0:
+            report.update(applied=False, refused=True, reason="seam velocity regressed")
+        else:
+            probe, probe_reach = replay, replay_reach
+    if repairs is not None:
+        repairs.append(report)
     return probe, probe_reach, field
 
 
 def build_move_keypoints(
-    move: Move, height_mm: float, fps: float = FPS
+    move: Move, height_mm: float, fps: float = FPS, repairs: list | None = None
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return keypoints and the per-frame reach error of floor-planted targets."""
-    return _move_solution(move, height_mm, fps)[:2]
+    return _move_solution(move, height_mm, fps, repairs)[:2]
 
 
 def move_from_dict(data: dict) -> Move:
@@ -601,7 +656,11 @@ def _blend_rows(ra: np.ndarray, rb: np.ndarray, w: float) -> np.ndarray:
 
 
 def build_combo_keypoints(
-    moves: list[Move], height_mm: float, fps: float = FPS, blend_frames: int = 24
+    moves: list[Move],
+    height_mm: float,
+    fps: float = FPS,
+    blend_frames: int = 24,
+    repairs: list | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Concatenate moves, cross-fading their *intentions* at each seam.
 
@@ -624,7 +683,7 @@ def build_combo_keypoints(
     """
     if len(moves) == 1:
         # A single move is a cycle, not a join: it keeps its seam-closing twist.
-        return build_move_keypoints(moves[0], height_mm, fps)
+        return build_move_keypoints(moves[0], height_mm, fps, repairs)
 
     blocks = []
     for move in moves:

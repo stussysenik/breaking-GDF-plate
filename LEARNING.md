@@ -78,3 +78,18 @@ Status: the contradiction is measured; the re-authoring is open.
 
 ### Foundations reference
 - A declared contact is a claim, not support: it joins the set only through the same radius test as geometry, and a contradicted claim is reported by joint and frame range.
+
+## 2026-12-17 - Support projection
+
+Status: projection landed; windmill refuses by cap; re-authoring open.
+
+### Holes in understanding (live)
+- Why the windmill pull concentrates at support-run entry: the planted hand meets the ballistic parabola while the arm is at reach limit, so the correction a projection wants is exactly what IK cannot absorb. Re-authoring the key path/timing is the untested fix.
+
+### Evidence / sources
+- `rig._savgol_acc_rows` built from unit impulses matches `com_derivatives` on a sine profile to 1e-8 mm/s2 (`test_support_projection_uses_the_solver_estimator`).
+- Windmill: `max|d| 108.7 mm` needed, cap 50 -> refusal; the other six mechanisms have `pulled_frames 0`.
+
+### Foundations reference
+- A projection pins free-flight frames by restricting the unknowns to supported columns; their offset is exactly zero, so no soft penalty is needed.
+- An active-set projection lands exactly on `a_z = -g`; compare with a tolerance (1 mm/s2), or the solution flags itself as a pull.
