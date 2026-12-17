@@ -30,7 +30,7 @@ import { comTrack, flowTracks, leadAt, leadRuns, limbOf, type AnalyticsLayers, t
 import { laserDensity, latticeLevels, type LaserDensityId } from "./levels";
 import { DEFAULT_PALETTE, hexToNum, type StagePalette } from "./palette";
 import { gate as gate2d, torsoScale as torsoScale2d } from "./analytics2d";
-import { generatePowermove as generatePowermoveKeys, type PowermoveParams } from "./powermove";
+import type { StageKey } from "./mechanismKeys";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
 export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; curves?: [number, CurveName][] };
@@ -116,8 +116,8 @@ export type Stage = {
   // sampled into keys. "record" samples this record's own capture instead.
   keyReferencePose: () => string;
   keyMotion: (step: number, source: "record" | "reference") => string;
-  // Remix another 3D record's revolution into this stage's keys (one undo step).
-  generatePowermove: (sourceId: string, params: PowermoveParams) => string;
+  // Replace the stage keys with server-generated mechanism keys (one undo step).
+  replaceGenerated: (items: StageKey[], total: number) => string;
   exportKeys: () => { frame: number; pose: number[][] }[];
   // The full displayed trajectory with authored keys interpolated between
   // (what-you-see-is-solved); null when there are no keys or no 3D pose.
@@ -2375,26 +2375,21 @@ export function createStage(): Stage {
       const span = (rows.length - 1) / fps;
       return `${source === "reference" ? "baked" : "keyed"} ${fs.length} frames · ${used.toFixed(2)} s${used + 1e-6 < span ? ` of ${span.toFixed(2)} s` : ""}`;
     },
-    generatePowermove: (sourceId, params) => {
+    replaceGenerated: (items, total) => {
       if (space !== "3d") return "generator needs a 3D stage";
-      const src = bundle?.records.find((r) => r.id === sourceId) ?? null;
-      if (!src || src === rec) return "generator: pick another 3D move as the source revolution";
-      if (spaceOf(src) === "2d") return "generator: a 2D source has no depth to remix";
-      const rows = src.keypoints as number[][][] | undefined;
-      if (!rows?.length) return "generator: source has no poses";
-      const a = rec?.joints, b = src.joints;
-      if (a && b && (a.length !== b.length || a.some((n, i) => n !== b[i]))) return "generator: source was captured on a different rig";
-      const gen = generatePowermoveKeys(rows, jointNames, rec?.fps ?? 60, params, { mirror: (p) => mirrorPose(p, jointNames) });
-      if (!gen.ok) return gen.reason;
+      if (!items.length) return "generator: no keys to load";
       checkpoint("generate powermove");
-      replaceKeys(gen.keys);
-      totalOverride = gen.total;
+      replaceKeys(new Map(items.map((k) => [k.frame, k.pose.map((q) => q.slice())])));
+      // Generated keys are the whole motion, keyed every few frames: playback
+      // must interpolate them, not fall back to the record between keys.
+      tween = true;
+      totalOverride = total;
       region = null;
       frame = 0;
       refreshLoop();
       refreshWorking();
       show();
-      return `generated ${src.name || src.id} · ${gen.total} frames · ${gen.keys.size} keys · seam closed`;
+      return `loaded ${items.length} keys · ${total} frames`;
     },
     exportKeys: () => [...keys.entries()].sort((a, b) => a[0] - b[0]).map(([f, p]) => ({ frame: f, pose: clonePose(p) })),
     bakedKeypoints: () => {

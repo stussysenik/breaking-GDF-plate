@@ -9,6 +9,9 @@ import { transportMachine } from "./machines/transport";
 import { loadBundle, loadRig } from "./engine/load";
 import { loadMotion, spaceNote } from "./engine/mocap";
 import { solveRecord } from "./engine/evaluate";
+import { analyzeKeypoints, fetchMechanisms, generateMechanism } from "./engine/mechanism";
+import { fromKeys, mechanismDefaults } from "./engine/mechanismKeys";
+import type { GeneratedKeysOk, PlantSide, PowermoveAnalysis, PowermoveMechanism } from "../../../packages/contracts/src/index";
 import { autosaveSketch, clearAutosave, parseSketch, restoreSketch, sketchRigError, type Sketch } from "./engine/sketch";
 import { loadPoses, poseDeltas, savePoses, type SavedPose } from "./engine/poses";
 import { clearVersions, deleteVersion, loadVersions, pushVersion, versionName, type Version } from "./engine/versions";
@@ -1111,31 +1114,111 @@ function keyMotion(source: "record" | "reference") {
   referenceNote.value = stage.keyMotion(bakeStep.value, source);
   syncTransport();
 }
-// Powermove generator: remix a measured 3D revolution (docs/modeler.md slice 1).
-const genSource = ref("");
-const genRevs = ref(4);
-const genSec = ref(0.84);
-const genPlant = ref<"captured" | "mirror">("captured");
-const genStep = ref(3);
-const genNote = ref("");
-function generatePowermove() {
-  const opts = referenceOptions.value;
-  const id =
-    genSource.value ||
-    opts.find((r) => `${r.name || r.id}`.toLowerCase().includes("windmill"))?.id ||
-    opts[0]?.id ||
-    "";
-  if (!id) {
-    genNote.value = "generator: no other 3D move loaded to remix";
-    return;
+// Powermove mechanisms: generated server-side from data/mechanisms/*.json
+// (openspec powermove-mechanism-modeler §3). Debounced, last request wins; a
+// refusal keeps the keys already on stage and shows the named reason.
+const MECH_KEY = "bf.modeler.mechanism";
+const mechanisms = ref<PowermoveMechanism[]>([]);
+const mechSlug = ref("windmill");
+const mechRevs = ref(4);
+const mechSec = ref(0.84);
+const mechPlant = ref<PlantSide>("left");
+const mechStep = ref(3);
+const mechNote = ref("");
+const mechMetrics = ref<GeneratedKeysOk["metrics"] | null>(null);
+const mechAnalysis = ref<PowermoveAnalysis | null>(null);
+let mechSeq = 0;
+let mechTimer: ReturnType<typeof setTimeout> | null = null;
+try {
+  const saved = JSON.parse(readPref(MECH_KEY) ?? "{}") as Record<string, unknown>;
+  if (typeof saved.slug === "string") mechSlug.value = saved.slug;
+  if (typeof saved.revolutions === "number") mechRevs.value = saved.revolutions;
+  if (typeof saved.seconds_per_rev === "number") mechSec.value = saved.seconds_per_rev;
+  if (saved.plant_side === "left" || saved.plant_side === "right") mechPlant.value = saved.plant_side;
+  if (typeof saved.key_step === "number") mechStep.value = saved.key_step;
+} catch {
+  // corrupt saved params fall back to the mechanism defaults
+}
+function persistMechanism() {
+  writePref(MECH_KEY, JSON.stringify({
+    slug: mechSlug.value, revolutions: mechRevs.value, seconds_per_rev: mechSec.value,
+    plant_side: mechPlant.value, key_step: mechStep.value,
+  }));
+}
+async function loadMechanisms() {
+  try {
+    mechanisms.value = await fetchMechanisms();
+    const mech = mechanisms.value.find((m) => m.slug === mechSlug.value);
+    if (mech && !readPref(MECH_KEY)) {
+      const d = mechanismDefaults(mech);
+      mechRevs.value = d.revolutions; mechSec.value = d.seconds_per_rev;
+      mechPlant.value = d.plant_side; mechStep.value = d.key_step;
+    }
+  } catch (e) {
+    mechNote.value = `mechanisms: ${e instanceof Error ? e.message : String(e)}`;
   }
-  genNote.value = stage.generatePowermove(id, {
-    revs: genRevs.value,
-    secondsPerRev: genSec.value,
-    plant: genPlant.value,
-    step: genStep.value,
-  });
-  syncTransport();
+}
+onMounted(() => { void loadMechanisms(); });
+async function runMechanism(autoplay: boolean) {
+  if (mechTimer) { clearTimeout(mechTimer); mechTimer = null; }
+  const seq = ++mechSeq;
+  persistMechanism();
+  try {
+    const res = await generateMechanism({
+      name: mechSlug.value, revolutions: mechRevs.value, seconds_per_rev: mechSec.value,
+      plant_side: mechPlant.value, key_step: mechStep.value,
+    });
+    if (seq !== mechSeq) return;
+    if (!res.ok) {
+      mechNote.value = `refused: ${res.reason}`;
+      if (res.frame != null) mechNote.value += ` · frame ${res.frame}`;
+      return;
+    }
+    mechMetrics.value = res.metrics;
+    mechAnalysis.value = null;
+    mechNote.value = stage.replaceGenerated(fromKeys(res), res.frames);
+    syncTransport();
+    if (autoplay && !playing.value) playPause();
+  } catch (e) {
+    if (seq !== mechSeq) return;
+    mechNote.value = `generate: ${e instanceof Error ? e.message : String(e)}`;
+  }
+}
+function scheduleMechanism() {
+  persistMechanism();
+  if (mechTimer) clearTimeout(mechTimer);
+  mechTimer = setTimeout(() => { void runMechanism(false); }, 120);
+}
+function onMechSlug(slug: string) {
+  mechSlug.value = slug;
+  const mech = mechanisms.value.find((m) => m.slug === slug);
+  if (mech) {
+    const d = mechanismDefaults(mech);
+    mechRevs.value = d.revolutions; mechSec.value = d.seconds_per_rev;
+    mechPlant.value = d.plant_side; mechStep.value = d.key_step;
+  }
+  scheduleMechanism();
+}
+function viewerPickMechanism(slug: string) {
+  mechSlug.value = slug;
+  const mech = mechanisms.value.find((m) => m.slug === slug);
+  if (mech) {
+    const d = mechanismDefaults(mech);
+    mechRevs.value = d.revolutions; mechSec.value = d.seconds_per_rev;
+    mechPlant.value = d.plant_side; mechStep.value = d.key_step;
+  }
+  persistMechanism();
+  void runMechanism(true);
+}
+async function analyzeCurrent() {
+  const kp = stage.bakedKeypoints();
+  if (!kp) { mechNote.value = "analyze: no keys on stage to analyze"; return; }
+  try {
+    mechAnalysis.value = await analyzeKeypoints(kp, selected.value?.fps ?? 60, 70);
+    mechNote.value = "analysis updated";
+  } catch (e) {
+    mechNote.value = `analyze: ${e instanceof Error ? e.message : String(e)}`;
+  }
 }
 // Modeler panels fold like widgets and remember it across loads. Defaults are
 // the desk's first impression; a saved id wins, an unknown id keeps its default,
@@ -2151,6 +2234,13 @@ onBeforeUnmount(() => {
                 <option value="9:16">9:16</option>
               </select>
             </label>
+            <label v-if="!is2d" class="muted" title="Generate a powermove from its mechanism source and play it">Powermove
+              <select id="viewer-mechanism" name="viewer-mechanism" aria-label="Powermove mechanism" :value="mechSlug" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="viewerPickMechanism(($event.target as HTMLSelectElement).value)">
+                <option v-for="m in mechanisms" :key="m.slug" :value="m.slug">{{ m.name }}</option>
+                <option v-if="!mechanisms.length" value="windmill">Windmill</option>
+              </select>
+            </label>
+            <span v-if="!is2d && mechNote" class="muted">{{ mechNote }}</span>
           </template>
           <Timeline v-if="shown('timeline.timeline')" :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
@@ -2957,34 +3047,37 @@ onBeforeUnmount(() => {
       </Teleport>
       <Teleport defer :to="colTarget('generator')">
         <details v-if="!is2d" v-show="shown('modeler.generator')" class="block" :class="{ dragging: dragId === 'generator', 'drop-before': overId === 'generator' && !overAfter, 'drop-after': overId === 'generator' && overAfter }" :style="{ order: orderOf('generator') }" @dragover.prevent.stop="onPanelOver('generator', $event)" @drop.prevent.stop="onPanelDrop('generator')" :open="foldOpen('generator')" @toggle="onFold('generator', $event)">
-          <summary draggable="true" @dragstart="onDragStart('generator', $event)" @dragend="onDragEnd">Powermove generator</summary>
-          <div class="muted">Remix a measured 3D revolution into keys on this record: revolutions, tempo, plant side. Then tweak keys by hand and Evaluate. Vision: docs/modeler.md</div>
+          <summary draggable="true" @dragstart="onDragStart('generator', $event)" @dragend="onDragEnd">Powermove mechanism</summary>
+          <div class="muted">Generate a powermove from its mechanism source on this record: revolutions, tempo, plant side. Then tweak keys by hand and Evaluate.</div>
           <div class="filters" style="margin-top:8px">
-            <label class="muted">Source
-              <select id="modeler-gen-source" name="modeler-gen-source" aria-label="Powermove source revolution" :value="genSource" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px;margin-left:6px" @change="genSource = ($event.target as HTMLSelectElement).value">
-                <option value="">Windmill or first 3D move</option>
-                <option v-for="r in referenceOptions" :key="r.id" :value="r.id">{{ r.name || r.id }} · {{ regimes.get(r.id) }}</option>
+            <label class="muted">Mechanism
+              <select id="modeler-gen-source" name="modeler-gen-source" aria-label="Powermove mechanism" :value="mechSlug" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px;margin-left:6px" @change="onMechSlug(($event.target as HTMLSelectElement).value)">
+                <option v-for="m in mechanisms" :key="m.slug" :value="m.slug">{{ m.name }} · {{ m.revolutions }}×{{ m.seconds_per_rev }}s</option>
+                <option v-if="!mechanisms.length" value="windmill">Windmill</option>
               </select>
             </label>
             <label class="muted">Revolutions
-              <input id="modeler-gen-revs" name="modeler-gen-revs" v-model.number="genRevs" type="number" min="1" max="16" step="1" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" />
+              <input id="modeler-gen-revs" name="modeler-gen-revs" v-model.number="mechRevs" type="number" min="1" max="16" step="1" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" @change="scheduleMechanism" />
             </label>
             <label class="muted">Sec / rev
-              <input id="modeler-gen-sec" name="modeler-gen-sec" v-model.number="genSec" type="number" min="0.3" max="5" step="0.01" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" />
+              <input id="modeler-gen-sec" name="modeler-gen-sec" v-model.number="mechSec" type="number" min="0.3" max="5" step="0.01" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" @change="scheduleMechanism" />
             </label>
             <label class="muted">Plant
-              <select id="modeler-gen-plant" name="modeler-gen-plant" aria-label="Powermove plant side" v-model="genPlant" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px;margin-left:6px">
-                <option value="captured">As captured</option>
-                <option value="mirror">Mirror plant</option>
+              <select id="modeler-gen-plant" name="modeler-gen-plant" aria-label="Powermove plant side" :value="mechPlant" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px;margin-left:6px" @change="mechPlant = ($event.target as HTMLSelectElement).value as PlantSide; scheduleMechanism()">
+                <option value="left">Left</option>
+                <option value="right">Right</option>
               </select>
             </label>
             <label class="muted">Key every
-              <input id="modeler-gen-step" name="modeler-gen-step" v-model.number="genStep" type="number" min="1" max="30" step="1" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" />
+              <input id="modeler-gen-step" name="modeler-gen-step" v-model.number="mechStep" type="number" min="1" max="30" step="1" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" @change="scheduleMechanism" />
               frames
             </label>
-            <button class="cmd" @click="generatePowermove">Generate powermove</button>
+            <button class="cmd" @click="runMechanism(false)">Generate</button>
+            <button class="cmd" @click="analyzeCurrent">Analyze</button>
           </div>
-          <div class="muted" style="margin-top:6px">{{ genNote || 'Not generated yet.' }}</div>
+          <div class="muted" style="margin-top:6px">{{ mechNote || 'Not generated yet.' }}</div>
+          <div v-if="mechMetrics" class="muted tabular" style="margin-top:4px">seam {{ mechMetrics.seam_pose_mm }}mm · vel {{ mechMetrics.seam_vel_mm_s }}mm/s · step {{ mechMetrics.joint_step_mm }}mm · bone {{ mechMetrics.bone_dev_mm }}mm · floor {{ mechMetrics.surface_min_mm }}mm</div>
+          <div v-if="mechAnalysis" class="muted" style="margin-top:4px">initiating {{ mechAnalysis.initiating_limbs.join(', ') || '—' }} · offsetting {{ mechAnalysis.offsetting_limbs.join(', ') || '—' }} · Hz peak {{ mechAnalysis.hz_peak_kg_m2_s }} kg·m²/s · ω {{ mechAnalysis.mean_omega_rad_s }} rad/s</div>
         </details>
       </Teleport>
       <Teleport defer :to="colTarget('structure')">
