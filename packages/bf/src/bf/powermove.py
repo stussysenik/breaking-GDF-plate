@@ -55,6 +55,7 @@ class OrbitSpec:
     height_mm: float = 300.0
     height_amp_mm: float = 0.0
     height_phase_deg: float = 0.0
+    height_freq: int = 1
     phase_offset_deg: float = 0.0
     plane_tilt_deg: float = 0.0
 
@@ -101,6 +102,10 @@ class PowermoveMechanism:
     extra_contacts: list[ContactInterval] = field(default_factory=list)
     tags: tuple[str, ...] = ("powermove", "rotation")
     pose_overrides: list[dict[str, Any]] | None = None
+    # Authored one-cycle key poses: `u` in cycle units, then pelvis / tilt /
+    # yaw / roll / limb targets in deck millimetres. When present these replace
+    # the trigonometric sampler; the cycle is repeated for every revolution.
+    key_poses: list[dict[str, Any]] | None = None
 
 
 def _tuple3(v: Any, default: tuple[float, float, float]) -> tuple[float, float, float]:
@@ -128,6 +133,31 @@ def _parse_interval(raw: dict[str, Any]) -> ContactInterval:
         orbit_radius_mm=float(raw.get("orbit_radius_mm", 0.0)),
         orbit_phase_deg=float(raw.get("orbit_phase_deg", 0.0)),
     )
+
+
+def _parse_key_pose(raw: dict[str, Any]) -> dict[str, Any]:
+    """One authored cycle key: `u` in [0, 1) plus pose fields in deck mm."""
+    if "u" not in raw:
+        raise ValueError("key_poses entry missing 'u'")
+    out: dict[str, Any] = {"u": float(raw["u"])}
+    if not (0.0 <= out["u"] < 1.0):
+        raise ValueError(f"key_poses u {out['u']} outside [0, 1)")
+    for field in ("tilt", "yaw", "roll"):
+        if field in raw:
+            out[field] = float(raw[field])
+    if "pelvis" in raw:
+        out["pelvis"] = list(_tuple3(raw["pelvis"], (0.0, 0.0, 0.0)))
+    for limb in LIMB_KEYS:
+        if limb not in raw:
+            continue
+        vals = raw[limb]
+        if not isinstance(vals, (list, tuple)) or len(vals) < 4:
+            raise ValueError(f"key_poses {limb} needs [x, y, z, blend]")
+        x, y, z, blend = (None if v is None else float(v) for v in vals[:4])
+        # null x/y means "under the anchor joint"; z and blend cannot be null
+        # because `_fill_target` resolves only the deck plane.
+        out[limb] = [x, y, 0.0 if z is None else z, 1.0 if blend is None else blend]
+    return out
 
 
 def _parse_limb(raw: dict[str, Any] | None) -> LimbProgram:
@@ -178,6 +208,12 @@ def mechanism_from_dict(data: dict[str, Any]) -> PowermoveMechanism:
     if not isinstance(overrides, list):
         overrides = None
 
+    key_poses = data.get("key_poses")
+    if not isinstance(key_poses, list):
+        key_poses = None
+    else:
+        key_poses = [_parse_key_pose(item) for item in key_poses if isinstance(item, dict)]
+
     return PowermoveMechanism(
         name=name,
         slug=slug,
@@ -198,6 +234,7 @@ def mechanism_from_dict(data: dict[str, Any]) -> PowermoveMechanism:
             height_mm=float(orb_raw.get("height_mm", 300.0)),
             height_amp_mm=float(orb_raw.get("height_amp_mm", 0.0)),
             height_phase_deg=float(orb_raw.get("height_phase_deg", 0.0)),
+            height_freq=max(1, int(orb_raw.get("height_freq", 1))),
             phase_offset_deg=float(orb_raw.get("phase_offset_deg", 0.0)),
             plane_tilt_deg=float(orb_raw.get("plane_tilt_deg", 0.0)),
         ),
@@ -220,6 +257,7 @@ def mechanism_from_dict(data: dict[str, Any]) -> PowermoveMechanism:
         extra_contacts=extra,
         tags=tuple(str(t) for t in (data.get("tags") or ("powermove", "rotation"))),
         pose_overrides=overrides,
+        key_poses=key_poses,
     )
 
 
@@ -230,6 +268,8 @@ def mechanism_to_dict(mech: PowermoveMechanism) -> dict[str, Any]:
     out["pivot"] = list(mech.pivot)
     if out.get("pose_overrides") is None:
         out.pop("pose_overrides", None)
+    if out.get("key_poses") is None:
+        out.pop("key_poses", None)
     return out
 
 
@@ -330,6 +370,12 @@ def _validate_mechanism(mech: PowermoveMechanism) -> dict[str, Any] | None:
                 "reason": f"contact: {iv.joint} invalid load_share {iv.load_share}",
                 "joint": iv.joint,
             }
+    if mech.key_poses:
+        if len(mech.key_poses) < 2:
+            return {"ok": False, "reason": "key_poses: need at least two authored keys"}
+        first = min(float(k["u"]) for k in mech.key_poses)
+        if first > 1e-9:
+            return {"ok": False, "reason": "key_poses: the first key must be u=0"}
     if not all_intervals:
         return {"ok": False, "reason": "contacts: mechanism declares no support intervals"}
     return None
@@ -356,6 +402,33 @@ def _mirror_interval(iv: ContactInterval) -> ContactInterval:
         orbit_radius_mm=iv.orbit_radius_mm,
         orbit_phase_deg=180.0 - iv.orbit_phase_deg,
     )
+
+
+def _mirror_key_pose(raw: dict[str, Any]) -> dict[str, Any]:
+    """Mirror an authored key pose: swap sides, flip x, yaw and roll."""
+    out = dict(raw)
+    if "pelvis" in raw:
+        x, y, z = raw["pelvis"]
+        out["pelvis"] = [-x, y, z]
+    for field in ("yaw", "roll"):
+        if field in raw:
+            out[field] = -raw[field]
+    for src, dst in (("hand_l", "hand_r"), ("foot_l", "foot_r")):
+        a, b = raw.get(src), raw.get(dst)
+
+        def flip(v):
+            x, y, z, blend = v
+            return [x if x is None else -x, y, z, blend]
+
+        if a is None:
+            out.pop(dst, None)
+        else:
+            out[dst] = flip(a)
+        if b is None:
+            out.pop(src, None)
+        else:
+            out[src] = flip(b)
+    return out
 
 
 def _oriented_mechanism(mech: PowermoveMechanism) -> PowermoveMechanism:
@@ -394,6 +467,7 @@ def _oriented_mechanism(mech: PowermoveMechanism) -> PowermoveMechanism:
             height_mm=mech.orbit.height_mm,
             height_amp_mm=mech.orbit.height_amp_mm,
             height_phase_deg=mech.orbit.height_phase_deg,
+            height_freq=mech.orbit.height_freq,
             phase_offset_deg=180.0 - mech.orbit.phase_offset_deg,
             plane_tilt_deg=-mech.orbit.plane_tilt_deg,
         ),
@@ -416,6 +490,7 @@ def _oriented_mechanism(mech: PowermoveMechanism) -> PowermoveMechanism:
         extra_contacts=[_mirror_interval(iv) for iv in mech.extra_contacts],
         tags=mech.tags,
         pose_overrides=mech.pose_overrides,
+        key_poses=[_mirror_key_pose(k) for k in mech.key_poses] if mech.key_poses else None,
     )
 
 
@@ -543,7 +618,11 @@ def _pose_for_u(mech: PowermoveMechanism, u_global: float) -> rig.Pose:
     oy = mech.orbit.radius_mm * np.sin(ang_orb)
     hz = (
         mech.orbit.height_mm
-        + mech.orbit.height_amp_mm * np.cos(2.0 * np.pi * u_cyc + np.deg2rad(mech.orbit.height_phase_deg))
+        + mech.orbit.height_amp_mm
+        * np.cos(
+            mech.orbit.height_freq * 2.0 * np.pi * u_cyc
+            + np.deg2rad(mech.orbit.height_phase_deg)
+        )
         + mech.orbit.radius_mm * np.sin(np.deg2rad(mech.orbit.plane_tilt_deg)) * np.sin(ang_orb)
     )
     pelvis = np.array(
@@ -609,15 +688,77 @@ def _apply_override(pose: rig.Pose, ov: dict[str, Any]) -> rig.Pose:
     )
 
 
+def _key_pose(
+    mech: PowermoveMechanism,
+    raw: dict[str, Any],
+    rev: int,
+    revs: int,
+    winds: dict[str, int] | None = None,
+) -> rig.Pose:
+    """Materialize one authored key at revolution `rev` (0-based)."""
+    nan = float("nan")
+    winds = winds or {}
+    base = _pose_for_u(mech, (rev + float(raw["u"])) / revs)
+
+    def targ(name: str):
+        if name not in raw:
+            return getattr(base, name)
+        x, y, z, blend = raw[name]
+        return (
+            nan if x is None else x,
+            nan if y is None else y,
+            z,
+            blend,
+        )
+
+    return rig.Pose(
+        pelvis=tuple(raw.get("pelvis", base.pelvis)),
+        tilt=float(raw.get("tilt", base.tilt)),
+        # Authored angles are one-cycle absolutes; every revolution adds a
+        # turn so a multi-rev clip keeps winding instead of replaying the
+        # same pose. Only a channel that actually winds over the cycle gets
+        # the turn: adding it to a constant channel piles 360 degrees into
+        # the last key interval and spins the trunk in a few frames.
+        yaw=float(raw["yaw"]) + 360.0 * winds.get("yaw", 0) * rev if "yaw" in raw else base.yaw,
+        roll=float(raw["roll"]) + 360.0 * winds.get("roll", 0) * rev if "roll" in raw else base.roll,
+        hand_l=targ("hand_l"),
+        hand_r=targ("hand_r"),
+        foot_l=targ("foot_l"),
+        foot_r=targ("foot_r"),
+    )
+
+
 def mechanism_to_move(mech: PowermoveMechanism) -> moves.Move:
     """Compile a mechanism into a `bf.moves.Move`."""
     oriented = _oriented_mechanism(mech)
     revs = max(1, oriented.revolutions)
-    total_samples = max(4, revs * max(4, oriented.samples_per_rev))
-    keys: list[tuple[float, rig.Pose]] = []
-    for i in range(total_samples + 1):
-        u = i / total_samples
-        keys.append((u, _pose_for_u(oriented, u)))
+    if oriented.key_poses:
+        base = sorted(oriented.key_poses, key=lambda k: float(k["u"]))
+
+        def winding(channel: str) -> int:
+            vals = [float(k[channel]) for k in base if channel in k]
+            if len(vals) < 2:
+                return 0
+            return int(round((vals[-1] - vals[0]) / 360.0))
+
+        winds = {channel: winding(channel) for channel in ("yaw", "roll")}
+        keys = [
+            (
+                (rev + float(raw["u"])) / revs,
+                _key_pose(oriented, raw, rev, revs, winds),
+            )
+            for rev in range(revs)
+            for raw in base
+        ]
+        # Close the loop exactly: the last key is the first pose one full set
+        # of turns later, so position repeats and only the winding advances.
+        keys.append((1.0, _key_pose(oriented, base[0], revs, revs, winds)))
+    else:
+        total_samples = max(4, revs * max(4, oriented.samples_per_rev))
+        keys = []
+        for i in range(total_samples + 1):
+            u = i / total_samples
+            keys.append((u, _pose_for_u(oriented, u)))
     if oriented.pose_overrides:
         for ov in oriented.pose_overrides:
             if not isinstance(ov, dict) or "u" not in ov:
