@@ -163,3 +163,53 @@ python3 /tmp/rf/sync7.py
 # self-calibration feasibility
 python3 /tmp/rf/selfcal2.py "TAKE 2/TAKE-2-B.mov" 20 60
 ```
+
+## 8. The entire process, retraceable (2026-12-18)
+
+Every step from the raw footage to a `bf vision` record, in execution order. Each step names the
+tool, the command where one exists, and the gate that must pass before the next step starts.
+Sections 1-7 hold the concepts; this section is the runbook. Steps marked **built** exist in the
+repo today, **next** are the remaining ones in `packages/bf/src/bf/multiview/`.
+
+**Step 0 - the FPCV corpus (knowledge, not code).**
+```bash
+mkdir -p /tmp/rf/fpcv && cd /tmp/rf/fpcv
+curl -s https://fpcv.cs.columbia.edu/Monographs | grep -oE 'href="[^"]+\.pdf"' | sed 's/href="//;s/"//' | sort -u
+# download each; then: pdftotext -layout <name>.pdf <name>.txt
+```
+Gate: 24 monographs as text; consult narrowly with grep, never load the corpus wholesale.
+
+**Step 1 - footage audit.** `ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames,duration -of compact "<clip>"` and `exiftool "<clip>"`.
+Baselines: the table in §2. T1A is 240 fps slow motion; its frame time is 1/240 s while its audio is real time.
+Gate: frame counts match durations; the 240 fps clip is retimed before it is paired.
+
+**Step 2 - audio extraction.** `ffmpeg -i "<clip>" -vn -ac 1 -ar 16000 /tmp/rf/audio/<tag>.wav`.
+Gate: sample rate 16 kHz, duration matches the video.
+
+**Step 3 - sync (built).** `packages/bf/src/bf/multiview/sync.py`: `load_wav` -> `logmel` (40 bands, 100-6000 Hz, 100 fps) -> `lag_scan` (`windowed_ncc` behind the >= 60 s overlap gate, 5 s peak suppression) -> `profile` per candidate -> `write_mix` for the owner's ear.
+Convention: `d = tB0 - tA0`, pairing `A[t] <-> B[t-d]`, `d > 0` means B started later (pinned by `packages/bf/tests/test_multiview_sync.py`).
+Baselines: T2 `d = -5.0 s` (median 0.693, p10 0.512, min -0.261); T1 unresolved (best 0.123).
+Gate: one lag whose windows hold (high p10, no negative tail) AND the owner's ear on the stereo mix. While ambiguous: no 3D output.
+
+**Step 4 - room reconstruction per camera (next).**
+`packages/bf/src/bf/multiview/room.py`: SIFT tracks on the static room with the dancer masked (`ultralytics` person masks), `cv2.solvePnPRansac`, then `scipy.optimize.least_squares` bundle adjustment over points and per-frame poses with `K` shared per camera and initialized from the EXIF prior (27 mm-eq ~ 1440 px at 1920 wide). Manhattan vanishing points constrain the room directions.
+Gate: >= 200 points, tracks >= 20 frames, median reprojection < 2 px. Never gate on the essential-gap minimum (§4).
+
+**Step 5 - cross-camera registration (next).** Umeyama + RANSAC on the room points both cameras see; compose `T_AB(t) = T_B(t-d)^-1 T_A(t)` at paired instants.
+Gate: inlier ratio >= 0.8, median epipolar residual < 2 px.
+
+**Step 6 - dancers: detect, track, associate (next).** `ultralytics` person boxes+masks per view per frame; track per view; 2D joints (MediaPipe baseline, RTMPose/Sapiens as upgrades); associate the same dancer across views at the paired instant (position + appearance). Multi-dancer room: association is many-to-many, never assumed one.
+Gate: >= 1 dancer identified in both views; every other joint is flagged, never invented.
+
+**Step 7 - triangulation (next).** `cv2.triangulatePoints` per joint from the two camera matrices, midpoint of the two rays, per-joint covariance `sigma_z ~ z^2 sigma_d / (f b)`.
+Gate: epipolar < 5 px, triangulation angle > 2 deg, both depths > 0, reprojection < 5 px.
+
+**Step 8 - rig transfer (next).** `packages/bf/src/bf/multiview/retarget.py` maps the 3D joints onto `packages/bf/src/bf/rig.py`'s `JOINTS`, fits `two_bone_ik`/`floor_bounded_ik`, fills occlusions with IK and flags each fill.
+Gate: bone-length CV < 5 %, no unflagged fill, per-frame joint step within `bf.gates.joint_step_limit`.
+
+**Step 9 - export and `bf vision` (next).** `motion.write` (to add; `motion.py` reads and validates only) emits motion-1 JSON (`fps`, `subject_height_mm`, `frames` of 25 joints, `floor_points`, `camera`), then `bf vision <file>.json` retargets and solves, `bf validate` checks the record.
+Gate: `bf validate` accepts; the meta names capture stature, floor tilt, residual and contact count.
+
+**Step 10 - the autoresearch loop (last, not now).** Only after Step 7's numbers exist: one scalar per stage (`sync median/p10`, `reprojection RMS`, `epipolar residual`, `cheirality %`, `bone-length CV`, `triangulated %`), one mutable surface per loop, keep/discard against the best score, and the owner gate on anything irreversible. The loop optimizes a stage; it never decides the sync by itself.
+
+**Retrace protocol.** Every experiment appends to `JOURNAL.md` (decisions, dated) and keeps its script; a script is promoted into `packages/bf/src/bf/multiview/` only once its convention is pinned by a test in `packages/bf/tests/`. A measurement is retraced by re-running its command, never by re-deriving it from memory.

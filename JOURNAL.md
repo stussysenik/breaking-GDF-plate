@@ -3290,3 +3290,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - A lag with only 4.1 s of overlap scored 0.76: boundary peaks are artifacts, so every lag scan is now gated on >= 60 s overlap.
 - Self-calibration on the room: `F` is well supported (157-499 inliers per pair) but `f` is not identifiable from it (essential-gap minimum at the search boundary; recoverPose cheirality 13-63 %). `K` stays at the EXIF prior, refined in bundle adjustment, validated on reprojection RMS only.
 - Next: owner ear on the mixes, then room SfM with the dancer masked on take 2.
+
+## 2026-12-18 - Sync gate built, whole process written down
+
+- `packages/bf/src/bf/multiview/sync.py` ports the lag scan: log-mel NCC, >= 60 s overlap gate, per-window profile, owner-ear stereo mix; the pairing convention `A[t] <-> B[t-d]` is pinned by `packages/bf/tests/test_multiview_sync.py` (4 tests, written red first, then green).
+- A looping track scores 1.0 at every +/- multiple of its period, so the test encodes the honest fact: sync is a gate, never a single winning number.
+- Full suite: 186 passed, 1 failed - `packages/bf/tests/test_bf.py::test_the_floor_decides_the_verdict_not_the_forces` fails identically on a HEAD-faithful copy (`/tmp/bf-ctl`, other agents' WIP reverted), so it is pre-existing and unrelated.
+- `z-docs/RESEARCH-MULTIVIEW.md` gains section 8: the entire footage -> bf vision process with commands, gates and baselines, plus the retrace protocol (promote a script only once a test pins its convention).
