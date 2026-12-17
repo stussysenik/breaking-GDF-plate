@@ -17,3 +17,34 @@ Status: open - the owner decides the new expected geometry before the pins move.
 
 ### Foundations reference
 - A failing pre-existing test is a spec for the branch, not an obstacle to delete.
+- [explained] 2026-12-17 — `test_windmill_spin_matches_the_measured_orbit` no longer imports `_WINDMILL_SPIN`: it zeroes the mechanism orbit from `data/mechanisms/windmill.json` and compares the built pelvis path with `-0.5 * COM(t)` (22 mm circular-approximation bound); passes.
+- [explained] 2026-12-17 — `test_the_powermoves_spread_a_hip_past_its_stop` re-derived to measured body-frame geometry: Windmill 154.5, Flare 162.4, Airflare 164.0 deg (±2.0, hinge stop 120); 164.0 is the honest number, not a stale pin.
+
+## 2026-12-17 - Powermove self-consistency benchmark - measured
+
+Status: settled baseline for the autoresearch loop (geometric metrics only; Gate 1 still fails).
+
+### Holes in understanding (live)
+- Does the benchmark cover support metrics (`pulled_frames`, `mu_req`) yet? Not in `benchmark-baseline.json` as of the sprint checkpoint; only seam/seam_vel/joint_step/bone/surface/trunk/reach are scored. Gate 1 fails on all 7 mechanisms (CoP error, unsupported frames, hinge ROM; windmill pull+slip; flare/swipe slip).
+
+### Evidence / sources
+- `python3 scripts/benchmark_powermoves.py` exit 0 in 24.3 s, 7 mechanisms (table in JOURNAL 2026-12-17 entry).
+- `solve.solve(..., SolveConfig(cross_check=False))` scan: windmill `pulled 112`, `unsupported 24`, `mu 57.52 @ frame 106`; airflare/halo/headspin/swipe have 37/60/80/52 unsupported frames; flare `mu 1.36`, swipe `mu 1.70` over floor 1.2.
+
+### Foundations reference
+- Seam budgets: default 500, windmill 700, swipe 800 mm/s; joint step <= 120 mm/frame at 1750 mm; bone <= 2 mm; surface >= -5 mm; reach <= 0.5 mm.
+
+## 2026-12-17 - Powermove support dynamics - open
+
+Status: open — `test_the_floor_decides_the_verdict_not_the_forces` is red by design until the motion earns it.
+
+### Holes in understanding (live)
+- Windmill pelvis z is two-lobed per rev (103.5 at u=0/0.5, 597.8 at u=0.25/0.75); `az` swings -23 -> +43 m/s^2 at four handoffs. Frame 134 `fz -943.8 N` is on the rising lobe (u=0.6667); worst friction frame 106 is one shoulder carrying 7.1 N.
+- Fix direction (recorded in `openspec/changes/powermove-support-dynamics/`): repair inside contact windows (ballistic projection at `a_z = -g`), load-weighted friction demand with `load_floor = 1.0 N`, declared `extra_contacts` resolved into the solver, Gate 1 thresholds unchanged.
+
+### Evidence / sources
+- Red test: `packages/bf/tests/test_bf.py:1315` — `'slip' is contained here: needs mu 57.52 at frame 106 > floor 1.20; hinge out of range: r_hip at 156.3 deg on frame 25; r_knee passes 17 mm from the spine on frame 137`.
+- `openspec/changes/powermove-support-dynamics/specs/support-dynamics/spec.md`.
+
+### Foundations reference
+- A pull is the deck needing to pull the body down when `sum(fz) < 0` on a supported frame; never clamp the force to zero, repair the trajectory instead.
