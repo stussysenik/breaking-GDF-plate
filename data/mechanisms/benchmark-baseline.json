@@ -1,93 +1,174 @@
 {
-  "airflare": {
-    "frames": 120,
-    "metrics": {
-      "bone_dev_mm": 0.0,
-      "joint_step_mm": 86.58,
-      "reach_mm": 0.0,
-      "seam_pose_mm": 0.0,
-      "seam_vel_mm_s": 144.78,
-      "surface_min_mm": 0.0,
-      "trunk_min_mm": 17.9
+  "contract": {
+    "budget_s": 180.0,
+    "harness_version": 1,
+    "thresholds": {
+      "bone_dev_mm": {
+        "dir": -1,
+        "max": 2.0
+      },
+      "joint_step_mm": {
+        "dir": -1,
+        "max": 120.0
+      },
+      "mu_req": {
+        "dir": -1,
+        "max": 1.2
+      },
+      "pulled_frames": {
+        "dir": -1,
+        "max": 0.0
+      },
+      "reach_mm": {
+        "dir": -1,
+        "max": 2.0
+      },
+      "seam_pose_mm": {
+        "dir": -1,
+        "max": 1.0
+      },
+      "seam_vel_mm_s": {
+        "by_mechanism": {
+          "swipe": 800.0,
+          "windmill": 700.0
+        },
+        "dir": -1,
+        "max": 500.0
+      },
+      "surface_min_mm": {
+        "dir": 1,
+        "min": -5.0
+      },
+      "trunk_min_mm": {
+        "dir": 1,
+        "min": 0.0
+      },
+      "unsupported_frames": {
+        "dir": -1,
+        "max": 0.0
+      }
     },
-    "ok": true
+    "tolerance": {
+      "abs": 0.5,
+      "rel": 0.01
+    }
   },
-  "backspin": {
-    "frames": 162,
-    "metrics": {
-      "bone_dev_mm": 0.0,
-      "joint_step_mm": 91.13,
-      "reach_mm": 0.0,
-      "seam_pose_mm": 0.0,
-      "seam_vel_mm_s": 84.11,
-      "surface_min_mm": 4.0,
-      "trunk_min_mm": 129.2
+  "ledger_row": 8,
+  "mechanisms": {
+    "airflare": {
+      "frames": 120,
+      "metrics": {
+        "bone_dev_mm": 0.0,
+        "joint_step_mm": 86.58,
+        "mu_req": 1.054,
+        "pulled_frames": 0.0,
+        "reach_mm": 0.0,
+        "seam_pose_mm": 0.0,
+        "seam_vel_mm_s": 144.78,
+        "surface_min_mm": 0.0,
+        "trunk_min_mm": 17.9,
+        "unsupported_frames": 37.0
+      },
+      "ok": true
     },
-    "ok": true
+    "backspin": {
+      "frames": 162,
+      "metrics": {
+        "bone_dev_mm": 0.0,
+        "joint_step_mm": 91.13,
+        "mu_req": 0.95,
+        "pulled_frames": 0.0,
+        "reach_mm": 0.0,
+        "seam_pose_mm": 0.0,
+        "seam_vel_mm_s": 84.11,
+        "surface_min_mm": 4.0,
+        "trunk_min_mm": 129.2,
+        "unsupported_frames": 0.0
+      },
+      "ok": true
+    },
+    "flare": {
+      "frames": 120,
+      "metrics": {
+        "bone_dev_mm": 0.0,
+        "joint_step_mm": 92.86,
+        "mu_req": 1.361,
+        "pulled_frames": 0.0,
+        "reach_mm": 0.0,
+        "seam_pose_mm": 0.0,
+        "seam_vel_mm_s": 193.07,
+        "surface_min_mm": 0.0,
+        "trunk_min_mm": 27.1,
+        "unsupported_frames": 0.0
+      },
+      "ok": true
+    },
+    "halo": {
+      "frames": 166,
+      "metrics": {
+        "bone_dev_mm": 0.0,
+        "joint_step_mm": 105.98,
+        "mu_req": 0.969,
+        "pulled_frames": 0.0,
+        "reach_mm": 0.0,
+        "seam_pose_mm": 0.0,
+        "seam_vel_mm_s": 18.47,
+        "surface_min_mm": 0.0,
+        "trunk_min_mm": 120.4,
+        "unsupported_frames": 60.0
+      },
+      "ok": true
+    },
+    "headspin": {
+      "frames": 216,
+      "metrics": {
+        "bone_dev_mm": 0.0,
+        "joint_step_mm": 89.2,
+        "mu_req": 0.37,
+        "pulled_frames": 0.0,
+        "reach_mm": 0.0,
+        "seam_pose_mm": 0.0,
+        "seam_vel_mm_s": 120.17,
+        "surface_min_mm": 0.0,
+        "trunk_min_mm": 96.8,
+        "unsupported_frames": 80.0
+      },
+      "ok": true
+    },
+    "swipe": {
+      "frames": 173,
+      "metrics": {
+        "bone_dev_mm": 0.0,
+        "joint_step_mm": 118.47,
+        "mu_req": 1.703,
+        "pulled_frames": 0.0,
+        "reach_mm": 0.0,
+        "seam_pose_mm": 0.0,
+        "seam_vel_mm_s": 763.17,
+        "surface_min_mm": 0.0,
+        "trunk_min_mm": 208.5,
+        "unsupported_frames": 52.0
+      },
+      "ok": true
+    },
+    "windmill": {
+      "frames": 202,
+      "metrics": {
+        "bone_dev_mm": 0.0,
+        "joint_step_mm": 97.67,
+        "mu_req": 57.521,
+        "pulled_frames": 112.0,
+        "reach_mm": 0.0,
+        "seam_pose_mm": 0.0,
+        "seam_vel_mm_s": 680.16,
+        "surface_min_mm": -0.0,
+        "trunk_min_mm": 17.4,
+        "unsupported_frames": 24.0
+      },
+      "ok": true
+    }
   },
-  "flare": {
-    "frames": 120,
-    "metrics": {
-      "bone_dev_mm": 0.0,
-      "joint_step_mm": 92.86,
-      "reach_mm": 0.0,
-      "seam_pose_mm": 0.0,
-      "seam_vel_mm_s": 193.07,
-      "surface_min_mm": 0.0,
-      "trunk_min_mm": 27.1
-    },
-    "ok": true
-  },
-  "halo": {
-    "frames": 166,
-    "metrics": {
-      "bone_dev_mm": 0.0,
-      "joint_step_mm": 105.98,
-      "reach_mm": 0.0,
-      "seam_pose_mm": 0.0,
-      "seam_vel_mm_s": 18.47,
-      "surface_min_mm": 0.0,
-      "trunk_min_mm": 120.4
-    },
-    "ok": true
-  },
-  "headspin": {
-    "frames": 216,
-    "metrics": {
-      "bone_dev_mm": 0.0,
-      "joint_step_mm": 89.2,
-      "reach_mm": 0.0,
-      "seam_pose_mm": 0.0,
-      "seam_vel_mm_s": 120.17,
-      "surface_min_mm": 0.0,
-      "trunk_min_mm": 96.8
-    },
-    "ok": true
-  },
-  "swipe": {
-    "frames": 173,
-    "metrics": {
-      "bone_dev_mm": 0.0,
-      "joint_step_mm": 118.47,
-      "reach_mm": 0.0,
-      "seam_pose_mm": 0.0,
-      "seam_vel_mm_s": 763.17,
-      "surface_min_mm": 0.0,
-      "trunk_min_mm": 208.5
-    },
-    "ok": true
-  },
-  "windmill": {
-    "frames": 202,
-    "metrics": {
-      "bone_dev_mm": 0.0,
-      "joint_step_mm": 97.67,
-      "reach_mm": 0.0,
-      "seam_pose_mm": 0.0,
-      "seam_vel_mm_s": 680.16,
-      "surface_min_mm": -0.0,
-      "trunk_min_mm": 17.4
-    },
-    "ok": true
-  }
+  "metrics_digest": "f9569238d238b039",
+  "note": "harness v1: geometric + support metrics; support debt carried from measured baseline",
+  "updated": "2026-12-17"
 }

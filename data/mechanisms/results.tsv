@@ -1,0 +1,8 @@
+date	harness_version	editable_surface	verdict	mechanism	seam_pose_mm	seam_vel_mm_s	joint_step_mm	bone_dev_mm	surface_min_mm	trunk_min_mm	reach_mm	pulled_frames	unsupported_frames	mu_req	failure_signature	metrics_digest
+2026-12-17	1	bootstrap	keep	airflare	0	144.8	86.58	0	0	17.9	0	0	37	1.054		f9569238d238b039
+2026-12-17	1	bootstrap	keep	backspin	0	84.11	91.13	0	4	129.2	0	0	0	0.95		f9569238d238b039
+2026-12-17	1	bootstrap	keep	flare	0	193.1	92.86	0	0	27.1	0	0	0	1.361		f9569238d238b039
+2026-12-17	1	bootstrap	keep	halo	0	18.47	106	0	0	120.4	0	0	60	0.969		f9569238d238b039
+2026-12-17	1	bootstrap	keep	headspin	0	120.2	89.2	0	0	96.8	0	0	80	0.37		f9569238d238b039
+2026-12-17	1	bootstrap	keep	swipe	0	763.2	118.5	0	0	208.5	0	0	52	1.703		f9569238d238b039
+2026-12-17	1	bootstrap	keep	windmill	0	680.2	97.67	0	-0	17.4	0	112	24	57.52		f9569238d238b039
