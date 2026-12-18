@@ -99,6 +99,10 @@ def solve_qpos(
     jacp = np.zeros((3, model.nv))
     rows = 3 * sites
     for t in range(frames):
+        # Warm start from the previous frame's pose: a move is continuous, and
+        # the neutral stand is a poor seed once the body has left it.
+        if t:
+            qpos[t] = qpos[t - 1]
         data.qpos[:] = qpos[t]
         for _ in range(iters):
             mujoco.mj_forward(model, data)
