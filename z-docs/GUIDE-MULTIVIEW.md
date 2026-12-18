@@ -65,7 +65,8 @@ Each step ends with a check. Do not move on while the check is red.
 ## The gate
 
 - Gate: median cross-view joint agreement **< 25 px** on room-verified instants.
-- Never claim 3D above the gate. The widget is allowed to show 2D rays and a labeled FAIL; a
+- Never claim 3D above the gate. The widget may show the triangulated rig as a diagnostic only
+  when it is labeled `above gate - not a measurement` (unit baseline, shape only); an unlabeled
   3D dancer above the gate is a lie even when it looks nice.
 - Report identity flips separately from landmark error. They fail differently and fix differently.
 
@@ -115,6 +116,7 @@ phones farther apart reopens the 3D path without any software change.
 - `scripts/pose_baseline.py` - the shared estimator harness (Sampson px, bootstrap CI, JSON out).
 - `packages/bf/src/bf/multiview/` - bundle format, geometry (epipolar residual, triangulation, Sim(3) fit), sync.
 - `apps/studio/src/engine/multiview.ts` - the widget's loader and stage math (`MV_GATE_PX`).
-- `apps/studio/test/multiview.test.ts` - the pinned widget tests.
+- `apps/studio/src/engine/mvrig.ts` - the rig stage: MediaPipe-33 mapped onto the bf 25-joint rig, two-view triangulation.
+- `apps/studio/test/multiview.test.ts` and `test/mvrig.test.ts` - the pinned widget tests.
 - `data/multiview/` - the Take 2 bundle and the estimator baselines.
 - `openspec/changes/multiview-motion-widget/` and `multiview-pose-upgrade/` - the instrument and the gate.

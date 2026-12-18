@@ -3390,3 +3390,12 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Epipolar scan with the fixed T_AB over every lag: three tied aliases - -132 s (28.7 px median, 45.0 % joints < 25 px), +60 s (29.9, 44.9 %), +258 s (31.3, 43.2 %) - spaced ~195 s = 3 x the ~65 s loop; the provisional -5 s reads 74.0 px (20.7 %) and is the one lag content rejects.
 - Mel NCC re-run with the repo's `windowed_ncc`: flat landscape (top -140 s 0.709, +0 0.707, +258 0.676, +60 0.684) - the earlier +259.7 peak did not survive this normalization, so the music loops too.
 - Conclusion unchanged and now fully evidenced: content sync narrows to aliases but cannot certify; only a capture-side marker (clap) can. Record: z-docs/RESEARCH-MULTIVIEW.md.
+
+## 2026-12-18 - 3D rig stage in the widget (owner-directed, above the gate)
+
+- `apps/studio/src/engine/mvrig.ts`: MediaPipe-33 landmark names, the solver's RIG25 and RIG_BONES mirrored from `packages/bf/src/bf/rig.py`, a weighted-mean mapping (trunk midpoints, clavicle/spine points on those lines, head = ear midpoint, hand = palm centre), and closest-approach two-view triangulation in view A's frame.
+- `apps/studio/test/mvrig.test.ts` (12 tests): the rig tables are parsed from `rig.py` itself and must match exactly; exact projections triangulate back to 1e-9; a point behind a camera or parallel rays refuse; an invisible source removes exactly the rig joints that need it.
+- The first triangulation solve had the second ray parameter negated; the "returns the point" test caught it and the corrected solve is `sB = (b·d − a·e)/denom`.
+- `MultiviewStage.vue` draws the rig for bundle sources when the instant really is MediaPipe-33 (`mpJointNames`, by count or declared names), a `3D rig` toggle, bones as lines, per-joint colour pass/fail against 25 px, and the state card reads `rig · unit baseline · 25/25 joints · worst 44.8 px · above gate - not a measurement` on Take 2 (82.3 px bundle median).
+- Scale honesty: two views fix 3D up to the baseline, so the rig is shape, not size; the label says unit baseline. Verified visually at `#multiview`, screenshots in `apps/studio/.shots/2026-12-18-rig-stage*.png`.
+- `z-docs/GUIDE-MULTIVIEW.md`: the gate rule now permits the labeled rig diagnostic and the file index lists `mvrig.ts`.

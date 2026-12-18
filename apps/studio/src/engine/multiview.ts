@@ -245,3 +245,10 @@ export const clipLine = (l: Vec3, w: number, h: number): [[number, number], [num
 
 // View-A optical frame -> Studio world: z-up, millimetres, the rig's units.
 export const cvToStudio = (p: Vec3): [number, number, number] => [p[0] * 1000, p[2] * 1000, -p[1] * 1000];
+
+// A joint counts when both coordinates are real and the view was confident;
+// 0.5 is the bundle's own visibility floor (bf.multiview.bundle).
+export const jointVisible = (
+  j: { xy: [number, number]; visibility?: number } | undefined,
+): j is { xy: [number, number]; visibility?: number } =>
+  !!j && Number.isFinite(j.xy[0]) && Number.isFinite(j.xy[1]) && (j.visibility ?? 1) > 0.5;

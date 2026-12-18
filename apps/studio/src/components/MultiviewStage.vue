@@ -28,6 +28,7 @@ import {
   type Vec3,
 } from "../engine/multiview";
 import { accelAt, checkMotion1, speedAt, traceAt, type Motion1 } from "../engine/motion1";
+import { mpJointNames, rigFromInstant, type RigInstant, type RigPoint } from "../engine/mvrig";
 import todayUrl from "../../../../data/multiview/t2-1fps.json?url";
 
 type Source =
@@ -75,6 +76,26 @@ const overallMedian = computed(() => {
 const gateState = computed(() => {
   const m = overallMedian.value;
   return m === null ? "none" : m <= MV_GATE_PX ? "pass" : "fail";
+});
+// The 3D rig only exists when the instant's joints really are MediaPipe-33;
+// the same pure check names the mapping, so the stage never guesses.
+const rigAvailable = computed(() => {
+  const s = source.value;
+  const i = instant.value;
+  return !!s && s.kind === "bundle" && !!i && mpJointNames(i, s.bundle.joint_names) !== null;
+});
+const showRig = ref(true);
+const rig = computed<RigInstant | null>(() => {
+  const i = instant.value;
+  if (!i || !showRig.value || !rigAvailable.value) return null;
+  return rigFromInstant(i);
+});
+const rigSummary = computed(() => {
+  const r = rig.value;
+  if (!r) return null;
+  const placed = r.points.filter((p): p is RigPoint => p !== null);
+  const worst = placed.reduce((m, p) => Math.max(m, p.residual_px ?? 0), 0);
+  return { placed: placed.length, total: r.points.length, worst };
 });
 const timeLabel = computed(() => {
   const i = instant.value;
@@ -333,6 +354,18 @@ const drawBundle = (bundle: MvBundle, i: number) => {
   });
 };
 
+const drawRig = (r: RigInstant) => {
+  r.bones.forEach(([a, b]) => {
+    const pa = r.points[a];
+    const pb = r.points[b];
+    if (pa && pb) addLine([cvToStudio(pa.point), cvToStudio(pb.point)], INK, 0.85);
+  });
+  r.points.forEach((p) => {
+    if (!p) return;
+    addPoints([cvToStudio(p.point)], p.residual_px !== null && p.residual_px > MV_GATE_PX ? FAIL : PASS, 7);
+  });
+};
+
 const drawMotion = (m: Motion1, f: number) => {
   const pts = m.keypoints[f];
   if (!pts) return;
@@ -357,8 +390,10 @@ const rebuild = () => {
   clear();
   const s = source.value;
   if (!s) return;
-  if (s.kind === "bundle") drawBundle(s.bundle, index.value);
-  else drawMotion(s.motion, index.value);
+  if (s.kind === "bundle") {
+    drawBundle(s.bundle, index.value);
+    if (rig.value) drawRig(rig.value);
+  } else drawMotion(s.motion, index.value);
 };
 
 const fitContent = () => {
@@ -375,11 +410,17 @@ const fitContent = () => {
     const KB = asMat3(inst.K_B);
     const near = (K: Mat3, xy: [number, number]): Vec3 => planePoint(K, xy) ?? [0, 0, 1];
     pts = [cvToStudio([0, 0, 0]), cvToStudio(cameraCentre(T))];
-    inst.joints_A.forEach((j, k) => {
-      if (visible(j)) pts.push(cvToStudio(near(KA, j.xy)));
-      const jb = inst.joints_B[k];
-      if (visible(jb)) pts.push(cvToStudio(bToA(T, near(KB, jb.xy))));
-    });
+    const rigPts = (rig.value?.points ?? []).flatMap((p) => (p ? [cvToStudio(p.point)] : []));
+    if (rigPts.length) {
+      // The rig is the subject of this stage; rays and room are context.
+      pts.push(...rigPts);
+    } else {
+      inst.joints_A.forEach((j, k) => {
+        if (visible(j)) pts.push(cvToStudio(near(KA, j.xy)));
+        const jb = inst.joints_B[k];
+        if (visible(jb)) pts.push(cvToStudio(bToA(T, near(KB, jb.xy))));
+      });
+    }
     if (pts.length <= 2) pts.push(...inst.room.map((p) => cvToStudio(p as Vec3)));
   } else {
     pts = s.motion.keypoints[index.value] as [number, number, number][];
@@ -475,7 +516,7 @@ onBeforeUnmount(() => {
   group = null;
 });
 
-watch([source, index, showA, showB, tracesOn, joint], rebuild);
+watch([source, index, showA, showB, showRig, tracesOn, joint], rebuild);
 watch(count, (c) => {
   if (index.value >= c) index.value = Math.max(0, c - 1);
 });
@@ -528,7 +569,12 @@ const onWheel = (e: WheelEvent) => {
             bundle median · {{ gateState === "pass" ? "within" : "above" }} the {{ MV_GATE_PX }} px gate
             · instant {{ instantMedian === null ? "no pairs" : `${instantMedian.toFixed(1)} px` }}
           </div>
-          <div class="muted">2D joints, rays and epipolar lines only · no 3D dancer joints from a bundle</div>
+          <div v-if="rigSummary" class="muted rig-line" :class="{ fail: gateState === 'fail' }">
+            rig · unit baseline · {{ rigSummary.placed }}/{{ rigSummary.total }} joints · worst {{ rigSummary.worst.toFixed(1) }} px
+            <template v-if="gateState === 'fail'"> · above gate - not a measurement</template>
+          </div>
+          <div v-else-if="rigAvailable" class="muted">3D rig hidden</div>
+          <div v-else class="muted">2D joints, rays and epipolar lines only · no 3D dancer joints from a bundle</div>
         </div>
         <div v-if="source?.kind === 'motion'" class="mv-state pass">
           <div class="mv-big tabular">{{ speedAt(source.motion, joint, index).toFixed(0) }} mm/s</div>
@@ -588,6 +634,7 @@ const onWheel = (e: WheelEvent) => {
       <span class="tabular">{{ timeLabel }} · {{ index + 1 }}/{{ count || 0 }}</span>
       <label class="muted" v-if="source?.kind === 'bundle'"><input v-model="showA" type="checkbox" /> view A</label>
       <label class="muted" v-if="source?.kind === 'bundle'"><input v-model="showB" type="checkbox" /> view B</label>
+      <label class="muted" v-if="rigAvailable"><input v-model="showRig" type="checkbox" /> 3D rig</label>
       <span class="muted">drag orbits · shift-drag pans · wheel zooms</span>
     </footer>
   </section>
@@ -619,6 +666,7 @@ const onWheel = (e: WheelEvent) => {
 .mv-table td.pass { color: var(--run); }
 .mv-table td.fail { color: var(--danger); }
 .mv-table td.none { color: var(--muted); }
+.rig-line.fail { color: var(--danger); }
 .mv-transport { display: flex; gap: var(--s3); align-items: center; flex-wrap: wrap; }
 .mv-transport input[type="range"] { flex: 1 1 240px; }
 </style>
