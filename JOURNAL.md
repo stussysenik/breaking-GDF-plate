@@ -3297,3 +3297,8 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - A looping track scores 1.0 at every +/- multiple of its period, so the test encodes the honest fact: sync is a gate, never a single winning number.
 - Full suite: 186 passed, 1 failed - `packages/bf/tests/test_bf.py::test_the_floor_decides_the_verdict_not_the_forces` fails identically on a HEAD-faithful copy (`/tmp/bf-ctl`, other agents' WIP reverted), so it is pre-existing and unrelated.
 - `z-docs/RESEARCH-MULTIVIEW.md` gains section 8: the entire footage -> bf vision process with commands, gates and baselines, plus the retrace protocol (promote a script only once a test pins its convention).
+
+## 2026-12-18 - Geometry numerics pinned
+
+- `packages/bf/src/bf/multiview/geometry.py`: midpoint triangulation that refuses points behind either camera and reports parallax, `depth_sigma(z) ~ z^2 sigma / (f b)`, pixel Sampson epipolar residual, Umeyama `align_sim3d` with optional RANSAC - six tests in `packages/bf/tests/test_multiview_geometry.py`, red first.
+- Joint room SfM (both clips, one GLOMAP run, cross pairs at the paired instants): 791/797 images in one model, 0.99 px rms; the derived camera-to-camera rotation is 52.8 deg (p10-p90 52.3-53.6) and separation 8.56 units (p10-p90 8.37-8.75) over 264 paired instants - near-constant, so the two holders are mostly stationary and the relative pose is well determined. Focal drifted 720 -> 927 px in BA; the dancer epipolar residual is the arbiter before this is trusted.
