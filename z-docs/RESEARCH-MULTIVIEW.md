@@ -395,6 +395,14 @@ Take 1, 1 fps frames (86 A / 248 B), same method as Take 2's `T_AB(t)`. Scripts 
   1.70 px (p90 5.38). The wall geometry needs no time sync - walls do not move.
 - **Dancer pairing: no credible lag.** 1 fps scan over s in [-80, 240]: best 25.2 px at the
   boundary s = +230 (190 joints), 26.5 px at s = -80 (33 joints); the interior is 100+ px.
+- **Full rate, retimed, does not change that.** T1A is ~240 fps, so A was resampled to 30 fps real
+  time (every 8th frame; 2590 frames vs B's 7451) before the same two-score scan
+  (`/tmp/rf/t1_lag_full.py`). The gate bottoms at 24.0 px at s = 6894 (d = -229.8 s) - but that
+  lag has only 557 overlapping frames, and a constant-overlap control (500 frames per lag,
+  `/tmp/rf/t1_boundary_check.py`) erases the dip: a monotone 46 -> 27 px slope, best 27.4 px, no
+  minimum. The 1 fps boundary best (d = -230 s) and the 30 fps best agree only because both sit
+  in the shrinking-overlap region. Motion-speed correlation peaks at s = 7293 (d = -243.1 s,
+  0.628) on a 5.3 s window and disagrees by ~13 s. Same honest negative as Take 2.
 - **Shipped as the honest view:** `data/multiview/t1-1fps.json` - see JOURNAL 2026-12-18 "Take 1
   reaches the widget" - with `d = -0.89 s` labelled PROVISIONAL (audio NCC 0.123; +2.64 s audio
   and ~+3 s EXIF disagree).

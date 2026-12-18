@@ -3435,3 +3435,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Motion-speed correlation peaks at s = -7898 (0.534) with a beat-period comb (0.36-0.46 within +/-30 frames) and disagrees with the gate curve: 30 fps did not make the lag identifiable.
 - Convention control: at 1 fps the known s = 5 pairing reads 114.0 px (neighbours 115.4 / 113.2) - inside the recorded estimator band, so the flatness is the data's, not a sign error's.
 - Both findings now live in `z-docs/RESEARCH-MULTIVIEW.md` §9 (full-rate subsection + Take 1 subsection) so the next session re-reads instead of re-deriving.
+
+## 2026-12-18 - Take 1 full rate, still no lag
+
+- Take 1 full-rate poses: t1a 20715 frames, t1b 7451 (`/tmp/rf/pose_full_t1a.npz`, `pose_full_t1b.npz`). T1A is ~240 fps, so the scan resamples A to 30 fps real time (every 8th frame, 2590 frames) before pairing - `s` in 30 fps units, `d = -s/30`.
+- Gate scan (`/tmp/rf/t1_lag_full.py`): minimum 24.0 px at s=6894 (d=-229.8 s) with only 557 overlapping frames. Constant-overlap control at 500 frames (`/tmp/rf/t1_boundary_check.py`) erases the dip: monotone 46 -> 27 px, best 27.4 px - the boundary minimum is an overlap-shrink artifact, and nothing clears the 25 px gate at fixed overlap.
+- The 1 fps boundary best (d=-230 s) and the full-rate best agree only because both land where overlap shrinks. Motion correlation peaks at s=7293 (d=-243.1 s, 0.628) on a 5.3 s window and disagrees by ~13 s - same honest-negative shape as Take 2.
+- Written into `z-docs/RESEARCH-MULTIVIEW.md` §9 under the Take 1 subsection, so the next session re-reads instead of re-deriving.
