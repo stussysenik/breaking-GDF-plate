@@ -464,6 +464,18 @@ def cmd_powermove(args) -> int:
     return 2
 
 
+def cmd_multiview(args) -> int:
+    if args.mv_cmd == "bundle":
+        from .multiview.bundle import build_bundle, read_take, write_bundle
+
+        bundle = build_bundle(read_take(args.take))
+        write_bundle(bundle, args.out)
+        paired = sum(r is not None for inst in bundle["instants"] for r in inst["residuals_px"])
+        print(f"{args.out}: {len(bundle['instants'])} instants, {paired} paired joints")
+        return 0
+    return 2
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="bf", description="Breaking workbench")
     p.add_argument("--version", action="version", version=f"bf {__version__}")
@@ -643,6 +655,13 @@ def build_parser() -> argparse.ArgumentParser:
     pma.add_argument("--mass", type=float, default=70.0)
     pma.add_argument("--height", type=float, default=1750.0)
     pma.set_defaults(func=cmd_powermove)
+
+    mv = sub.add_parser("multiview", help="write an mv-bundle-1 from paired views")
+    mvsub = mv.add_subparsers(dest="mv_cmd", required=True)
+    mvb = mvsub.add_parser("bundle", help="take npz -> mv-bundle-1 JSON with recomputed residuals")
+    mvb.add_argument("take", help="take npz: paired joints, K per view, T_AB per instant")
+    mvb.add_argument("--out", required=True, help="output bundle JSON")
+    mvb.set_defaults(func=cmd_multiview)
     return p
 
 

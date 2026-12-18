@@ -1,15 +1,17 @@
 ## 1. Contract
 
-- [ ] 1.1 Add `MvBundle` to `packages/contracts/src/index.ts`: format `mv-bundle-1`, units, take ids, fps, instants with t/d/T_AB/K/room/joints/residuals
-- [ ] 1.2 Studio loader `apps/studio/src/engine/multiview.ts` refuses a missing format, units or joint-count mismatch and names the field
-- [ ] 1.3 Headless `scripts/multiview.check.ts`: valid fixture loads, malformed fixture refused, joints above 25 px flagged
+- [x] 1.1 Add `MvBundle` to `packages/contracts/src/index.ts`: format `mv-bundle-1`, units, take ids, fps, instants with t/d/T_AB/K/room/joints/residuals
+- [x] 1.2 Studio loader `apps/studio/src/engine/multiview.ts` refuses a missing format, units or joint-count mismatch and names the field
+- [x] 1.3 Headless `scripts/multiview.check.ts`: valid fixture loads, malformed fixture refused, joints above 25 px flagged
 
 ## 2. Produce today's bundle
 
-- [ ] 2.1 `packages/bf/src/bf/multiview/bundle.py` writes `mv-bundle-1` from paired frames + refined T_AB + 2D joints
-- [ ] 2.2 CLI `bf multiview bundle <take> --out <path>` wired through `cli.py`
-- [ ] 2.3 Test: bundle round-trips; every stored residual recomputes from the stored pose within 1e-9
-- [ ] 2.4 Generate the Take 2 bundle from the real refined poses; commit it only if small, else document the command
+- [x] 2.1 `packages/bf/src/bf/multiview/bundle.py` writes `mv-bundle-1` from paired frames + refined T_AB + 2D joints
+- [x] 2.2 CLI `bf multiview bundle <take> --out <path>` wired through `cli.py`
+- [x] 2.3 Test: bundle round-trips; every stored residual recomputes from the stored pose within 1e-9
+- [x] 2.4 Generate the Take 2 bundle from the real refined poses; commit it only if small, else document the command
+  - `data/multiview/t2-1fps.take.npz` (302K) + `data/multiview/t2-1fps.json` (836K): 134 instants, 2441 paired joints, median 82.3 px
+  - regenerate: `bf multiview bundle data/multiview/t2-1fps.take.npz --out data/multiview/t2-1fps.json` (byte-identical, `cmp` verified)
 
 ## 3. The widget
 
