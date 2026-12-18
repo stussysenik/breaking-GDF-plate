@@ -258,3 +258,53 @@ Scripts in `/tmp/rf/`: `room_sfm.py`, `focal_sweep.py`, `lowtri.py`, `joint_sfm.
 - **Assignment machinery works** (`assign.py`: per-person pose in each view, cost = median epipolar
   residual, Hungarian + margin): one person per view at 90 paired instants, cost median 100 px,
   10 under 25 px, neighbouring-instant cost correlation 0.63.
+
+## 10. Capture standards (2026-12-18)
+
+One rule governs every spec below: depth error per joint is `~ z^2 * sigma_px / (f * b)` - distance
+squared times pixel disagreement, divided by focal length and baseline. Every standard serves one
+of those four factors.
+
+| Setup | Expected per-joint error at 5 m |
+|---|---|
+| 0.5 m baseline, 82 px (today) | ~3 m - only "roughly where is the body" |
+| 0.5 m baseline, 25 px | ~87 cm raw; ~15-30 cm after rig fit + smoothing |
+| 2 m baseline, 25 px | ~22 cm raw |
+| 2 m baseline, 5 px | ~4 cm raw - powermove territory |
+
+**For future shoots**
+
+- Cameras on opposite sides: baseline >= 2 m. The single biggest lever - error shrinks in exact
+  proportion to baseline.
+- Keep the dancer within ~5 m of at least two cameras - distance costs quadratically (10 m is 4x
+  worse than 5 m).
+- Same frame rate on every camera: 60 fps minimum, 120+ when powermoves are the target; one lone
+  high-fps camera helps only itself.
+- Sync every take with a clap or flash, and record audio on every camera - audio is the sync truth
+  (§3).
+- Bright light, fast shutter, locked focus/exposure/white balance - blur is lost pixels, and B's
+  blur cost us today.
+- At least 3 cameras so every joint is seen by two views even when one is blocked.
+- One known-size reference in frame (tape on the floor, calibration board) and empty-room shots
+  before and after, for scale and calibration.
+
+**Event mode - Red Bull BC One or any cypher**
+
+The cypher cannot be controlled, so only the rig is: placement, sync, settings, calibration.
+
+- Cameras high in the stands at opposite corners of the stage, zoomed to the circle - you never
+  move the dancer, you just cover the whole stage with overlapping views and wide baseline.
+- 4-6 cameras instead of 3: the crowd is the occlusion source, and redundant views are the answer.
+- Lock manual exposure early; event lighting is bright but changes between rounds.
+- Record a calibration pass on the stage floor (grid or known stage dimensions) before and after,
+  and keep the floor-plane outline - the stage is flat and its size is known.
+- Powermove rounds want 120 fps on all cameras; standard rounds survive 60.
+- Everything else - who dances where, when, in what light - is the environment's job, and the
+  pipeline treats the dancer's position per frame, so a moving dancer in a fixed rig is fine.
+
+**Vs BRACE-style motion**
+
+BRACE-style 3D is a single camera and a model guessing depth, so it inherits monocular ambiguity.
+Two views 2 m apart at 120 fps measure depth directly; with the specs above the plan is to beat it.
+Today's footage does not - 0.5 m baseline, 30 fps paired, blur on B - which is exactly what §9's
+82 px records.

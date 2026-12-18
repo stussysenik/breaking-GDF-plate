@@ -3315,3 +3315,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Room SfM (per-camera and joint) is not cross-camera-consistent: the joint GLOMAP model explains its own rms (0.99 px) but leaves 419-6881 px residuals on SIFT matches between paired frames. Direct per-instant E on the same matches is sub-pixel on inliers, so `T_AB(t)` now comes from static-feature matches directly (`/tmp/rf/pooled_pose.py`, `refine_T.py`): pooled R = 31.5 deg, t = [0.994, 0.016, -0.109], 92-95/134 instants kept at 2.75 px median.
 - Dancer joint correspondence is the open gate: 82 px median under refined T_AB, unchanged by sharpest-frame selection (97.4 -> 93.6 px), no consistent pose-shape offset over d - identity/landmark quality, the Sapiens upgrade path. No 3D dancer claim until it closes.
 - z-docs/RESEARCH-MULTIVIEW.md §5/§8 updated in place, §9 added with every number and script path.
+
+## 2026-12-18 - Capture standards recorded
+
+- `z-docs/RESEARCH-MULTIVIEW.md` §10: one rule (`z^2 * sigma_px / (f * b)`) plus the measured error table - 82 px today is ~3 m at 5 m, 25 px is ~87 cm raw, 2 m baseline at 5 px is ~4 cm.
+- Shoot specs: >= 2 m baseline, dancer within ~5 m of two cameras, one frame rate everywhere (60+ / 120+ for powermoves), clap sync with audio on every camera, locked exposure, 3+ cameras, known-size reference.
+- Event mode (cypher, e.g. Red Bull BC One): the rig is what you control - cameras high at opposite stage corners, 4-6 views against crowd occlusion, calibration pass on the stage floor before/after.
+- BRACE-style 3D is monocular lifting; multiview with a real baseline is the path to beat it, not today's footage.
