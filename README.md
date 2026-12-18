@@ -278,7 +278,7 @@ Opinionated: product code in `apps/` + `packages/`, generated/solved artifacts i
 | `apps/web/` | Static Three.js workbench (`index.html`), vendored `vendor/three.module.js`, baked `records.json` |
 | `apps/studio/` | Vue 3 + TS studio (Vite), Storybook stories in `src/stories/`, headless checks in `scripts/*.check.ts` |
 | `apps/api-gateway/` | Bun + Hono HTTP gateway in front of `bf serve` |
-| `packages/bf/src/bf/` | Python core: `rig.py` body, `moves.py` authored keyframes, `solve.py` solver, `gates.py` verdicts, `serve.py` live HTTP, `webexport.py` bundle |
+| `packages/bf/src/bf/` | Python core: `rig.py` body, `moves.py` authored keyframes, `solve.py` solver, `gates.py` verdicts, `serve.py` live HTTP, `webexport.py` bundle, `depth.py`/`reference.py` 2D→3D reference |
 | `packages/contracts/` | Shared TS types for records and moves |
 | `packages/ui-tokens/` | Design tokens (CSS) |
 | `packages/bf/tests/` | bf contract/physics regression tests |

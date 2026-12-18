@@ -38,7 +38,7 @@ Diagram vocabulary: Appendix A (M01-M08) of the rules file.
 - `packages/bf/src/bf/solve.py` + `physics_solve.py` - authored move to keyframes to forces to the gate verdict.
 - `packages/bf/src/bf/gates.py` - the pass/fail gates that judge a solved move.
 - `packages/bf/src/bf/powermove.py` - generic expander: `data/mechanisms/<move>.json` becomes a move, no per-move branch.
-- `packages/bf/src/bf/{vision,lift,lift3d,brace,bvh,aist}.py` - real-motion intake: mocap/BVH/BRACE read, 2D to 3D lifting, alignment.
+- `packages/bf/src/bf/{vision,lift,lift3d,brace,bvh,aist,depth,reference}.py` - real-motion intake: mocap/BVH/BRACE read, 2D to 3D lifting, alignment, constraint-resolved reference.
 - `packages/bf/src/bf/{mjcf,mujoco_check}.py` - MuJoCo cross-check of the solver's answer.
 - `packages/bf/src/bf/webexport.py` - bakes records into `apps/web/records.json`.
 - `apps/studio` - Vue 3 + TypeScript + Vite 8 workbench: `engine/` (pure logic), `machines/` (xstate), `components/`, `routes/`, `stories/`.

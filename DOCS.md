@@ -168,3 +168,8 @@ Dependency order P1→P2→P3→P4→P5→P6→P7→P8. Checkpoint after P4 and 
 - [ ] Slice 3 — contacts panel + gate FAIL markers, click-to-frame
 - [ ] Slice 4 — curve panel for pelvis/yaw/tilt/roll channels
 - [ ] Slice 5 — BRACE 2D ghost pane, camera-matched, scrub-synced
+
+## 2026-12-18 — Constraint-resolved 2D→3D reference
+
+- [x] `bf.depth.solve_bone` + `bf.reference` module added (fiber depth, constraint masks, `reference-1` record)
+- [x] docs updated (README, ARCHITECTURE, z-docs/core, DOCS)

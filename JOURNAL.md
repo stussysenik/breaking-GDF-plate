@@ -3488,3 +3488,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Side view: `PROJECT` (iso / side / front orthographic) and `fitSquare` (one scale for both axes, centred, padded) now live in `mvrig.ts`; the phase strip renders the isometric sketch and a side elevation from the same projector, and the old inline fit code is gone.
 - The phase strip grid is `auto-fit` so five figures wrap instead of being squeezed into four columns.
 - Verified: `pnpm --filter @breakfloor/studio test` 66/66 (2 new in `apps/studio/test/mvrig.test.ts`: height stays on one axis and upright in every projection; `fitSquare` keeps proportions, centres, respects the margin and survives degenerate input), typecheck clean. Screenshots `apps/studio/.shots/2026-12-18-skeleton-dark.png`, `apps/studio/.shots/2026-12-18-side-view.png`.
+
+## 2026-12-18 - Constraint-resolved 2D reference
+
+- Added `solve_bone` in `packages/bf/src/bf/depth.py` and new `packages/bf/src/bf/reference.py`: a constraint-resolved 2D→3D BRACE reference path (fiber depth, contact/symmetry/ROM/head/body/seam masks, `reference-1` provenance `single-view-constrained`).
+- Updated docs to name the module: `README.md`, `ARCHITECTURE.md`, `z-docs/core.md`, `DOCS.md`.
+- Pushed all local commits and working changes to `origin/main` at owner request.
