@@ -89,8 +89,24 @@ samples: decimate for review, never upsample.
   (this is how `+264.3 s` looked good for take 2 before the overlap constraint). Always
   gate a lag by its overlap length.
 - Listening mixes (L = A, R = shifted B): `/tmp/rf/mix_t1_p2.64s.wav`,
-  `/tmp/rf/mix_t1_m0.89s.wav`, `/tmp/rf/mix_t2_m5.00s.wav`, `/tmp/rf/mix_t2_p5.00s.wav`,
-  `/tmp/rf/mix_t2_p59.62s.wav`.
+  `/tmp/rf/mix_t1_m0.89s.wav`, `/tmp/rf/mix_t1_p3.00s.wav`, `/tmp/rf/mix_t2_m5.00s.wav`,
+  `/tmp/rf/mix_t2_p5.00s.wav`, `/tmp/rf/mix_t2_p59.62s.wav`.
+
+**Update (2026-12-18, stronger audio features - still no content lock).**
+
+- **The +259.7 mel / +257 onset peaks for Take 2 are one artifact, not two votes**: B's audio is
+  527.67 s and A's 268.42 s, difference 259.25 s - those peaks align A's start with B's end.
+  What remains for Take 2: envelope `-5` and EXIF `-5` agree; motion said `-6.5`, gravity `-205`.
+- **Chroma CENS NCC adds no power** (`/tmp/rf/audio_chroma.py`, overlap-normalized cosine over the
+  full range): Take 2's best is 0.877 vs median 0.850 (z 3.0, 911 lags within 1 %), Take 1's best
+  sits at 22 s overlap. Flat.
+- **GCC-PHAT per 8 s chunk** (`/tmp/rf/sync_consistency.py`): at a true lag every chunk would
+  report the same fine lag. Take 2 at `-5`: tau sd 100.6 ms, peak 0.060; at `-6.5`: sd 109.9 ms;
+  Take 1 at `-0.89` / `+2.64` / `+3.00`: peaks 0.008-0.010, tau sd 138-344 ms. No candidate locks
+  at waveform level - the audio has no power to confirm or reject, so the ear stays the gate.
+- **Take 1 A's audio is not slow-mo-stretched** (`/tmp/rf/t1_audio_rate.py`): beat period 1.090 s
+  in both T1A and T1B (an 8x stretch would read ~8.7 s). The T1 audio comparison is on a common
+  time base; the disagreement is the music's, not a time-base artifact.
 
 ## 4. Intrinsics: measured state
 

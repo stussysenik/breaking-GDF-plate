@@ -3449,3 +3449,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Decision: `data/multiview/t2-full.take.npz` ships (5.8 MB, every frame, the exact math record); the widget JSON stays at 1 fps because 51.7 MB of derived JSON is out of budget. Any rate is regenerated on demand from the npz.
 - The npz round-trips bitwise equal modulo NaN identity (room carries 210801 NaN misses). The CLI round-trip of the shipped 1 fps take reproduces t2-1fps.json byte-identical (856510 B, empty diff) - the documented regeneration command is proven, not remembered.
 - GUIDE: new "Data rates" section under the pipeline with the numbers and the exact command.
+
+## 2026-12-18 - Audio sync, second pass: the honest limit
+
+- Owner classroom: "syncing shouldn't be a problem" - so the audio was re-examined with stronger features instead of handing over an ear-check first.
+- The Take 2 disagreement collapses: B is 259.25 s longer than A, so the mel (+259.7) and onset (+257) peaks were both the A-start/B-end alias, one artifact, not two votes. Remaining: envelope -5 and EXIF -5 agree.
+- Chroma CENS NCC is flat (T2 best z 3.0, 911 lags within 1 %) and GCC-PHAT per 8 s chunk locks nothing (T2 at -5: tau sd 100.6 ms; T1 candidates: peaks 0.008-0.010, tau sd 138-344 ms) - the audio lacks the power to confirm any lag, so a listen stays the only remaining check.
+- Take 1's audio is not slow-mo-stretched: beat period 1.090 s in both T1A and T1B (an 8x stretch would read ~8.7 s), so T1's disagreement is the music's, not a time-base artifact.
+- Scripts `/tmp/rf/audio_chroma.py`, `sync_consistency.py`, `t1_audio_rate.py`; mix `mix_t1_p3.00s.wav` added so -0.89 / +2.64 / +3.00 all exist. All written into RESEARCH-MULTIVIEW §3.
