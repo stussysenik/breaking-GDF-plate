@@ -3302,3 +3302,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 
 - `packages/bf/src/bf/multiview/geometry.py`: midpoint triangulation that refuses points behind either camera and reports parallax, `depth_sigma(z) ~ z^2 sigma / (f b)`, pixel Sampson epipolar residual, Umeyama `align_sim3d` with optional RANSAC - six tests in `packages/bf/tests/test_multiview_geometry.py`, red first.
 - Joint room SfM (both clips, one GLOMAP run, cross pairs at the paired instants): 791/797 images in one model, 0.99 px rms; the derived camera-to-camera rotation is 52.8 deg (p10-p90 52.3-53.6) and separation 8.56 units (p10-p90 8.37-8.75) over 264 paired instants - near-constant, so the two holders are mostly stationary and the relative pose is well determined. Focal drifted 720 -> 927 px in BA; the dancer epipolar residual is the arbiter before this is trusted.
+
+## 2026-12-18 - Audio is the sync truth
+
+- `TAKE-1-A.mov` is real time despite playing as slow motion: PTS 1/240 s over 20715 frames = 86.32 s, audio 86.32 s, and the room's 100 Hz mains flicker measures exactly 100 Hz in the file timeline (an 8x slowdown would read 12.5 Hz); camera shift between frames is ~0 px.
+- The large frame-to-frame diffs in that clip are the light flicker (wall brightness std 16 levels), not motion - per-frame exposure normalization comes before pose detection.
+- Decision recorded in `z-docs/RESEARCH-MULTIVIEW.md` §3: audio lag first, owner's ear on the mix, then the video timeline; retime only on evidence (PTS + flicker frequency), never from a player's playback.
+- Next: owner ear on `/tmp/rf/mix_t1_p2.64s.wav`; room SfM on take 2 in the meantime.

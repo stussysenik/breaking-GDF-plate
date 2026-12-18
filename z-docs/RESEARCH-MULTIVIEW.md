@@ -61,8 +61,8 @@ FoCV term -> definition -> the instance in this footage.
 
 All 1920x1080, all with audio, all of the same dance room ("Opatow Flavours" wall logo).
 EXIF creation times (+0100): T1A 19:41:01, T1B 19:41:04, T2B 19:42:34, T2A 19:42:39;
-T1A lens 6.765 mm f/1.78, 27 mm-equivalent. The 240 fps clip is a slow-motion capture:
-its frame time is 1/240 s of real time, while the audio is real time.
+T1A lens 6.765 mm f/1.78, 27 mm-equivalent. The 240 fps clip plays as slow motion but its
+stored frame time is 1/240 s of real time and its audio is real time - the two agree (§3).
 
 ## 3. Sync: measured state
 
@@ -77,6 +77,14 @@ suppression. Convention: `d > 0` means B started `d` seconds after A; pairing `A
   +132.9, -34.8 s` - the music is self-similar, so audio alone cannot break the family.
 - **Take 1**: best `-0.89 s` (0.123) and `+2.64 s` (0.081), both weak; EXIF suggests ~`+3`.
   Unresolved - needs a shared non-periodic event or the owner's ear.
+
+**Decision (2026-12-18, owner): audio is the sync truth; match it first.** The order is
+audio lag -> owner's ear on the stereo mix -> only then the video timeline. Never infer a
+retime from how a player shows a clip: `TAKE-1-A.mov` plays as slow motion in Photos but its
+stored PTS are 1/240 s real time (20715 frames = 86.32 s, audio 86.32 s), proven by the
+room's 100 Hz mains flicker reading exactly 100 Hz in the file timeline (an 8x slowdown
+would read 12.5 Hz), with ~0 px camera shift between frames. A 240 fps file is 8x temporal
+samples: decimate for review, never upsample.
 - **Boundary peaks are artifacts**: a lag whose overlap is a few seconds can score 0.76
   (this is how `+264.3 s` looked good for take 2 before the overlap constraint). Always
   gate a lag by its overlap length.
@@ -181,7 +189,8 @@ Gate: 24 monographs as text; consult narrowly with grep, never load the corpus w
 
 **Step 1 - footage audit.** `ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames,duration -of compact "<clip>"` and `exiftool "<clip>"`.
 Baselines: the table in §2. T1A is 240 fps slow motion; its frame time is 1/240 s while its audio is real time.
-Gate: frame counts match durations; the 240 fps clip is retimed before it is paired.
+Gate: frame counts match durations; a clip is retimed to real time only on evidence (PTS plus the mains-flicker
+frequency), never because a player shows it slowed.
 
 **Step 2 - audio extraction.** `ffmpeg -i "<clip>" -vn -ac 1 -ar 16000 /tmp/rf/audio/<tag>.wav`.
 Gate: sample rate 16 kHz, duration matches the video.
