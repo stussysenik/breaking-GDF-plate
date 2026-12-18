@@ -18,6 +18,9 @@ from .moves import FPS, Move, build_combo_keypoints, contact_windows_by_frame
 
 SOLVER = "bf 0.1.0"
 SOFT_MM2 = 1.0e4  # 100 mm softening on both distance kernels
+# A moment residual is evidence about the pose only when the IK represents the
+# pose: 2% of body height is the trust radius, outside it the number is withheld.
+IK_TRUST_FRACTION = 0.02
 
 
 @dataclass
@@ -204,6 +207,42 @@ def hull_distance(point: np.ndarray, pts: np.ndarray) -> float:
     return best
 
 
+def _moment_residual(
+    ik_mm: np.ndarray,
+    moment_delta: np.ndarray,
+    edge: int,
+    trust_mm: float,
+) -> dict:
+    """Quote the moment residual only on interior frames the IK represents.
+
+    The articulated fit is a local-minimum landscape on extreme poses, so a
+    frame with a large IK miss carries a pose the model never reached - its
+    moment residual measures the miss, not the motion. Untrusted frames are
+    counted, never silently dropped, and no trusted frame means no number.
+    """
+    frames = ik_mm.shape[0]
+    interior = np.zeros(frames, dtype=bool)
+    interior[edge : frames - edge] = True
+    trusted = interior & (ik_mm <= trust_mm)
+    out: dict = {
+        "ik_trust_mm": round(float(trust_mm), 3),
+        "moment_trusted_frames": int(trusted.sum()),
+    }
+    if trusted.any():
+        out["moment_residual_nm"] = round(float(moment_delta[trusted].max()), 4)
+        out["moment_residual_frame"] = int(
+            np.argmax(np.where(trusted, moment_delta, -np.inf))
+        )
+    else:
+        out["moment_residual_nm"] = None
+        out["moment_residual_frame"] = None
+        out["moment_residual_reason"] = (
+            f"pose not represented: IK residual {float(ik_mm.max()):.1f} mm"
+            f" > trust {trust_mm:.1f} mm"
+        )
+    return out
+
+
 def _repair_meta(repairs: list[dict]) -> dict | None:
     """Summary of the support repair for the solve record."""
     if not repairs:
@@ -379,8 +418,9 @@ def solve_keypoints(
             physics_block = {
                 "cross_check": cross_check,
                 "ik_residual_mm": round(float(mj["ik_mm"].max()), 3),
-                "moment_residual_nm": round(float(moment_delta[edge:-edge].max()), 4),
-                "moment_residual_frame": int(np.argmax(moment_delta[edge:-edge]) + edge),
+                **_moment_residual(
+                    mj["ik_mm"], moment_delta, edge, IK_TRUST_FRACTION * cfg.height_mm
+                ),
                 "edge_frames_excluded": edge,
             }
         except Exception as exc:  # noqa: BLE001 - the check is optional by design

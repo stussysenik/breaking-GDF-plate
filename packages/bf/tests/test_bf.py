@@ -1650,6 +1650,29 @@ def test_the_ik_cannot_fold_a_knee_past_its_stop():
     assert residual[0] > 0.0
 
 
+def test_the_moment_residual_is_withheld_when_the_ik_misses():
+    """A moment quoted from a pose the model never reached is not evidence.
+
+    The articulated fit bottoms out in a local minimum on extreme poses, so a
+    frame far outside the IK trust radius must not contribute its moment - and
+    with no trusted frame at all there is no number, only the stated reason.
+    """
+    from bf.solve import _moment_residual
+
+    ik = np.array([1.0, 1.0, 1.0, 1.0, 1.0, 600.0])
+    delta = np.array([50.0, 9.0, 0.5, 2.0, 3.0, 40.0])
+    out = _moment_residual(ik, delta, edge=1, trust_mm=35.0)
+    assert out["moment_trusted_frames"] == 4
+    assert out["moment_residual_nm"] == 9.0  # frame 1: the seam and the miss are ignored
+    assert out["moment_residual_frame"] == 1
+
+    none = _moment_residual(np.array([200.0, 300.0, 400.0]), np.ones(3), edge=0, trust_mm=35.0)
+    assert none["moment_residual_nm"] is None
+    assert none["moment_residual_frame"] is None
+    assert none["moment_trusted_frames"] == 0
+    assert "pose not represented" in none["moment_residual_reason"]
+
+
 def test_the_wrench_split_keeps_a_feasible_field():
     """A cone-feasible field is its own wrench's solution.
 
