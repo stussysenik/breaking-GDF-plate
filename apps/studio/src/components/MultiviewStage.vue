@@ -20,15 +20,17 @@ import {
   failingJoints,
   fundamental,
   imageSize,
+  jointVisible as visible,
   medianResidual,
   MV_GATE_PX,
+  mulVec3,
   planePoint,
   type Mat3,
   type Mat4,
   type Vec3,
 } from "../engine/multiview";
 import { accelAt, checkMotion1, speedAt, traceAt, type Motion1 } from "../engine/motion1";
-import { mpJointNames, rigFromInstant, type RigInstant, type RigPoint } from "../engine/mvrig";
+import { MP33_BONES, mpJointNames, rigFromInstant, RIG_TORSO, type RigInstant, type RigPoint } from "../engine/mvrig";
 import todayUrl from "../../../../data/multiview/t2-1fps.json?url";
 
 type Source =
@@ -107,6 +109,132 @@ const jointState = (k: number): "pass" | "fail" | "none" => {
   if (r === null || r === undefined) return "none";
   return r > MV_GATE_PX ? "fail" : "pass";
 };
+
+// --- The phase strip ------------------------------------------------------
+// The pipeline as four readable steps: A, B, the pairing, the 3D rig. Each
+// panel is drawn from the same numbers the stage uses, so a step cannot look
+// better in the strip than it is.
+type Dot = { x: number; y: number; state: "pass" | "fail" | "none" };
+type Link = { x1: number; y1: number; x2: number; y2: number; state: "pass" | "fail" };
+interface PhaseView {
+  label: string;
+  w: number;
+  h: number;
+  bones: [number, number, number, number][];
+  dots: Dot[];
+  links: Link[];
+  caption: string;
+  // Element sizes in image pixels, so the panel reads the same at any image size.
+  r: number;
+  bw: number;
+  lw: number;
+}
+
+const phaseViews = computed<PhaseView[]>(() => {
+  const s = source.value;
+  const inst = instant.value;
+  if (!s || s.kind !== "bundle" || !inst) return [];
+  const KA = asMat3(inst.K_A);
+  const KB = asMat3(inst.K_B);
+  const T = asMat4(inst.T_AB);
+  const [wA, hA] = imageSize(KA);
+  const [wB, hB] = imageSize(KB);
+  const isMp = mpJointNames(inst, s.bundle.joint_names) !== null;
+  const dotState = (k: number): "pass" | "fail" | "none" => jointState(k);
+
+  const view = (joints: MvInstant["joints_A"], w: number, h: number, label: string): PhaseView => {
+    const dots: Dot[] = [];
+    const at = new Map<number, Dot>();
+    joints.forEach((j, k) => {
+      if (!visible(j)) return;
+      const d: Dot = { x: j.xy[0], y: j.xy[1], state: dotState(k) };
+      dots.push(d);
+      at.set(k, d);
+    });
+    const bones: [number, number, number, number][] = isMp
+      ? MP33_BONES.flatMap(([a, b]) => {
+          const pa = at.get(a);
+          const pb = at.get(b);
+          return pa && pb ? [[pa.x, pa.y, pb.x, pb.y] as [number, number, number, number]] : [];
+        })
+      : [];
+    return { label, w, h, bones, dots, links: [], caption: `${label} · ${dots.length}/${joints.length} joints`, r: w / 96, bw: w / 120, lw: w / 160 };
+  };
+
+  const panels = [view(inst.joints_A, wA, hA, "view A"), view(inst.joints_B, wB, hB, "view B")];
+
+  // Pairing: view B's joints brought into view A's camera through T_AB, drawn
+  // against A's. A short line is a match; the colour is the gate's own verdict.
+  const links: Link[] = [];
+  const bDots: Dot[] = [];
+  inst.joints_A.forEach((jA, k) => {
+    const jB = inst.joints_B[k];
+    const r = inst.residuals_px[k];
+    if (!visible(jA) || !visible(jB)) return;
+    const p = planePoint(KB, jB.xy);
+    if (!p) return;
+    const q = mulVec3(KA, bToA(T, p));
+    if (q[2] <= 1e-9) return;
+    const bx = q[0] / q[2];
+    const by = q[1] / q[2];
+    bDots.push({ x: bx, y: by, state: dotState(k) });
+    links.push({ x1: jA.xy[0], y1: jA.xy[1], x2: bx, y2: by, state: r !== null && r <= MV_GATE_PX ? "pass" : "fail" });
+  });
+  const med = medianResidual(inst);
+  panels.push({
+    label: "pairs",
+    w: wA,
+    h: hA,
+    bones: [],
+    dots: bDots,
+    links,
+    caption: `pairs · A↔B · median ${med === null ? "—" : `${med.toFixed(1)} px`} · gate ${MV_GATE_PX}`,
+    r: wA / 96,
+    bw: wA / 120,
+    lw: wA / 160,
+  });
+  return panels;
+});
+
+const rigSketch = computed(() => {
+  const r = rig.value;
+  if (!r) return null;
+  const pts = r.points.map((p) => (p ? cvToStudio(p.point) : null));
+  const all = pts.filter((p): p is [number, number, number] => p !== null);
+  if (!all.length) return null;
+  // Isometric, z-up: x right, y depth, z up.
+  const iso = ([x, y, z]: [number, number, number]): [number, number] => [(x - y) * 0.866, (x + y) * 0.5 - z];
+  const flat = all.map(iso);
+  const xs = flat.map((p) => p[0]);
+  const ys = flat.map((p) => p[1]);
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  const span = Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0) || 1;
+  const fit = (p: [number, number]): [number, number] => [20 + ((p[0] - x0) / span) * 200, 20 + ((p[1] - y0) / span) * 200];
+  const at = pts.map((p) => (p ? fit(iso(p)) : null));
+  const bones = r.bones.flatMap(([a, b]) => {
+    const pa = at[a];
+    const pb = at[b];
+    return pa && pb ? [[pa[0], pa[1], pb[0], pb[1]] as [number, number, number, number]] : [];
+  });
+  const torso = RIG_TORSO.flatMap((tri) => {
+    const [a, b, c] = tri.map((k) => at[k]);
+    return a && b && c ? [[a, b, c] as [number, number][]] : [];
+  });
+  const dots = at.flatMap((p, k) => {
+    if (!p) return [];
+    const res = r.points[k]?.residual_px ?? null;
+    const state: Dot["state"] = res !== null && res > MV_GATE_PX ? "fail" : "pass";
+    return [{ x: p[0], y: p[1], state }];
+  });
+  const summary = rigSummary.value;
+  return {
+    bones,
+    torso,
+    dots,
+    caption: summary ? `3D rig · ${summary.placed}/${summary.total} joints · worst ${summary.worst.toFixed(1)} px` : "3D rig",
+  };
+});
 
 // --- Loading --------------------------------------------------------------
 const loadText = (text: string, label: string) => {
@@ -215,10 +343,50 @@ const demoMotion = (): Motion1 => {
 };
 
 // --- three.js stage -------------------------------------------------------
-const INK = 0xb4b4b4;
-const DIM = 0x5c5c5c;
-const PASS = 0x3f9e63;
-const FAIL = 0xd14343;
+// One colour, one meaning. Every draw call names a role, never a literal, and
+// the legend below the canvas is the same map the owner can recolour.
+const COLOR_ROLES = ["viewA", "viewB", "rig", "pass", "fail", "dim", "pick"] as const;
+type ColorRole = (typeof COLOR_ROLES)[number];
+const COLOR_LABELS: Record<ColorRole, string> = {
+  viewA: "view A",
+  viewB: "view B",
+  rig: "3D rig",
+  pass: "within gate",
+  fail: "above gate",
+  dim: "room",
+  pick: "picked joint",
+};
+const COLOR_DEFAULTS: Record<ColorRole, string> = {
+  viewA: "#d9a441",
+  viewB: "#4a90d9",
+  rig: "#e6e6e6",
+  pass: "#3f9e63",
+  fail: "#d14343",
+  dim: "#5c5c5c",
+  pick: "#ffffff",
+};
+const loadColors = (): Record<ColorRole, string> => {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem("mv-colors") ?? "null");
+    if (saved && typeof saved === "object") return { ...COLOR_DEFAULTS, ...(saved as Partial<Record<ColorRole, string>>) };
+  } catch {
+    // A corrupt preference is just the defaults.
+  }
+  return { ...COLOR_DEFAULTS };
+};
+const colors = ref(loadColors());
+const color = (role: ColorRole): number => parseInt(colors.value[role].slice(1), 16);
+watch(
+  colors,
+  (c) => {
+    try {
+      localStorage.setItem("mv-colors", JSON.stringify(c));
+    } catch {
+      // Storage can be denied; the palette still works for the session.
+    }
+  },
+  { deep: true },
+);
 
 let renderer: THREE.WebGLRenderer | null = null;
 let scene: THREE.Scene | null = null;
@@ -284,8 +452,21 @@ const addPoints = (pts: readonly [number, number, number][], color: number, size
   group.add(new THREE.Points(geo, mat));
 };
 
-const visible = (j: { xy: [number, number]; visibility?: number } | undefined): j is { xy: [number, number]; visibility?: number } =>
-  !!j && Number.isFinite(j.xy[0]) && Number.isFinite(j.xy[1]) && (j.visibility ?? 1) > 0.5;
+const addTris = (tris: readonly (readonly [number, number, number])[][], color: number, opacity: number) => {
+  if (!group || tris.length === 0) return;
+  const pos: number[] = [];
+  const idx: number[] = [];
+  tris.forEach((tri) => {
+    const base = pos.length / 3;
+    tri.forEach((p) => pos.push(...p));
+    idx.push(base, base + 1, base + 2);
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
+  group.add(new THREE.Mesh(geo, mat));
+};
 
 const drawBundle = (bundle: MvBundle, i: number) => {
   const inst = bundle.instants[i];
@@ -303,7 +484,7 @@ const drawBundle = (bundle: MvBundle, i: number) => {
   const depths = room.map((p) => Math.hypot(p[0], p[1], p[2])).filter((d) => d > 0.1).sort((a, b) => a - b);
   const depth = Math.max(1.5, Math.min(18, depths.length ? depths[depths.length >> 1] : 4));
 
-  addPoints(room.map(cvToStudio), DIM, 2, 0.65);
+  addPoints(room.map(cvToStudio), color("dim"), 2, 0.65);
 
   const corner = (K: Mat3, xy: [number, number]): Vec3 => planePoint(K, xy) ?? [0, 0, 1];
   const planeQuad = (K: Mat3, w: number, h: number, toA: (p: Vec3) => Vec3): [number, number, number][] =>
@@ -315,8 +496,8 @@ const drawBundle = (bundle: MvBundle, i: number) => {
     addPoints([c], color, 4);
   };
 
-  if (showA.value) frustum(cA, planeQuad(KA, wA, hA, (p) => p), INK);
-  if (showB.value) frustum(cB, planeQuad(KB, wB, hB, (p) => bToA(T, p)), DIM);
+  if (showA.value) frustum(cA, planeQuad(KA, wA, hA, (p) => p), color("viewA"));
+  if (showB.value) frustum(cB, planeQuad(KB, wB, hB, (p) => bToA(T, p)), color("viewB"));
 
   const fails = new Set(failingJoints(inst));
   inst.joints_A.forEach((jA, k) => {
@@ -324,17 +505,17 @@ const drawBundle = (bundle: MvBundle, i: number) => {
     if (showA.value && visible(jA)) {
       const p = planePoint(KA, jA.xy);
       if (p) {
-        const color = fails.has(k) ? FAIL : PASS;
-        addLine([cvToStudio(cA), cvToStudio([p[0] * depth, p[1] * depth, p[2] * depth])], color, 0.28);
-        addPoints([cvToStudio(p)], k === joint.value ? INK : color, k === joint.value ? 9 : 5);
+        const state = fails.has(k) ? color("fail") : color("pass");
+        addLine([cvToStudio(cA), cvToStudio([p[0] * depth, p[1] * depth, p[2] * depth])], state, 0.28);
+        addPoints([cvToStudio(p)], k === joint.value ? color("pick") : state, k === joint.value ? 9 : 5);
       }
     }
     if (showB.value && visible(jB)) {
       const p = planePoint(KB, jB.xy);
       if (p) {
-        const color = fails.has(k) ? FAIL : PASS;
-        addLine([cvToStudio(cB), cvToStudio(bToA(T, [p[0] * depth, p[1] * depth, p[2] * depth]))], color, 0.28);
-        addPoints([cvToStudio(bToA(T, p))], k === joint.value ? INK : color, k === joint.value ? 9 : 5);
+        const state = fails.has(k) ? color("fail") : color("pass");
+        addLine([cvToStudio(cB), cvToStudio(bToA(T, [p[0] * depth, p[1] * depth, p[2] * depth]))], state, 0.28);
+        addPoints([cvToStudio(bToA(T, p))], k === joint.value ? color("pick") : state, k === joint.value ? 9 : 5);
       }
     }
     if (!F || inst.residuals_px[k] === null) return;
@@ -344,25 +525,32 @@ const drawBundle = (bundle: MvBundle, i: number) => {
     if (visible(jA) && showB.value) {
       const l = epipolarLine(F, jA.xy);
       const seg = l ? clipLine(l, wB, hB) : null;
-      if (seg) addLine(seg.map(([x, y]) => cvToStudio(bToA(T, corner(KB, [x, y])))), FAIL, k === joint.value ? 0.8 : 0.35, true);
+      if (seg) addLine(seg.map(([x, y]) => cvToStudio(bToA(T, corner(KB, [x, y])))), color("fail"), k === joint.value ? 0.8 : 0.35, true);
     }
     if (visible(jB) && showA.value) {
       const l = F ? epipolarLine([F[0], F[3], F[6], F[1], F[4], F[7], F[2], F[5], F[8]], jB.xy) : null;
       const seg = l ? clipLine(l, wA, hA) : null;
-      if (seg) addLine(seg.map(([x, y]) => cvToStudio(corner(KA, [x, y]))), FAIL, k === joint.value ? 0.8 : 0.35, true);
+      if (seg) addLine(seg.map(([x, y]) => cvToStudio(corner(KA, [x, y]))), color("fail"), k === joint.value ? 0.8 : 0.35, true);
     }
   });
 };
 
 const drawRig = (r: RigInstant) => {
-  r.bones.forEach(([a, b]) => {
-    const pa = r.points[a];
-    const pb = r.points[b];
-    if (pa && pb) addLine([cvToStudio(pa.point), cvToStudio(pb.point)], INK, 0.85);
+  const at = r.points.map((p) => (p ? cvToStudio(p.point) : null));
+  const torso = RIG_TORSO.flatMap((tri) => {
+    const [a, b, c] = tri.map((k) => at[k]);
+    return a && b && c ? [[a, b, c] as [number, number, number][]] : [];
   });
-  r.points.forEach((p) => {
+  addTris(torso, color("rig"), 0.18);
+  r.bones.forEach(([a, b]) => {
+    const pa = at[a];
+    const pb = at[b];
+    if (pa && pb) addLine([pa, pb], color("rig"), 0.85);
+  });
+  at.forEach((p, k) => {
     if (!p) return;
-    addPoints([cvToStudio(p.point)], p.residual_px !== null && p.residual_px > MV_GATE_PX ? FAIL : PASS, 7);
+    const res = r.points[k]?.residual_px ?? null;
+    addPoints([p], res !== null && res > MV_GATE_PX ? color("fail") : color("pass"), 7);
   });
 };
 
@@ -370,19 +558,19 @@ const drawMotion = (m: Motion1, f: number) => {
   const pts = m.keypoints[f];
   if (!pts) return;
   m.bones.forEach(([a, b]) => {
-    if (pts[a] && pts[b]) addLine([pts[a] as [number, number, number], pts[b] as [number, number, number]], INK, 0.7);
+    if (pts[a] && pts[b]) addLine([pts[a] as [number, number, number], pts[b] as [number, number, number]], color("rig"), 0.7);
   });
-  addPoints(pts as [number, number, number][], INK, 4);
-  addPoints([pts[joint.value] as [number, number, number]], PASS, 9);
+  addPoints(pts as [number, number, number][], color("rig"), 4);
+  addPoints([pts[joint.value] as [number, number, number]], color("pass"), 9);
   Object.entries(tracesOn.value).forEach(([k, on]) => {
     if (!on) return;
     const trace = traceAt(m, Number(k), f);
-    addLine(trace, Number(k) === joint.value ? INK : DIM, Number(k) === joint.value ? 0.9 : 0.5);
+    addLine(trace, Number(k) === joint.value ? color("pick") : color("dim"), Number(k) === joint.value ? 0.9 : 0.5);
   });
   // Floor grid at z=0, 2 m, so the figure has a ground to stand on.
   for (let g = -2000; g <= 2000; g += 500) {
-    addLine([[g, -2000, 0], [g, 2000, 0]], DIM, 0.18);
-    addLine([[-2000, g, 0], [2000, g, 0]], DIM, 0.18);
+    addLine([[g, -2000, 0], [g, 2000, 0]], color("dim"), 0.18);
+    addLine([[-2000, g, 0], [2000, g, 0]], color("dim"), 0.18);
   }
 };
 
@@ -517,6 +705,8 @@ onBeforeUnmount(() => {
 });
 
 watch([source, index, showA, showB, showRig, tracesOn, joint], rebuild);
+// A recolour is a redraw: the scene bakes colours into materials at build time.
+watch(colors, rebuild, { deep: true });
 watch(count, (c) => {
   if (index.value >= c) index.value = Math.max(0, c - 1);
 });
@@ -560,7 +750,35 @@ const onWheel = (e: WheelEvent) => {
     </header>
 
     <div class="mv-grid">
-      <div ref="canvasEl" class="mv-canvas" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp" @wheel="onWheel" @contextmenu.prevent></div>
+      <div class="mv-main">
+        <div ref="canvasEl" class="mv-canvas" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp" @wheel="onWheel" @contextmenu.prevent></div>
+
+        <div v-if="phaseViews.length" class="mv-phases" aria-label="Pipeline phases">
+          <figure v-for="(p, n) in phaseViews" :key="p.label" class="mv-phase">
+            <svg :viewBox="`0 0 ${p.w} ${p.h}`" preserveAspectRatio="xMidYMid meet">
+              <line v-for="(b, k) in p.bones" :key="`b${k}`" :x1="b[0]" :y1="b[1]" :x2="b[2]" :y2="b[3]" :stroke="colors.rig" :stroke-width="p.bw" stroke-linecap="round" />
+              <line v-for="(l, k) in p.links" :key="`l${k}`" :x1="l.x1" :y1="l.y1" :x2="l.x2" :y2="l.y2" :stroke="l.state === 'pass' ? colors.pass : colors.fail" :stroke-width="p.lw" />
+              <circle v-for="(d, k) in p.dots" :key="`d${k}`" :cx="d.x" :cy="d.y" :r="p.r" :fill="d.state === 'pass' ? colors.pass : d.state === 'fail' ? colors.fail : colors.dim" />
+            </svg>
+            <figcaption class="tabular">{{ n + 1 }} · {{ p.caption }}</figcaption>
+          </figure>
+          <figure v-if="rigSketch" class="mv-phase">
+            <svg viewBox="0 0 240 240" preserveAspectRatio="xMidYMid meet" class="square">
+              <polygon v-for="(t, k) in rigSketch.torso" :key="`t${k}`" :points="t.map((q) => q.join(',')).join(' ')" :fill="colors.rig" fill-opacity="0.12" :stroke="colors.rig" stroke-width="2" />
+              <line v-for="(b, k) in rigSketch.bones" :key="`b${k}`" :x1="b[0]" :y1="b[1]" :x2="b[2]" :y2="b[3]" :stroke="colors.rig" stroke-width="3" stroke-linecap="round" />
+              <circle v-for="(d, k) in rigSketch.dots" :key="`d${k}`" :cx="d.x" :cy="d.y" r="5" :fill="d.state === 'pass' ? colors.pass : colors.fail" />
+            </svg>
+            <figcaption class="tabular">4 · {{ rigSketch.caption }}</figcaption>
+          </figure>
+        </div>
+
+        <div class="mv-legend">
+          <label v-for="role in COLOR_ROLES" :key="role" class="legend">
+            <input type="color" v-model="colors[role]" />
+            <span>{{ COLOR_LABELS[role] }}</span>
+          </label>
+        </div>
+      </div>
 
       <aside class="mv-side">
         <div v-if="source?.kind === 'bundle'" class="mv-state" :class="gateState">
@@ -649,6 +867,16 @@ const onWheel = (e: WheelEvent) => {
 .err { color: var(--danger); font-family: var(--mono); font-size: 12px; }
 .mv-grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--s3); align-items: start; }
 @media (max-width: 1080px) { .mv-grid { grid-template-columns: minmax(0, 1fr); } }
+.mv-main { display: grid; gap: var(--s3); min-width: 0; }
+.mv-phases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); }
+@media (max-width: 720px) { .mv-phases { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.mv-phase { margin: 0; display: grid; gap: 4px; min-width: 0; }
+.mv-phase svg { width: 100%; aspect-ratio: 16 / 9; background: var(--surface); border: 1px solid var(--hair); display: block; }
+.mv-phase svg.square { aspect-ratio: 1; }
+.mv-phase figcaption { font-size: 11px; color: var(--muted); line-height: 1.3; }
+.mv-legend { display: flex; gap: var(--s3); flex-wrap: wrap; align-items: center; }
+.legend { display: inline-flex; gap: 5px; align-items: center; font-size: 11px; color: var(--muted); }
+.legend input[type="color"] { width: 18px; height: 18px; padding: 0; border: 1px solid var(--hair); background: none; cursor: pointer; }
 .mv-canvas { border: 1px solid var(--hair); background: linear-gradient(180deg, var(--surface), var(--bg)); min-height: 520px; height: 62vh; cursor: grab; touch-action: none; overflow: hidden; }
 .mv-canvas:active { cursor: grabbing; }
 .mv-side { display: grid; gap: var(--s3); align-content: start; max-height: 62vh; overflow-y: auto; overflow-x: hidden; min-height: 0; }

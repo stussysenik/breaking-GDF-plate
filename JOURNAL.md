@@ -3399,3 +3399,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `MultiviewStage.vue` draws the rig for bundle sources when the instant really is MediaPipe-33 (`mpJointNames`, by count or declared names), a `3D rig` toggle, bones as lines, per-joint colour pass/fail against 25 px, and the state card reads `rig · unit baseline · 25/25 joints · worst 44.8 px · above gate - not a measurement` on Take 2 (82.3 px bundle median).
 - Scale honesty: two views fix 3D up to the baseline, so the rig is shape, not size; the label says unit baseline. Verified visually at `#multiview`, screenshots in `apps/studio/.shots/2026-12-18-rig-stage*.png`.
 - `z-docs/GUIDE-MULTIVIEW.md`: the gate rule now permits the labeled rig diagnostic and the file index lists `mvrig.ts`.
+
+## 2026-12-18 - Phase strip, torso, role colours
+
+- The owner asked for the 3D result to be shown step by step and with structure. `MultiviewStage.vue` now renders four phase panels under the stage: `1 · view A` and `2 · view B` (MediaPipe skeleton in each view's own image frame), `3 · pairs` (B's joints projected into A through `T_AB`, one line per joint, coloured by the gate), and `4 · 3D rig` (an isometric sketch of the same rig the stage draws).
+- The rig gained a torso: two triangles between the shoulder line and the hip line, `RIG_TORSO` in `mvrig.ts`, drawn in the stage as a translucent mesh and in the sketch as polygons. It is a span, not a volume - the data cannot support more.
+- Every colour in the stage is now a named role (`viewA`, `viewB`, `rig`, `pass`, `fail`, `dim`, `pick`) with one default each; the legend under the strip is also the customizer, persisted in `localStorage("mv-colors")` and redrawn on change. Verified by recolouring `above gate` to magenta: the epipolar fan, failing joint dots and the strip's links all followed, then the defaults were restored.
+- `MP33_BONES` (body-only MediaPipe topology, face mesh omitted) is pinned by a symmetry test; `RIG_TORSO` is pinned to exactly the four shoulder/hip joints.
+- Studio suite 35/35, `vue-tsc --noEmit` clean. Screenshots: `apps/studio/.shots/2026-12-18-phases.png`, `2026-12-18-fail-recolor.png`.

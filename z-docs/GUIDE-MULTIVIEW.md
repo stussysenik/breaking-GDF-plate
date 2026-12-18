@@ -70,6 +70,20 @@ Each step ends with a check. Do not move on while the check is red.
   3D dancer above the gate is a lie even when it looks nice.
 - Report identity flips separately from landmark error. They fail differently and fix differently.
 
+## Reading the widget
+
+The stage is one picture with four steps below it, in pipeline order: `1 · view A`,
+`2 · view B`, `3 · pairs` (B's joints brought into A's camera through `T_AB`, one line per
+joint, coloured by the gate), `4 · 3D rig` (the 25-joint rig as an isometric sketch, torso
+included). The main stage draws the same roles: both frusta, the joint rays, the epipolar
+lines of failing joints, the rig bones, and a translucent torso between the shoulder and
+hip lines.
+
+Every colour is a role, never decoration: view A, view B, 3D rig, within gate, above gate,
+room, picked joint. The legend under the strip is also the customizer - click a well to
+recolour; the choice persists in `localStorage("mv-colors")` and every surface that means
+that role follows.
+
 ## Reading a failure
 
 | Symptom | Most likely cause | Fix |
