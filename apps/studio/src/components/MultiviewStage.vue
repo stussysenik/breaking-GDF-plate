@@ -39,7 +39,7 @@ import {
   serializeAnnotations,
   type Annotation,
 } from "../engine/annotations";
-import { MP33_BONES, mpJointNames, rigFromInstant, RIG_TORSO, type RigInstant, type RigPoint } from "../engine/mvrig";
+import { MP33_BONES, mpJointNames, rigFromInstant, RIG25, RIG_TORSO, type RigInstant, type RigPoint } from "../engine/mvrig";
 import {
   addCheckpoint,
   loadCheckpoints,
@@ -436,16 +436,24 @@ const COLOR_LABELS: Record<ColorRole, string> = {
 const COLOR_DEFAULTS: Record<ColorRole, string> = {
   viewA: "#d9a441",
   viewB: "#4a90d9",
-  rig: "#e6e6e6",
+  rig: "#2b2b2b",
   pass: "#3f9e63",
   fail: "#d14343",
   dim: "#5c5c5c",
   pick: "#ffffff",
 };
+// The rig default was near-white while the canvas is light: the skeleton was
+// drawn and invisible. A stored copy of that old default is migrated, a stored
+// custom colour is kept.
+const OLD_RIG_DEFAULT = "#e6e6e6";
 const loadColors = (): Record<ColorRole, string> => {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem("mv-colors") ?? "null");
-    if (saved && typeof saved === "object") return { ...COLOR_DEFAULTS, ...(saved as Partial<Record<ColorRole, string>>) };
+    if (saved && typeof saved === "object") {
+      const merged = { ...COLOR_DEFAULTS, ...(saved as Partial<Record<ColorRole, string>>) };
+      if (merged.rig === OLD_RIG_DEFAULT) merged.rig = COLOR_DEFAULTS.rig;
+      return merged;
+    }
   } catch {
     // A corrupt preference is just the defaults.
   }
@@ -809,16 +817,32 @@ const drawRig = (r: RigInstant) => {
     return a && b && c ? [[a, b, c] as [number, number, number][]] : [];
   });
   addTris(torso, color("rig"), 0.18);
+  // The skeleton is the subject: bones at full strength, joints as small caps.
   r.bones.forEach(([a, b]) => {
     const pa = at[a];
     const pb = at[b];
-    if (pa && pb) addLine([pa, pb], color("rig"), 0.85);
+    if (pa && pb) addLine([pa, pb], color("rig"));
   });
   at.forEach((p, k) => {
     if (!p) return;
     const res = r.points[k]?.residual_px ?? null;
-    addPoints([p], res !== null && res > MV_GATE_PX ? color("fail") : color("pass"), 7);
+    addPoints([p], res !== null && res > MV_GATE_PX ? color("fail") : color("pass"), 5);
   });
+  // A head reads as a head: three wire rings around it, sized from the
+  // measured neck-to-head span so nothing is invented.
+  const head = at[RIG25.indexOf("head")];
+  const neck = at[RIG25.indexOf("neck")];
+  if (head && neck) {
+    const rad = Math.hypot(head[0] - neck[0], head[1] - neck[1], head[2] - neck[2]) * 0.45;
+    const ring = (axis: 0 | 1 | 2): [number, number, number][] =>
+      Array.from({ length: 33 }, (_, k) => {
+        const a = (k / 32) * Math.PI * 2;
+        const c = Math.cos(a) * rad;
+        const s = Math.sin(a) * rad;
+        return axis === 0 ? [head[0], head[1] + c, head[2] + s] : axis === 1 ? [head[0] + c, head[1], head[2] + s] : [head[0] + c, head[1] + s, head[2]];
+      });
+    ([0, 1, 2] as const).forEach((axis) => addLine(ring(axis), color("rig"), 0.6));
+  }
 };
 
 const drawSupport = (s: Support, r: RigInstant) => {
