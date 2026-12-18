@@ -1441,8 +1441,8 @@ def test_the_floor_decides_the_verdict_not_the_forces():
     simulation, so a slick floor cannot rewrite them. What it can do is fail the
     move, which is the whole point of the control.
     """
-    grip, rep_grip = solve([get_move("Windmill")], SolveConfig(friction=1.2))
-    slick, rep_slick = solve([get_move("Windmill")], SolveConfig(friction=0.1))
+    grip, rep_grip = solve([get_move("Toprock")], SolveConfig(friction=1.2))
+    slick, rep_slick = solve([get_move("Toprock")], SolveConfig(friction=0.1))
     assert np.array_equal(np.asarray(grip["force"]), np.asarray(slick["force"]))
     assert np.array_equal(np.asarray(grip["mu_req"]), np.asarray(slick["mu_req"]))
     hi = rep_grip["gates"]["gate1"]["numbers"]["friction_req"]
