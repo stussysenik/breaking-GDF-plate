@@ -67,6 +67,25 @@ export const RIG_BONES: readonly (readonly [string, string])[] = [
   ["pelvis", "r_hip"], ["r_hip", "r_knee"], ["r_knee", "r_ankle"], ["r_ankle", "r_heel"], ["r_ankle", "r_toe"],
 ];
 
+// Body-only MediaPipe topology for the 2D phase views (the face mesh is
+// omitted: it is 10 landmarks of clutter at this size). Mirrored left/right.
+export const MP33_BONES: readonly (readonly [number, number])[] = [
+  [11, 12], [11, 23], [12, 24], [23, 24],
+  [11, 13], [13, 15], [15, 17], [15, 19], [15, 21], [17, 19],
+  [12, 14], [14, 16], [16, 18], [16, 20], [16, 22], [18, 20],
+  [23, 25], [25, 27], [27, 29], [27, 31], [29, 31],
+  [24, 26], [26, 28], [28, 30], [28, 32], [30, 32],
+];
+
+const rigIndex = (name: string): number => RIG25.indexOf(name);
+
+// The torso surface as two triangles between the shoulder line and the hip
+// line - structure, not volume: the data cannot support more than a span.
+export const RIG_TORSO: readonly (readonly [number, number, number])[] = [
+  [rigIndex("l_shoulder"), rigIndex("r_shoulder"), rigIndex("r_hip")],
+  [rigIndex("l_shoulder"), rigIndex("r_hip"), rigIndex("l_hip")],
+];
+
 // Each rig joint as a weighted mean of MediaPipe landmarks (weights sum to 1).
 // The trunk is midpoints of measured pairs; clavicles and spine are points on
 // those lines; the head centre is the ear midpoint (nose, eyes and mouth are

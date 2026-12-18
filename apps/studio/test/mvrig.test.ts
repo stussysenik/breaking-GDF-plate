@@ -10,10 +10,12 @@ import { test } from "node:test";
 import type { MvInstant, MvJoint2D } from "../../../packages/contracts/src/index.ts";
 import {
   MP33,
+  MP33_BONES,
   MvRigError,
   RIG25,
   RIG_BONES,
   RIG_FROM_MP,
+  RIG_TORSO,
   mpJointNames,
   rigFromInstant,
   triangulate,
@@ -171,4 +173,32 @@ test("a bundle that is not MediaPipe-33 is refused by name", () => {
     () => rigFromInstant(instantOf(CLOUD.slice(0, 7))),
     (e: unknown) => e instanceof MvRigError && e.field === "joints_A",
   );
+});
+
+// --- the 2D phase views ---------------------------------------------------
+
+test("the MediaPipe skeleton topology is symmetric and in range", () => {
+  assert.ok(MP33_BONES.length > 0);
+  const mirror = (k: number): number => {
+    const n = MP33[k];
+    if (n.startsWith("left_")) return MP33.indexOf("right_" + n.slice(5));
+    if (n.startsWith("right_")) return MP33.indexOf("left_" + n.slice(6));
+    return k;
+  };
+  const key = ([a, b]: readonly [number, number]) => `${Math.min(a, b)}-${Math.max(a, b)}`;
+  const seen = new Set(MP33_BONES.map(key));
+  for (const [a, b] of MP33_BONES) {
+    assert.ok(a >= 0 && a < 33 && b >= 0 && b < 33, `bone ${a}-${b} is in range`);
+    assert.notEqual(a, b);
+    assert.ok(seen.has(key([mirror(a), mirror(b)])), `bone ${a}-${b} has its mirror`);
+  }
+});
+
+test("the torso is built from the shoulder and hip lines", () => {
+  const names = new Set(RIG_TORSO.flat().map((k) => RIG25[k]));
+  assert.deepEqual([...names].sort(), ["l_hip", "l_shoulder", "r_hip", "r_shoulder"]);
+  for (const tri of RIG_TORSO) {
+    assert.equal(new Set(tri).size, 3, "a triangle has three distinct joints");
+    for (const k of tri) assert.ok(k >= 0 && k < RIG25.length);
+  }
 });
