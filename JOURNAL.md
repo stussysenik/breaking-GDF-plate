@@ -3428,3 +3428,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Widget: `Take 1 bundle` button next to Take 2 (`loadShipped(url, label)` shared path). Notes are per take, verified live: a T1 note never appears under T2 and returns on switch-back (`mv-notes:T1A/T1B` vs `mv-notes:T2A/T2B`).
 - Fixed a latent wiring bug found in the Take 1 screenshot: the residual table never called `mpJointNames`, so every bundle showed `j0...` instead of MediaPipe names; now `nose, left_eye_inner, ...` for a 33-joint bundle, `j<k>` fallback otherwise.
 - Test: `test/multiview.test.ts` now loads both shipped bundles through `checkMvBundle` and pins Take 1 above the 25 px gate until sync is confirmed. Suite 45/45, `vue-tsc --noEmit` clean. Screenshot: `apps/studio/.shots/2026-12-18-take1-bundle.png`.
+
+## 2026-12-18 - The 30 fps pairing verdict, on the record
+
+- Full-rate Take 2 take: 8053 instants, one per A frame (100 %). The lag scan (`/tmp/rf/lag_full.py`) bottoms at 27.7-29.3 px only at boundary lags (s ~ 15355-15370), interior coarse best s = -7303 at 26.2 px, provisional s = 150 at 76.9 px - no lag clears 25 px.
+- Motion-speed correlation peaks at s = -7898 (0.534) with a beat-period comb (0.36-0.46 within +/-30 frames) and disagrees with the gate curve: 30 fps did not make the lag identifiable.
+- Convention control: at 1 fps the known s = 5 pairing reads 114.0 px (neighbours 115.4 / 113.2) - inside the recorded estimator band, so the flatness is the data's, not a sign error's.
+- Both findings now live in `z-docs/RESEARCH-MULTIVIEW.md` §9 (full-rate subsection + Take 1 subsection) so the next session re-reads instead of re-deriving.

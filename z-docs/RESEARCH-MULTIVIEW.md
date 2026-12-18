@@ -367,6 +367,38 @@ feed mismatched equations into a well-posed solver; with one plane, the translat
 stays unobservable. Both are capture-side observables (a clap, a second plane), not processing
 levers. Long form: `docs/reports/2026-12-18-multiview/multiview-reconstruction.tex`.
 
+### Full rate (30 fps) does not make the lag identifiable (2026-12-18)
+
+The 1 fps surface, above, was repeated on every frame. Take 2 full-rate take: 8053 instants, one per
+A frame (100 %). Script `/tmp/rf/lag_full.py`; the full-rate take builder is `/tmp/rf/full_rate.py`.
+
+- **Gate vs lag (Sampson median of paired dancer joints, T_AB per instant):** the curve bottoms at
+  ~27.7-29.3 px only at boundary lags (s ~ 15355-15370, where few instants overlap); the coarse
+  interior best is s = -7303 at 26.2 px; the provisional s = 150 (d = -5.0 s) sits at 76.9 px.
+  No lag anywhere clears the 25 px gate.
+- **Motion-speed correlation** peaks at s = -7898 (0.534) with a comb of 0.36-0.46 within +/-30
+  frames (the music's beat period). It disagrees with the gate curve's interior best.
+- **Convention control at 1 fps:** Sampson at the known s = 5 pairing is 114.0 px with neighbours
+  115.4 / 113.2 px - inside the recorded 66-121 px estimator band, so the convention is right and
+  the flatness is the data's, not a sign error's.
+- **Verdict: 30 fps did not disambiguate the pairing.** Two independent scores prefer different
+  lags, boundary minima have no support, and the alias family (~195 s apart) is the music's
+  self-similarity. The lag stays a capture-side unknown - a clap or a sync slate.
+
+### Take 1: room pose measured, pairing unresolved (2026-12-18)
+
+Take 1, 1 fps frames (86 A / 248 B), same method as Take 2's `T_AB(t)`. Scripts `/tmp/rf/t1_room.py`,
+`/tmp/rf/t1_pose_1fps.py`, `/tmp/rf/t1_lag.py`, `/tmp/rf/build_t1_bundle.py`.
+
+- **Room `T_AB(t)` is solid:** pooled 2671 matches / 1963 inliers, rotation 70.6 deg,
+  t = [-0.722, 0.195, 0.664]; per-instant refinement keeps 37/43 instants, room residual median
+  1.70 px (p90 5.38). The wall geometry needs no time sync - walls do not move.
+- **Dancer pairing: no credible lag.** 1 fps scan over s in [-80, 240]: best 25.2 px at the
+  boundary s = +230 (190 joints), 26.5 px at s = -80 (33 joints); the interior is 100+ px.
+- **Shipped as the honest view:** `data/multiview/t1-1fps.json` - see JOURNAL 2026-12-18 "Take 1
+  reaches the widget" - with `d = -0.89 s` labelled PROVISIONAL (audio NCC 0.123; +2.64 s audio
+  and ~+3 s EXIF disagree).
+
 
 ## 10. Capture standards (2026-12-18)
 
