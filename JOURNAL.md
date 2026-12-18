@@ -3343,3 +3343,8 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - The room is planar (H 0.38 px vs E 0.22 px on the same 3648 matches), so the 8-point E translation is degenerate off-plane; homography decomposition's 4 solutions all leave the dancer above 84 px.
 - Content does not confirm the -5 s pairing: full-lag scans (epipolar, gravity signature, motion energy, mel NCC) have no sharp agreeing peak, and tie sheets show no matching body at any candidate. The pairing rests on audio envelope + EXIF.
 - Gate FAIL: 66.4-85.0 px vs 25 px. Not claimed: 3D. Task 4.2 stays open; the widget's labeled diagnostic already loads today's data. §9 and LEARNING.md carry the numbers; baselines committed under `data/multiview/`.
+
+## 2026-12-18 - Focal prior validated from the room
+
+- Manhattan vanishing points (per-frame 3-family RANSAC on LSD lines, f from orthogonal pairs) give f = 715.8 px median on T2A (triple-consistent frames 736.1) and 711.7 on T2B's plausible frames, against the 720 EXIF prior - both views agree, so per-camera K is not the lever. Scripts `manhattan_f.py`/`manhattan_f2.py` in `/tmp/rf/`; numbers in RESEARCH-MULTIVIEW §9.
+- T2B frames are noisy (~60 lines/frame): spurious family assignments read ~260 px and are rejected by the equal-pairwise-dots test, not by plausibility.

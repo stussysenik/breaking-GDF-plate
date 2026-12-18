@@ -100,7 +100,7 @@ Status: open - the cross-view gate fails at 66-100 px against 25 px; the causes 
 
 ### Holes in understanding (live)
 - Time pairing is unverified by content. Audio envelope and EXIF say -5 s, but no lag shows matching body configurations (tie sheets at +5 and +260 s). Tried: full-lag epipolar scan (broad 27 px minima at -124 / +160 / +254 s, none sharp), gravity-anchored head-ankle NCC (-205 s at 0.43 with 63 s overlap), motion energy (-6 s at 0.25), mel-spectrogram NCC (+259.7 s at 0.605, visually spurious). B follows multiple subjects or repeats routines.
-- Per-camera K is unknown: the two phones are different models (iPhone 17e vs 15 Pro) and neither clip carries a focal length in EXIF. The room cannot identify f (planar). Tried: F from the dancer's own labeled joints, even instants fit / odd held out - 50-74 px, 2-4 % inliers, so correspondence or simultaneity, not calibration alone, is at fault.
+- Per-camera K is unknown: the two phones are different models (iPhone 17e vs 15 Pro) and neither clip carries a focal length in EXIF. The room cannot identify f (planar). Tried: F from the dancer's own labeled joints, even instants fit / odd held out - 50-74 px, 2-4 % inliers, so correspondence or simultaneity, not calibration alone, is at fault. [explained 2026-12-18] Manhattan vanishing points do identify f: T2A 715.8 px median (triple-consistent frames 736.1), T2B plausible frames 711.7, against the 720 prior - both views agree, so K is not the lever; a plane cannot fix t but it can fix f.
 - Whether the person MediaPipe tracks in B is the A dancer at most instants is still open.
 
 ### Evidence / sources

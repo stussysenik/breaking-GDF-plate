@@ -233,7 +233,7 @@ Take 2, 1 fps frames at 960 wide, `K` = EXIF prior (f = 720 px at 960 wide), `d 
 Scripts in `/tmp/rf/`: `room_sfm.py`, `focal_sweep.py`, `lowtri.py`, `joint_sfm.py`, `room_epipolar_check.py`,
 `instant_pose.py`, `pooled_pose.py`, `refine_T.py`, `pose_all.py`, `pose_offset.py`, `assign.py`, `sharp_check.py`,
 `planarity.py`, `h_decompose.py`, `paired_T.py`, `dancer_F.py`, `full_lag_scan.py`, `gravity_sync.py`,
-`pose_sync.py`, `audio_sync_full.py`, `sync_tie.py`, `assign2.py`, plus the promoted `scripts/pose_baseline.py`.
+`pose_sync.py`, `audio_sync_full.py`, `sync_tie.py`, `assign2.py`, `manhattan_f.py`, `manhattan_f2.py`, plus the promoted `scripts/pose_baseline.py`.
 
 - **Per-camera room SfM is degenerate.** 983/1045 neighbouring pairs on T2A classify
   `PLANAR_OR_PANORAMIC` (tri_angle = -1); incremental mapping at the prior gives 5 imgs / 11 pts at
@@ -266,6 +266,13 @@ Scripts in `/tmp/rf/`: `room_sfm.py`, `focal_sweep.py`, `lowtri.py`, `joint_sfm.
   [57.6, 88.3] on 841; RTMPose 66.4 px [49.1, 82.0] on 710. The intervals overlap: RTMPose is the
   better point estimate, not a proven winner. RTMPose needed mmcv-lite 2.0.1, a meta-path stub for
   `mmcv.ops.*`, `setuptools==75.8.0` and `torch.load(weights_only=False)`; Sapiens was not needed.
+- **K at 720 is validated by the room's Manhattan geometry; per-camera K is not the lever.**
+  LSD lines on sampled frames, per-frame 3-family VP RANSAC, f from orthogonal pairs
+  (f^2 = -(v-c).(v'-c), c = (480, 270)): T2A 715.8 px median over 26 frames (23/26 in 300-2000;
+  the 8 frames whose triple passes the equal-dots test give 736.1), T2B noisy at ~60 lines/frame -
+  15/38 frames give 711.7 px median while the rest lock spurious families (~260 px, rejected by the
+  triple-consistency dot test). Both views read ~720 at 960 wide, matching the EXIF prior
+  (`manhattan_f.py`, `manhattan_f2.py`).
 - **The residual is scale-equivariant.** At 1920x1080 (f = 1440) MediaPipe reads 171.4 px and RTMPose
   129.1 px - exactly 2x the 960-wide numbers (85.0, 66.4). Resolution is not the bottleneck, and
   every number above is only comparable at the same width and f.
