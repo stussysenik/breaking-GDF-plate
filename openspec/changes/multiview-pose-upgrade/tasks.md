@@ -18,5 +18,5 @@
 ## 4. Gate
 
 - [x] 4.1 Gate: median cross-view agreement < 25 px on accepted instants - else iterate or record why not - FAIL recorded: 66.4 px (RTMPose) / 85.0 px (MediaPipe) vs 25 px. Not pairing (flat full-lag scan), not identity (0 flips), not landmarks (4.9 px estimator agreement), not resolution (2x equivariant). Causes: unverified time pairing (content does not confirm -5 s), planar-degenerate T_AB off-plane, unknown per-camera K. §9 + LEARNING.md. Update: K since validated by Manhattan vanishing points (T2A 715.8 px, T2B plausible frames 711.7, prior 720) - pairing and the planar T remain.
-- [ ] 4.2 After the gate only: triangulate as a diagnostic and load in the widget - not reached (gate failed); the widget already loads today's data as a labeled diagnostic from multiview-motion-widget
+- [ ] 4.2 After the gate only: triangulate as a diagnostic and load in the widget - not reached (gate failed); the widget already loads today's data as a labeled diagnostic from multiview-motion-widget. Error budget §9: the two unresolved rows (time pairing, T_AB translation direction) need capture-side information (a clap marker, a second visible plane); software levers (BA, RTMPose, ReID) act on minor rows only
 - [x] 4.3 Update RESEARCH-MULTIVIEW §9 and LEARNING with the numbers - 2026-12-18 block in both

@@ -314,6 +314,27 @@ Scripts in `/tmp/rf/`: `room_sfm.py`, `focal_sweep.py`, `lowtri.py`, `joint_sfm.
   ~60-70 s. Pairing cannot be certified from this footage's content; it needs a capture-side
   marker.
 
+### Error budget (2026-12-18, all numbers at 960 wide, f = 720)
+
+What each source costs, whether it is the bottleneck, and what would fix it. The gate is a single
+number, so the table is ranked by what the evidence already rules in or out.
+
+| Source | Measured | Verdict | Fixed by |
+|---|---|---|---|
+| Time pairing | unknown lag; content signals span -205..+260 s; the provisional +5 s reads 121.5 px | unresolved, can move the median by tens of px | a capture-side marker (clap) |
+| T_AB translation direction | planar room: H explains it as well as E; 4 decompositions all 84-93 px on the dancer; second plane not identifiable | unresolved geometry | a second visible plane, or a known baseline |
+| Dancer correspondence | 82 px median even where room residual < 5 px; identity stable | dominant measured error | better pairing first; ReID (Sapiens) after |
+| Landmark precision | 4.9 / 5.0 px within view (MediaPipe vs RTMPose); estimator table 66.4-85.0 px | minor | RTMPose + bundle adjustment |
+| Identity | 0 flips, margin > 50 px at 89/90 instants | not an error source | - |
+| K | ~720 px in both views (Manhattan VPs) | not an error source | - |
+| Resolution | scale-equivariant: exactly 2x at 1080p | not a lever | - |
+
+The two unresolved rows share one cause: without a known pairing, the dancer is compared at
+the wrong instant, and without a second plane, the relative translation is unobservable. Software
+improvements (bundle adjustment, RTMPose, ReID) act on the minor rows and cannot clear the gate
+until a capture supplies the two missing observables.
+
+
 ## 10. Capture standards (2026-12-18)
 
 One rule governs every spec below: depth error per joint is `~ z^2 * sigma_px / (f * b)` - distance

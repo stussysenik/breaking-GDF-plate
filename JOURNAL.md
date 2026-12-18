@@ -3361,3 +3361,8 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - The Multiview page started empty ("nothing loaded") and needed a click before showing anything; `onMounted` now calls `loadToday()` so the Take 2 bundle is the entry point (`apps/studio/src/components/MultiviewStage.vue`).
 - Verified live at `http://127.0.0.1:5173/#multiview`: bundle loads on open, 82.3 px median labeled FAIL against the 25 px gate; `node --test test/multiview.test.ts` 12/12 pass, `vue-tsc --noEmit` clean.
 - Reminder for the record: `localhost:5173` resolves to Groundline's Vite server (`[::1]`); the Studio listens on `127.0.0.1:5173` only - open the 127.0.0.1 URL.
+
+## 2026-12-18 - Error budget written down
+
+- §9 of `z-docs/RESEARCH-MULTIVIEW.md` now ends with an error-budget table: each source, its measured size, whether it is the bottleneck, and what would fix it (pairing, T_AB direction, dancer correspondence, landmarks, identity, K, resolution).
+- The ledger records the same split: 4.2 stays open because the two unresolved rows need capture-side information (a clap marker, a second visible plane), not more software.
