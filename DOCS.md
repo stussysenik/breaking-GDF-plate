@@ -54,6 +54,7 @@
 - Ruling principles, bottleneck audit, OpenSpec change `real-human-motion-and-honest-physics` (`4/4` artifacts, `openspec validate --all --strict` `8/8`), and three verified project skills (`.agents/skills/{physics-honest-gating,lifting-2d-to-3d-motion,stack-discipline}/SKILL.md`) added in `z-docs/PRINCIPLES.md` and `z-docs/DIRECTIONS.md`, steering the solver away from synthetic splines and particle checks toward real 3D human motion (`AIST++`/`CMU-85`), articulated 22-capsule MuJoCo inverse/IK, two-stage temporal + physics 2D→3D lifting, and honest `dcop_err` Gate 1 checks
 
 ## Tasks
+- [x] 2026-12-18 — Studio multiview dancer split: continuity segments a/b/c, shape gauge (metric only with the baseline), symmetry read + symmetrize, support/plumb, per-take checkpoints; 61 studio tests pass, typecheck clean, screenshot in `apps/studio/.shots/` (gitignored)
 - [ ] 2026-12-07 — Owner check: the workbench neutral pose reads as a person at a glance (P0's only unverified acceptance; `make solve PYTHON=python3.12`, then `make dev`)
 - [x] 2026-12-07 — P0: rig anthropometric (`SEG_FRACTION` × stature, top-of-head), 101 tests pass; ratios PASS, Tier 0 MPJPE FAIL 12.23 → 14.94 % (fair comparison after the bench mirror fix) — recorded in `z-docs/RESEARCH-2D3D.md` §6
 - [ ] 2026-12-07 — P1: replace per-bone `±dy` with a pinhole-ray trajectory solve (per-frame camera/zoom, second-difference prior, contacts); Tier 0 targets: MPJPE ≤ 3 % stature, depth sign ≥ 0.95, `clamped = 0`

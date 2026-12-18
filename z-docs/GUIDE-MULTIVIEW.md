@@ -105,6 +105,32 @@ mark them. `export` writes the JSON, `import` merges a file back by id (the file
 shared ids, local-only notes stay). An unreadable stored payload is shown as an error and
 never overwritten.
 
+### Dancers, gauges and checkpoints
+
+The bundle carries one tracked skeleton per view and no identity channel, so the split
+is derived, never stored: contiguous tracked instants group into runs, short dropouts
+merge, and the three longest runs are labelled `a`, `b`, `c` in order of appearance.
+Fewer runs stay fewer - the split cannot invent a dancer - and the labels are positions
+inside one take, not identities. Each dancer is marked by colour, shape and outline
+together (all three differ), so the order survives a colour-blind read. The take's
+segments also band the timeline.
+
+The gauge is a shape measurement: stature is the sum of trunk and leg bone lengths, so
+it scales with the figure, not with the pose. It stays in baseline units until the
+camera baseline is given in metres; then it reads centimetres and a weight band from a
+BMI prior (19-26). The band is a prior, not a measurement - the bundle has no scale
+reference.
+
+`symmetrize` re-reads the drawn rig as the mirrored average of each left/right pair;
+the record is untouched. The support readout is the physical check: the lowest joint,
+the contacts within 120 mm of it, the centroid and a plumb line to the floor, drawn as a
+ring at the plumb foot.
+
+Checkpoints save the controls at one moment - time, baseline, colours, the split - per
+take in `localStorage("mv-checkpoints:<take_A>/<take_B>")`. Saving under an existing
+name replaces it; restore jumps the timeline and re-applies the controls; a stored
+payload is validated on read and refused with the field named.
+
 ## Reading a failure
 
 | Symptom | Most likely cause | Fix |
@@ -145,6 +171,23 @@ Result: 66.4 px median with the best estimator, against a 25 px gate - FAIL, rec
 A 2-minute re-capture with one clap, both phones on the main lens, a corner in frame and the
 phones farther apart reopens the 3D path without any software change.
 
+## Regenerating the screenshots
+
+Stage captures are scratch, not source: `apps/studio/.shots/` is gitignored, so a clone
+regenerates what it needs instead of carrying pixels. On any machine with the repo:
+
+1. `pnpm install && pnpm --filter @breakfloor/studio dev` - Vite serves the studio
+   (`http://127.0.0.1:5173/`).
+2. Open `#multiview`, press `Take 2 bundle` (data ships in `data/multiview/`), scrub to
+   the moment you want.
+3. Capture the viewport at 1:1 (no device scaling) to
+   `apps/studio/.shots/<YYYY-MM-DD>-<slug>.png`.
+
+Any browser's full-size screenshot works; the saved ones were taken through the
+chrome-devtools MCP (`take_screenshot` with `filePath`), which keeps the page state and
+writes the file directly. A grid of stills is `ffmpeg -i <clip> -vf "select='not(mod(n\\,N))',tile=4x4" -frames:v 1 grid.jpg`,
+and every diagnostic (`diag-*`, `sync-*`) is the same recipe pointed at its step.
+
 ## Where the pieces live
 
 - `z-docs/RESEARCH-MULTIVIEW.md` - the measured record: §9 error budget, §10 capture spec, §11 direction.
@@ -153,6 +196,7 @@ phones farther apart reopens the 3D path without any software change.
 - `apps/studio/src/engine/multiview.ts` - the widget's loader and stage math (`MV_GATE_PX`).
 - `apps/studio/src/engine/mvrig.ts` - the rig stage: MediaPipe-33 mapped onto the bf 25-joint rig, two-view triangulation.
 - `apps/studio/src/engine/annotations.ts` - the per-take note store (a payload is parsed or refused with the field named).
-- `apps/studio/test/multiview.test.ts` and `test/mvrig.test.ts` - the pinned widget tests.
+- `apps/studio/src/engine/dancers.ts` - the dancer split, gauge, symmetry, support and checkpoint store.
+- `apps/studio/test/multiview.test.ts`, `test/mvrig.test.ts` and `test/dancers.test.ts` - the pinned widget tests.
 - `data/multiview/` - the Take 2 bundle and the estimator baselines.
 - `openspec/changes/multiview-motion-widget/` and `multiview-pose-upgrade/` - the instrument and the gate.

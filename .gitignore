@@ -22,6 +22,9 @@ CLAUDE.md
 GEMINI.md
 ULTIMATE.md
 
+# scratch captures (screenshots, grids, diagnostics) - regenerate per z-docs/GUIDE-MULTIVIEW.md
+apps/studio/.shots/
+
 # nix / direnv
 .direnv/
 result

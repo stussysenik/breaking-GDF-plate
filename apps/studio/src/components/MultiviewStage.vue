@@ -40,6 +40,21 @@ import {
   type Annotation,
 } from "../engine/annotations";
 import { MP33_BONES, mpJointNames, rigFromInstant, RIG_TORSO, type RigInstant, type RigPoint } from "../engine/mvrig";
+import {
+  addCheckpoint,
+  loadCheckpoints,
+  lookOf,
+  readoutOf,
+  removeCheckpoint,
+  saveCheckpoints,
+  segmentTake,
+  supportOf,
+  symmetrize,
+  type DancerCheckpoint,
+  type DancerId,
+  type DancerSegment,
+  type Support,
+} from "../engine/dancers";
 import todayUrl from "../../../../data/multiview/t2-1fps.json?url";
 import take1Url from "../../../../data/multiview/t1-1fps.json?url";
 
@@ -118,6 +133,7 @@ const rigSummary = computed(() => {
   const worst = placed.reduce((m, p) => Math.max(m, p.residual_px ?? 0), 0);
   return { placed: placed.length, total: r.points.length, worst };
 });
+
 const timeLabel = computed(() => {
   const i = instant.value;
   if (i) return `${i.t.toFixed(2)} s`;
@@ -469,6 +485,107 @@ const jumpTo = (t: number) => {
   });
   index.value = best;
 };
+
+// --- Dancer split, rig controls, checkpoints -------------------------------
+// The split is derived, never stored: three continuous tracked segments in
+// order of appearance. A take with fewer stays fewer - the split cannot invent
+// a dancer - and the labels are positions inside one take, not identities.
+const segments = computed<DancerSegment[]>(() =>
+  source.value?.kind === "bundle" ? segmentTake(source.value.bundle.instants) : [],
+);
+const activeDancer = computed<DancerSegment | null>(() => {
+  const i = instant.value;
+  return i ? segments.value.find((s) => i.t >= s.start && i.t <= s.end) ?? null : null;
+});
+
+// The camera baseline is the one length the bundle does not carry: with it in
+// metres the gauge turns metric, without it every number stays in baseline
+// units. Empty is null, never a guess.
+const baselineM = ref("");
+const metresPerUnit = computed<number | null>(() => {
+  const v = Number(baselineM.value);
+  return Number.isFinite(v) && v > 0 ? v : null;
+});
+
+// One rig per instant, then per-segment readouts. Rigs are null where the
+// instant is not MediaPipe-33, so a non-rig bundle gauges to nothing.
+const dancerReadouts = computed(() => {
+  const s = source.value;
+  if (s?.kind !== "bundle") return [];
+  const rigs = s.bundle.instants.map((i) => (mpJointNames(i, s.bundle.joint_names) ? rigFromInstant(i) : null));
+  return segments.value.map((seg) => ({
+    ...seg,
+    ...readoutOf(
+      s.bundle.instants.flatMap((i, k) => (i.t >= seg.start && i.t <= seg.end ? [rigs[k]] : [])),
+      metresPerUnit.value,
+    ),
+  }));
+});
+const activeReadout = computed(() => dancerReadouts.value.find((d) => d.dancer === activeDancer.value?.dancer) ?? null);
+
+// Symmetrize is a read, not an edit: the drawn rig is the mirrored average of
+// each pair, the record is untouched.
+const symmetrized = ref(false);
+const drawnRig = computed<RigInstant | null>(() => {
+  const r = rig.value;
+  return r && symmetrized.value ? symmetrize(r) : r;
+});
+const support = computed<Support | null>(() => (drawnRig.value ? supportOf(drawnRig.value) : null));
+
+// Checkpoints are the controls at one moment, kept per take in localStorage.
+const checkpoints = ref<DancerCheckpoint[]>([]);
+const cpName = ref("");
+const reloadCheckpoints = () => {
+  try {
+    checkpoints.value = takeKey.value ? loadCheckpoints(localStorage, takeKey.value) : [];
+  } catch {
+    checkpoints.value = [];
+  }
+};
+watch(takeKey, reloadCheckpoints, { immediate: true });
+const persistCheckpoints = (next: DancerCheckpoint[]) => {
+  checkpoints.value = next;
+  try {
+    saveCheckpoints(localStorage, takeKey.value, next);
+  } catch {
+    // Storage can be denied; the list still works for the session.
+  }
+};
+const saveCp = () => {
+  const i = instant.value;
+  const name = cpName.value.trim();
+  if (!i || !name) return;
+  persistCheckpoints(
+    addCheckpoint(checkpoints.value, {
+      name,
+      t: i.t,
+      metresPerUnit: metresPerUnit.value,
+      colors: { ...colors.value },
+      segments: segments.value,
+    }),
+  );
+  cpName.value = "";
+};
+const restoreCp = (cp: DancerCheckpoint) => {
+  jumpTo(cp.t);
+  colors.value = { ...colors.value, ...cp.colors } as Record<ColorRole, string>;
+  baselineM.value = cp.metresPerUnit === null ? "" : String(cp.metresPerUnit);
+};
+const deleteCp = (name: string) => persistCheckpoints(removeCheckpoint(checkpoints.value, name));
+
+const pctAt = (t: number): number => {
+  const s = source.value;
+  if (s?.kind !== "bundle" || s.bundle.instants.length < 2) return 0;
+  const first = s.bundle.instants[0].t;
+  const last = s.bundle.instants[s.bundle.instants.length - 1].t;
+  return (100 * (t - first)) / Math.max(last - first, 1e-9);
+};
+
+// Outline style as an SVG dash: solid, dashed, dotted.
+const dashOf = (id: DancerId): string | undefined => {
+  const o = lookOf(id).outline;
+  return o === "dashed" ? "3 2" : o === "dotted" ? "0.5 2.2" : undefined;
+};
 const notePct = (t: number): string => {
   const s = source.value;
   if (s?.kind !== "bundle" || s.bundle.instants.length < 2) return "0%";
@@ -664,6 +781,22 @@ const drawRig = (r: RigInstant) => {
   });
 };
 
+const drawSupport = (s: Support, r: RigInstant) => {
+  addLine([s.plumb[0], s.plumb[1]], color("dim"), 0.7);
+  // Ground ring at the plumb foot: where the body would tip, at this scale.
+  const foot: [number, number, number] = s.plumb[1];
+  const ring: [number, number, number][] = Array.from({ length: 33 }, (_, k) => {
+    const a = (k / 32) * Math.PI * 2;
+    return [foot[0] + 160 * Math.cos(a), foot[1] + 160 * Math.sin(a), foot[2]];
+  });
+  addLine(ring, color("dim"), 0.5, true);
+  const contacts = s.contacts.flatMap((k) => {
+    const p = r.points[k];
+    return p ? [cvToStudio(p.point)] : [];
+  });
+  addPoints(contacts, color("pass"), 9);
+};
+
 const drawMotion = (m: Motion1, f: number) => {
   const pts = m.keypoints[f];
   if (!pts) return;
@@ -690,7 +823,8 @@ const rebuild = () => {
   if (!s) return;
   if (s.kind === "bundle") {
     drawBundle(s.bundle, index.value);
-    if (rig.value) drawRig(rig.value);
+    if (drawnRig.value) drawRig(drawnRig.value);
+    if (support.value && drawnRig.value) drawSupport(support.value, drawnRig.value);
   } else drawMotion(s.motion, index.value);
 };
 
@@ -814,7 +948,7 @@ onBeforeUnmount(() => {
   group = null;
 });
 
-watch([source, index, showA, showB, showRig, tracesOn, joint], rebuild);
+watch([source, index, showA, showB, showRig, tracesOn, joint, symmetrized], rebuild);
 // A recolour is a redraw: the scene bakes colours into materials at build time.
 watch(colors, rebuild, { deep: true });
 watch(count, (c) => {
@@ -915,6 +1049,55 @@ const onWheel = (e: WheelEvent) => {
             <button class="cmd solo" :disabled="!rigAvailable" @click="solo('rig')">Solo</button>
           </div>
         </div>
+        <div v-if="source?.kind === 'bundle'" class="mv-dancers" aria-label="Dancer split">
+          <div class="notes-head">
+            <span class="notes-title">dancers · continuous segments</span>
+            <span class="tabular muted">{{ segments.length }}/3</span>
+          </div>
+          <button
+            v-for="d in dancerReadouts"
+            :key="d.dancer"
+            class="dancer row"
+            :class="{ active: activeDancer?.dancer === d.dancer }"
+            @click="jumpTo(d.start)"
+          >
+            <svg class="mark" viewBox="0 0 20 20" aria-hidden="true">
+              <polygon v-if="lookOf(d.dancer).shape === 'diamond'" points="10,2 18,10 10,18 2,10" :fill="lookOf(d.dancer).color" fill-opacity="0.25" :stroke="lookOf(d.dancer).color" stroke-width="1.5" stroke-linecap="round" :stroke-dasharray="dashOf(d.dancer)" />
+              <rect v-else-if="lookOf(d.dancer).shape === 'square'" x="4" y="4" width="12" height="12" :fill="lookOf(d.dancer).color" fill-opacity="0.25" :stroke="lookOf(d.dancer).color" stroke-width="1.5" stroke-linecap="round" :stroke-dasharray="dashOf(d.dancer)" />
+              <circle v-else cx="10" cy="10" r="6" :fill="lookOf(d.dancer).color" fill-opacity="0.25" :stroke="lookOf(d.dancer).color" stroke-width="1.5" stroke-linecap="round" :stroke-dasharray="dashOf(d.dancer)" />
+            </svg>
+            <span class="dname">{{ d.dancer }}</span>
+            <span class="tabular muted">{{ d.start.toFixed(1) }}–{{ d.end.toFixed(1) }}s · {{ d.instants }}</span>
+            <span class="tabular">{{ d.gauge.cm === null ? (d.gauge.stature === null ? "—" : d.gauge.stature.toFixed(2)) : `${d.gauge.cm.toFixed(0)} cm` }}</span>
+            <span class="tabular muted">{{ d.symmetry === null ? "sym —" : `sym ${d.symmetry.toFixed(2)}` }}</span>
+          </button>
+          <div class="note-add">
+            <input v-model="baselineM" name="baseline" class="note-label" inputmode="decimal" placeholder="baseline m" aria-label="camera baseline in metres" />
+            <button class="cmd" :class="{ on: symmetrized }" @click="symmetrized = !symmetrized">symmetrize</button>
+          </div>
+          <div class="muted small">
+            <template v-if="activeReadout?.gauge.kg">weight band {{ activeReadout.gauge.kg[0].toFixed(0) }}–{{ activeReadout.gauge.kg[1].toFixed(0) }} kg · BMI prior, not a measurement</template>
+            <template v-else>weight band needs the baseline · stature stays in baseline units</template>
+          </div>
+        </div>
+        <div v-if="source?.kind === 'bundle'" class="mv-notes" aria-label="Checkpoints">
+          <div class="notes-head">
+            <span class="notes-title">checkpoints</span>
+            <span class="tabular muted">{{ checkpoints.length }}</span>
+          </div>
+          <div class="note-add">
+            <input v-model="cpName" name="checkpoint" class="note-label" placeholder="name" aria-label="checkpoint name" @keydown.enter="saveCp" />
+            <button class="cmd" :disabled="!cpName.trim()" @click="saveCp">save at {{ timeLabel }}</button>
+          </div>
+          <ol v-if="checkpoints.length" class="note-list">
+            <li v-for="cp in checkpoints" :key="cp.name">
+              <button class="cmd jump tabular" @click="restoreCp(cp)">{{ cp.t.toFixed(1) }}s</button>
+              <span class="note-tag">{{ cp.name }}</span>
+              <span class="note-body muted">{{ cp.segments.map((s) => s.dancer).join("") || "no split" }}{{ cp.metresPerUnit === null ? "" : ` · ${cp.metresPerUnit} m` }}</span>
+              <button class="cmd del" aria-label="delete checkpoint" @click="deleteCp(cp.name)">×</button>
+            </li>
+          </ol>
+        </div>
         <div v-if="source?.kind === 'bundle'" class="mv-notes" aria-label="Notes">
           <div class="notes-head">
             <span class="notes-title">notes</span>
@@ -948,6 +1131,7 @@ const onWheel = (e: WheelEvent) => {
           </div>
           <div v-else-if="rigAvailable" class="muted">3D rig hidden</div>
           <div v-else class="muted">2D joints, rays and epipolar lines only · no 3D dancer joints from a bundle</div>
+          <div v-if="support" class="muted">support · {{ support.contacts.length }} contacts · floor {{ support.floor.toFixed(0) }} mm · {{ symmetrized ? "symmetrized read" : "raw read" }}</div>
         </div>
         <div v-if="source?.kind === 'motion'" class="mv-state pass">
           <div class="mv-big tabular">{{ speedAt(source.motion, joint, index).toFixed(0) }} mm/s</div>
@@ -1005,6 +1189,9 @@ const onWheel = (e: WheelEvent) => {
       <button class="cmd" :disabled="count < 2" @click="playing = !playing">{{ playing ? "Pause" : "Play" }}</button>
       <div class="scrub">
         <input v-model.number="index" type="range" min="0" :max="Math.max(0, count - 1)" step="1" aria-label="Timeline" />
+        <div v-if="source?.kind === 'bundle' && segments.length" class="mv-segments" aria-hidden="true">
+          <span v-for="s in segments" :key="s.dancer" class="seg" :style="{ left: `${pctAt(s.start)}%`, width: `${pctAt(s.end) - pctAt(s.start)}%`, background: lookOf(s.dancer).color }" :title="s.dancer" />
+        </div>
         <div v-if="source?.kind === 'bundle' && notes.length" class="mv-marks" aria-hidden="true">
           <span v-for="n in notes" :key="n.id" class="mark" :style="{ left: notePct(n.t) }" :title="n.label" />
         </div>
@@ -1039,6 +1226,14 @@ const onWheel = (e: WheelEvent) => {
 .mv-side { display: grid; gap: var(--s3); align-content: start; max-height: 62vh; overflow-y: auto; overflow-x: hidden; min-height: 0; }
 .mv-dancers { border: 1px solid var(--line); padding: 8px 12px; display: grid; gap: 4px; }
 .dancer { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+.dancer.row { background: none; border: 1px solid transparent; color: inherit; font: inherit; font-size: 12px; padding: 3px 4px; text-align: left; cursor: pointer; }
+.dancer.row:hover { border-color: var(--hair); }
+.dancer.row.active { border-color: var(--line); background: var(--surface2); }
+.dancer .mark { width: 14px; height: 14px; flex: none; }
+.cmd.on { background: var(--ink); color: var(--bg); }
+.small { font-size: 11px; }
+.mv-segments { position: absolute; left: 0; right: 0; top: -6px; height: 4px; pointer-events: none; }
+.seg { position: absolute; height: 4px; }
 .dancer .dname { flex: 1; }
 .swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .solo { padding: 1px 8px; font-size: 11px; }
