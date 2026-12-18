@@ -3371,3 +3371,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 
 - `z-docs/GUIDE-MULTIVIEW.md` created: the one equation, capture checklist, ordered pipeline with a check per step, how to read a gate failure, the traps that cost days, Take 2 as the worked example, and the file map.
 - It is the recipe; `z-docs/RESEARCH-MULTIVIEW.md` stays the evidence - §10 now links to it instead of restating it.
+
+## 2026-12-18 - Experiment report in LaTeX
+
+- `docs/reports/2026-12-18-multiview/multiview-reconstruction.tex` (+ compiled PDF): the two-view experiment told back advisor-style - question and gate, data, method, results tables, the identifiability ledger (4 equations, 3 unknowns; K and identity pinned, T half, pairing not), error budget, verdict, next experiment, lessons.
+- `z-docs/RESEARCH-MULTIVIEW.md` §9 gained the compact identifiability summary; the report is its long form, and §9 links to it.
+- Compile verified from the final path: `latexmk -pdf` exit 0, 0 overfull/error lines in the log.

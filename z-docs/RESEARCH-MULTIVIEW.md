@@ -334,6 +334,23 @@ the wrong instant, and without a second plane, the relative translation is unobs
 improvements (bundle adjustment, RTMPose, ReID) act on the minor rows and cannot clear the gate
 until a capture supplies the two missing observables.
 
+### Identifiability summary (first principles, 2026-12-18)
+
+Two views of one point give 4 equations for 3 unknowns - overdetermined only if both rays come
+from the same 3D point at the same instant. The four unknowns of this experiment and their state:
+
+| Unknown | State | Evidence |
+|---|---|---|
+| `K` | pinned | ~720 px in both views (Manhattan VPs) |
+| Spatial correspondence (who is who) | pinned | 0 identity flips, margin > 50 px at 89/90 |
+| Relative pose `T_AB` | half: `R` pinned, `t` direction not | one plane fits `H` as well as `E`; 4 decompositions all 84-93 px |
+| Temporal correspondence | not pinned | every content signal prefers a different lag |
+
+Triangulation sits one step after all four. With pairing unverified, more views or better math
+feed mismatched equations into a well-posed solver; with one plane, the translation direction
+stays unobservable. Both are capture-side observables (a clap, a second plane), not processing
+levers. Long form: `docs/reports/2026-12-18-multiview/multiview-reconstruction.tex`.
+
 
 ## 10. Capture standards (2026-12-18)
 

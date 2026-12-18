@@ -1,0 +1,283 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\setlength{\emergencystretch}{1em}
+
+\title{Cross-View Body Reconstruction from Two Handheld Views:\\What the Experiment Established, and What It Did Not}
+\author{senik}
+\date{2026-12-18}
+
+\newcommand{\T}{\ensuremath{T_{AB}}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Two handheld phone videos of one dancer were processed into a cross-view joint-agreement
+measurement. The gate is a median cross-view residual below 25\,px at 960-wide frames with
+$f = 720$\,px. The best estimator reads 66.4\,px (bootstrap CI95 $[49.1, 82.0]$), the default
+estimator 85.0\,px; the gate fails. The experiment nevertheless pins down \emph{where} it fails:
+intrinsics, identity and landmark precision are each shown not to be the cause, temporal pairing
+is unverified, and the relative translation direction is unobservable because the room is a
+single plane. Two views of a point give four equations for three unknowns, which is
+overdetermined only when the two rays belong to the same 3D point at the same instant; with
+pairing unverified and translation unresolved, the solver is being fed mismatched equations.
+Both missing quantities are capture-side observables, not processing levers.
+
+\end{abstract}
+
+\section{Question and success criterion}
+
+Can two handheld phone videos of one dancer yield 3D joints good enough to trust?
+The success criterion is explicit: the median cross-view joint agreement over
+room-verified instants must be below 25\,px. The gate exists because a 3D skeleton
+can always be produced; the gate decides whether it means anything. Agreement
+between views is the only observable that does not assume the answer.
+
+The depth error per joint follows the standard two-view relation
+\begin{equation}
+  \sigma_z \;\approx\; \frac{z^2\,\sigma_{px}}{f\,b},
+  \label{eq:depth}
+\end{equation}
+where $z$ is the distance to the camera, $\sigma_{px}$ the cross-view pixel
+disagreement, $f$ the focal length in pixels and $b$ the baseline. Every
+measurement in this report serves one of those four factors, and the ranking of
+levers follows directly: baseline first, distance second, pixel agreement
+third, focal length last.
+
+\section{Data and instrument}
+
+\begin{itemize}
+  \item Two phones of different models (iPhone 17e, iPhone 15 Pro), no EXIF focal
+        length, roughly 0.5\,m apart, one dancer in a room that is essentially one
+        wall. Frames at 960 wide, 1\,fps for diagnostics: T2A 269 frames,
+        T2B 528 frames, 134 paired instants, pairing $B = A - 5.0$\,s provisional.
+  \item Pose estimators: MediaPipe (33 landmarks, and its COCO-17 subset) and
+        RTMPose, compared on the same instants, the same Sampson-pixel measure
+        and the same 17 anatomical joints through the shared harness
+        \texttt{scripts/pose\_baseline.py}.
+  \item The residual is measured in Sampson pixels against the estimated epipolar
+        geometry, so it is the distance between a joint's ray in A and its
+        mate's ray in B, independent of the 3D guess.
+\end{itemize}
+
+A single fact governs comparability: the residual is scale-equivariant. At
+1920$\times$1080 ($f = 1440$) MediaPipe reads 171.4\,px and RTMPose 129.1\,px,
+exactly twice the 960-wide numbers. Every number in this report is at 960 wide
+with $f = 720$\,px.
+
+\section{Method}
+
+\subsection{Calibration}
+$K$ starts as the EXIF prior ($f = 720$\,px at 960 wide) and is validated
+independently: LSD line segments, per-frame three-family vanishing-point RANSAC,
+and $f$ from orthogonal pairs ($f^2 = -(v-c)\cdot(v'-c)$, $c = (480, 270)$).
+Per-camera $K$ refinement happens only inside bundle adjustment; nothing in the
+results depends on tuning it by hand.
+
+\subsection{Relative pose}
+The room supplies static matches, so \T{} is estimated from them: one pooled
+essential matrix over all matches, followed by a robust per-instant refinement
+(rotation from each instant's matches, translation from the pooled direction).
+Per-camera SfM is known to be degenerate here and is not used as the primary path.
+
+\subsection{Pose estimation and the shared measure}
+Each view's body landmarks come from a pose model, then the anatomical 17-joint
+subset is compared across views with the Sampson measure. Bootstrap confidence
+intervals are computed over instants, not over joints, because joints within one
+instant are correlated.
+
+\subsection{Dancer correspondence}
+When more than one person can appear, matching is Hungarian assignment on the
+median epipolar cost with a 30\,px continuity bonus from per-view nearest-centre
+tracks. Identity flips are reported separately from landmark error, because they
+fail differently and fix differently.
+
+\section{Results}
+
+\subsection{Estimators}
+
+\begin{table}[h]
+  \centering
+  \begin{tabular}{lrrr}
+    \toprule
+    Estimator & Median (px) & CI95 & joints \\
+    \midrule
+    MediaPipe-33 & 85.0 & $[66.6, 96.1]$ & 1557 \\
+    MediaPipe COCO-17 & 76.8 & $[57.6, 88.3]$ & 841 \\
+    RTMPose & 66.4 & $[49.1, 82.0]$ & 710 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Same instants, same Sampson measure, same 17 anatomical joints. The
+  intervals overlap: RTMPose is the better point estimate, not a proven winner.}
+\end{table}
+
+\subsection{Identity}
+90 instants: cost median 100\,px, margin over the second candidate above 50\,px at
+89 of 90 instants, zero identity flips, zero matched-pair changes. Who is who is
+not the failure.
+
+\subsection{Intrinsics}
+Manhattan vanishing points: T2A 715.8\,px median over 26 frames (736.1 from the 8
+frames whose triple passes an equal-dots test); T2B 711.7\,px from 15 of 38
+plausible frames (the rest lock spurious families, rejected by triple
+consistency). Both views read $\approx 720$\,px, matching the prior. $K$ is not
+the lever.
+
+\subsection{Time pairing}
+Every content signal prefers a different lag: audio envelope $-5$\,s; mel
+spectrogram $+259.7$\,s (NCC 0.605, but no matching bodies are visible there);
+gravity-anchored head--ankle signature $-205$\,s (0.43, only 63\,s of overlap);
+motion energy $-6.5$\,s (0.25); onset coincidence 0.142 at $-5$\,s versus 0.163 at
+$+260$\,s, best $\pm5$\,s window 0.390 at $+257$\,s, chance $\approx 0.22$.
+A joint lag\,$\times$\,$T$ scan (61 lags, fresh pooled $E$ per lag) shows dancer
+minima every 60--70\,s, the period of the routine, with no sharp dip; the
+provisional $+5$\,s pairing reads 121.5\,px, worse than its neighbours (best
+$+8$\,s at 59.2\,px). The pairing is unverified.
+
+\subsection{Planarity}
+On 3648 room matches the homography explains the room as well as the essential
+matrix: $H$ 44.6\,\% inliers at 0.38\,px median transfer versus $E$ 51.1\,\% at
+0.22\,px Sampson. A second plane decomposition finds only 188 matches (5.2\,\%);
+no pair of the $4\times4$ homography solutions agrees ($dR \ge 71^\circ$,
+$dt \ge 34^\circ$, $|n_1\cdot n_2| = 0.33$--$0.58$ where a Manhattan room demands
+0). Every decomposition scores 86.7--90.0\,px on the dancer. The translation
+direction is not identifiable from this room.
+
+\subsection{The gate}
+Under the refined \T, the median dancer joint residual is 82\,px overall (82.3\,px
+in the Studio widget). Instants whose room residual is below 5\,px still show
+about 100\,px on the dancer, so the room fit is not the explanation; picking the
+sharpest frame within $\pm0.6$\,s moves 97.4 to 93.6\,px, so blur is not either.
+The gate fails at 66.4--85.0\,px depending on estimator.
+
+\section{Identifiability: where the experiment stands}
+
+Two views of one point give 4 equations for 3 unknowns. That is overdetermined
+only if both rays come from the same 3D point \emph{at the same instant}. The
+four unknowns of the problem and their state after this experiment:
+
+\begin{table}[h]
+  \centering
+  \begin{tabular}{p{0.24\linewidth}p{0.30\linewidth}p{0.34\linewidth}}
+    \toprule
+    Unknown & State & Evidence \\
+    \midrule
+    $K$ & pinned & $\approx 720$\,px both views (Manhattan VPs) \\
+    Spatial correspondence & pinned & 0 flips, margin $> 50$\,px at 89/90 \\
+    Relative pose $\T$ & half: $R$ pinned, $t$ direction not & one plane fits $H$ as well as $E$ \\
+    Temporal correspondence & not pinned & content signals span $-205$..$+260$\,s \\
+    \bottomrule
+  \end{tabular}
+  \caption{The identifiability ledger. Triangulation sits one step after all four.}
+\end{table}
+
+If the pairing is wrong, the solver is triangulating two different points of a
+moving body: more views or better math feed mismatched equations into a
+well-posed system, and no amount of processing repairs it. If the translation
+direction is wrong, every ray pair is offset by the same error. Both quantities
+are recoverable only from capture-side information -- a clap for the lag, a
+second visible plane (or a known baseline) for the translation.
+
+\section{Error budget}
+
+\begin{table}[h]
+  \centering
+  \small
+  \begin{tabular}{p{0.20\linewidth}p{0.25\linewidth}p{0.15\linewidth}p{0.22\linewidth}}
+    \toprule
+    Source & Measured & Verdict & Fixed by \\
+    \midrule
+    Time pairing & unknown lag; provisional $+5$\,s reads 121.5\,px & unresolved, moves the median by tens of px & capture marker (clap) \\
+    \T{} translation direction & $H$ explains the room as well as $E$; all decompositions 84--93\,px & unresolved geometry & a second plane, or known baseline \\
+    Dancer correspondence & 82\,px median even where room residual $<5$\,px & dominant measured error & pairing first; ReID after \\
+    Landmark precision & 4.9 / 5.0\,px within view & minor & RTMPose + bundle adjustment \\
+    Identity & 0 flips, margin $>50$\,px & not a source & -- \\
+    $K$ & $\approx 720$\,px both views & not a source & -- \\
+    Resolution & exactly $2\times$ at 1080p & not a lever & -- \\
+    \bottomrule
+  \end{tabular}
+  \caption{Each source, its measured size, whether it is the bottleneck, and what would fix it.}
+\end{table}
+
+\section{Verdict}
+
+What survives scrutiny:
+\begin{itemize}
+  \item The instrument works end to end: bundles load, the widget renders 2D rays
+        and labels the gate honestly, identity is stable, and the estimator
+        comparison is apples to apples.
+  \item The failure is localized, not diffuse: pairing and translation direction
+        are the only unresolved rows, and each has a named capture-side fix.
+  \item The cheap suspects are retired with measurements: landmarks (4.9\,px
+        within view), identity (0 flips), $K$ ($\approx$720 in both views),
+        resolution (exactly $2\times$).
+\end{itemize}
+
+What does not survive:
+\begin{itemize}
+  \item Any claim of 3D from this footage. The gate is 25\,px and the best
+        estimator reads 66.4\,px. The widget may show the diagnostic; it must not
+        show a 3D dancer.
+  \item Any claim that a better estimator or bundle adjustment will clear the
+        gate. Both act on the minor rows.
+\end{itemize}
+
+The advisor's summary: the student asked a good question, built the right
+instrument, and got a conclusive answer that the current data cannot answer it.
+That is a real result -- the negative result is precisely characterized -- but it
+is not the result we want. The next move is not more analysis; it is a better
+take.
+
+\section{The next experiment}
+
+A 2-minute re-capture, governed by Equation~\ref{eq:depth}:
+\begin{itemize}
+  \item one clap at the start and end, visible and audible on every device
+        (fixes the lag);
+  \item phones at least 2\,m apart at different angles, same main lens, same
+        frame rate (fixes the baseline and the depth scale);
+  \item a room corner or a checkerboard visible in frame (fixes the translation
+        direction);
+  \item dancer within 5\,m of at least two cameras, bright light, locked
+        exposure and focus;
+  \item a known-size reference for scale -- two views never give scale.
+\end{itemize}
+
+If the re-captured median drops below 25\,px, triangulate, rig-fit with known
+segment lengths, and load the 3D joints into the Studio widget with pinned tests.
+If it does not, the gate stays red and the record says why.
+
+\section{Lessons that cost days}
+
+\begin{itemize}
+  \item Do not trust one audio envelope: it said $-5$\,s while the mel spectrogram
+        said $+260$\,s.
+  \item Do not pair by content on a repeating routine: periodic motion gives a
+        minimum every 60--70\,s.
+  \item Do not expect 8-point $E$ translation from a single plane: the homography
+        explains the room as well as $E$.
+  \item Do not chase $K$ once vanishing points agree.
+  \item Do not raise resolution: the residual is scale-equivariant.
+  \item A joint SfM rms of 0.99\,px can be within-camera self-consistency only;
+        cross-camera residual is the number that matters.
+\end{itemize}
+
+\appendix
+\section{Artifacts}
+
+\begin{itemize}
+  \item Record: \texttt{z-docs/RESEARCH-MULTIVIEW.md} (\S9 measurements, \S10 capture spec, \S11 direction).
+  \item Recipe: \texttt{z-docs/GUIDE-MULTIVIEW.md}.
+  \item Harness: \texttt{scripts/pose\_baseline.py}; baselines in \texttt{data/multiview/}.
+  \item Geometry: \texttt{packages/bf/src/bf/multiview/} (bundle, sync, epipolar residual, triangulation, Sim(3) fit).
+  \item Widget: \texttt{apps/studio/src/engine/multiview.ts}, \texttt{MultiviewStage.vue}, 12 pinned tests in \texttt{apps/studio/test/multiview.test.ts}.
+  \item Ledgers: \texttt{openspec/changes/multiview-motion-widget/}, \texttt{multiview-pose-upgrade/}.
+\end{itemize}
+
+\end{document}
