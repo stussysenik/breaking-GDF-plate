@@ -58,6 +58,39 @@ export type Rig = {
   base_height_mm?: number;
 };
 
+// mv-bundle-1: two synchronized views of one room plus the dancer joints each
+// view saw. Units are declared, never inferred. `T_AB` maps view-A camera
+// coordinates into view B (x_B = T_AB x_A), the same convention as
+// bf.multiview.geometry.epipolar_residual(K_A, K_B, R, t, x_A, x_B), so a
+// stored residual can be recomputed from the stored pose.
+export type MvUnits = { world: "m"; image: "px" };
+
+// One 2D joint in one view: pixel x, y and an optional visibility score.
+export type MvJoint2D = { xy: [number, number]; visibility?: number };
+
+export type MvInstant = {
+  t: number; // seconds on the paired timeline
+  d: number; // sync lag; B time = A time - d (d > 0: B started later)
+  T_AB: number[]; // 16 numbers, row-major 4x4
+  K_A: number[]; // 9 numbers, row-major 3x3
+  K_B: number[];
+  room: [number, number, number][]; // world points, meters
+  joints_A: MvJoint2D[];
+  joints_B: MvJoint2D[];
+  residuals_px: (number | null)[]; // per joint, Sampson distance; null when a view missed it
+};
+
+export type MvBundle = {
+  format: "mv-bundle-1";
+  units: MvUnits;
+  take_A: string;
+  take_B: string;
+  fps: number;
+  joint_names?: string[];
+  instants: MvInstant[];
+  source?: string;
+};
+
 export type PlantSide = "left" | "right";
 export type ContactMode = "pin" | "slip";
 
