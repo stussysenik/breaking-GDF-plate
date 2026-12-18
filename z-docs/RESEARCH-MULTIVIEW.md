@@ -433,3 +433,28 @@ a constraint on the rig, with the honest technical answer.
 - Controlled rooms make the truth; events consume it; the phone democratizes it.
 - Event constraints are §10: dim light, no wearables, the show runs first, the replay must be instant.
 - Tracking: `openspec/changes/multiview-motion-widget` (the instrument) and `openspec/changes/multiview-pose-upgrade` (the correspondence gate).
+
+### The quality / latency frontier (2026-12-18)
+
+Motion quality and real-time only fight while the capture is unconstrained. The expensive
+offline steps (SfM, lag search, assignment, bundle adjustment) exist to repair missing capture
+information; a calibrated, synced rig deletes them, and the per-frame cost reduces to 2D pose +
+triangulation + smoothing. Measured on this machine (M1 Max, 32 GB, `torch.backends.mps` available,
+CUDA absent by platform): MediaPipe pose 18.9 ms per view on real 960-wide frames (CPU),
+triangulation of 17 joints 0.28 ms, smoothing 0.001 ms - 2 views sequential is 38.0 ms/frame
+(26.3 fps against a 33.3 ms budget), and pose dominates and is per-view independent, so running
+views in parallel over the 10 cores is the lever. Real-time needs no GPU.
+Reproduce with `scripts/realtime_budget.py <frames_dir>`.
+
+- **One instrument, two tiers.** The real-time tier is the measured pipeline's degenerate case
+  (fixed `T`, known lag, tracked identity), not a different system; the same gate judges both,
+  and the live tier labels itself approximate until the gate certifies it.
+- **Pursue quality first, compress second.** Quality is bounded by physics and capture, not
+  compute; real-time is then achieved by deleting what calibration makes unnecessary, never by
+  degrading the measurement.
+- **AIST++ is on disk** (`assets/datasets/AIST++/keypoints3d.zip`, 836M, 2818 files): COCO-17 3D
+  dance keypoints without videos or camera parameters - it validates rig fitting, smoothing and
+  joint limits against real dance motion; triangulation validation would need the AIST++ cameras
+  and videos, which this zip does not contain.
+- **Colab T4 stays optional.** A 16 GB T4 is for batched inference or small fine-tunes, not the
+  loop; after the VM experience it is a batch tool only.

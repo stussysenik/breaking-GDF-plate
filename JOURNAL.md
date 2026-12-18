@@ -3377,3 +3377,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `docs/reports/2026-12-18-multiview/multiview-reconstruction.tex` (+ compiled PDF): the two-view experiment told back advisor-style - question and gate, data, method, results tables, the identifiability ledger (4 equations, 3 unknowns; K and identity pinned, T half, pairing not), error budget, verdict, next experiment, lessons.
 - `z-docs/RESEARCH-MULTIVIEW.md` §9 gained the compact identifiability summary; the report is its long form, and §9 links to it.
 - Compile verified from the final path: `latexmk -pdf` exit 0, 0 overfull/error lines in the log.
+
+## 2026-12-18 - Quality / latency frontier recorded, live budget measured
+
+- `z-docs/RESEARCH-MULTIVIEW.md` §11 gained "The quality / latency frontier": one instrument and two tiers (the real-time tier is the measured pipeline's degenerate case), quality first and compress by deleting what calibration makes unnecessary, AIST++ inventory (keypoints3d only, no cameras or videos), Colab T4 as batch tool only.
+- `scripts/realtime_budget.py` measures the live per-frame cost: MediaPipe pose 18.87 ms median per view on real 960-wide frames, triangulation 0.284 ms, smoothing 0.001 ms -> 2 views sequential 38.0 ms/frame (26.3 fps), 3 views 56.9 ms (17.6 fps); pose dominates and parallelizes across views.
+- The earlier 82.6 fps figure came from a synthetic noise image; real content reads 52.9 fps per view, and the record now quotes the real number.
