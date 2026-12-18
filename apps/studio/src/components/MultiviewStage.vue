@@ -456,6 +456,9 @@ onMounted(() => {
     if (renderer && scene && view) renderer.render(scene, view);
   };
   raf = requestAnimationFrame(tick);
+  // Today's bundle is the entry point: the stage opens on real data, not on an
+  // empty canvas that needs a click to say anything.
+  void loadToday();
 });
 
 onBeforeUnmount(() => {

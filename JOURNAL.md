@@ -3355,3 +3355,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Joint lag x T scan (ORB cached, 61 lags, fresh pooled E per lag): dancer minima every ~60-70 s from the periodic routine, no sharp unique dip; the provisional +5 s pairing reads 121.5 px, worse than its neighbours (best +8 at 59.2) (`lag_scan.py`, `lag_scan_fine.py`).
 - Onset-level audio coincidence: 0.142 at -5 s, best window 0.390 at +257 s, chance ~0.22 - not decisive (`onset_sync.py`).
 - Every content signal prefers a different lag (envelope -5, mel +259.7, motion energy -6.5, gravity -205, onsets +257). Pairing needs a capture-side marker; the gate stays FAIL and no 3D is claimed. §9 and LEARNING.md updated.
+
+## 2026-12-18 - Multiview opens on today's data
+
+- The Multiview page started empty ("nothing loaded") and needed a click before showing anything; `onMounted` now calls `loadToday()` so the Take 2 bundle is the entry point (`apps/studio/src/components/MultiviewStage.vue`).
+- Verified live at `http://127.0.0.1:5173/#multiview`: bundle loads on open, 82.3 px median labeled FAIL against the 25 px gate; `node --test test/multiview.test.ts` 12/12 pass, `vue-tsc --noEmit` clean.
+- Reminder for the record: `localhost:5173` resolves to Groundline's Vite server (`[::1]`); the Studio listens on `127.0.0.1:5173` only - open the 127.0.0.1 URL.
