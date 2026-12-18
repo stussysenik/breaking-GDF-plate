@@ -308,3 +308,24 @@ BRACE-style 3D is a single camera and a model guessing depth, so it inherits mon
 Two views 2 m apart at 120 fps measure depth directly; with the specs above the plan is to beat it.
 Today's footage does not - 0.5 m baseline, 30 fps paired, blur on B - which is exactly what §9's
 82 px records.
+
+**Event experience constraints - talking points (2026-12-18, owner)**
+
+Events want everyone to have a good time; capture is a guest, never the host. Every point below is
+a constraint on the rig, with the honest technical answer.
+
+- **Dim / club lighting.** Never change the room's light for the camera. Options, in order: use what
+  the stage already puts on the dancer (usually enough at the floor); near-IR illumination plus
+  IR-capable cameras (invisible to the crowd); large-aperture, big-pixel sensors at 60 fps. In dim
+  rounds, drop frame rate before dropping sharpness - a crisp 60 fps beats a smeared 120.
+- **LED walls, strobes, flicker.** Expect banding and 100 Hz-style flicker (§3's discovery); fix it in
+  post with per-frame exposure normalization, never by asking the show to change its lights.
+- **Nothing strapped to dancers.** Markerless only, no suits, no markers, no phones on the body. This
+  is exactly why multiview plus pose models is the path - a mocap suit is the gold standard but it
+  is a costume change, and that is not acceptable on stage.
+- **The show runs first.** No rig that slows a battle, blocks sightlines, or needs the cypher to pause.
+  Cameras in the stands, long lenses, sync from the existing audio feed where possible.
+- **Honest fidelity at events.** Event-tier 3D will always be rougher than studio-tier. The VAR must
+  show uncertainty, not hide it, and the studio tier exists to give the event tier better priors.
+- **The replay is part of the fun.** A fast, clear VAR display for the crowd (hawkeye-style) can add
+  to the event - but only if it is instant; a slow VAR kills the vibe.
