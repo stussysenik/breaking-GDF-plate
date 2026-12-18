@@ -203,3 +203,30 @@ export const rigFromInstant = (instant: MvInstant): RigInstant => {
   });
   return { points, bones: RIG_BONE_INDEX.map(([a, b]) => [a, b]) };
 };
+
+// --- Rig drawing ---------------------------------------------------------
+export type Point2 = [number, number];
+
+// Orthographic projections of a studio point (x right, y depth, z up) into a
+// drawing plane whose second axis points down. iso is the reading view; side
+// looks along +x so depth reads horizontally; front looks along +y.
+export const PROJECT = {
+  iso: ([x, y, z]: Vec3): Point2 => [(x - y) * 0.866, (x + y) * 0.5 - z],
+  side: ([, y, z]: Vec3): Point2 => [y, -z],
+  front: ([x, , z]: Vec3): Point2 => [x, -z],
+} satisfies Record<string, (p: Vec3) => Point2>;
+
+export type Projection = keyof typeof PROJECT;
+
+// Fit projected points into a square: one scale for both axes (proportions
+// survive), centred, with `pad` px of margin.
+export const fitSquare = (pts: readonly Point2[], size = 240, pad = 20): Point2[] => {
+  if (!pts.length) return [];
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const scale = (size - 2 * pad) / (Math.max(x1 - x0, y1 - y0) || 1);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  return pts.map(([x, y]) => [size / 2 + (x - cx) * scale, size / 2 + (y - cy) * scale]);
+};

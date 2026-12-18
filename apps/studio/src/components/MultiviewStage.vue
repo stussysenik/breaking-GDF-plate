@@ -39,7 +39,7 @@ import {
   serializeAnnotations,
   type Annotation,
 } from "../engine/annotations";
-import { MP33_BONES, mpJointNames, rigFromInstant, RIG25, RIG_TORSO, type RigInstant, type RigPoint } from "../engine/mvrig";
+import { fitSquare, MP33_BONES, mpJointNames, PROJECT, rigFromInstant, RIG25, RIG_TORSO, type Point2, type Projection, type RigInstant, type RigPoint } from "../engine/mvrig";
 import {
   addCheckpoint,
   loadCheckpoints,
@@ -244,44 +244,40 @@ const phaseViews = computed<PhaseView[]>(() => {
   return panels;
 });
 
-const rigSketch = computed(() => {
+const rigSketches = computed(() => {
   const r = rig.value;
-  if (!r) return null;
+  if (!r) return [];
   const pts = r.points.map((p) => (p ? cvToStudio(p.point) : null));
-  const all = pts.filter((p): p is [number, number, number] => p !== null);
-  if (!all.length) return null;
-  // Isometric, z-up: x right, y depth, z up.
-  const iso = ([x, y, z]: [number, number, number]): [number, number] => [(x - y) * 0.866, (x + y) * 0.5 - z];
-  const flat = all.map(iso);
-  const xs = flat.map((p) => p[0]);
-  const ys = flat.map((p) => p[1]);
-  const x0 = Math.min(...xs);
-  const y0 = Math.min(...ys);
-  const span = Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0) || 1;
-  const fit = (p: [number, number]): [number, number] => [20 + ((p[0] - x0) / span) * 200, 20 + ((p[1] - y0) / span) * 200];
-  const at = pts.map((p) => (p ? fit(iso(p)) : null));
-  const bones = r.bones.flatMap(([a, b]) => {
-    const pa = at[a];
-    const pb = at[b];
-    return pa && pb ? [[pa[0], pa[1], pb[0], pb[1]] as [number, number, number, number]] : [];
-  });
-  const torso = RIG_TORSO.flatMap((tri) => {
-    const [a, b, c] = tri.map((k) => at[k]);
-    return a && b && c ? [[a, b, c] as [number, number][]] : [];
-  });
-  const dots = at.flatMap((p, k) => {
-    if (!p) return [];
-    const res = r.points[k]?.residual_px ?? null;
-    const state: Dot["state"] = res !== null && res > MV_GATE_PX ? "fail" : "pass";
-    return [{ x: p[0], y: p[1], state }];
-  });
+  const placed = pts.flatMap((p, k) => (p ? [{ k, p }] : []));
+  if (!placed.length) return [];
   const summary = rigSummary.value;
-  return {
-    bones,
-    torso,
-    dots,
-    caption: summary ? `3D rig · ${summary.placed}/${summary.total} joints · worst ${summary.worst.toFixed(1)} px` : "3D rig",
-  };
+  const views: { key: Projection; caption: string }[] = [
+    { key: "iso", caption: summary ? `3D rig · ${summary.placed}/${summary.total} joints · worst ${summary.worst.toFixed(1)} px` : "3D rig" },
+    { key: "side", caption: "side · depth vs height" },
+  ];
+  return views.map(({ key, caption }, n) => {
+    const fitted = fitSquare(placed.map(({ p }) => PROJECT[key](p)));
+    const at: (Point2 | null)[] = Array(pts.length).fill(null);
+    placed.forEach(({ k }, i) => {
+      at[k] = fitted[i];
+    });
+    const bones = r.bones.flatMap(([a, b]) => {
+      const pa = at[a];
+      const pb = at[b];
+      return pa && pb ? [[pa[0], pa[1], pb[0], pb[1]] as [number, number, number, number]] : [];
+    });
+    const torso = RIG_TORSO.flatMap((tri) => {
+      const [a, b, c] = tri.map((k) => at[k]);
+      return a && b && c ? [[a, b, c] as [number, number][]] : [];
+    });
+    const dots = at.flatMap((p, k) => {
+      if (!p) return [];
+      const res = r.points[k]?.residual_px ?? null;
+      const state: Dot["state"] = res !== null && res > MV_GATE_PX ? "fail" : "pass";
+      return [{ x: p[0], y: p[1], state }];
+    });
+    return { key, bones, torso, dots, caption: `${4 + n} · ${caption}` };
+  });
 });
 
 // --- Loading --------------------------------------------------------------
@@ -1073,13 +1069,13 @@ const onWheel = (e: WheelEvent) => {
             </svg>
             <figcaption class="tabular">{{ n + 1 }} · {{ p.caption }}</figcaption>
           </figure>
-          <figure v-if="rigSketch" class="mv-phase">
+          <figure v-for="sk in rigSketches" :key="sk.key" class="mv-phase">
             <svg viewBox="0 0 240 240" preserveAspectRatio="xMidYMid meet" class="square">
-              <polygon v-for="(t, k) in rigSketch.torso" :key="`t${k}`" :points="t.map((q) => q.join(',')).join(' ')" :fill="colors.rig" fill-opacity="0.12" :stroke="colors.rig" stroke-width="2" />
-              <line v-for="(b, k) in rigSketch.bones" :key="`b${k}`" :x1="b[0]" :y1="b[1]" :x2="b[2]" :y2="b[3]" :stroke="colors.rig" stroke-width="3" stroke-linecap="round" />
-              <circle v-for="(d, k) in rigSketch.dots" :key="`d${k}`" :cx="d.x" :cy="d.y" r="5" :fill="d.state === 'pass' ? colors.pass : colors.fail" />
+              <polygon v-for="(t, k) in sk.torso" :key="`t${k}`" :points="t.map((q) => q.join(',')).join(' ')" :fill="colors.rig" fill-opacity="0.12" :stroke="colors.rig" stroke-width="2" />
+              <line v-for="(b, k) in sk.bones" :key="`b${k}`" :x1="b[0]" :y1="b[1]" :x2="b[2]" :y2="b[3]" :stroke="colors.rig" stroke-width="3" stroke-linecap="round" />
+              <circle v-for="(d, k) in sk.dots" :key="`d${k}`" :cx="d.x" :cy="d.y" r="5" :fill="d.state === 'pass' ? colors.pass : colors.fail" />
             </svg>
-            <figcaption class="tabular">4 · {{ rigSketch.caption }}</figcaption>
+            <figcaption class="tabular">{{ sk.caption }}</figcaption>
           </figure>
         </div>
 
@@ -1279,7 +1275,7 @@ const onWheel = (e: WheelEvent) => {
 .mv-grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--s3); align-items: start; }
 @media (max-width: 1080px) { .mv-grid { grid-template-columns: minmax(0, 1fr); } }
 .mv-main { display: grid; gap: var(--s3); min-width: 0; }
-.mv-phases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); }
+.mv-phases { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s3); }
 @media (max-width: 720px) { .mv-phases { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .mv-phase { margin: 0; display: grid; gap: 4px; min-width: 0; }
 .mv-phase svg { width: 100%; aspect-ratio: 16 / 9; background: var(--surface); border: 1px solid var(--hair); display: block; }

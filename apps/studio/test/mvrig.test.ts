@@ -12,10 +12,12 @@ import {
   MP33,
   MP33_BONES,
   MvRigError,
+  PROJECT,
   RIG25,
   RIG_BONES,
   RIG_FROM_MP,
   RIG_TORSO,
+  fitSquare,
   mpJointNames,
   rigFromInstant,
   triangulate,
@@ -201,4 +203,31 @@ test("the torso is built from the shoulder and hip lines", () => {
     assert.equal(new Set(tri).size, 3, "a triangle has three distinct joints");
     for (const k of tri) assert.ok(k >= 0 && k < RIG25.length);
   }
+});
+
+test("the projections put height on one axis and keep the body upright", () => {
+  const p: Vec3 = [1, 2, 3];
+  assert.deepEqual(PROJECT.front(p), [1, -3]);
+  assert.deepEqual(PROJECT.side(p), [2, -3]);
+  assert.deepEqual(PROJECT.iso([0, 0, 0]), [0, 0]);
+  // A higher point draws higher (smaller y) in every projection.
+  for (const key of Object.keys(PROJECT) as (keyof typeof PROJECT)[]) {
+    assert.ok(PROJECT[key]([0, 0, 2])[1] < PROJECT[key]([0, 0, 0])[1], key);
+  }
+});
+
+test("fitSquare keeps proportions, centres, and stays inside the margin", () => {
+  const f = fitSquare([[0, 0], [4, 0], [0, 2]], 240, 20);
+  assert.equal(f[1][0] - f[0][0], 200, "the long axis fills the box");
+  assert.equal(f[2][1] - f[0][1], 100, "the short axis keeps its ratio");
+  const xs = f.map((p) => p[0]);
+  const ys = f.map((p) => p[1]);
+  assert.equal((Math.min(...xs) + Math.max(...xs)) / 2, 120, "centred in x");
+  assert.equal((Math.min(...ys) + Math.max(...ys)) / 2, 120, "centred in y");
+  for (const [x, y] of f) {
+    assert.ok(x >= 20 && x <= 220 && y >= 20 && y <= 220, `${x},${y} inside the margin`);
+  }
+  // Degenerate input collapses to the centre instead of dividing by zero.
+  assert.deepEqual(fitSquare([[3, 3], [3, 3]]), [[120, 120], [120, 120]]);
+  assert.deepEqual(fitSquare([]), []);
 });
