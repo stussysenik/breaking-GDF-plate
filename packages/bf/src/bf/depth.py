@@ -37,3 +37,35 @@ def choose_branch(magnitudes: Sequence[float], prior: Sequence[float]) -> list[f
         magnitude if abs(magnitude - p) <= abs(-magnitude - p) else -magnitude
         for magnitude, p in zip(magnitudes, prior)
     ]
+
+
+def solve_bone(
+    length: float,
+    in_plane: float,
+    prior: float = 0.0,
+    allowed: Sequence[int] | None = None,
+) -> tuple[float | None, bool]:
+    """Signed depth of one bone on its fiber under an active-constraint mask.
+
+    Returns ``(depth, impossible)``. ``impossible`` is True when the observed
+    in-plane span exceeds the bone length: the fiber is empty and depth clamps
+    to zero (the caller counts the projection error). ``allowed`` lists the
+    parity signs (+1 / -1) left after intersecting the active constraints; an
+    empty mask is a contradiction and returns ``(None, False)`` so the caller
+    can name the unsolved frame instead of inventing a branch.
+    """
+    if in_plane > length:
+        return 0.0, True
+    magnitude = fiber_depth(length, in_plane)
+    if magnitude == 0.0:
+        if allowed is not None and not any(s in allowed for s in (1, -1)):
+            return None, False
+        return 0.0, False
+    if allowed is None:
+        return choose_branch([magnitude], [prior])[0], False
+    signs = [s for s in (1, -1) if s in allowed]
+    if not signs:
+        return None, False
+    # Same tie-break as choose_branch: + wins when the prior is equidistant.
+    best = min(((s * magnitude, abs(s * magnitude - prior)) for s in signs), key=lambda x: x[1])
+    return best[0], False
