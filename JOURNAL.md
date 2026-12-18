@@ -3442,3 +3442,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Gate scan (`/tmp/rf/t1_lag_full.py`): minimum 24.0 px at s=6894 (d=-229.8 s) with only 557 overlapping frames. Constant-overlap control at 500 frames (`/tmp/rf/t1_boundary_check.py`) erases the dip: monotone 46 -> 27 px, best 27.4 px - the boundary minimum is an overlap-shrink artifact, and nothing clears the 25 px gate at fixed overlap.
 - The 1 fps boundary best (d=-230 s) and the full-rate best agree only because both land where overlap shrinks. Motion correlation peaks at s=7293 (d=-243.1 s, 0.628) on a 5.3 s window and disagrees by ~13 s - same honest-negative shape as Take 2.
 - Written into `z-docs/RESEARCH-MULTIVIEW.md` §9 under the Take 1 subsection, so the next session re-reads instead of re-deriving.
+
+## 2026-12-18 - The full-rate record ships as npz
+
+- Measured: the widget bundle costs ~6.4 KB per instant (t2-1fps.json 856510 B / 134), so Take 2 at full rate is 51705917 B of JSON (8053 instants, written and measured via `bf multiview bundle`) vs the same take as npz 18300984 B raw / 5840882 B deflated.
+- Decision: `data/multiview/t2-full.take.npz` ships (5.8 MB, every frame, the exact math record); the widget JSON stays at 1 fps because 51.7 MB of derived JSON is out of budget. Any rate is regenerated on demand from the npz.
+- The npz round-trips bitwise equal modulo NaN identity (room carries 210801 NaN misses). The CLI round-trip of the shipped 1 fps take reproduces t2-1fps.json byte-identical (856510 B, empty diff) - the documented regeneration command is proven, not remembered.
+- GUIDE: new "Data rates" section under the pipeline with the numbers and the exact command.

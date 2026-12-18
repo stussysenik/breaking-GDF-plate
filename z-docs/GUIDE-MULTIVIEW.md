@@ -62,6 +62,20 @@ Each step ends with a check. Do not move on while the check is red.
 8. **Only after the gate passes**: triangulate, rig-fit with the subject's known segment lengths,
    and render.
 
+## Data rates
+
+The analysis runs on every frame; what ships is curated by size. A widget bundle costs
+~6.4 KB per instant, so Take 2 at full rate is 51.7 MB of JSON, while the same 8053
+instants are 5.8 MB as a compressed take npz:
+
+- `data/multiview/t2-1fps.json` - the widget's 1 fps view (134 instants).
+- `data/multiview/t2-full.take.npz` - every frame (8053 instants), compressed; the math
+  record, not directly loadable by the widget.
+- Any rate is regenerated from the take - subsample the take's arrays first, then write:
+  `PYTHONPATH=packages/bf/src python -c "import sys; from bf.cli import main; sys.exit(main(['multiview','bundle','<take.npz>','--out','<bundle.json>']))"`
+  The writer recomputes every residual from the pose stored beside it; nothing is copied.
+  Round-trip proof: the shipped 1 fps JSON is reproduced byte-identical from its take.
+
 ## The gate
 
 - Gate: median cross-view joint agreement **< 25 px** on room-verified instants.
