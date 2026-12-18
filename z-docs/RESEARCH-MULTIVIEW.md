@@ -329,3 +329,12 @@ a constraint on the rig, with the honest technical answer.
   show uncertainty, not hide it, and the studio tier exists to give the event tier better priors.
 - **The replay is part of the fun.** A fast, clear VAR display for the crowd (hawkeye-style) can add
   to the event - but only if it is instant; a slow VAR kills the vibe.
+
+## 11. Toward a technical VAR (2026-12-18, owner direction)
+
+- The paradigm change is a measurement layer, not another highlight reel: floor contacts per limb, support and balance, freeze/entry/exit timing, spin counts, height/amplitude, center-of-mass path, footwork tempo - objective evidence for judges and the audience.
+- The VAR is advisory. Style, musicality and originality stay the judges' authority; the system surfaces numbers and their uncertainty.
+- Three capture tiers, one pipeline: Tier A studio/lab (ground truth and the dataset), Tier B event rig (deployment under crowd and light), Tier C single phone (community, approximate and labelled).
+- Controlled rooms make the truth; events consume it; the phone democratizes it.
+- Event constraints are §10: dim light, no wearables, the show runs first, the replay must be instant.
+- Tracking: `openspec/changes/multiview-motion-widget` (the instrument) and `openspec/changes/multiview-pose-upgrade` (the correspondence gate).
