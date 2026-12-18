@@ -233,7 +233,7 @@ Take 2, 1 fps frames at 960 wide, `K` = EXIF prior (f = 720 px at 960 wide), `d 
 Scripts in `/tmp/rf/`: `room_sfm.py`, `focal_sweep.py`, `lowtri.py`, `joint_sfm.py`, `room_epipolar_check.py`,
 `instant_pose.py`, `pooled_pose.py`, `refine_T.py`, `pose_all.py`, `pose_offset.py`, `assign.py`, `sharp_check.py`,
 `planarity.py`, `h_decompose.py`, `paired_T.py`, `dancer_F.py`, `full_lag_scan.py`, `gravity_sync.py`,
-`pose_sync.py`, `audio_sync_full.py`, `sync_tie.py`, `assign2.py`, `manhattan_f.py`, `manhattan_f2.py`, plus the promoted `scripts/pose_baseline.py`.
+`pose_sync.py`, `audio_sync_full.py`, `sync_tie.py`, `assign2.py`, `manhattan_f.py`, `manhattan_f2.py`, `two_plane.py`, `lag_scan.py`, `lag_scan_fine.py`, `onset_sync.py`, plus the promoted `scripts/pose_baseline.py`.
 
 - **Per-camera room SfM is degenerate.** 983/1045 neighbouring pairs on T2A classify
   `PLANAR_OR_PANORAMIC` (tri_angle = -1); incremental mapping at the prior gives 5 imgs / 11 pts at
@@ -295,6 +295,24 @@ Scripts in `/tmp/rf/`: `room_sfm.py`, `focal_sweep.py`, `lowtri.py`, `joint_sfm.
   continuity bonus, per-view nearest-centre tracks): 90 instants, cost median 100 px, margin
   > 50 px at 89/90, identity flips 0, matched-pair changes 0. The failure is landmark geometry,
   not who is who.
+- **Two-plane decomposition does not break the planar degeneracy.** Plane 1: 1627 matches (44.6 %)
+  at 0.38 px transfer; plane 2 on the outliers: only 188 (5.2 %) at 0.46 px. No pair of the 4x4
+  homography decompositions agrees - dR >= 71 deg, dt >= 34 deg, |n1.n2| 0.33-0.58 where a
+  Manhattan room demands 0. Dancer even/odd score 86.7-90.0 px for every pair (`two_plane.py`):
+  the second plane is not identifiable from these matches.
+- **Joint lag x T scan: no sharp unique dip.** ORB features cached over all frames; 61 lags
+  -300..+300 step 10; fresh pooled E per lag (the room is static, so T is valid at any lag and the
+  dancer is the discriminator). Dancer median minima at +60 (24.2 px), +50 (35.2), +140 (40.8),
+  +200 (44.1), +260 (47.3), -50 (46.8) - spaced ~60-70 s, the periodic routine, not one alignment.
+  E-inlier fraction oscillates 0.2-88 % with no peak (RANSAC instability). Fine scan 0..10 s: the
+  provisional +5 pairing reads 121.5 px, worse than its neighbours (best +8 at 59.2)
+  (`lag_scan.py`, `lag_scan_fine.py`).
+- **Onset-level audio alignment is not decisive either.** 365/367 onsets; strength-weighted
+  coincidence within +-80 ms: 0.142 at -5 s, 0.163 at +260 s, best +-5 s window value 0.390 at
+  +257 s; chance is ~0.22 (`onset_sync.py`). Every content signal now prefers a different lag -
+  envelope -5, mel +259.7, motion energy -6.5, gravity -205, onsets +257, epipolar dips every
+  ~60-70 s. Pairing cannot be certified from this footage's content; it needs a capture-side
+  marker.
 
 ## 10. Capture standards (2026-12-18)
 
