@@ -87,6 +87,14 @@ const rigAvailable = computed(() => {
   return !!s && s.kind === "bundle" && !!i && mpJointNames(i, s.bundle.joint_names) !== null;
 });
 const showRig = ref(true);
+// Per-dancer isolation: one figure at a time, so each can be judged alone.
+const solo = (which: "a" | "b" | "rig") => {
+  showA.value = which === "a";
+  showB.value = which === "b";
+  showRig.value = which === "rig";
+};
+const countA = computed(() => (instant.value ? instant.value.joints_A.filter((j) => visible(j)).length : null));
+const countB = computed(() => (instant.value ? instant.value.joints_B.filter((j) => visible(j)).length : null));
 const rig = computed<RigInstant | null>(() => {
   const i = instant.value;
   if (!i || !showRig.value || !rigAvailable.value) return null;
@@ -781,6 +789,29 @@ const onWheel = (e: WheelEvent) => {
       </div>
 
       <aside class="mv-side">
+        <div v-if="source?.kind === 'bundle'" class="mv-dancers" aria-label="Dancers">
+          <div class="dancer">
+            <input v-model="showA" type="checkbox" aria-label="show view A" />
+            <span class="swatch" :style="{ background: colors.viewA }"></span>
+            <span class="dname">view A</span>
+            <span class="tabular muted">{{ countA ?? 0 }}/{{ instant?.joints_A.length ?? 0 }}</span>
+            <button class="cmd solo" @click="solo('a')">Solo</button>
+          </div>
+          <div class="dancer">
+            <input v-model="showB" type="checkbox" aria-label="show view B" />
+            <span class="swatch" :style="{ background: colors.viewB }"></span>
+            <span class="dname">view B</span>
+            <span class="tabular muted">{{ countB ?? 0 }}/{{ instant?.joints_B.length ?? 0 }}</span>
+            <button class="cmd solo" @click="solo('b')">Solo</button>
+          </div>
+          <div class="dancer">
+            <input v-model="showRig" type="checkbox" :disabled="!rigAvailable" aria-label="show 3D rig" />
+            <span class="swatch" :style="{ background: colors.rig }"></span>
+            <span class="dname">3D rig</span>
+            <span class="tabular muted">{{ rigSummary ? `${rigSummary.placed}/${rigSummary.total} · worst ${rigSummary.worst.toFixed(1)} px` : "hidden" }}</span>
+            <button class="cmd solo" :disabled="!rigAvailable" @click="solo('rig')">Solo</button>
+          </div>
+        </div>
         <div v-if="source?.kind === 'bundle'" class="mv-state" :class="gateState">
           <div class="mv-big tabular">{{ overallMedian === null ? "no pairs" : `${overallMedian.toFixed(1)} px` }}</div>
           <div class="muted">
@@ -850,9 +881,6 @@ const onWheel = (e: WheelEvent) => {
       <button class="cmd" :disabled="count < 2" @click="playing = !playing">{{ playing ? "Pause" : "Play" }}</button>
       <input v-model.number="index" type="range" min="0" :max="Math.max(0, count - 1)" step="1" aria-label="Timeline" />
       <span class="tabular">{{ timeLabel }} · {{ index + 1 }}/{{ count || 0 }}</span>
-      <label class="muted" v-if="source?.kind === 'bundle'"><input v-model="showA" type="checkbox" /> view A</label>
-      <label class="muted" v-if="source?.kind === 'bundle'"><input v-model="showB" type="checkbox" /> view B</label>
-      <label class="muted" v-if="rigAvailable"><input v-model="showRig" type="checkbox" /> 3D rig</label>
       <span class="muted">drag orbits · shift-drag pans · wheel zooms</span>
     </footer>
   </section>
@@ -880,6 +908,11 @@ const onWheel = (e: WheelEvent) => {
 .mv-canvas { border: 1px solid var(--hair); background: linear-gradient(180deg, var(--surface), var(--bg)); min-height: 520px; height: 62vh; cursor: grab; touch-action: none; overflow: hidden; }
 .mv-canvas:active { cursor: grabbing; }
 .mv-side { display: grid; gap: var(--s3); align-content: start; max-height: 62vh; overflow-y: auto; overflow-x: hidden; min-height: 0; }
+.mv-dancers { border: 1px solid var(--line); padding: 8px 12px; display: grid; gap: 4px; }
+.dancer { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+.dancer .dname { flex: 1; }
+.swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.solo { padding: 1px 8px; font-size: 11px; }
 .mv-state { border: 1px solid var(--line); padding: 10px 12px; display: grid; gap: 4px; }
 .mv-state.pass { border-color: var(--color-success, var(--run)); }
 .mv-state.fail { border-color: var(--danger); }
