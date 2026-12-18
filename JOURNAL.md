@@ -3366,3 +3366,8 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 
 - §9 of `z-docs/RESEARCH-MULTIVIEW.md` now ends with an error-budget table: each source, its measured size, whether it is the bottleneck, and what would fix it (pairing, T_AB direction, dancer correspondence, landmarks, identity, K, resolution).
 - The ledger records the same split: 4.2 stays open because the two unresolved rows need capture-side information (a clap marker, a second visible plane), not more software.
+
+## 2026-12-18 - Reconstruction guide for a newcomer
+
+- `z-docs/GUIDE-MULTIVIEW.md` created: the one equation, capture checklist, ordered pipeline with a check per step, how to read a gate failure, the traps that cost days, Take 2 as the worked example, and the file map.
+- It is the recipe; `z-docs/RESEARCH-MULTIVIEW.md` stays the evidence - §10 now links to it instead of restating it.

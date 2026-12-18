@@ -341,6 +341,8 @@ One rule governs every spec below: depth error per joint is `~ z^2 * sigma_px / 
 squared times pixel disagreement, divided by focal length and baseline. Every standard serves one
 of those four factors.
 
+Practical recipe for a new shoot: `z-docs/GUIDE-MULTIVIEW.md`.
+
 | Setup | Expected per-joint error at 5 m |
 |---|---|
 | 0.5 m baseline, 82 px (today) | ~3 m - only "roughly where is the body" |
