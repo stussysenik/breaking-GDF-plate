@@ -30,6 +30,15 @@ import {
   type Vec3,
 } from "../engine/multiview";
 import { accelAt, checkMotion1, speedAt, traceAt, type Motion1 } from "../engine/motion1";
+import {
+  addAnnotation,
+  loadAnnotations,
+  parseAnnotations,
+  removeAnnotation,
+  saveAnnotations,
+  serializeAnnotations,
+  type Annotation,
+} from "../engine/annotations";
 import { MP33_BONES, mpJointNames, rigFromInstant, RIG_TORSO, type RigInstant, type RigPoint } from "../engine/mvrig";
 import todayUrl from "../../../../data/multiview/t2-1fps.json?url";
 
@@ -396,9 +405,98 @@ watch(
   { deep: true },
 );
 
+// The owner's notes on the current take: read when the take changes, written
+// on every edit, never overwritten when the stored payload is unreadable.
+const notes = ref<Annotation[]>([]);
+const notesError = ref("");
+const noteLabel = ref("");
+const noteText = ref("");
+const takeKey = computed(() => {
+  const s = source.value;
+  return s?.kind === "bundle" ? `${s.bundle.take_A}/${s.bundle.take_B}` : "";
+});
+const reloadNotes = () => {
+  notesError.value = "";
+  if (!takeKey.value) {
+    notes.value = [];
+    return;
+  }
+  try {
+    notes.value = loadAnnotations(localStorage, takeKey.value);
+  } catch (e) {
+    notes.value = [];
+    notesError.value = e instanceof Error ? e.message : String(e);
+  }
+};
+watch(takeKey, reloadNotes, { immediate: true });
+const persistNotes = (next: Annotation[]) => {
+  notes.value = next;
+  try {
+    saveAnnotations(localStorage, takeKey.value, next);
+  } catch {
+    // Storage can be denied; the notes still work for the session.
+  }
+};
+const addNote = () => {
+  const text = noteText.value.trim();
+  const i = instant.value;
+  if (!text || !i) return;
+  persistNotes(
+    addAnnotation(
+      notes.value,
+      { take: takeKey.value, t: i.t, label: noteLabel.value.trim() || "note", note: text },
+      { id: crypto.randomUUID(), now: new Date().toISOString() },
+    ),
+  );
+  noteText.value = "";
+};
+const deleteNote = (id: string) => persistNotes(removeAnnotation(notes.value, id));
+const jumpTo = (t: number) => {
+  const s = source.value;
+  if (s?.kind !== "bundle") return;
+  let best = 0;
+  let dist = Infinity;
+  s.bundle.instants.forEach((inst, i) => {
+    const dd = Math.abs(inst.t - t);
+    if (dd < dist) {
+      dist = dd;
+      best = i;
+    }
+  });
+  index.value = best;
+};
+const notePct = (t: number): string => {
+  const s = source.value;
+  if (s?.kind !== "bundle" || s.bundle.instants.length < 2) return "0%";
+  const first = s.bundle.instants[0].t;
+  const last = s.bundle.instants[s.bundle.instants.length - 1].t;
+  return `${(100 * (t - first)) / Math.max(last - first, 1e-9)}%`;
+};
+const exportNotes = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([serializeAnnotations(notes.value)], { type: "application/json" }));
+  a.download = `mv-notes-${takeKey.value.replace(/[^A-Za-z0-9]+/g, "-")}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+const importNotes = async (ev: Event) => {
+  const file = (ev.target as HTMLInputElement).files?.[0];
+  if (!file) return;
+  try {
+    const incoming = parseAnnotations(await file.text());
+    // Merge by id: the file wins on shared ids, local-only notes stay.
+    const merged = [...notes.value.filter((n) => !incoming.some((p) => p.id === n.id)), ...incoming].sort(
+      (a, b) => a.t - b.t,
+    );
+    persistNotes(merged);
+    notesError.value = "";
+  } catch (e) {
+    notesError.value = e instanceof Error ? e.message : String(e);
+  }
+};
+
 let renderer: THREE.WebGLRenderer | null = null;
-let scene: THREE.Scene | null = null;
-let view: THREE.PerspectiveCamera | null = null;
+let scene: THREE.Scene | null = null;let view: THREE.PerspectiveCamera | null = null;
 let group: THREE.Group | null = null;
 let cam: Cam = { yaw: 40, pitch: 18, dist: 4500, target: [0, 1500, 0] };
 let raf = 0;
@@ -812,6 +910,27 @@ const onWheel = (e: WheelEvent) => {
             <button class="cmd solo" :disabled="!rigAvailable" @click="solo('rig')">Solo</button>
           </div>
         </div>
+        <div v-if="source?.kind === 'bundle'" class="mv-notes" aria-label="Notes">
+          <div class="notes-head">
+            <span class="notes-title">notes</span>
+            <button class="cmd" :disabled="!notes.length" @click="exportNotes">export</button>
+            <label class="cmd file">import<input type="file" accept="application/json,.json" hidden @change="importNotes" /></label>
+          </div>
+          <div v-if="notesError" class="notes-error">{{ notesError }}</div>
+          <div class="note-add">
+            <input v-model="noteLabel" class="note-label" placeholder="label" aria-label="note label" />
+            <input v-model="noteText" class="note-text" placeholder="note at this moment" aria-label="note text" @keydown.enter="addNote" />
+            <button class="cmd" :disabled="!noteText.trim()" @click="addNote">add · {{ timeLabel }}</button>
+          </div>
+          <ol v-if="notes.length" class="note-list">
+            <li v-for="n in notes" :key="n.id">
+              <button class="cmd jump tabular" @click="jumpTo(n.t)">{{ n.t.toFixed(1) }}s</button>
+              <span class="note-tag">{{ n.label }}</span>
+              <span class="note-body">{{ n.note }}</span>
+              <button class="cmd del" aria-label="delete note" @click="deleteNote(n.id)">×</button>
+            </li>
+          </ol>
+        </div>
         <div v-if="source?.kind === 'bundle'" class="mv-state" :class="gateState">
           <div class="mv-big tabular">{{ overallMedian === null ? "no pairs" : `${overallMedian.toFixed(1)} px` }}</div>
           <div class="muted">
@@ -879,7 +998,12 @@ const onWheel = (e: WheelEvent) => {
 
     <footer class="mv-transport">
       <button class="cmd" :disabled="count < 2" @click="playing = !playing">{{ playing ? "Pause" : "Play" }}</button>
-      <input v-model.number="index" type="range" min="0" :max="Math.max(0, count - 1)" step="1" aria-label="Timeline" />
+      <div class="scrub">
+        <input v-model.number="index" type="range" min="0" :max="Math.max(0, count - 1)" step="1" aria-label="Timeline" />
+        <div v-if="source?.kind === 'bundle' && notes.length" class="mv-marks" aria-hidden="true">
+          <span v-for="n in notes" :key="n.id" class="mark" :style="{ left: notePct(n.t) }" :title="n.label" />
+        </div>
+      </div>
       <span class="tabular">{{ timeLabel }} · {{ index + 1 }}/{{ count || 0 }}</span>
       <span class="muted">drag orbits · shift-drag pans · wheel zooms</span>
     </footer>
@@ -913,6 +1037,24 @@ const onWheel = (e: WheelEvent) => {
 .dancer .dname { flex: 1; }
 .swatch { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .solo { padding: 1px 8px; font-size: 11px; }
+.mv-notes { border: 1px solid var(--line); padding: 8px 12px; display: grid; gap: 6px; }
+.notes-head { display: flex; gap: 8px; align-items: center; }
+.notes-title { flex: 1; color: var(--muted); font-size: 11px; }
+.notes-head .cmd, .note-add .cmd, .note-list .cmd { padding: 1px 8px; font-size: 11px; }
+.file { cursor: pointer; border: 1px solid var(--line); }
+.notes-error { color: var(--red, #b3261e); font-size: 11px; overflow-wrap: anywhere; }
+.note-add { display: flex; gap: 4px; }
+.note-add input { background: transparent; border: 1px solid var(--line); color: inherit; font: inherit; font-size: 12px; padding: 2px 6px; border-radius: 3px; min-width: 0; }
+.note-label { width: 72px; flex: none; }
+.note-text { flex: 1; }
+.note-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; max-height: 140px; overflow-y: auto; }
+.note-list li { display: flex; gap: 6px; align-items: baseline; font-size: 11px; }
+.note-tag { color: var(--muted); flex: none; }
+.note-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.scrub { position: relative; flex: 1 1 240px; display: flex; }
+.scrub input[type="range"] { flex: 1; }
+.mv-marks { position: absolute; left: 0; right: 0; bottom: -5px; height: 5px; pointer-events: none; }
+.mark { position: absolute; width: 2px; height: 5px; background: var(--ink); opacity: 0.55; }
 .mv-state { border: 1px solid var(--line); padding: 10px 12px; display: grid; gap: 4px; }
 .mv-state.pass { border-color: var(--color-success, var(--run)); }
 .mv-state.fail { border-color: var(--danger); }

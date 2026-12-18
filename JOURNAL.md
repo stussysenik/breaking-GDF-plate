@@ -3414,3 +3414,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Solo verified in the running page: rig Solo left checkbox states `[false,false,true]`, restored to `[true,true,true]`.
 - The footer checkboxes were removed - the dancers section is the one home for those controls.
 - Studio suite 35/35, `vue-tsc --noEmit` clean. Screenshot: `apps/studio/.shots/2026-12-18-dancers-section.png`.
+
+## 2026-12-18 - Notes on a take
+
+- The owner learns from trials, so the multiview sidebar now carries notes: a label + text pinned to the current instant, per take, stored in `localStorage("mv-notes:<take_A>/<take_B>")`, listed in time order with jump-to-time and delete, ticked under the scrubber.
+- `export` writes the JSON; `import` merges by id (the file wins on shared ids, local-only notes stay). An unreadable stored payload shows `mv-notes refused: ...` and is never overwritten.
+- Verified live: add -> row + marker + storage; jump 120 -> 3 (t=6.0 s); reload keeps it; delete clears row, marker and storage. Studio suite 44/44 (9 new cases in `test/annotations.test.ts`), `vue-tsc --noEmit` clean. Screenshot: `apps/studio/.shots/2026-12-18-notes.png`.

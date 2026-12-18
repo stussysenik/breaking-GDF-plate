@@ -84,6 +84,13 @@ room, picked joint. The legend under the strip is also the customizer - click a 
 recolour; the choice persists in `localStorage("mv-colors")` and every surface that means
 that role follows.
 
+Notes are yours: type a label and a note at the current moment, `add` pins it to that
+time. Notes are per take (`localStorage("mv-notes:<take_A>/<take_B>")`), listed in time
+order; a click on a note's time jumps the timeline there, and ticks under the scrubber
+mark them. `export` writes the JSON, `import` merges a file back by id (the file wins on
+shared ids, local-only notes stay). An unreadable stored payload is shown as an error and
+never overwritten.
+
 ## Reading a failure
 
 | Symptom | Most likely cause | Fix |
@@ -131,6 +138,7 @@ phones farther apart reopens the 3D path without any software change.
 - `packages/bf/src/bf/multiview/` - bundle format, geometry (epipolar residual, triangulation, Sim(3) fit), sync.
 - `apps/studio/src/engine/multiview.ts` - the widget's loader and stage math (`MV_GATE_PX`).
 - `apps/studio/src/engine/mvrig.ts` - the rig stage: MediaPipe-33 mapped onto the bf 25-joint rig, two-view triangulation.
+- `apps/studio/src/engine/annotations.ts` - the per-take note store (a payload is parsed or refused with the field named).
 - `apps/studio/test/multiview.test.ts` and `test/mvrig.test.ts` - the pinned widget tests.
 - `data/multiview/` - the Take 2 bundle and the estimator baselines.
 - `openspec/changes/multiview-motion-widget/` and `multiview-pose-upgrade/` - the instrument and the gate.
