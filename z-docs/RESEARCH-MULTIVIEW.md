@@ -114,9 +114,9 @@ SIFT + RANSAC `F` on consecutive frames, 960x540, 2 fps, 40 s of `TAKE-2-B.mov` 
  A.mov ─► ingest/retime ─► sync gate ─► paired instants
  B.mov ─►               (audio + owner ear)
                               │
-   per-camera room SfM (SIFT, dancer masked, PnP + BA) ─► pose_A(t), pose_B(t), K_A, K_B
+   static-feature matches between paired frames (SIFT, walls/windows)
                               │
-   cross-camera room registration (Umeyama) ─► relative pose R_AB(t), t_AB(t)
+   pooled E (one pose per take) ─► per-instant robust refinement ─► R_AB(t), t_AB(t), gated
                               │
    dancer 2D per view (MediaPipe/RTMPose) + cross-view identity ─► joint correspondences
                               │
@@ -127,12 +127,16 @@ SIFT + RANSAC `F` on consecutive frames, 960x540, 2 fps, 40 s of `TAKE-2-B.mov` 
    motion-1 JSON ─► bf vision ─► trial record
 ```
 
+The per-camera room SfM + Umeyama registration was the original plan for the `T_AB(t)` stage; the
+2026-12-18 measurements (§9) showed the room model is not cross-camera-consistent and the direct
+per-instant essential matrix is, so `T_AB(t)` now comes from static-feature matches directly.
+
 | Stage | Tool on this machine | Output | Gate |
 |---|---|---|---|
 | S0 ingest | `ffmpeg`, `ffprobe` | frames + real-time timestamps (240 fps clip retimed) | frame counts match durations |
 | S1 sync | `/tmp/rf/sync7.py` | `d` per take | audio profile + owner ear; refuse if ambiguous |
-| S2 room SfM | OpenCV 4.12 SIFT/PnP/`recoverPose`, `scipy.optimize.least_squares` | per-camera poses, sparse room cloud, `K` | median reprojection < 2 px; >= 200 points; tracks >= 20 frames |
-| S3 cross-camera | Umeyama + RANSAC on room points | `R_AB, t_AB` per instant | inlier ratio >= 0.8; epipolar median < 2 px |
+| S2 static geometry | OpenCV 4.12 SIFT + RANSAC `E`, `scipy.optimize.least_squares` | pooled `T_AB` + per-instant `T_AB(t)` | room-feature median residual < 5 px per instant |
+| S3 relative pose | `recoverPose`, robust refinement in the tangent space of `t` | `R_AB(t), t_AB(t)` | > 90 instants kept; no instant flips > 15 deg from pooled |
 | S4 dancer 2D | `mediapipe` 0.10.14 (installed), `mmpose` 1.3.2, `ultralytics` for person masks | 2D joints per view | >= 1 dancer co-visible and identified in both views |
 | S5 triangulate | `cv2.triangulatePoints` | 3D joints + per-joint covariance | epipolar < 5 px, angle > 2 deg, both depths > 0, reprojection < 5 px |
 | S6 rig fit | 25-joint rig, bone-length priors, savgol temporal smoothing | joint angles per frame | bone-length CV < 5 %; temporal accel within human bounds |
@@ -200,12 +204,12 @@ Convention: `d = tB0 - tA0`, pairing `A[t] <-> B[t-d]`, `d > 0` means B started 
 Baselines: T2 `d = -5.0 s` (median 0.693, p10 0.512, min -0.261); T1 unresolved (best 0.123).
 Gate: one lag whose windows hold (high p10, no negative tail) AND the owner's ear on the stereo mix. While ambiguous: no 3D output.
 
-**Step 4 - room reconstruction per camera (next).**
-`packages/bf/src/bf/multiview/room.py`: SIFT tracks on the static room with the dancer masked (`ultralytics` person masks), `cv2.solvePnPRansac`, then `scipy.optimize.least_squares` bundle adjustment over points and per-frame poses with `K` shared per camera and initialized from the EXIF prior (27 mm-eq ~ 1440 px at 1920 wide). Manhattan vanishing points constrain the room directions.
-Gate: >= 200 points, tracks >= 20 frames, median reprojection < 2 px. Never gate on the essential-gap minimum (§4).
+**Step 4 - relative pose from static features (built as an experiment, `/tmp/rf/pooled_pose.py`, `/tmp/rf/refine_T.py`).**
+Match SIFT between paired frames (walls, windows, radiator: identity guaranteed), pool every instant's matches, fit one RANSAC `E` at the EXIF prior, then refine each instant's `(R, t)` with robust least squares in the tangent space of `t` (never `[a, b, 1]`: that cannot reach a `t` with negative z, measured 2026-12-18).
+Gate: room-feature median residual < 5 px per instant, no instant flipping > 15 deg from the pooled rotation. Measured: pooled `R` = 31.5 deg, `t` = [0.994, 0.016, -0.109]; 92-95 of 134 instants kept, per-instant median residual 2.75 px.
 
-**Step 5 - cross-camera registration (next).** Umeyama + RANSAC on the room points both cameras see; compose `T_AB(t) = T_B(t-d)^-1 T_A(t)` at paired instants.
-Gate: inlier ratio >= 0.8, median epipolar residual < 2 px.
+**Step 5 - room SfM as an optional refinement (was the primary route; demoted 2026-12-18).**
+Per-camera SfM + cross-camera Umeyama was tried first and failed as a cross-camera source (§9). Keep it only as an optional densifier of `T_AB(t)` between paired instants; never as the source of truth.
 
 **Step 6 - dancers: detect, track, associate (next).** `ultralytics` person boxes+masks per view per frame; track per view; 2D joints (MediaPipe baseline, RTMPose/Sapiens as upgrades); associate the same dancer across views at the paired instant (position + appearance). Multi-dancer room: association is many-to-many, never assumed one.
 Gate: >= 1 dancer identified in both views; every other joint is flagged, never invented.
@@ -222,3 +226,35 @@ Gate: `bf validate` accepts; the meta names capture stature, floor tilt, residua
 **Step 10 - the autoresearch loop (last, not now).** Only after Step 7's numbers exist: one scalar per stage (`sync median/p10`, `reprojection RMS`, `epipolar residual`, `cheirality %`, `bone-length CV`, `triangulated %`), one mutable surface per loop, keep/discard against the best score, and the owner gate on anything irreversible. The loop optimizes a stage; it never decides the sync by itself.
 
 **Retrace protocol.** Every experiment appends to `JOURNAL.md` (decisions, dated) and keeps its script; a script is promoted into `packages/bf/src/bf/multiview/` only once its convention is pinned by a test in `packages/bf/tests/`. A measurement is retraced by re-running its command, never by re-deriving it from memory.
+
+## 9. Relative pose and dancer correspondence: measured (2026-12-18)
+
+Take 2, 1 fps frames at 960 wide, `K` = EXIF prior (f = 720 px at 960 wide), `d = -5.0 s` provisional.
+Scripts in `/tmp/rf/`: `room_sfm.py`, `focal_sweep.py`, `lowtri.py`, `joint_sfm.py`, `room_epipolar_check.py`,
+`instant_pose.py`, `pooled_pose.py`, `refine_T.py`, `pose_all.py`, `pose_offset.py`, `assign.py`, `sharp_check.py`.
+
+- **Per-camera room SfM is degenerate.** 983/1045 neighbouring pairs on T2A classify
+  `PLANAR_OR_PANORAMIC` (tri_angle = -1); incremental mapping at the prior gives 5 imgs / 11 pts at
+  fixed f; GLOMAP at 1 fps gives 266 imgs / 398 pts (track median 3); at 5 fps 1336 imgs / 4790 pts but
+  f drifts 720 -> 1106 and a few images land 1e5 out.
+- **Joint SfM across both clips also fails cross-camera.** Both clips in one GLOMAP run with cross
+  pairs at paired instants: 791/797 images in one model, 0.99 px rms, and a near-constant relative
+  pose (52.8 deg, 8.56 units, 264 instants) - but SIFT matches between paired frames have median
+  residual 419-6881 px under that pose. The 0.99 px rms was within-camera self-consistency.
+- **Direct per-instant E is sound on the same matches.** 27/27 sampled instants, 9-15 RANSAC inliers,
+  median residual 0.0-0.7 px, recovered rotation 20.7 / 21.0 / 38.6 / 25.0 deg at t = 30/100/170/240.
+- **Pooled + refined T_AB.** Pooled E over 3648 matches: 51 % inliers, R = 31.5 deg,
+  t = [0.994, 0.016, -0.109]. Per-instant robust refinement keeps 92-95 of 134 instants
+  (median residual 2.75 px). Per-instant raw solutions are bimodal (~30 deg vs ~160 deg: the
+  near-pure-rotation flips), which is why the pooled start matters.
+- **f is still not identified.** Sweeping f = 600-1440 on per-instant poses moves the median rotation
+  33.5 -> 12.8 deg smoothly with no minimum; K stays the EXIF prior per §4.
+- **Dancer joints do not yet correspond across views.** Under the refined T_AB the median joint
+  residual is 82 px (was 7012 under the room model). It is not the room: instants whose room residual
+  is < 5 px still show ~100 px dancer cost. It is not sharpness: picking the sharpest frame within
+  +-0.6 s at 5 fps moves 97.4 -> 93.6 px. Pose-shape offset search over all d finds no consistent
+  alignment (flat histogram), so the most-prominent dancer in A is often a different person than in B,
+  or MediaPipe's viewpoint-dependent landmarks disagree. This is the Sapiens/ReID upgrade path.
+- **Assignment machinery works** (`assign.py`: per-person pose in each view, cost = median epipolar
+  residual, Hungarian + margin): one person per view at 90 paired instants, cost median 100 px,
+  10 under 25 px, neighbouring-instant cost correlation 0.63.

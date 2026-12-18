@@ -3309,3 +3309,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - The large frame-to-frame diffs in that clip are the light flicker (wall brightness std 16 levels), not motion - per-frame exposure normalization comes before pose detection.
 - Decision recorded in `z-docs/RESEARCH-MULTIVIEW.md` §3: audio lag first, owner's ear on the mix, then the video timeline; retime only on evidence (PTS + flicker frequency), never from a player's playback.
 - Next: owner ear on `/tmp/rf/mix_t1_p2.64s.wav`; room SfM on take 2 in the meantime.
+
+## 2026-12-18 - Relative pose measured; room SfM demoted
+
+- Room SfM (per-camera and joint) is not cross-camera-consistent: the joint GLOMAP model explains its own rms (0.99 px) but leaves 419-6881 px residuals on SIFT matches between paired frames. Direct per-instant E on the same matches is sub-pixel on inliers, so `T_AB(t)` now comes from static-feature matches directly (`/tmp/rf/pooled_pose.py`, `refine_T.py`): pooled R = 31.5 deg, t = [0.994, 0.016, -0.109], 92-95/134 instants kept at 2.75 px median.
+- Dancer joint correspondence is the open gate: 82 px median under refined T_AB, unchanged by sharpest-frame selection (97.4 -> 93.6 px), no consistent pose-shape offset over d - identity/landmark quality, the Sapiens upgrade path. No 3D dancer claim until it closes.
+- z-docs/RESEARCH-MULTIVIEW.md §5/§8 updated in place, §9 added with every number and script path.
