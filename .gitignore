@@ -40,3 +40,6 @@ storybook-static/
 # body models (SMPL-X research licence, never committed; Rigify skeleton is generated)
 assets/body-models/models/
 assets/body-models/*.zip
+
+# MuJoCo writes this on the first warning
+MUJOCO_LOG.TXT
