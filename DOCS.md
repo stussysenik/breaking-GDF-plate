@@ -2,11 +2,11 @@
 
 ## Active
 - **Multiview side view + legible skeleton** (2026-12-18): the 3D rig reads as scattered dots because bones paint in `#e6e6e6` on a white canvas; the stage has no side elevation to read depth from. Owner: "put a sideview next to it! and also for the 3D rig give us like a skeleton to connect the dots and limbs"
-  - [ ] dark rig default + thicker bones + head ring in the 3D canvas (`MultiviewStage.vue`)
-  - [ ] side elevation figure beside the isometric sketch (shared projector in `mvrig.ts`)
-  - [ ] tests for the projector (`apps/studio/test/mvrig.test.ts`)
-  - [ ] gates + screenshots
-  - [ ] record: tick boxes, `JOURNAL.md` entry
+  - [x] dark rig default + thicker bones + head ring in the 3D canvas (`MultiviewStage.vue`)
+  - [x] side elevation figure beside the isometric sketch (shared projector in `mvrig.ts`)
+  - [x] tests for the projector (`apps/studio/test/mvrig.test.ts`)
+  - [x] gates + screenshots
+  - [x] record: tick boxes, `JOURNAL.md` entry
 - **Multiview full-rate playback** (2026-12-18): the stage only played the 1 fps bundle, so a 268 s take is 134 poses and playback skips. Wiring the shipped 30 fps take (`data/multiview/t2-full.take.npz`, 8053 frames) into the same stage, with the difference shown as a density readout and two screenshots
   - [x] npz reader (`apps/studio/src/engine/npz.ts`)
   - [x] take → bundle, Sampson residuals (`apps/studio/src/engine/take.ts`)
