@@ -3383,3 +3383,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `z-docs/RESEARCH-MULTIVIEW.md` §11 gained "The quality / latency frontier": one instrument and two tiers (the real-time tier is the measured pipeline's degenerate case), quality first and compress by deleting what calibration makes unnecessary, AIST++ inventory (keypoints3d only, no cameras or videos), Colab T4 as batch tool only.
 - `scripts/realtime_budget.py` measures the live per-frame cost: MediaPipe pose 18.87 ms median per view on real 960-wide frames, triangulation 0.284 ms, smoothing 0.001 ms -> 2 views sequential 38.0 ms/frame (26.3 fps), 3 views 56.9 ms (17.6 fps); pose dominates and parallelizes across views.
 - The earlier 82.6 fps figure came from a synthetic noise image; real content reads 52.9 fps per view, and the record now quotes the real number.
+
+## 2026-12-18 - Content sync re-tested (freezes, full epipolar scan, mel NCC): no unique lag
+
+- Freeze-position matching (`freeze_sync.py`): held poses are viewpoint-independent landmarks, but the best lag moves with the threshold (-77 q5, -287 q10, -213 q20) because the routine repeats; it cannot pick a lag.
+- Epipolar scan with the fixed T_AB over every lag: three tied aliases - -132 s (28.7 px median, 45.0 % joints < 25 px), +60 s (29.9, 44.9 %), +258 s (31.3, 43.2 %) - spaced ~195 s = 3 x the ~65 s loop; the provisional -5 s reads 74.0 px (20.7 %) and is the one lag content rejects.
+- Mel NCC re-run with the repo's `windowed_ncc`: flat landscape (top -140 s 0.709, +0 0.707, +258 0.676, +60 0.684) - the earlier +259.7 peak did not survive this normalization, so the music loops too.
+- Conclusion unchanged and now fully evidenced: content sync narrows to aliases but cannot certify; only a capture-side marker (clap) can. Record: z-docs/RESEARCH-MULTIVIEW.md.

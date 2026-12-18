@@ -313,6 +313,22 @@ Scripts in `/tmp/rf/`: `room_sfm.py`, `focal_sweep.py`, `lowtri.py`, `joint_sfm.
   envelope -5, mel +259.7, motion energy -6.5, gravity -205, onsets +257, epipolar dips every
   ~60-70 s. Pairing cannot be certified from this footage's content; it needs a capture-side
   marker.
+- **Freeze positions cannot break the tie either (2026-12-18, `freeze_sync.py`).** Held poses are
+  viewpoint-independent timing landmarks, so freeze runs were matched by duration between A and B:
+  the best lag moves with the threshold (-77 at q5, -287 at q10, -213 at q20) because B holds far
+  more often than A (q20: 19 vs 9 freezes) - the routine repeats, so held poses do too. At the
+  three epipolar aliases the per-joint distribution is: -132 s 28.7 px median (45.0 % of joints
+  < 25 px), +60 s 29.9 (44.9 %), +258 s 31.3 (43.2 %) - tied within noise, ~195 s apart = 3 x the
+  ~65 s loop - while the provisional -5 s reads 74.0 px (20.7 %). So the content rejects -5 s and
+  narrows the truth to the alias set, but only a non-repeating signal can pick the alias; the
+  music is the one candidate, and mel + onsets agree there at ~+258, which is also an epipolar
+  alias. Take lengths at 1 fps: A 269 s (4:29), B 528 s (8:48).
+- **Correction (same day): the mel peak is not robust either.** Re-running the repo's own
+  `windowed_ncc` over every 1 s lag gives a flat landscape - top -140 s at 0.709, +0 s at 0.707,
+  -132 at 0.702, +258 at 0.676, +60 at 0.684 - all within 0.03. The earlier +259.7 (0.605) figure
+  did not survive this normalization, so the music loops like the routine does and no content
+  signal picks the alias. Sync from this footage's content is not certifiable, full stop; the
+  capture-side marker is the only fix.
 
 ### Error budget (2026-12-18, all numbers at 960 wide, f = 720)
 
