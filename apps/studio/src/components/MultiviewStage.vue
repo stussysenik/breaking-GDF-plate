@@ -55,8 +55,10 @@ import {
   type DancerSegment,
   type Support,
 } from "../engine/dancers";
+import { takeBundle } from "../engine/take";
 import todayUrl from "../../../../data/multiview/t2-1fps.json?url";
 import take1Url from "../../../../data/multiview/t1-1fps.json?url";
+import fullUrl from "../../../../data/multiview/t2-full.take.npz?url";
 
 type Source =
   | { kind: "bundle"; label: string; bundle: MvBundle }
@@ -138,6 +140,17 @@ const timeLabel = computed(() => {
   const i = instant.value;
   if (i) return `${i.t.toFixed(2)} s`;
   return `${(index.value / fps.value).toFixed(2)} s`;
+});
+// The honest difference between the shipped rates: how many poses, and the
+// median step between them.
+const density = computed(() => {
+  const s = source.value;
+  if (!s || s.kind !== "bundle") return "";
+  const ts = s.bundle.instants.map((i) => i.t);
+  const steps = ts.slice(1).map((v, k) => v - ts[k]).sort((a, b) => a - b);
+  const m = steps.length ? steps[steps.length >> 1] : 0;
+  const step = m >= 1 ? `${m.toFixed(2)} s` : `${Math.round(m * 1000)} ms`;
+  return `${ts.length} poses · ${s.bundle.fps} fps · step ${step}`;
 });
 const jointState = (k: number): "pass" | "fail" | "none" => {
   const r = instant.value?.residuals_px[k];
@@ -272,26 +285,33 @@ const rigSketch = computed(() => {
 });
 
 // --- Loading --------------------------------------------------------------
+const openBundle = (bundle: MvBundle, label: string) => {
+  // Open on the first instant that has a pair to judge; an empty tail
+  // instant would show a blank stage and a table of dashes.
+  const first = bundle.instants.findIndex((i) => medianResidual(i) !== null);
+  source.value = { kind: "bundle", label, bundle };
+  index.value = first === -1 ? 0 : first;
+  joint.value = 0;
+  tracesOn.value = {};
+  playing.value = false;
+  error.value = "";
+  fitContent();
+};
+
 const loadText = (text: string, label: string) => {
   try {
     const raw: unknown = JSON.parse(text);
     const isBundle = typeof raw === "object" && raw !== null && (raw as { format?: unknown }).format === "mv-bundle-1";
-    if (isBundle) {
-      const bundle = checkMvBundle(raw);
-      // Open on the first instant that has a pair to judge; an empty tail
-      // instant would show a blank stage and a table of dashes.
-      const first = bundle.instants.findIndex((i) => medianResidual(i) !== null);
-      source.value = { kind: "bundle", label, bundle };
-      index.value = first === -1 ? 0 : first;
-    } else {
+    if (isBundle) openBundle(checkMvBundle(raw), label);
+    else {
       source.value = { kind: "motion", label, motion: checkMotion1(raw) };
       index.value = 0;
+      joint.value = 0;
+      tracesOn.value = {};
+      playing.value = false;
+      error.value = "";
+      fitContent();
     }
-    joint.value = 0;
-    tracesOn.value = {};
-    playing.value = false;
-    error.value = "";
-    fitContent();
   } catch (e) {
     source.value = null;
     error.value = e instanceof Error ? e.message : String(e);
@@ -315,6 +335,26 @@ const loadShipped = async (url: string, label: string) => {
 };
 const loadToday = () => loadShipped(todayUrl, "Take 2 · today");
 const loadTake1 = () => loadShipped(take1Url, "Take 1 · sync unresolved");
+
+// The full-rate take is the same data the 1 fps bundle samples: 8053 frames at
+// 30 fps, parsed in the page. Converted once, then reused.
+const FULL_LABEL = "Take 2 · full rate (30 fps)";
+let fullTake: MvBundle | null = null;
+const busy = ref(false);
+const loadFull = async () => {
+  if (fullTake) return openBundle(fullTake, FULL_LABEL);
+  busy.value = true;
+  try {
+    const res = await fetch(fullUrl);
+    if (!res.ok) throw new Error(`${fullUrl} ${res.status}`);
+    fullTake = await takeBundle(new Uint8Array(await res.arrayBuffer()));
+    openBundle(fullTake, FULL_LABEL);
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e);
+  } finally {
+    busy.value = false;
+  }
+};
 
 // --- Fixtures -------------------------------------------------------------
 // A fixture is labelled as one: it pins the widget's code paths, while the
@@ -988,7 +1028,9 @@ const onWheel = (e: WheelEvent) => {
         <input type="file" accept=".json,application/json" @change="openFile" />
       </label>
       <button class="cmd" @click="loadToday">Take 2 bundle</button>
+      <button class="cmd" :disabled="busy" @click="loadFull">{{ busy ? "Reading take…" : "Take 2 full rate" }}</button>
       <button class="cmd" @click="loadTake1">Take 1 bundle</button>
+      <button class="cmd" @click="fitContent">Fit</button>
       <button class="cmd" @click="loadText(JSON.stringify(demoBundle()), 'Demo bundle (fixture)')">Demo bundle</button>
       <button class="cmd" @click="loadText(JSON.stringify(demoMotion()), 'Demo motion (fixture)')">Demo motion</button>
       <span v-if="error" class="err" role="alert">{{ error }}</span>
@@ -1197,6 +1239,7 @@ const onWheel = (e: WheelEvent) => {
         </div>
       </div>
       <span class="tabular">{{ timeLabel }} · {{ index + 1 }}/{{ count || 0 }}</span>
+      <span v-if="density" class="muted tabular">{{ density }}</span>
       <span class="muted">drag orbits · shift-drag pans · wheel zooms</span>
     </footer>
   </section>

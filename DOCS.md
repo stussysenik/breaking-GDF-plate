@@ -1,6 +1,12 @@
 # DOCS — developer's board
 
 ## Active
+- **Multiview full-rate playback** (2026-12-18): the stage only played the 1 fps bundle, so a 268 s take is 134 poses and playback skips. Wiring the shipped 30 fps take (`data/multiview/t2-full.take.npz`, 8053 frames) into the same stage, with the difference shown as a density readout and two screenshots
+  - [x] npz reader (`apps/studio/src/engine/npz.ts`)
+  - [x] take → bundle, Sampson residuals (`apps/studio/src/engine/take.ts`)
+  - [x] stage source button + density readout (`MultiviewStage.vue`)
+  - [x] tests (`apps/studio/test/take.test.ts`)
+  - [x] gates + 1 fps vs 30 fps screenshots
 - The rig is **anthropometric** (P0, 2026-12-07): `rig.SEG` is `SEG_FRACTION` × `BASE_HEIGHT_MM` from Drillis & Contini / Winter, `height_mm` is stature top-of-head. At 1750 mm: pelvis→shoulder 504 (was 370), pelvis→head 708.8 (was 520), biacromial 453.2 (was 360), bitrochanteric 334.2 (was 190), foot 266 (was 180), shank 430.5 (was 410), upper arm 325.5 (was 300). The old rig was not a body: its torso/thigh ratio was 0.86 against 1.18 for a human and 1.24 measured on BRACE
 - P0's price, measured on the same bench and the same 1200 sweeps: Tier 0 MPJPE **12.23 → 14.94 %** of stature, so a correct skeleton costs **+2.7 points** and the plan's predicted ≥ 8-point drop did not happen. Depth-sign agreement **0.41–0.77**, `clamped` **5,706 / 76,224** bone-frames (7.5 %), bone error **13.5 mm**, reprojection up to **161.6 mm** on perfect pixels (Windmill, Flare: the Huber pin drops joints rather than pinning them). The skeleton is now right and the lifter is now the whole error: P1 is the only lever
 - On BRACE 2013 the lift now scores **J 23.293** (21.908 before P0, 18.908 before the honest hip gate), all three segments FAIL: **95 %** unsupported frames (502/527, 990/1012, 698/725) and **851–1362 mm** snaps are the depth-and-floor fault, not the body. The scale the lifter picks is above the strict rigid-body bound on **212/212** segments (median 1.88×, powermove 2.15×, max 17.81×), so bone clamping on BRACE is structural
