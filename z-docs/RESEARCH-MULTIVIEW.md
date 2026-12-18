@@ -231,7 +231,9 @@ Gate: `bf validate` accepts; the meta names capture stature, floor tilt, residua
 
 Take 2, 1 fps frames at 960 wide, `K` = EXIF prior (f = 720 px at 960 wide), `d = -5.0 s` provisional.
 Scripts in `/tmp/rf/`: `room_sfm.py`, `focal_sweep.py`, `lowtri.py`, `joint_sfm.py`, `room_epipolar_check.py`,
-`instant_pose.py`, `pooled_pose.py`, `refine_T.py`, `pose_all.py`, `pose_offset.py`, `assign.py`, `sharp_check.py`.
+`instant_pose.py`, `pooled_pose.py`, `refine_T.py`, `pose_all.py`, `pose_offset.py`, `assign.py`, `sharp_check.py`,
+`planarity.py`, `h_decompose.py`, `paired_T.py`, `dancer_F.py`, `full_lag_scan.py`, `gravity_sync.py`,
+`pose_sync.py`, `audio_sync_full.py`, `sync_tie.py`, `assign2.py`, plus the promoted `scripts/pose_baseline.py`.
 
 - **Per-camera room SfM is degenerate.** 983/1045 neighbouring pairs on T2A classify
   `PLANAR_OR_PANORAMIC` (tri_angle = -1); incremental mapping at the prior gives 5 imgs / 11 pts at
@@ -258,6 +260,34 @@ Scripts in `/tmp/rf/`: `room_sfm.py`, `focal_sweep.py`, `lowtri.py`, `joint_sfm.
 - **Assignment machinery works** (`assign.py`: per-person pose in each view, cost = median epipolar
   residual, Hungarian + margin): one person per view at 90 paired instants, cost median 100 px,
   10 under 25 px, neighbouring-instant cost correlation 0.63.
+- **Estimator table, same instants, same Sampson measure, same anatomical 17 joints** (harness
+  `scripts/pose_baseline.py`, bootstrap CI95 over instants, JSONs in `data/multiview/`):
+  MediaPipe-33 85.0 px [66.6, 96.1] on 1557 joints; MediaPipe on the COCO-17 subset 76.8 px
+  [57.6, 88.3] on 841; RTMPose 66.4 px [49.1, 82.0] on 710. The intervals overlap: RTMPose is the
+  better point estimate, not a proven winner. RTMPose needed mmcv-lite 2.0.1, a meta-path stub for
+  `mmcv.ops.*`, `setuptools==75.8.0` and `torch.load(weights_only=False)`; Sapiens was not needed.
+- **The residual is scale-equivariant.** At 1920x1080 (f = 1440) MediaPipe reads 171.4 px and RTMPose
+  129.1 px - exactly 2x the 960-wide numbers (85.0, 66.4). Resolution is not the bottleneck, and
+  every number above is only comparable at the same width and f.
+- **Landmark precision is not the bottleneck either.** MediaPipe vs RTMPose within one view agree
+  at 4.9 px (T2A) / 5.0 px (T2B) median, so neither estimator's landmarks can explain a 66-85 px
+  cross-view residual.
+- **The room is planar, so the 8-point E translation is degenerate.** Pooled 3648 room matches:
+  H 44.6 % inliers at 0.38 px median transfer, E 51.1 % at 0.22 px Sampson - one plane explains the
+  room as well as the essential matrix. `decomposeHomographyMat` yields 4 solutions; the two
+  26.9-deg ones are 5.8 deg from the E rotation, but no solution brings the dancer under 84 px
+  (even instants fit, odd held out).
+- **Content does not confirm the -5 s pairing.** Full-lag search: mel-spectrogram NCC peaks at
+  +259.7 s (0.605) but shows no matching bodies there; the gravity-anchored head-ankle signature
+  peaks at -205 s (0.43) with only 63 s overlap; motion energy peaks at -6/-7 s (0.25). Epipolar
+  scan over all lags has broad 27 px minima at -124 / +160 / +254 s, none sharp. Tie sheets
+  (A[t] | B[t+5] | B[t+260]) show no matching body configuration at any of them. The -5 s rests on
+  the audio envelope and EXIF only; B follows multiple subjects or repeats routines, so content
+  pairing stays unverified.
+- **Identity is stable, so it is not the error source.** `assign2.py` (Hungarian with a 30 px
+  continuity bonus, per-view nearest-centre tracks): 90 instants, cost median 100 px, margin
+  > 50 px at 89/90, identity flips 0, matched-pair changes 0. The failure is landmark geometry,
+  not who is who.
 
 ## 10. Capture standards (2026-12-18)
 

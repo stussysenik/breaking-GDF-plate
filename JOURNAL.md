@@ -3335,3 +3335,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `multiview` registered in `VIEWS`, the nav rail (`view.multiview` in `UI_ELEMENTS`) and App.vue. Studio suite 21/21, `vue-tsc` clean, `scripts/multiview.check.ts` all passed.
 - Real Take 2 bundle loads in the browser: 82.3 px bundle median (fail), instant 29.5 px at 6 s, 33-joint table. Screenshots `apps/studio/.shots/mv-widget-t2-framed.png`, `mv-widget-t2-60.png`.
 - Framing fits the subject by percentile trim, not the raw room cloud - the 12 m outlier points shrank the dancer to a speck. Canvas sizes with `updateStyle`, the side column scrolls.
+
+## 2026-12-18 - Pose-upgrade measurements: gate FAIL recorded
+
+- Estimator table on the same instants/measure/joints (`scripts/pose_baseline.py`, bootstrap CI95): MediaPipe-33 85.0 px [66.6, 96.1], MediaPipe-COCO17 76.8 px [57.6, 88.3], RTMPose 66.4 px [49.1, 82.0]. Intervals overlap - RTMPose is the better point estimate, not a proven winner. Sapiens not needed.
+- Exonerated by measurement: resolution (1080p reads exactly 2x - the residual is scale-equivariant), landmark precision (estimators agree within view at 4.9 px), identity (`assign2.py`: 0 flips, margin > 50 px at 89/90).
+- The room is planar (H 0.38 px vs E 0.22 px on the same 3648 matches), so the 8-point E translation is degenerate off-plane; homography decomposition's 4 solutions all leave the dancer above 84 px.
+- Content does not confirm the -5 s pairing: full-lag scans (epipolar, gravity signature, motion energy, mel NCC) have no sharp agreeing peak, and tie sheets show no matching body at any candidate. The pairing rests on audio envelope + EXIF.
+- Gate FAIL: 66.4-85.0 px vs 25 px. Not claimed: 3D. Task 4.2 stays open; the widget's labeled diagnostic already loads today's data. §9 and LEARNING.md carry the numbers; baselines committed under `data/multiview/`.

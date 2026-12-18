@@ -93,3 +93,22 @@ Status: projection landed; windmill refuses by cap; re-authoring open.
 ### Foundations reference
 - A projection pins free-flight frames by restricting the unknowns to supported columns; their offset is exactly zero, so no soft penalty is needed.
 - An active-set projection lands exactly on `a_z = -g`; compare with a tolerance (1 mm/s2), or the solution flags itself as a pull.
+
+## 2026-12-18 - Take-2 correspondence: planar room, unverified sync - open
+
+Status: open - the cross-view gate fails at 66-100 px against 25 px; the causes are entangled.
+
+### Holes in understanding (live)
+- Time pairing is unverified by content. Audio envelope and EXIF say -5 s, but no lag shows matching body configurations (tie sheets at +5 and +260 s). Tried: full-lag epipolar scan (broad 27 px minima at -124 / +160 / +254 s, none sharp), gravity-anchored head-ankle NCC (-205 s at 0.43 with 63 s overlap), motion energy (-6 s at 0.25), mel-spectrogram NCC (+259.7 s at 0.605, visually spurious). B follows multiple subjects or repeats routines.
+- Per-camera K is unknown: the two phones are different models (iPhone 17e vs 15 Pro) and neither clip carries a focal length in EXIF. The room cannot identify f (planar). Tried: F from the dancer's own labeled joints, even instants fit / odd held out - 50-74 px, 2-4 % inliers, so correspondence or simultaneity, not calibration alone, is at fault.
+- Whether the person MediaPipe tracks in B is the A dancer at most instants is still open.
+
+### Evidence / sources
+- `z-docs/RESEARCH-MULTIVIEW.md` §9 (2026-12-18 block): estimator table 85.0 / 76.8 / 66.4 px with overlapping CI95; 2x scale-equivariance at 1080p; within-view estimator agreement 4.9 px.
+- Pooled 3648 room matches: H 44.6 % inliers at 0.38 px vs E 51.1 % at 0.22 px; `decomposeHomographyMat` solutions all leave the dancer above 84 px.
+- `assign2.py`: identity flips 0, margin > 50 px at 89/90 instants - identity is not the failure.
+
+### Foundations reference
+- A planar scene makes the 8-point E translation unidentifiable: a homography explains the same matches as well, so only off-plane points constrain t - and they are exactly what a wrong t moves most.
+- Epipolar px residual is scale-equivariant: double the resolution doubles the number, so gate numbers are only comparable at equal width and f.
+- Continuous music cannot uniquely align two recordings; a sync claim needs content agreement, not just an audio peak.
