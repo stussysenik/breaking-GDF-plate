@@ -3,6 +3,7 @@
 // which frame T_AB maps, where a pixel's ray points, and what speed means.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -10,14 +11,17 @@ import {
   asMat4,
   bToA,
   cameraCentre,
+  checkMvBundle,
   clipLine,
   cvToStudio,
   epipolarLine,
   fundamental,
   imageSize,
   invert3,
+  medianResidual,
   mul3,
   mulVec3,
+  MV_GATE_PX,
   planePoint,
 } from "../src/engine/multiview.ts";
 import { accelAt, checkMotion1, Motion1Error, speedAt, traceAt } from "../src/engine/motion1.ts";
@@ -144,4 +148,21 @@ test("the trace ends at the frame and spans at most `span`", () => {
   const tr = traceAt(m, 0, 2, 2);
   assert.deepEqual(tr, [[10, 0, 0], [20, 0, 0]]);
   assert.equal(traceAt(m, 0, 2, 99).length, 3);
+});
+
+test("every shipped bundle passes the loader; Take 1's pairing is honestly above the gate", () => {
+  for (const f of ["t2-1fps.json", "t1-1fps.json"]) {
+    const b = checkMvBundle(JSON.parse(readFileSync(`../../data/multiview/${f}`, "utf8")));
+    assert.ok(b.instants.length > 0, `${f} has instants`);
+    assert.equal(b.units.world, "m");
+  }
+  const t1 = checkMvBundle(JSON.parse(readFileSync("../../data/multiview/t1-1fps.json", "utf8")));
+  assert.equal(t1.take_A, "T1A");
+  assert.equal(t1.take_B, "T1B");
+  assert.match(t1.source ?? "", /UNRESOLVED/);
+  const meds = t1.instants.map(medianResidual).filter((v): v is number => v !== null);
+  assert.ok(meds.length > 0, "Take 1 has paired joints");
+  assert.ok(Math.min(...meds) > 0);
+  const overall = [...t1.instants.flatMap((i) => i.residuals_px.filter((v): v is number => v !== null))].sort((a, b) => a - b);
+  assert.ok(overall[overall.length >> 1] > MV_GATE_PX, `Take 1 overall median ${overall[overall.length >> 1]} must stay above the gate until sync is confirmed`);
 });

@@ -41,6 +41,7 @@ import {
 } from "../engine/annotations";
 import { MP33_BONES, mpJointNames, rigFromInstant, RIG_TORSO, type RigInstant, type RigPoint } from "../engine/mvrig";
 import todayUrl from "../../../../data/multiview/t2-1fps.json?url";
+import take1Url from "../../../../data/multiview/t1-1fps.json?url";
 
 type Source =
   | { kind: "bundle"; label: string; bundle: MvBundle }
@@ -71,7 +72,8 @@ const motion = computed<Motion1 | null>(() => (source.value?.kind === "motion" ?
 const jointNames = computed<string[]>(() => {
   const s = source.value;
   if (!s) return [];
-  if (s.kind === "bundle") return s.bundle.joint_names ?? s.bundle.instants[0].joints_A.map((_, k) => `j${k}`);
+  if (s.kind === "bundle")
+    return mpJointNames(s.bundle.instants[0], s.bundle.joint_names) ?? s.bundle.instants[0].joints_A.map((_, k) => `j${k}`);
   return s.motion.joints;
 });
 const instantMedian = computed(() => (instant.value ? medianResidual(instant.value) : null));
@@ -286,15 +288,17 @@ const openFile = async (ev: Event) => {
   (ev.target as HTMLInputElement).value = "";
 };
 
-const loadToday = async () => {
+const loadShipped = async (url: string, label: string) => {
   try {
-    const res = await fetch(todayUrl);
-    if (!res.ok) throw new Error(`${todayUrl} ${res.status}`);
-    loadText(await res.text(), "Take 2 · today");
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url} ${res.status}`);
+    loadText(await res.text(), label);
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
   }
 };
+const loadToday = () => loadShipped(todayUrl, "Take 2 · today");
+const loadTake1 = () => loadShipped(take1Url, "Take 1 · sync unresolved");
 
 // --- Fixtures -------------------------------------------------------------
 // A fixture is labelled as one: it pins the widget's code paths, while the
@@ -850,6 +854,7 @@ const onWheel = (e: WheelEvent) => {
         <input type="file" accept=".json,application/json" @change="openFile" />
       </label>
       <button class="cmd" @click="loadToday">Take 2 bundle</button>
+      <button class="cmd" @click="loadTake1">Take 1 bundle</button>
       <button class="cmd" @click="loadText(JSON.stringify(demoBundle()), 'Demo bundle (fixture)')">Demo bundle</button>
       <button class="cmd" @click="loadText(JSON.stringify(demoMotion()), 'Demo motion (fixture)')">Demo motion</button>
       <span v-if="error" class="err" role="alert">{{ error }}</span>

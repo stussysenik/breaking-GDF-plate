@@ -3420,3 +3420,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - The owner learns from trials, so the multiview sidebar now carries notes: a label + text pinned to the current instant, per take, stored in `localStorage("mv-notes:<take_A>/<take_B>")`, listed in time order with jump-to-time and delete, ticked under the scrubber.
 - `export` writes the JSON; `import` merges by id (the file wins on shared ids, local-only notes stay). An unreadable stored payload shows `mv-notes refused: ...` and is never overwritten.
 - Verified live: add -> row + marker + storage; jump 120 -> 3 (t=6.0 s); reload keeps it; delete clears row, marker and storage. Studio suite 44/44 (9 new cases in `test/annotations.test.ts`), `vue-tsc --noEmit` clean. Screenshot: `apps/studio/.shots/2026-12-18-notes.png`.
+
+## 2026-12-18 - Take 1 reaches the widget, honestly
+
+- `data/multiview/t1-1fps.json` (mv-bundle-1, 86 instants, 75 with pairs, median 118.5 px per-instant-weighted / 84.1 px joint-weighted). Built from 86/248 1 fps frames of TAKE-1-A.mov / TAKE=1-B.MOV: room `T_AB(t)` per instant (pooled rot 70.6 deg, 37/43 instants kept, room residual median 1.70 px), K = EXIF prior, d = -0.89 s PROVISIONAL.
+- Take 1 sync is UNRESOLVED and the bundle says so in `source`: audio NCC best -0.89 s (0.123) vs +2.64 s (0.081) and EXIF ~+3 s. 1 fps pairing scan over s in [-80, 240]: best 25.2 px only at the boundary s=+230 (190 joints), the curve is flat-worse elsewhere - no credible lag, same honest negative shape as Take 2.
+- Widget: `Take 1 bundle` button next to Take 2 (`loadShipped(url, label)` shared path). Notes are per take, verified live: a T1 note never appears under T2 and returns on switch-back (`mv-notes:T1A/T1B` vs `mv-notes:T2A/T2B`).
+- Fixed a latent wiring bug found in the Take 1 screenshot: the residual table never called `mpJointNames`, so every bundle showed `j0...` instead of MediaPipe names; now `nose, left_eye_inner, ...` for a 33-joint bundle, `j<k>` fallback otherwise.
+- Test: `test/multiview.test.ts` now loads both shipped bundles through `checkMvBundle` and pins Take 1 above the 25 px gate until sync is confirmed. Suite 45/45, `vue-tsc --noEmit` clean. Screenshot: `apps/studio/.shots/2026-12-18-take1-bundle.png`.
