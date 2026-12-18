@@ -3325,6 +3325,6 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 
 ## 2026-12-18 - VAR direction and multiview changes opened
 
-- Direction recorded in `z-docs/RESARCH-MULTIVIEW.md` §11: the technical VAR is a measurement layer (contacts, support, freeze timing, spin counts, height, CoM path), advisory to judges, in three capture tiers - studio truth, event deployment, phone community.
+- Direction recorded in `z-docs/RESEARCH-MULTIVIEW.md` §11: the technical VAR is a measurement layer (contacts, support, freeze timing, spin counts, height, CoM path), advisory to judges, in three capture tiers - studio truth, event deployment, phone community.
 - Two OpenSpec changes opened and validated (`openspec validate --strict`): `multiview-motion-widget` (mv-bundle-1 contract + Studio stage + motion-1 playback) and `multiview-pose-upgrade` (same-measure estimator harness, identity assignment, 25 px gate).
 - No 3D dancer claim in either change: the widget shows 2D rays and residuals until the pose gate passes.
