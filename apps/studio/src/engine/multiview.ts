@@ -118,3 +118,130 @@ export const loadMvBundle = (url: string) =>
     },
     catch: (e) => (e instanceof Error ? e : new Error(String(e))),
   });
+
+// --- Stage math -----------------------------------------------------------
+// The widget draws in view A's optical frame (x right, y down, z forward;
+// metres) and maps to the Studio's z-up millimetre world only for display.
+// Pure functions: the drawing conventions are testable without WebGL.
+
+export type Mat3 = readonly [number, number, number, number, number, number, number, number, number];
+export type Vec3 = readonly [number, number, number];
+export type Mat4 = readonly number[];
+
+const EPS = 1e-12;
+
+export const asMat3 = (a: readonly number[]): Mat3 => {
+  if (a.length !== 9 || !a.every(isNum)) throw new Error(`mat3 needs 9 finite numbers, got ${a.length}`);
+  return a as unknown as Mat3;
+};
+
+export const asMat4 = (a: readonly number[]): Mat4 => {
+  if (a.length !== 16 || !a.every(isNum)) throw new Error(`mat4 needs 16 finite numbers, got ${a.length}`);
+  return a;
+};
+
+export const invert3 = (m: Mat3): Mat3 | null => {
+  const [a, b, c, d, e, f, g, h, i] = m;
+  const det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+  if (!(Math.abs(det) > EPS)) return null;
+  const s = 1 / det;
+  return [
+    (e * i - f * h) * s, (c * h - b * i) * s, (b * f - c * e) * s,
+    (f * g - d * i) * s, (a * i - c * g) * s, (c * d - a * f) * s,
+    (d * h - e * g) * s, (b * g - a * h) * s, (a * e - b * d) * s,
+  ];
+};
+
+export const mul3 = (a: Mat3, b: Mat3): Mat3 => {
+  const out = new Array<number>(9);
+  for (let r = 0; r < 3; r++)
+    for (let c = 0; c < 3; c++)
+      out[3 * r + c] = a[3 * r] * b[c] + a[3 * r + 1] * b[3 + c] + a[3 * r + 2] * b[6 + c];
+  return out as unknown as Mat3;
+};
+
+export const mulVec3 = (m: Mat3, v: Vec3): Vec3 => [
+  m[0] * v[0] + m[1] * v[1] + m[2] * v[2],
+  m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
+  m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
+];
+
+export const transpose3 = (m: Mat3): Mat3 => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
+
+export const translation = (T: Mat4): Vec3 => [T[3], T[7], T[11]];
+
+// B's camera centre in A coordinates: x_B = 0, x_B = R x_A + t, so x_A = -R^T t.
+export const cameraCentre = (T: Mat4): Vec3 => {
+  const [t0, t1, t2] = translation(T);
+  return [
+    -(T[0] * t0 + T[4] * t1 + T[8] * t2),
+    -(T[1] * t0 + T[5] * t1 + T[9] * t2),
+    -(T[2] * t0 + T[6] * t1 + T[10] * t2),
+  ];
+};
+
+// A point given in B's camera frame, mapped back into A's.
+export const bToA = (T: Mat4, p: Vec3): Vec3 => {
+  const q0 = p[0] - T[3], q1 = p[1] - T[7], q2 = p[2] - T[11];
+  return [
+    T[0] * q0 + T[4] * q1 + T[8] * q2,
+    T[1] * q0 + T[5] * q1 + T[9] * q2,
+    T[2] * q0 + T[6] * q1 + T[10] * q2,
+  ];
+};
+
+// Pixel -> the z = 1 point of that camera's image plane, or null behind it.
+export const planePoint = (K: Mat3, xy: readonly [number, number]): Vec3 | null => {
+  const inv = invert3(K);
+  if (!inv) return null;
+  const p = mulVec3(inv, [xy[0], xy[1], 1]);
+  return p[2] > EPS ? [p[0] / p[2], p[1] / p[2], 1] : null;
+};
+
+// The bundle carries no frame size, and the EXIF-built K keeps the principal
+// point at the image centre, so the pinhole's own numbers give the size back.
+export const imageSize = (K: Mat3): [number, number] => [2 * K[2], 2 * K[5]];
+
+// F = K_B^-T [t]_x R K_A^-1, so l_B = F x_A is A's joint epipolar line in B.
+export const fundamental = (K_A: Mat3, K_B: Mat3, T: Mat4): Mat3 | null => {
+  const iA = invert3(K_A);
+  const iB = invert3(K_B);
+  if (!iA || !iB) return null;
+  const [t0, t1, t2] = translation(T);
+  const tx: Mat3 = [0, -t2, t1, t2, 0, -t0, -t1, t0, 0];
+  const R: Mat3 = [T[0], T[1], T[2], T[4], T[5], T[6], T[8], T[9], T[10]];
+  return mul3(mul3(transpose3(iB), mul3(tx, R)), iA);
+};
+
+export const epipolarLine = (F: Mat3, xy: readonly [number, number]): Vec3 | null => {
+  const l = mulVec3(F, [xy[0], xy[1], 1]);
+  // Degenerate means "the epipole": scale the threshold by F's own magnitude
+  // so a tiny-but-honest F is not mistaken for a vanishing line.
+  const scale = Math.max(...F.map(Math.abs)) * Math.max(1, Math.hypot(xy[0], xy[1]));
+  return Math.hypot(l[0], l[1]) > 1e-9 * scale ? l : null;
+};
+
+// The visible segment of a x + b y + c = 0 inside [0,w] x [0,h], or null.
+export const clipLine = (l: Vec3, w: number, h: number): [[number, number], [number, number]] | null => {
+  const [a, b, c] = l;
+  const hits: [number, number][] = [];
+  const add = (x: number, y: number) => {
+    if (x < -1e-9 || x > w + 1e-9 || y < -1e-9 || y > h + 1e-9) return;
+    const p: [number, number] = [Math.min(w, Math.max(0, x)), Math.min(h, Math.max(0, y))];
+    if (hits.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-9)) return;
+    hits.push(p);
+  };
+  if (Math.abs(b) > EPS) for (const x of [0, w]) add(x, -(a * x + c) / b);
+  if (Math.abs(a) > EPS) for (const y of [0, h]) add(-(b * y + c) / a, y);
+  let best: [[number, number], [number, number]] | null = null;
+  let far = 1e-9;
+  for (let i = 0; i < hits.length; i++)
+    for (let j = i + 1; j < hits.length; j++) {
+      const d = Math.hypot(hits[i][0] - hits[j][0], hits[i][1] - hits[j][1]);
+      if (d > far) { far = d; best = [hits[i], hits[j]]; }
+    }
+  return best;
+};
+
+// View-A optical frame -> Studio world: z-up, millimetres, the rig's units.
+export const cvToStudio = (p: Vec3): [number, number, number] => [p[0] * 1000, p[2] * 1000, -p[1] * 1000];

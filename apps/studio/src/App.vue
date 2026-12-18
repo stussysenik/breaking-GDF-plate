@@ -52,6 +52,7 @@ import Contacts from "./components/Contacts.vue";
 import Timeline from "./components/Timeline.vue";
 import UiConsole from "./components/UiConsole.vue";
 import CommandPalette from "./components/CommandPalette.vue";
+import MultiviewStage from "./components/MultiviewStage.vue";
 import JobStrip from "./components/JobStrip.vue";
 import { ui } from "./engine/ui";
 import { jobs } from "./engine/jobStatus";
@@ -1520,6 +1521,7 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "view.import", region: "rail", owner: "shell", label: "View: Import", priority: 60 },
   { id: "view.rig", region: "rail", owner: "shell", label: "View: Rig", priority: 70 },
   { id: "view.modeler", region: "rail", owner: "shell", label: "View: Modeler", priority: 80 },
+  { id: "view.multiview", region: "rail", owner: "shell", label: "View: Multiview", priority: 90 },
   { id: "hud.record", region: "hud", owner: "shell", label: "Record pill", priority: 10 },
   { id: "hud.provenance", region: "hud", owner: "shell", label: "Provenance pill", priority: 20 },
   { id: "hud.license", region: "hud", owner: "shell", label: "Licence pill", priority: 25 },
@@ -3143,6 +3145,9 @@ onBeforeUnmount(() => {
         </details>
       </Teleport>
       </div>
+    </main>
+    <main v-else-if="view === 'multiview'" class="page">
+      <MultiviewStage />
     </main>
     <UiConsole v-if="consoleOpen" />
     <CommandPalette v-if="paletteOpen" @view="goView" @close="closePalette" />

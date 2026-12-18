@@ -3328,3 +3328,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Direction recorded in `z-docs/RESEARCH-MULTIVIEW.md` §11: the technical VAR is a measurement layer (contacts, support, freeze timing, spin counts, height, CoM path), advisory to judges, in three capture tiers - studio truth, event deployment, phone community.
 - Two OpenSpec changes opened and validated (`openspec validate --strict`): `multiview-motion-widget` (mv-bundle-1 contract + Studio stage + motion-1 playback) and `multiview-pose-upgrade` (same-measure estimator harness, identity assignment, 25 px gate).
 - No 3D dancer claim in either change: the widget shows 2D rays and residuals until the pose gate passes.
+
+## 2026-12-18 - Multiview widget lands
+
+- `MultiviewStage.vue` + `motion1.ts` + 12 pinned tests (`apps/studio/test/multiview.test.ts`): one three.js stage renders both `mv-bundle-1` and `motion-1` - the loader decides, the stage does not branch. Bundle above the gate draws 2D joints, rays and epipolar lines only; motion records get bones, per-joint traces and speed/acceleration. Residual table colours pass/fail against 25 px only, CSV export beside it.
+- `multiview` registered in `VIEWS`, the nav rail (`view.multiview` in `UI_ELEMENTS`) and App.vue. Studio suite 21/21, `vue-tsc` clean, `scripts/multiview.check.ts` all passed.
+- Real Take 2 bundle loads in the browser: 82.3 px bundle median (fail), instant 29.5 px at 6 s, 33-joint table. Screenshots `apps/studio/.shots/mv-widget-t2-framed.png`, `mv-widget-t2-60.png`.
+- Framing fits the subject by percentile trim, not the raw room cloud - the 12 m outlier points shrank the dancer to a speck. Canvas sizes with `updateStyle`, the side column scrolls.

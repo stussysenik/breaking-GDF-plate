@@ -15,14 +15,20 @@
 
 ## 3. The widget
 
-- [ ] 3.1 `MultiviewStage.vue`: two frusta at T_AB, room cloud, 2D joints as rays, epipolar lines
-- [ ] 3.2 Timeline scrub over paired instants; per-view camera toggle
-- [ ] 3.3 Per-joint residual table with the 25 px gate; pass/fail colour only
-- [ ] 3.4 motion-1 loader plays 3D joints, traces and speed/acceleration readouts
-- [ ] 3.5 Fixture motion-1 animates and the fixture bundle renders; one screenshot captured for the PR
+- [x] 3.1 `MultiviewStage.vue`: two frusta at T_AB, room cloud, 2D joints as rays, epipolar lines
+- [x] 3.2 Timeline scrub over paired instants; per-view camera toggle
+- [x] 3.3 Per-joint residual table with the 25 px gate; pass/fail colour only
+  - Take 2 bundle loads: 82.3 px median shown as fail, instant 29.5 px, 33-joint table
+- [x] 3.4 motion-1 loader plays 3D joints, traces and speed/acceleration readouts
+  - demo motion: 90 frames, 25 joints, 30 fps, 1507 mm/s at joint j0
+- [x] 3.5 Fixture motion-1 animates and the fixture bundle renders; one screenshot captured for the PR
+  - `apps/studio/.shots/mv-widget-t2-framed.png` (real bundle), `mv-widget-t2-60.png` (scrubbed), demo bundle 0.4 px
 
 ## 4. Analysis
 
-- [ ] 4.1 Trajectory trace toggle per joint
-- [ ] 4.2 Speed / acceleration per joint for motion-1 records
-- [ ] 4.3 Export the residual table as CSV
+- [x] 4.1 Trajectory trace toggle per joint
+  - checkbox per row in the motion table (`MultiviewStage.vue:573`), drawn from `traceAt`
+- [x] 4.2 Speed / acceleration per joint for motion-1 records
+  - per-row mm/s and mm/s² (`MultiviewStage.vue:542,572`) plus the selected-joint readout
+- [x] 4.3 Export the residual table as CSV
+  - `downloadCsv` (`MultiviewStage.vue:412`), button shown for bundles
