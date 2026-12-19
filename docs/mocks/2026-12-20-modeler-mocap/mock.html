@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Modeler mocap mock</title>
+<style>
+:root {
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+  --t-xs: 11px; --t-sm: 12px; --t-md: 14px; --t-lg: 20px;
+  --r-1: 2px; --r-2: 4px;
+  --font: 'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --bg: #FFFFFF; --surface: #F4F4F4; --surface2: #E0E0E0; --ink: #161616;
+  --muted: #525252; --line: #D1D1D1; --hair: #E8E8E8;
+  --accent: #0F62FE; --ok: #24A148; --warn: #F1C21B;
+  color-scheme: light;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--t-md)/1.4 var(--font)}
+button,select,input{font:inherit;color:inherit}
+.top{display:flex;gap:var(--s-3);align-items:center;padding:var(--s-2) var(--s-4);border-bottom:1px solid var(--line);min-height:40px}
+.brand{font-size:var(--t-sm);font-weight:600;letter-spacing:.02em}
+.pill{font-size:var(--t-xs);padding:2px 6px;border:1px solid var(--line);border-radius:var(--r-1);color:var(--muted);background:var(--surface)}
+.pill.live{color:var(--accent);border-color:#cfe0ff;background:#f3f7ff}
+.spacer{flex:1}
+.wrap{display:grid;grid-template-columns:260px 1fr 280px;min-height:calc(100vh - 41px)}
+.left,.right{border-right:1px solid var(--hair);background:var(--bg)}
+.right{border-right:0;border-left:1px solid var(--hair)}
+.panel{border-bottom:1px solid var(--hair);padding:var(--s-3) var(--s-4)}
+.panel h3{margin:0 0 var(--s-2) 0;font-size:var(--t-xs);font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;display:flex;justify-content:space-between;align-items:center}
+.row{display:flex;gap:var(--s-2);align-items:center;margin:var(--s-2) 0;flex-wrap:wrap}
+label{font-size:var(--t-sm);color:var(--muted);display:flex;gap:var(--s-2);align-items:center}
+.cmd{font-size:var(--t-xs);padding:4px 8px;border:1px solid var(--line);background:var(--bg);border-radius:var(--r-1);cursor:pointer}
+.cmd.on{border-color:var(--accent);color:var(--accent);background:#f3f7ff}
+.cmd.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.muted{font-size:var(--t-xs);color:var(--muted)}
+.val{font-family:var(--mono);font-size:var(--t-xs)}
+.stage{display:flex;flex-direction:column;min-width:0}
+.stage-head{padding:var(--s-2) var(--s-4);border-bottom:1px solid var(--hair);display:flex;gap:var(--s-2);align-items:center;flex-wrap:wrap}
+.canvas{flex:1;min-height:520px;background:#fbfbfb;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.grid-bg{position:absolute;inset:0;background-image:linear-gradient(var(--hair) 1px,transparent 1px),linear-gradient(90deg,var(--hair) 1px,transparent 1px);background-size:40px 40px;opacity:.7}
+.floor{position:absolute;left:10%;right:10%;bottom:80px;height:1px;background:var(--line)}
+.floor:before{content:"floor 0 mm";position:absolute;right:0;top:4px;font-size:10px;color:var(--muted);font-family:var(--mono)}
+.figure{position:relative;width:260px;height:420px}
+.joint{position:absolute;width:10px;height:10px;border-radius:50%;background:var(--bg);border:2px solid var(--ink);transform:translate(-50%,-50%)}
+.joint.hot{border-color:var(--accent);background:#f3f7ff;box-shadow:0 0 0 4px rgba(15,98,254,.12)}
+.joint.keyed{border-color:var(--ok)}
+.bone{position:absolute;height:2px;background:var(--ink);transform-origin:0 50%;opacity:.8}
+.ghost .bone{background:#DA1E28;opacity:.25}
+.ghost .joint{border-color:#DA1E28;opacity:.25}
+.note{position:absolute;font-size:10px;font-family:var(--mono);color:var(--muted);background:rgba(255,255,255,.9);padding:2px 4px;border:1px solid var(--hair)}
+.timeline{border-top:1px solid var(--line);padding:var(--s-3) var(--s-4);background:var(--bg)}
+.tl-bar{height:28px;background:var(--surface);border:1px solid var(--hair);position:relative;margin-top:var(--s-2)}
+.playhead{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--accent)}
+.key{position:absolute;top:4px;width:8px;height:18px;background:var(--ink);border-radius:1px;transform:translateX(-50%)}
+.key.sel{background:var(--accent)}
+.slides{border-top:1px solid var(--line);background:var(--surface);padding:var(--s-3) var(--s-4)}
+.slide-nav{display:flex;gap:var(--s-2);align-items:center;flex-wrap:wrap}
+.step{font-size:var(--t-xs);padding:4px 8px;border:1px solid var(--line);background:var(--bg);border-radius:var(--r-1);cursor:pointer}
+.step.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.desc{margin-top:var(--s-3);display:grid;grid-template-columns:160px 1fr;gap:var(--s-2) var(--s-4);font-size:var(--t-sm)}
+.desc dt{color:var(--muted)}
+.desc dd{margin:0}
+.archive{color:var(--muted);font-size:var(--t-xs);padding:var(--s-2) 0;border-top:1px dashed var(--hair);margin-top:var(--s-2)}
+.kbd{font-family:var(--mono);font-size:10px;padding:1px 4px;border:1px solid var(--line);border-radius:2px;background:var(--surface)}
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="brand">BREAKFLOOR</span>
+  <span class="pill">Modeler</span>
+  <span class="pill live" id="modePill">Pose mode</span>
+  <span class="pill">3D</span>
+  <span class="spacer"></span>
+  <span class="muted">mock · 2026-12-20 · mocap authoring</span>
+</div>
+<div class="wrap">
+  <aside class="left">
+    <div class="panel">
+      <h3>Record</h3>
+      <div class="row"><button class="cmd primary" onclick="setSlide(1)">New mocap</button><button class="cmd">Open</button></div>
+      <div class="row"><label>Name <span class="val" id="recName">windmill_01</span></label></div>
+      <div class="row"><label>Frames <span class="val">120</span></label><label>FPS <span class="val">30</span></label></div>
+      <div class="row muted">25 joints · rig order · mm</div>
+    </div>
+    <div class="panel">
+      <h3>Pose mode</h3>
+      <div class="row"><button class="cmd on" id="poseBtn" onclick="togglePose()">Pose mode: on</button></div>
+      <div class="row muted">drag joint = move joint</div>
+      <div class="row muted">orbit disabled while posing</div>
+      <div class="row muted">hold <span class="kbd">Space</span> to orbit</div>
+    </div>
+    <div class="panel">
+      <h3>Grid snap</h3>
+      <div class="row"><button class="cmd on" id="snapBtn" onclick="toggleSnap()">Snap: on</button></div>
+      <div class="row"><label>Step <select id="snapStep" style="border:1px solid var(--line);padding:2px 4px;background:var(--bg)"><option>10 mm</option><option selected>25 mm</option><option>50 mm</option></select></label></div>
+      <div class="row muted">applies to drag, slider, nudge</div>
+    </div>
+    <div class="panel">
+      <h3>Key pose</h3>
+      <div class="row"><button class="cmd primary" onclick="flash(this)">Add key</button><button class="cmd">Delete key</button></div>
+      <div class="row"><button class="cmd">Copy pose</button><button class="cmd">Paste pose</button></div>
+      <div class="row"><button class="cmd">Mirror</button><button class="cmd">Reset</button></div>
+    </div>
+    <div class="panel">
+      <h3>Archived (off by default)</h3>
+      <div class="archive">Powermove reference / Mechanism generator / Structure / Keys file / Analytics overlay / Music / Footage / Deck</div>
+      <div class="row"><button class="cmd">Show panel…</button></div>
+    </div>
+  </aside>
+
+  <main class="stage">
+    <div class="stage-head">
+      <span class="pill">Stage</span>
+      <button class="cmd">Front</button><button class="cmd">Side</button><button class="cmd">Top</button><button class="cmd">3/4</button>
+      <span class="spacer"></span>
+      <span class="muted" id="stageNote">pose joints, then key the frame</span>
+    </div>
+    <div class="canvas">
+      <div class="grid-bg" id="gridBg"></div>
+      <div class="floor"></div>
+      <div class="figure" id="figure">
+        <!-- simple schematic skeleton -->
+        <div class="bone" style="left:130px;top:70px;width:40px;transform:rotate(90deg)"></div>
+        <div class="bone" style="left:130px;top:110px;width:45px;transform:rotate(90deg)"></div>
+        <div class="bone" style="left:130px;top:155px;width:45px;transform:rotate(90deg)"></div>
+        <div class="bone" style="left:130px;top:200px;width:55px;transform:rotate(70deg)"></div>
+        <div class="bone" style="left:130px;top:200px;width:55px;transform:rotate(110deg)"></div>
+        <div class="bone" style="left:148px;top:252px;width:70px;transform:rotate(80deg)"></div>
+        <div class="bone" style="left:112px;top:252px;width:70px;transform:rotate(100deg)"></div>
+        <div class="bone" style="left:130px;top:120px;width:50px;transform:rotate(20deg)"></div>
+        <div class="bone" style="left:130px;top:120px;width:50px;transform:rotate(160deg)"></div>
+        <div class="bone" style="left:177px;top:137px;width:55px;transform:rotate(60deg)"></div>
+        <div class="bone" style="left:83px;top:137px;width:55px;transform:rotate(120deg)"></div>
+        <div class="joint" style="left:130px;top:60px"></div>
+        <div class="joint" style="left:130px;top:95px"></div>
+        <div class="joint" style="left:130px;top:150px"></div>
+        <div class="joint hot" id="jPelvis" style="left:130px;top:200px" title="pelvis"></div>
+        <div class="joint" style="left:148px;top:252px"></div>
+        <div class="joint" style="left:112px;top:252px"></div>
+        <div class="joint" style="left:160px;top:320px"></div>
+        <div class="joint" style="left:100px;top:320px"></div>
+        <div class="joint" style="left:177px;top:137px"></div>
+        <div class="joint" style="left:83px;top:137px"></div>
+        <div class="joint" style="left:205px;top:185px"></div>
+        <div class="joint" style="left:55px;top:185px"></div>
+      </div>
+      <div class="note" style="left:24px;top:24px" id="noteA">selected: pelvis</div>
+      <div class="note" style="right:24px;top:24px" id="noteB">snap 25 mm · grid on</div>
+      <div class="note" style="left:24px;bottom:24px" id="noteC">drag joint = pose (orbit locked)</div>
+    </div>
+    <div class="timeline">
+      <div class="row" style="margin:0">
+        <button class="cmd" onclick="prev()">◂</button>
+        <button class="cmd" id="playBtn" onclick="togglePlay()">Play</button>
+        <button class="cmd" onclick="next()">▸</button>
+        <span class="muted">frame</span><span class="val" id="frameVal">0 / 120</span>
+        <span class="spacer"></span>
+        <span class="muted">keys</span><span class="val" id="keyCount">1</span>
+      </div>
+      <div class="tl-bar" id="tl">
+        <div class="playhead" id="ph" style="left:2%"></div>
+        <div class="key sel" style="left:2%"></div>
+        <div class="key" id="k2" style="left:18%;display:none"></div>
+        <div class="key" id="k3" style="left:35%;display:none"></div>
+        <div class="key" id="k4" style="left:52%;display:none"></div>
+        <div class="key" id="k5" style="left:68%;display:none"></div>
+        <div class="key" id="k6" style="left:85%;display:none"></div>
+      </div>
+    </div>
+    <div class="slides">
+      <div class="slide-nav">
+        <span class="muted">Step-by-step</span>
+        <button class="step on" data-s="1" onclick="setSlide(1)">1 Setup</button>
+        <button class="step" data-s="2" onclick="setSlide(2)">2 Base pose</button>
+        <button class="step" data-s="3" onclick="setSlide(3)">3 Key poses</button>
+        <button class="step" data-s="4" onclick="setSlide(4)">4 In-betweens</button>
+        <button class="step" data-s="5" onclick="setSlide(5)">5 Verify</button>
+        <button class="step" data-s="6" onclick="setSlide(6)">6 Export</button>
+      </div>
+      <dl class="desc" id="desc"></dl>
+    </div>
+  </main>
+
+  <aside class="right">
+    <div class="panel">
+      <h3>Joint</h3>
+      <div class="row"><label>Selected <span class="val" id="jointName">pelvis</span></label></div>
+      <div class="row"><label style="width:100%">X <input type="range" min="-1200" max="1200" value="0" style="flex:1"> <span class="val">0</span></label></div>
+      <div class="row"><label style="width:100%">Y <input type="range" min="-1200" max="1200" value="0" style="flex:1"> <span class="val">0</span></label></div>
+      <div class="row"><label style="width:100%">Z <input type="range" min="-1200" max="1200" value="0" style="flex:1"> <span class="val">0</span></label></div>
+      <div class="row"><button class="cmd">X−</button><button class="cmd">X+</button><button class="cmd">Y−</button><button class="cmd">Y+</button><button class="cmd">Z−</button><button class="cmd">Z+</button></div>
+    </div>
+    <div class="panel">
+      <h3>Onion skin</h3>
+      <div class="row"><label><input type="checkbox" checked> Previous key</label></div>
+      <div class="row"><label><input type="checkbox" checked> Next key</label></div>
+      <div class="row muted">see motion before/after current frame</div>
+    </div>
+    <div class="panel">
+      <h3>Export</h3>
+      <div class="row"><button class="cmd">Export keys JSON</button></div>
+      <div class="row"><button class="cmd primary" id="exportBtn">Export motion-1</button></div>
+      <div class="row muted">motion-1 = frames×joints×3 mm</div>
+    </div>
+  </aside>
+</div>
+<script>
+const slides = {
+  1: {
+    name:"windmill_01", frame:"0 / 120", keys:1, show:[false,false,false,false,false],
+    noteA:"new mocap", noteB:"snap 25 mm · grid on", noteC:"blank neutral pose",
+    stage:"start from a clean record",
+    items:[
+      ["Goal","Animate a windmill (powermove) as 3D mocap data."],
+      ["Action","New mocap → set name, frames (120), fps (30), rig = 25 joints."],
+      ["Pose mode","On: drag moves joints; orbit locked (hold Space to orbit)."],
+      ["Grid snap","On: 25 mm step so placements are repeatable/clean."],
+      ["Archive","Reference/Generator/Structure/Analytics hidden by default; open on demand."],
+    ]
+  },
+  2: {
+    name:"windmill_01", frame:"0 / 120", keys:1, show:[false,false,false,false,false],
+    noteA:"selected: pelvis", noteB:"snap 25 mm · grid on", noteC:"pose the contact point first",
+    stage:"keyframe 0 = stab pose",
+    items:[
+      ["Goal","Set the base pose (frame 0)."],
+      ["Action","Pick contact joint (hand/shoulder), place it on floor line. Pose hips/legs for stab."],
+      ["How","Drag joint in stage or nudge X/Y/Z; values snap to 25 mm."],
+      ["Key","Press Add key → keyframe at frame 0 (green dot in timeline)."],
+      ["Dance note","Same for dance: frame 0 = groove base / weight center."],
+    ]
+  },
+  3: {
+    name:"windmill_01", frame:"20 / 120", keys:2, show:[true,false,false,false,false],
+    noteA:"selected: r_shoulder", noteB:"snap 25 mm · grid on", noteC:"place next contact",
+    stage:"key the main contacts",
+    items:[
+      ["Goal","Define the power path with few strong poses."],
+      ["Action","Scrub to frame 20 → rotate torso/legs through sweep → place shoulder/back contact → Add key."],
+      ["Repeat","Frame 40, 60, 80: each major contact/roll point gets a key."],
+      ["Rule","Key contacts and extremes first (hands, shoulders, hips, kick apex)."],
+      ["Dance note","Key the hits/accents and weight shifts, not every frame."],
+    ]
+  },
+  4: {
+    name:"windmill_01", frame:"30 / 120", keys:4, show:[true,true,true,false,false],
+    noteA:"selected: l_knee", noteB:"onion skin: prev/next", noteC:"adjust the arc between keys",
+    stage:"shape the in-between",
+    items:[
+      ["Goal","Make transitions read as one motion."],
+      ["Action","Turn onion skin on; scrub between keys; adjust joints to keep arcs smooth and feet off floor."],
+      ["Snap","Keep snap on for clean spacing; turn off only for a deliberate offset."],
+      ["Check","Play loop; fix the one broken joint, not the whole pose."],
+      ["Dance note","Use same pass for groove/bounce: keys on beats, arcs between."],
+    ]
+  },
+  5: {
+    name:"windmill_01", frame:"60 / 120", keys:5, show:[true,true,true,true,false],
+    noteA:"playback", noteB:"grid off optional", noteC:"verify loop",
+    stage:"verify the loop",
+    items:[
+      ["Goal","Confirm the motion reads before export."],
+      ["Action","Play from frame 0; watch contacts and leg clearance; scrub problem frames."],
+      ["Fix","Move only the offending joint at the nearest key; re-play."],
+      ["Views","Use Front/Side/Top presets to check depth and floor contact."],
+      ["Done when","Loop repeats cleanly with no sudden pop at key boundaries."],
+    ]
+  },
+  6: {
+    name:"windmill_01", frame:"120 / 120", keys:6, show:[true,true,true,true,true],
+    noteA:"export", noteB:"motion-1", noteC:"full per-frame keypoints",
+    stage:"export mocap data",
+    items:[
+      ["Goal","Produce reusable 3D mocap data."],
+      ["Action","Export motion-1 → full per-frame keypoints (T×25×3 mm, fps, joints)."],
+      ["Also","Export keys JSON for the sparse authoring file (editable later)."],
+      ["Result","File loads as a 3D record; can be used as reference/ghost for next move."],
+      ["Next","New mocap → reuse same workflow for toprock, six-step, freezes."],
+    ]
+  }
+};
+let cur=1, pose=true, snap=true, playing=false;
+function render(){
+  const s=slides[cur];
+  document.querySelectorAll('.step').forEach(b=>b.classList.toggle('on', +b.dataset.s===cur));
+  document.getElementById('recName').textContent=s.name;
+  document.getElementById('frameVal').textContent=s.frame;
+  document.getElementById('keyCount').textContent=s.keys;
+  document.getElementById('noteA').textContent=s.noteA;
+  document.getElementById('noteB').textContent=s.noteB;
+  document.getElementById('noteC').textContent=s.noteC;
+  document.getElementById('stageNote').textContent=s.stage;
+  ['k2','k3','k4','k5','k6'].forEach((id,i)=>document.getElementById(id).style.display=s.show[i]?'block':'none');
+  document.getElementById('ph').style.left = ({1:'2%',2:'2%',3:'18%',4:'28%',5:'52%',6:'98%'})[cur];
+  const dl=document.getElementById('desc'); dl.innerHTML='';
+  s.items.forEach(([k,v])=>{const dt=document.createElement('dt');dt.textContent=k;const dd=document.createElement('dd');dd.textContent=v;dl.append(dt,dd);});
+}
+function setSlide(n){cur=n;render();}
+function togglePose(){pose=!pose;document.getElementById('poseBtn').classList.toggle('on',pose);document.getElementById('poseBtn').textContent='Pose mode: '+(pose?'on':'off');document.getElementById('modePill').textContent=pose?'Pose mode':'View mode';document.getElementById('modePill').classList.toggle('live',pose);}
+function toggleSnap(){snap=!snap;document.getElementById('snapBtn').classList.toggle('on',snap);document.getElementById('snapBtn').textContent='Snap: '+(snap?'on':'off');document.getElementById('gridBg').style.opacity=snap?'.7':'.15';document.getElementById('noteB').textContent=snap?'snap 25 mm · grid on':'snap off · free move';}
+function togglePlay(){playing=!playing;document.getElementById('playBtn').textContent=playing?'Pause':'Play';}
+function prev(){setSlide(Math.max(1,cur-1));}
+function next(){setSlide(Math.min(6,cur+1));}
+function flash(el){el.style.borderColor='var(--ok)';setTimeout(()=>el.style.borderColor='',300)}
+render();
+</script>
+</body>
+</html>

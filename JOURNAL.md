@@ -3511,3 +3511,7 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/web/rig.json`: baked rig (joints/bones/mass/base_height) from `bf.rig` for the static fallback; live source of truth stays `/api/rig`.
 - `apps/studio/vite.config.ts`: dev middleware serves baked web assets (`/records.json`, `/rig.json`, `/cmu-*.json`, `/aist/`, `/lafan1/`, `/brace/`) from `apps/web` when backends are down, matching README "without backends it still renders from baked files".
 - Verified: `pnpm --filter @breakfloor/studio typecheck` exit 0.
+
+## 2026-12-20 - Modeler mocap mock
+
+- Added `docs/mocks/2026-12-20-modeler-mocap/mock.html` + `shot.png`: 6-slide step-by-step powermove/dance mocap authoring mock (new mocap, base pose, key poses, in-betweens, verify, export motion-1) with Pose mode and Grid snap; redundant panels archived by default.
