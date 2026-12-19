@@ -3504,3 +3504,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Bundle: `make solve` regenerated `apps/web/records.json` (md5 `1c749780074a22d9d5f50f4b0cf36ec3`) with the new `meta.physics` fields; the static page loads all 12 records in Chrome with only the expected `favicon.ico` and `/health` 404s on a plain server.
 - Combo diagnostic: over its 195 trusted frames the moment residual is median 0.16 N m, p90 0.84, max 93.93 at frame 615. The four frames over 10 N m all sit above 5 m/s joint speed (frame 615: 7.0 m/s), where central-difference acceleration is ill-conditioned, and |M| versus |Mj| correlates 0.917. No inertia warning fires during the inverse-dynamics pass - the near-singular-inertia warning printed once per process comes from an intermediate IK pose - so the max is a differentiation-scale disagreement at extreme speed, not a MuJoCo failure.
 - MuJoCo 4.0.1 API: `MjData.qM` is now `M`, `mj_fullM(model, data, dst)` takes the data object, and `data.warning[i]` is an `MjWarningStat` (compare `.number`); recorded in ULTIMATE.md section 16.
+
+## 2026-12-20 - Studio modeler baked fallbacks
+
+- `apps/studio/src/engine/load.ts`: `loadRig()` falls back to baked `/rig.json` when `/api/rig` is unavailable, so the skeleton renders without the python backend.
+- `apps/web/rig.json`: baked rig (joints/bones/mass/base_height) from `bf.rig` for the static fallback; live source of truth stays `/api/rig`.
+- `apps/studio/vite.config.ts`: dev middleware serves baked web assets (`/records.json`, `/rig.json`, `/cmu-*.json`, `/aist/`, `/lafan1/`, `/brace/`) from `apps/web` when backends are down, matching README "without backends it still renders from baked files".
+- Verified: `pnpm --filter @breakfloor/studio typecheck` exit 0.
