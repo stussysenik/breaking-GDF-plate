@@ -3515,3 +3515,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 ## 2026-12-20 - Modeler mocap mock
 
 - Added `docs/mocks/2026-12-20-modeler-mocap/mock.html` + `shot.png`: 6-slide step-by-step powermove/dance mocap authoring mock (new mocap, base pose, key poses, in-betweens, verify, export motion-1) with Pose mode and Grid snap; redundant panels archived by default.
+
+## 2026-12-20 - Modeler authoring controls
+
+- `apps/studio/src/engine/stage.ts`: added pose mode (empty left-drag does not orbit) and grid snap (mm) for drag/nudge/setJoint.
+- `apps/studio/src/App.vue`: modeler defaults to pose mode + snap (25 mm), redundant panels folded by default, transport adds Freeze pose/copy-paste/zoom/frame-key count, Save/Export panel includes keys JSON (units/params), sketch, workspace save/load.
+- `apps/studio/src/components/Timeline.vue`: timeline zoom prop and keyframe frame labels for precision tracking.
+- Verified: `pnpm --filter @breakfloor/studio typecheck` exit 0.

@@ -110,6 +110,8 @@ export type Stage = {
   mirrorAll: () => string;
   setSym: (on: boolean) => void;
   setBrush: (n: number) => void;
+  setPoseMode: (on: boolean) => void;
+  setSnapMm: (mm: number) => void;
   isSym: () => boolean;
   copyKey: () => boolean;
   pasteKey: () => boolean;
@@ -1216,6 +1218,10 @@ export function createStage(): Stage {
   let dragKeys: { f: number; w: number; snap: number[][] }[] = [];
   // Legacy S.sym: a drag also solves the mirrored joint in the same gesture.
   let symmetric = false;
+  // Pose mode: empty drag never orbits, so joints stay movable (precision authoring).
+  let poseMode = false;
+  // Snap joint positions to this mm grid (0 = off).
+  let snapMm = 0;
   // Legacy parity: a set of targets plus locked joints, not one index.
   let selection: Selection = emptySelection;
   const selNow = () => selection.targets[selection.targets.length - 1] ?? -1;
@@ -1294,6 +1300,8 @@ export function createStage(): Stage {
     downX = ev.clientX;
     downY = ev.clientY;
     if (j < 0 || !canPose({ rec: !!rec, playing, button: ev.button, shift: ev.shiftKey })) {
+      // Pose mode keeps joints as the only left-drag target; right/middle still orbits.
+      if (poseMode && ev.button === 0 && !ev.shiftKey) return;
       // Legacy camera drag: empty space orbits, shift or the right button pans,
       // and a guarded press (playing, no record, non-left) still orbits; a
       // short pointer-up turns it into a click selection instead.
@@ -1420,6 +1428,12 @@ export function createStage(): Stage {
     if (dragDots.length && cur) {
       const hit = nearestDot(dragDots, [cur[0] + t[0], cur[1] + t[1], cur[2] + t[2]], 12);
       if (hit) t = [hit.p[0] - cur[0], hit.p[1] - cur[1], hit.p[2] - cur[2]];
+    }
+    // Grid snap keeps joint positions on a clean mm lattice for precise mocap.
+    if (snapMm > 0 && !dragDepth && cur) {
+      const g = snapMm;
+      const target = [Math.round((cur[0] + t[0]) / g) * g, Math.round((cur[1] + t[1]) / g) * g, Math.round((cur[2] + t[2]) / g) * g];
+      t = [target[0] - cur[0], target[1] - cur[1], target[2] - cur[2]];
     }
     const bones = skeleton.map((b) => [b.a, b.b] as [number, number]);
     // One pipeline per pose: IK or chain, then mirror, then pin. The main drag
@@ -2270,14 +2284,15 @@ export function createStage(): Stage {
     nudgeJoint: (joint: number, axis: 0|1|2, delta: number) => {
       if (!working || !working[joint] || isLocked(selection, joint)) return;
       checkpoint(`nudge ${jointNames[joint] ?? joint}`, true);
-      working[joint][axis] = (working[joint][axis] || 0) + delta;
+      const next = (working[joint][axis] || 0) + delta;
+      working[joint][axis] = snapMm > 0 ? Math.round(next / snapMm) * snapMm : next;
       if (keys.has(frame)) keys.set(frame, clonePose(working));
       show();
     },
     setJoint: (joint: number, axis: 0|1|2, value: number) => {
       if (!working || !working[joint] || !Number.isFinite(value) || isLocked(selection, joint)) return;
       checkpoint(`set ${jointNames[joint] ?? joint}`, true);
-      working[joint][axis] = value;
+      working[joint][axis] = snapMm > 0 ? Math.round(value / snapMm) * snapMm : value;
       if (keys.has(frame)) keys.set(frame, clonePose(working));
       show();
     },
@@ -2328,6 +2343,8 @@ export function createStage(): Stage {
     },
     setSym: (on) => { symmetric = on; },
     setBrush: (n) => { brush = Math.max(0, Math.min(30, Math.floor(n) || 0)); },
+    setPoseMode: (on) => { poseMode = !!on; },
+    setSnapMm: (mm) => { snapMm = Math.max(0, Math.floor(mm) || 0); },
     isSym: () => symmetric,
     copyKey: () => {
       if (!working) return false;

@@ -3,7 +3,7 @@ import { computed, ref } from "vue";
 import type { Mark } from "../engine/feedback";
 import type { Clip } from "../engine/edits";
 import { useShown } from "../engine/useShown";
-const props = defineProps<{ frame: number; total: number; keys: number[]; marks?: Mark[]; beats?: number[]; regionA?: number | null; regionB?: number | null; clips?: Clip[] }>();
+const props = defineProps<{ frame: number; total: number; keys: number[]; marks?: Mark[]; beats?: number[]; regionA?: number | null; regionB?: number | null; clips?: Clip[]; zoom?: number }>();
 const emit = defineEmits<{
   (e: "seek", frame: number): void;
   (e: "movekey", from: number, to: number): void;
@@ -76,10 +76,12 @@ function onHandleKey(ev: KeyboardEvent, which: "a" | "b") {
 </script>
 
 <template>
+  <div class="timeline-zoom" :style="{ overflowX: (zoom ?? 1) > 1 ? 'auto' : 'hidden', paddingBottom: (zoom ?? 1) > 1 ? '4px' : '0' }">
   <div
     ref="track"
     class="timeline"
     aria-label="Timeline"
+    :style="{ width: ((zoom ?? 1) * 100) + '%', minWidth: '100%' }"
     @pointerdown="onDown"
     @pointermove="onMove"
     @pointerup="onUp"
@@ -88,7 +90,9 @@ function onHandleKey(ev: KeyboardEvent, which: "a" | "b") {
     <div class="timeline-fill" :style="{ width: total > 1 ? ((frame/(total-1))*100)+'%' : '0%' }"></div>
     <div v-if="shown('timeline.region') && lo() !== null" class="timeline-region" :style="{ left: pct(lo()!) + '%', width: (pct(hi()!) - pct(lo()!)) + '%' }"></div>
     <template v-if="shown('timeline.keys')">
-      <div v-for="k in keys" :key="k" class="timeline-key" :data-f="k" title="drag to move this key" :style="{ left: pct(k) + '%' }"></div>
+      <div v-for="k in keys" :key="k" class="timeline-key" :data-f="k" :title="`frame ${k} · drag to move`" :style="{ left: pct(k) + '%' }">
+        <span class="timeline-key-label">{{ k }}</span>
+      </div>
     </template>
     <template v-if="shown('timeline.beats')">
       <div v-for="b in (beats || [])" :key="'b'+b" :title="`frame ${b} · beat`" :style="{ position: 'absolute', left: pct(b) + '%', bottom: '0', width: '1px', height: '100%', background: 'var(--line)', opacity: 0.7 }"></div>
@@ -123,4 +127,22 @@ function onHandleKey(ev: KeyboardEvent, which: "a" | "b") {
       ></div>
     </template>
   </div>
+  </div>
 </template>
+
+<style scoped>
+.timeline-zoom { width: 100%; }
+.timeline-key-label {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 9px;
+  line-height: 1;
+  color: var(--muted);
+  font-family: var(--mono);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.timeline-key { overflow: visible; }
+</style>

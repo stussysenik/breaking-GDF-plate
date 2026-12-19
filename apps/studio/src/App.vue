@@ -199,6 +199,19 @@ watch([skeletonMode, skeletonColor], () => {
   writePref(SKELETON_COLOR_KEY, skeletonColor.value);
   stage.setSkeletonColor(skeletonHex.value);
 });
+const POSEMODE_KEY = "bf.modeler.poseMode";
+const SNAP_KEY = "bf.modeler.snapOn";
+const SNAP_MM_KEY = "bf.modeler.snapMm";
+const poseMode = ref(readPref(POSEMODE_KEY) !== "0");
+const snapOn = ref(readPref(SNAP_KEY) !== "0");
+const snapMm = ref(Math.max(1, Number(readPref(SNAP_MM_KEY) ?? "25") || 25));
+const timelineZoom = ref(1);
+watch(poseMode, (on) => { writePref(POSEMODE_KEY, on ? "1" : "0"); stage.setPoseMode(on); });
+watch([snapOn, snapMm], () => {
+  writePref(SNAP_KEY, snapOn.value ? "1" : "0");
+  writePref(SNAP_MM_KEY, String(snapMm.value));
+  stage.setSnapMm(snapOn.value ? snapMm.value : 0);
+});
 // The stage canvas is transparent over the page, so the palette solves against
 // the page background: white in light, black in dark.
 const stageBg = computed(() => STAGE_BG[theme.value]);
@@ -1046,7 +1059,19 @@ function moveKey(from: number, to: number) {
 // and curve choices, so a movement can leave the browser and come back.
 function exportKeysFile() {
   const id = selected.value?.id ?? "record";
-  const data = { id, keys: stage.exportKeys(), curves: stage.exportCurves() };
+  const data = {
+    schema: "breakfloor.keys",
+    version: 1,
+    id,
+    name: selected.value?.name ?? null,
+    fps: selected.value?.fps ?? null,
+    frames: total.value,
+    units: "mm",
+    space: "3d",
+    joints: rig.value?.joints ?? [],
+    keys: stage.exportKeys(),
+    curves: stage.exportCurves(),
+  };
   const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
   const a = document.createElement("a");
   a.href = url;
@@ -1225,7 +1250,7 @@ async function analyzeCurrent() {
 // the desk's first impression; a saved id wins, an unknown id keeps its default,
 // and the stage re-fits its canvas when it reopens (a hidden host measures 0px).
 const FOLD_KEY = "bf.modeler.folds";
-const FOLD_DEFAULTS: Record<string, boolean> = { analytics: false };
+const FOLD_DEFAULTS: Record<string, boolean> = { reference: false, generator: false, structure: false, keysfile: true, analytics: false };
 function readFolds(): Record<string, boolean> {
   const out = { ...FOLD_DEFAULTS };
   try {
@@ -1965,6 +1990,8 @@ onMounted(async () => {
     stage.setBodyRig(bodyRig.value);
     stage.setSkeleton(skeletonOn.value);
     stage.setSkeletonColor(skeletonHex.value);
+    stage.setPoseMode(poseMode.value);
+    stage.setSnapMm(snapOn.value ? snapMm.value : 0);
     stage.setDeckVisible(ui.visible("stage.deck"));
     stage.setShadowVisible(shadowOn.value);
     tileOn.value.forEach((on, i) => stage.setTileVisible(i, on));
@@ -2947,6 +2974,18 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="goView('studio')">Studio panels</button>
           </div>
           <div class="filters" style="margin-top:8px">
+            <label class="muted" title="Pose mode: drag moves joints, orbit locked"><input type="checkbox" :checked="poseMode" @change="poseMode = ($event.target as HTMLInputElement).checked" /> Pose mode</label>
+            <label class="muted" title="Snap joint positions to a mm grid"><input type="checkbox" :checked="snapOn" @change="snapOn = ($event.target as HTMLInputElement).checked" /> Snap</label>
+            <label v-if="snapOn" class="muted">Step
+              <select :value="snapMm" aria-label="Snap step" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="snapMm = Number(($event.target as HTMLSelectElement).value)">
+                <option :value="10">10 mm</option>
+                <option :value="25">25 mm</option>
+                <option :value="50">50 mm</option>
+              </select>
+            </label>
+            <span class="muted">{{ poseMode ? 'drag = move joint · right-drag = orbit' : 'drag = orbit' }}</span>
+          </div>
+          <div class="filters" style="margin-top:8px">
             <label class="cmd" style="cursor:pointer">Load footage<input type="file" accept="video/*" style="display:none" @change="onVideoInput" /></label>
             <template v-if="videoUrl">
               <span class="muted" :title="videoName">{{ videoName }}</span>
@@ -2982,7 +3021,17 @@ onBeforeUnmount(() => {
             <label class="muted"><input type="checkbox" :checked="loop" @change="setLoop" /> Loop keys</label>
             <label class="muted"><input type="checkbox" :checked="snapToBeat" @change="snapToBeat = ($event.target as HTMLInputElement).checked" /> Snap to beat</label>
           </div>
-          <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
+          <div class="filters" style="margin:6px 0">
+            <button class="cmd" @click="addKey">Freeze pose</button>
+            <button class="cmd" @click="copyKey">Copy key</button>
+            <button class="cmd" @click="pasteKey">Paste key</button>
+            <label class="muted">Zoom
+              <input type="range" min="1" max="8" step="0.5" :value="timelineZoom" aria-label="Timeline zoom" style="width:120px;vertical-align:middle" @input="timelineZoom = Number(($event.target as HTMLInputElement).value)" />
+              <span class="tabular">{{ timelineZoom.toFixed(1) }}×</span>
+            </label>
+            <span class="muted">{{ keyframes.length }} keys · frame {{ frame }}/{{ Math.max(0, total - 1) }}</span>
+          </div>
+          <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" :zoom="timelineZoom" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
         </details>
       </Teleport>
       <Teleport defer :to="colTarget('keys')">
@@ -3106,11 +3155,15 @@ onBeforeUnmount(() => {
       </Teleport>
       <Teleport defer :to="colTarget('keysfile')">
         <details v-show="shown('modeler.keysfile')" class="block" :class="{ dragging: dragId === 'keysfile', 'drop-before': overId === 'keysfile' && !overAfter, 'drop-after': overId === 'keysfile' && overAfter }" :style="{ order: orderOf('keysfile') }" @dragover.prevent.stop="onPanelOver('keysfile', $event)" @drop.prevent.stop="onPanelDrop('keysfile')" :open="foldOpen('keysfile')" @toggle="onFold('keysfile', $event)">
-          <summary draggable="true" @dragstart="onDragStart('keysfile', $event)" @dragend="onDragEnd">Keys file</summary>
+          <summary draggable="true" @dragstart="onDragStart('keysfile', $event)" @dragend="onDragEnd">Save / export</summary>
           <div class="filters">
-            <button class="cmd" @click="exportKeysFile">Export JSON</button>
-            <label class="muted" style="cursor:pointer"><input type="file" accept="application/json" style="display:none" @change="onKeysFile" /> Import JSON</label>
+            <button class="cmd" @click="exportKeysFile">Export keys JSON</button>
+            <label class="muted" style="cursor:pointer"><input type="file" accept="application/json" style="display:none" @change="onKeysFile" /> Import keys JSON</label>
+            <button class="cmd" @click="exportSketch">Export sketch</button>
+            <button class="cmd" @click="backupWorkspace">Save workspace</button>
+            <label class="muted" style="cursor:pointer"><input type="file" accept="application/json" style="display:none" @change="onWorkspaceFile" /> Load workspace</label>
           </div>
+          <div class="muted" style="margin-top:6px">units: mm · space: 3d · joints: {{ joints.length || '—' }} · fps: {{ selected?.fps ?? '—' }} · frames: {{ total || '—' }}</div>
         </details>
       </Teleport>
       <Teleport defer :to="colTarget('analytics')">
