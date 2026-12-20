@@ -3533,3 +3533,8 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 ## 2026-12-20 - Animation tooling prior art
 
 - Study of Blender/Maya/Cascadeur/Rive authoring patterns landed in `z-docs/animation-tooling-research.md`: auto-key, breakdown slider, pose library, onion-skin depth, per-key easing are the five "now" items for the modeler; physics assist, NLA, key reduction, state-machine export deferred with reasons.
+
+## 2026-12-20 - Modeler timeline scoping (owner direction)
+
+- Owner: the modeler needs its own timeline widget scoped to the blank animation file — otherwise editing/playing bleeds into other motion files. Combining the blank-authoring timeline with the motion timeline is rejected; dedicated widget deferred to a later slice.
+- Recorded in `z-docs/modeler.md` (Timeline scoping section); blank records are clean (`authoredRecord` = 120 neutral frames), the exposure is the shared timeline widget.

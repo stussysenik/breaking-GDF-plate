@@ -93,3 +93,15 @@ Deferred, with reasons: learned 2D→3D lifter (needs a real-3D bench at
 depth-sign ≥0.95 / MPJPE ≤3% stature first); GVHMR wiring (licence-gated
 weights, not on this machine); orbit-radius/tilt parameters in the
 generator (needs the Python Pose-key port, slice 2 territory).
+
+## Timeline scoping (owner, 2026-12-20)
+
+The modeler authors one blank file, so its timeline must be its own widget
+scoped to that file's keys and frames. Today the timeline is shared: it
+plays and edits whatever record is selected, so authoring and motion
+review share transport state and you can edit or play another motion file
+while working on the blank one. Combining the blank-authoring timeline
+with the motion timeline is rejected; the dedicated file-scoped widget is
+a later slice. The blank records themselves are clean — `authoredRecord`
+is 120 frames of neutral pose (`engine/authored.ts`) — the exposure is
+the shared timeline widget, not the record.
