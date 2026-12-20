@@ -3522,3 +3522,14 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/studio/src/App.vue`: modeler defaults to pose mode + snap (25 mm), redundant panels folded by default, transport adds Freeze pose/copy-paste/zoom/frame-key count, Save/Export panel includes keys JSON (units/params), sketch, workspace save/load.
 - `apps/studio/src/components/Timeline.vue`: timeline zoom prop and keyframe frame labels for precision tracking.
 - Verified: `pnpm --filter @breakfloor/studio typecheck` exit 0.
+
+## 2026-12-20 - Modeler blank authoring desk
+
+- `apps/studio/src/App.vue`: `#modeler` opens a blank authored move (`ensureModelerBlank`/`newModelerMove`) with torso locked and laser grid on; view-only widgets archived (`v-if="false"` on footage/reference/generator/structure); pose panel gains Lock/Lock torso/Unlock all; snap gains lattice step + X/Y/Z axis toggles.
+- `apps/studio/src/engine/stage.ts`: added `fit()` (bbox-fit camera to skeleton), auto-fit targets in `setView`, per-axis lattice snap (`setSnapAxes`), `lockJoints`/`clearLocks`.
+- `apps/studio/src/engine/views.ts`: 6-side presets (`front/back/left/right/top/bottom`) auto-fitted to the pose.
+- Verified: `pnpm --filter @breakfloor/studio exec vue-tsc --noEmit` exit 0.
+
+## 2026-12-20 - Animation tooling prior art
+
+- Study of Blender/Maya/Cascadeur/Rive authoring patterns landed in `z-docs/animation-tooling-research.md`: auto-key, breakdown slider, pose library, onion-skin depth, per-key easing are the five "now" items for the modeler; physics assist, NLA, key reduction, state-machine export deferred with reasons.

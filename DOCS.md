@@ -173,3 +173,12 @@ Dependency order P1→P2→P3→P4→P5→P6→P7→P8. Checkpoint after P4 and 
 
 - [x] `bf.depth.solve_bone` + `bf.reference` module added (fiber depth, constraint masks, `reference-1` record)
 - [x] docs updated (README, ARCHITECTURE, z-docs/core, DOCS)
+
+## 2026-12-20 — Modeler blank authoring desk + tooling study
+
+- [x] `#modeler` starts blank (authored record, torso locked, laser grid on); viewing widgets archived; stage + analytics + export remain
+- [x] 6-side camera presets auto-fit the skeleton (`front/back/left/right/top/bottom` + `Fit`)
+- [x] Snap: lattice step + X/Y/Z axis toggles (`bf.modeler.snapAxes`)
+- [x] Prior-art study `z-docs/animation-tooling-research.md`: five now-items (auto-key, breakdown slider, pose library, onion depth, per-key easing)
+- Evidence: typecheck exit 0 (`vue-tsc --noEmit`)
+- [ ] Live check in Chrome: blank modeler record, drag-snap on axes, 6-side fit, lock torso
