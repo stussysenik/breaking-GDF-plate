@@ -3538,3 +3538,7 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 
 - Owner: the modeler needs its own timeline widget scoped to the blank animation file — otherwise editing/playing bleeds into other motion files. Combining the blank-authoring timeline with the motion timeline is rejected; dedicated widget deferred to a later slice.
 - Recorded in `z-docs/modeler.md` (Timeline scoping section); blank records are clean (`authoredRecord` = 120 neutral frames), the exposure is the shared timeline widget.
+
+## 2026-12-20 - Widget topology build scope
+
+- constrain-build on the three-way widget split: Total 4 things (model timeline, view transport, derive panel, route manifest); routes keep purposes, widgets reusable, nothing deleted; full list with file actions in `DOCS.md` 2026-12-20.

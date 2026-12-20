@@ -88,6 +88,9 @@ physics runs — no fake greens.
 - [ ] Slice 4 — curve panel (pelvis XYZ, yaw, tilt, roll, targets);
   a kink is a force spike, so curves are inspected before solving.
 - [ ] Slice 5 — BRACE 2D ghost pane, camera-matched, scrub-synced.
+- [ ] Slice 6 — widget topology split: model timeline / read-only view
+  transport / derive panel over one shared stage (laws in Widget
+  topology below).
 
 Deferred, with reasons: learned 2D→3D lifter (needs a real-3D bench at
 depth-sign ≥0.95 / MPJPE ≤3% stature first); GVHMR wiring (licence-gated
@@ -105,3 +108,39 @@ with the motion timeline is rejected; the dedicated file-scoped widget is
 a later slice. The blank records themselves are clean — `authoredRecord`
 is 120 frames of neutral pose (`engine/authored.ts`) — the exposure is
 the shared timeline widget, not the record.
+
+## Widget topology (owner, 2026-12-20)
+
+Three jobs, three widgets, one shared stage:
+
+1. **Model** — editing the working (blank) file: keys, locks, snap,
+   tween. The only widget with a write path; its timeline is scoped to
+   the working file (Timeline scoping above).
+2. **View** — watching any past motion: transport + scrub only,
+   read-only, no keys, no edit affordances. Opens a motion on the shared
+   stage and cannot mutate it.
+3. **Derive** — animating from a motion or combining motions: inputs are
+   existing motions, output is a new working file (copy-on-write).
+   Sources are immutable; a derive never edits in place.
+
+Laws:
+
+- Only Model writes keys; View has no write path; Derive writes only to
+  its output file.
+- One stage, one playhead: the active widget owns transport state, so a
+  play in View cannot drive an edit in Model.
+- Pipeline: derive → model (take motion, refine); view composes with
+  nothing that mutates. This kills the bug class of editing or playing
+  another motion file while modeling.
+
+Routes keep their purposes and nothing is deleted: `#studio-3d`
+inspects, `#library` browses, `#modeler` authors. Widgets are reusable
+components mounted per route through a manifest, so views are not
+polluted. Code today: the stage is already shared and moved between
+containers; the timeline (`components/Timeline.vue`) is the widget that
+must split. `keyMotion` (sample motion into keys), `duplicateMove` and
+the reference ghost are the existing derive/view primitives to build on.
+
+Build scope: 4 things (model timeline, view transport, derive panel,
+route manifest), listed with file actions in `DOCS.md` 2026-12-20
+(constrain-build).

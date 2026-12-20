@@ -182,3 +182,29 @@ Dependency order P1→P2→P3→P4→P5→P6→P7→P8. Checkpoint after P4 and 
 - [x] Prior-art study `z-docs/animation-tooling-research.md`: five now-items (auto-key, breakdown slider, pose library, onion depth, per-key easing)
 - Evidence: typecheck exit 0 (`vue-tsc --noEmit`)
 - [ ] Live check in Chrome: blank modeler record, drag-snap on axes, 6-side fit, lock torso
+
+## 2026-12-20 — Widget topology build scope (constrain-build)
+
+Total: 4 things
+
+Build list (now)
+1. Model timeline widget — authoring transport scoped to the working file, only write path
+   - edit: `apps/studio/src/components/Timeline.vue` — scope mode: working-file keys only
+   - edit: `apps/studio/src/App.vue` — `#modeler` mounts it, owns transport state
+2. View transport widget — read-only scrub/play of any past motion, reusable
+   - create: `apps/studio/src/components/ViewTransport.vue` — no keys, no edit controls
+   - edit: `apps/studio/src/App.vue` — `#library` and `#studio-3d` mount it
+3. Derive panel — N motions in, new working file out (copy-on-write)
+   - edit: `apps/studio/src/App.vue` — modeler inputs are library picks
+   - edit: `apps/studio/src/engine/authored.ts` — builds on `keyMotion`/`duplicateMove`
+4. Route widget manifest — route declares its widget hosts, no view pollution
+   - edit: `apps/studio/src/engine/views.ts` — widget hosts per view (sibling of `panelsFor`)
+   - edit: `apps/studio/src/engine/panels.ts` — panels gated by the manifest
+
+Extra (not now)
+- Deleting/archiving any route (owner: don't delete; each route keeps its purpose)
+- auto-key, breakdown slider, pose library, onion depth, per-key easing (`z-docs/animation-tooling-research.md`; `PoseShelf.vue` is the pose seam)
+- NLA layering, key reducer, state-machine export, retargeting, physics assist
+- Modeler slices 2-5 (contacts, curve panel, BRACE ghost)
+
+Evidence: constrain-build skill; live routes are `NAV_VIEWS` = `#studio-3d`, `#library`, `#modeler`; `Timeline.vue` is the shared widget to split

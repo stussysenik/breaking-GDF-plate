@@ -45,6 +45,9 @@ Date: 2026-12-20
 
 ## Now — five
 
+All five land in the Model widget; the topology that decides where
+anything lands is `z-docs/modeler.md` (Widget topology).
+
 1. **Auto-key record state** — a record button that keys the current frame on every joint drag release; biggest single speedup, matches Blender/Maya muscle memory.
 2. **Breakdown slider** — Tween Machine pattern: slider at the playhead favors prev/next key, one gesture per breakdown.
 3. **Named pose library** — save the current pose under a name, apply it to the selection with a blend %; lifts the one-key clip into a library.
