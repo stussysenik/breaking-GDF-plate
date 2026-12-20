@@ -1,7 +1,7 @@
 // Camera presets, legacy parity with apps/web's preset(): spherical yaw/pitch/
 // distance around a target, ported as pure math so the positions are checkable
 // without WebGL.
-export type ViewName = "track" | "front" | "side" | "plan" | "force";
+export type ViewName = "track" | "front" | "back" | "left" | "right" | "top" | "bottom" | "side" | "plan" | "force";
 
 // The Studio's top-level views. One table feeds the rail, the hash route and
 // the palette, so a view cannot exist in one place and be missing in another.
@@ -40,6 +40,11 @@ export type CameraPose = { position: [number, number, number]; target: [number, 
 export const VIEW_PRESETS: Record<ViewName, ViewPreset> = {
   track: { yaw: 34, pitch: 15, dist: 2750, target: [0, 0, 640] },
   front: { yaw: 0, pitch: 4, dist: 2600, target: [0, 0, 640] },
+  back: { yaw: 180, pitch: 4, dist: 2600, target: [0, 0, 640] },
+  left: { yaw: -90, pitch: 4, dist: 2600, target: [0, 0, 640] },
+  right: { yaw: 90, pitch: 4, dist: 2600, target: [0, 0, 640] },
+  top: { yaw: 0, pitch: 89, dist: 2100, target: [0, 0, 640] },
+  bottom: { yaw: 0, pitch: -89, dist: 2100, target: [0, 0, 640] },
   side: { yaw: 90, pitch: 4, dist: 2600, target: [0, 0, 640] },
   plan: { yaw: 0, pitch: 89, dist: 2100, target: [0, 0, 0] },
   force: { yaw: 22, pitch: 38, dist: 2200, target: [0, 0, 140] },

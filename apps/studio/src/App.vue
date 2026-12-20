@@ -202,16 +202,21 @@ watch([skeletonMode, skeletonColor], () => {
 const POSEMODE_KEY = "bf.modeler.poseMode";
 const SNAP_KEY = "bf.modeler.snapOn";
 const SNAP_MM_KEY = "bf.modeler.snapMm";
+const SNAP_AXES_KEY = "bf.modeler.snapAxes";
 const poseMode = ref(readPref(POSEMODE_KEY) !== "0");
 const snapOn = ref(readPref(SNAP_KEY) !== "0");
 const snapMm = ref(Math.max(1, Number(readPref(SNAP_MM_KEY) ?? "25") || 25));
+const snapAxes = ref({ x: true, y: true, z: true });
+try { const raw = readPref(SNAP_AXES_KEY); if (raw) snapAxes.value = { ...snapAxes.value, ...JSON.parse(raw) }; } catch {}
 const timelineZoom = ref(1);
 watch(poseMode, (on) => { writePref(POSEMODE_KEY, on ? "1" : "0"); stage.setPoseMode(on); });
-watch([snapOn, snapMm], () => {
+watch([snapOn, snapMm, snapAxes], () => {
   writePref(SNAP_KEY, snapOn.value ? "1" : "0");
   writePref(SNAP_MM_KEY, String(snapMm.value));
+  writePref(SNAP_AXES_KEY, JSON.stringify(snapAxes.value));
   stage.setSnapMm(snapOn.value ? snapMm.value : 0);
-});
+  stage.setSnapAxes(snapAxes.value);
+}, { deep: true });
 // The stage canvas is transparent over the page, so the palette solves against
 // the page background: white in light, black in dark.
 const stageBg = computed(() => STAGE_BG[theme.value]);
@@ -1620,12 +1625,31 @@ watch(paletteOpen, (open) => {
   if (open) opener = document.activeElement as HTMLElement | null;
   else opener?.focus();
 });
+function newModelerMove() {
+  const b = bundle.value, base = selected.value ?? b?.records[0];
+  if (!b || !rig.value || !base) { evalNote.value = "new move needs a loaded bundle and rig"; return; }
+  const rec = authoredRecord(b.records, rig.value, base);
+  b.records.push(rec);
+  saveLocalAuthored();
+  openRecord(rec, "modeler");
+  lockTorso();
+  evalNote.value = "blank move · torso locked · pose, key, export";
+}
+function ensureModelerBlank() {
+  if (isAuthored(selected.value)) return;
+  newModelerMove();
+}
 function goView(v: string) {
   const route = routeFromHash("#" + v);
   view.value = route.view;
   if (location.hash !== "#" + route.view) location.hash = "#" + route.view;
   routeNote.value = route.note ?? "";
 }
+watch([view, bundle, rig], () => {
+  if (view.value !== "modeler" || !bundle.value || !rig.value) return;
+  ensureModelerBlank();
+  if (!ana.value.grid) { ana.value.grid = true; ui.setVisible("stage.grid", true, "modeler"); stage.setAnalytics(ana.value); }
+});
 function closePalette() {
   ui.setVisible("overlay.palette", false, "palette");
 }
@@ -1950,6 +1974,19 @@ function toggleLock() {
   lockNote.value = stage.toggleLocks();
   locked.value = stage.lockedJoints();
 }
+function lockTorso() {
+  const names = joints.value;
+  const want = ["pelvis", "spine", "chest", "neck", "head", "l_clavicle", "r_clavicle"];
+  const ids = want.map((n) => names.indexOf(n)).filter((i) => i >= 0);
+  stage.lockJoints(ids);
+  locked.value = stage.lockedJoints();
+  lockNote.value = ids.length ? `locked torso (${ids.length})` : "no torso joints";
+}
+function clearLocks() {
+  stage.clearLocks();
+  locked.value = stage.lockedJoints();
+  lockNote.value = "locks cleared";
+}
 // Legacy setCurve: the selected joints' tween curve; smooth is the default.
 const CURVES = ["smooth", "linear", "in", "out", "auto"] as const;
 const curveNote = ref("");
@@ -1992,6 +2029,7 @@ onMounted(async () => {
     stage.setSkeletonColor(skeletonHex.value);
     stage.setPoseMode(poseMode.value);
     stage.setSnapMm(snapOn.value ? snapMm.value : 0);
+    stage.setSnapAxes(snapAxes.value);
     stage.setDeckVisible(ui.visible("stage.deck"));
     stage.setShadowVisible(shadowOn.value);
     tileOn.value.forEach((on, i) => stage.setTileVisible(i, on));
@@ -2971,21 +3009,29 @@ onBeforeUnmount(() => {
           <div ref="modelerEl" class="stage-box"></div>
           <div class="filters" style="margin-top:8px">
             <button v-for="v in viewNames" :key="v" class="cmd" @click="setView(v)">{{ v }}</button>
-            <button class="cmd" @click="goView('studio')">Studio panels</button>
+            <button class="cmd" @click="stage.fit()">Fit</button>
+            <button class="cmd" @click="newModelerMove()">New blank</button>
           </div>
           <div class="filters" style="margin-top:8px">
             <label class="muted" title="Pose mode: drag moves joints, orbit locked"><input type="checkbox" :checked="poseMode" @change="poseMode = ($event.target as HTMLInputElement).checked" /> Pose mode</label>
-            <label class="muted" title="Snap joint positions to a mm grid"><input type="checkbox" :checked="snapOn" @change="snapOn = ($event.target as HTMLInputElement).checked" /> Snap</label>
+            <label class="muted" title="Snap joint positions to the lattice grid"><input type="checkbox" :checked="snapOn" @change="snapOn = ($event.target as HTMLInputElement).checked" /> Snap</label>
             <label v-if="snapOn" class="muted">Step
               <select :value="snapMm" aria-label="Snap step" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="snapMm = Number(($event.target as HTMLSelectElement).value)">
                 <option :value="10">10 mm</option>
                 <option :value="25">25 mm</option>
                 <option :value="50">50 mm</option>
+                <option :value="100">100 mm</option>
+                <option :value="200">200 mm (lattice)</option>
+                <option :value="500">500 mm (lattice)</option>
               </select>
             </label>
+            <label v-if="snapOn" class="muted" title="Snap on horizontal X lines"><input type="checkbox" :checked="snapAxes.x" @change="snapAxes = { ...snapAxes, x: ($event.target as HTMLInputElement).checked }" /> X</label>
+            <label v-if="snapOn" class="muted" title="Snap on horizontal Y lines"><input type="checkbox" :checked="snapAxes.y" @change="snapAxes = { ...snapAxes, y: ($event.target as HTMLInputElement).checked }" /> Y</label>
+            <label v-if="snapOn" class="muted" title="Snap on vertical Z lines"><input type="checkbox" :checked="snapAxes.z" @change="snapAxes = { ...snapAxes, z: ($event.target as HTMLInputElement).checked }" /> Z</label>
+            <button v-if="snapOn" class="cmd" @click="snapMm = (LASER_DENSITIES.find(d => d.id === laserId)?.floor ?? 200)">Use lattice</button>
             <span class="muted">{{ poseMode ? 'drag = move joint · right-drag = orbit' : 'drag = orbit' }}</span>
           </div>
-          <div class="filters" style="margin-top:8px">
+          <div v-if="false" class="filters" style="margin-top:8px">
             <label class="cmd" style="cursor:pointer">Load footage<input type="file" accept="video/*" style="display:none" @change="onVideoInput" /></label>
             <template v-if="videoUrl">
               <span class="muted" :title="videoName">{{ videoName }}</span>
@@ -2995,7 +3041,7 @@ onBeforeUnmount(() => {
             </template>
             <span v-else class="muted">no footage · session-only reference take</span>
           </div>
-          <div v-if="videoUrl && videoOn" class="video-box">
+          <div v-if="false && videoUrl && videoOn" class="video-box">
             <video data-footage :src="videoUrl" controls muted playsinline preload="metadata" />
           </div>
         </details>
@@ -3056,10 +3102,14 @@ onBeforeUnmount(() => {
                   <option v-for="(j,i) in joints" :key="i" :value="i">{{ i }} {{ j }}</option>
                 </select>
               </label>
+              <button class="cmd" :aria-pressed="locked.includes(joint)" @click="toggleLock">{{ locked.includes(joint) ? 'Unlock' : 'Lock' }}</button>
+              <button class="cmd" @click="lockTorso">Lock torso</button>
+              <button class="cmd" @click="clearLocks">Unlock all</button>
               <button class="cmd" @click="mirrorPose">Mirror pose</button>
               <button class="cmd" :aria-pressed="sym" @click="toggleSym">Sym</button>
               <button class="cmd" @click="copyPoseToClip">Copy pose</button>
               <button class="cmd" @click="pastePoseFromClip">Paste pose</button>
+              <span class="muted">{{ lockNote || (locked.length ? `locked: ${locked.join(', ')}` : '') }}</span>
               <span class="muted">{{ clipNote }}</span>
             </div>
             <div v-for="(ax, ai) in ['X','Y','Z']" :key="ax" style="display:flex;align-items:center;gap:8px;margin-top:6px">
@@ -3076,7 +3126,7 @@ onBeforeUnmount(() => {
           <div v-else class="muted">2D record · no 25-joint pose to edit; the flat drawing is the surface.</div>
         </details>
       </Teleport>
-      <Teleport defer :to="colTarget('reference')">
+      <Teleport v-if="false" defer :to="colTarget('reference')">
         <details v-if="!is2d" v-show="shown('modeler.reference')" class="block" :class="{ dragging: dragId === 'reference', 'drop-before': overId === 'reference' && !overAfter, 'drop-after': overId === 'reference' && overAfter }" :style="{ order: orderOf('reference') }" @dragover.prevent.stop="onPanelOver('reference', $event)" @drop.prevent.stop="onPanelDrop('reference')" :open="foldOpen('reference')" @toggle="onFold('reference', $event)">
           <summary draggable="true" @dragstart="onDragStart('reference', $event)" @dragend="onDragEnd">Powermove reference · 3D</summary>
           <div class="muted">Ghost another capture in amber, then key its pose or bake its whole motion into keys. Both are undo steps.</div>
@@ -3096,7 +3146,7 @@ onBeforeUnmount(() => {
           <div class="muted" style="margin-top:6px">{{ referenceNote || 'No reference keyed yet.' }}</div>
         </details>
       </Teleport>
-      <Teleport defer :to="colTarget('generator')">
+      <Teleport v-if="false" defer :to="colTarget('generator')">
         <details v-if="!is2d" v-show="shown('modeler.generator')" class="block" :class="{ dragging: dragId === 'generator', 'drop-before': overId === 'generator' && !overAfter, 'drop-after': overId === 'generator' && overAfter }" :style="{ order: orderOf('generator') }" @dragover.prevent.stop="onPanelOver('generator', $event)" @drop.prevent.stop="onPanelDrop('generator')" :open="foldOpen('generator')" @toggle="onFold('generator', $event)">
           <summary draggable="true" @dragstart="onDragStart('generator', $event)" @dragend="onDragEnd">Powermove mechanism</summary>
           <div class="muted">Generate a powermove from its mechanism source on this record: revolutions, tempo, plant side. Then tweak keys by hand and Evaluate.</div>
@@ -3127,11 +3177,11 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="analyzeCurrent">Analyze</button>
           </div>
           <div class="muted" style="margin-top:6px">{{ mechNote || 'Not generated yet.' }}</div>
-          <div v-if="mechMetrics" class="muted tabular" style="margin-top:4px">seam {{ mechMetrics.seam_pose_mm }}mm · vel {{ mechMetrics.seam_vel_mm_s }}mm/s · step {{ mechMetrics.joint_step_mm }}mm · bone {{ mechMetrics.bone_dev_mm }}mm · floor {{ mechMetrics.surface_min_mm }}mm</div>
-          <div v-if="mechAnalysis" class="muted" style="margin-top:4px">initiating {{ mechAnalysis.initiating_limbs.join(', ') || '—' }} · offsetting {{ mechAnalysis.offsetting_limbs.join(', ') || '—' }} · Hz peak {{ mechAnalysis.hz_peak_kg_m2_s }} kg·m²/s · ω {{ mechAnalysis.mean_omega_rad_s }} rad/s</div>
+          <div v-if="mechMetrics" class="muted tabular" style="margin-top:4px">seam {{ mechMetrics?.seam_pose_mm }}mm · vel {{ mechMetrics?.seam_vel_mm_s }}mm/s · step {{ mechMetrics?.joint_step_mm }}mm · bone {{ mechMetrics?.bone_dev_mm }}mm · floor {{ mechMetrics?.surface_min_mm }}mm</div>
+          <div v-if="mechAnalysis" class="muted" style="margin-top:4px">initiating {{ mechAnalysis?.initiating_limbs.join(', ') || '—' }} · offsetting {{ mechAnalysis?.offsetting_limbs.join(', ') || '—' }} · Hz peak {{ mechAnalysis?.hz_peak_kg_m2_s }} kg·m²/s · ω {{ mechAnalysis?.mean_omega_rad_s }} rad/s</div>
         </details>
       </Teleport>
-      <Teleport defer :to="colTarget('structure')">
+      <Teleport v-if="false" defer :to="colTarget('structure')">
         <details v-show="shown('modeler.structure')" class="block" :class="{ dragging: dragId === 'structure', 'drop-before': overId === 'structure' && !overAfter, 'drop-after': overId === 'structure' && overAfter }" :style="{ order: orderOf('structure') }" @dragover.prevent.stop="onPanelOver('structure', $event)" @drop.prevent.stop="onPanelDrop('structure')" :open="foldOpen('structure')" @toggle="onFold('structure', $event)">
           <summary draggable="true" @dragstart="onDragStart('structure', $event)" @dragend="onDragEnd">Structure</summary>
           <div class="filters">

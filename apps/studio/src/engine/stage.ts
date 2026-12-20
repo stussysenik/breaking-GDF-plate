@@ -55,6 +55,7 @@ export type Stage = {
   canvas: () => HTMLCanvasElement;
   resize: () => void;
   setView: (name: ViewName) => void;
+  fit: () => void;
   // CCTV: the same scene through four projections at once, each pane its own
   // camera (zoomable, pannable, reassignable) and focusable full-stage.
   setGrid: (on: boolean) => void;
@@ -112,6 +113,7 @@ export type Stage = {
   setBrush: (n: number) => void;
   setPoseMode: (on: boolean) => void;
   setSnapMm: (mm: number) => void;
+  setSnapAxes: (axes: { x: boolean; y: boolean; z: boolean }) => void;
   isSym: () => boolean;
   copyKey: () => boolean;
   pasteKey: () => boolean;
@@ -136,6 +138,8 @@ export type Stage = {
   selectJoint: (j: number) => void;
   toggleJoint: (j: number) => void;
   toggleLocks: () => string;
+  lockJoints: (js: number[]) => void;
+  clearLocks: () => void;
   lockedJoints: () => number[];
   selectedJoints: () => number[];
   setCurve: (name: CurveName | null) => string;
@@ -1220,8 +1224,9 @@ export function createStage(): Stage {
   let symmetric = false;
   // Pose mode: empty drag never orbits, so joints stay movable (precision authoring).
   let poseMode = false;
-  // Snap joint positions to this mm grid (0 = off).
+  // Snap joint positions to this mm grid (0 = off). Axes pick which lattice lines hold.
   let snapMm = 0;
+  let snapAxes = { x: true, y: true, z: true };
   // Legacy parity: a set of targets plus locked joints, not one index.
   let selection: Selection = emptySelection;
   const selNow = () => selection.targets[selection.targets.length - 1] ?? -1;
@@ -1432,7 +1437,11 @@ export function createStage(): Stage {
     // Grid snap keeps joint positions on a clean mm lattice for precise mocap.
     if (snapMm > 0 && !dragDepth && cur) {
       const g = snapMm;
-      const target = [Math.round((cur[0] + t[0]) / g) * g, Math.round((cur[1] + t[1]) / g) * g, Math.round((cur[2] + t[2]) / g) * g];
+      const target = [
+        snapAxes.x ? Math.round((cur[0] + t[0]) / g) * g : cur[0] + t[0],
+        snapAxes.y ? Math.round((cur[1] + t[1]) / g) * g : cur[1] + t[1],
+        snapAxes.z ? Math.round((cur[2] + t[2]) / g) * g : cur[2] + t[2],
+      ];
       t = [target[0] - cur[0], target[1] - cur[1], target[2] - cur[2]];
     }
     const bones = skeleton.map((b) => [b.a, b.b] as [number, number]);
@@ -2140,14 +2149,49 @@ export function createStage(): Stage {
     setAspect: (ratio) => { aspectRatio = ratio && ratio > 0 ? ratio : null; resize(); },
     aspect: () => aspectRatio,
     setView: (name) => {
-      const p = cameraFor(VIEW_PRESETS[name]);
+      const pose = working ?? recordPose(frame);
+      const preset = VIEW_PRESETS[name];
+      let target: [number, number, number] = [...preset.target] as [number, number, number];
+      let dist = preset.dist;
+      if (pose?.length) {
+        let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+        for (const pt of pose) {
+          if (!pt) continue;
+          if (pt[0] < minX) minX = pt[0]; if (pt[0] > maxX) maxX = pt[0];
+          if (pt[1] < minY) minY = pt[1]; if (pt[1] > maxY) maxY = pt[1];
+          if (pt[2] < minZ) minZ = pt[2]; if (pt[2] > maxZ) maxZ = pt[2];
+        }
+        if (Number.isFinite(minX)) {
+          target = [(minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2];
+          const span = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 400);
+          dist = Math.max(900, span * 2.2);
+        }
+      }
+      const p = cameraFor({ ...preset, target, dist });
       camera.position.set(...p.position);
       camera.up.set(...p.up);
       camera.lookAt(...p.target);
-      // Hand the manual orbit the state the preset just showed.
       cam = camFrom([p.target[0], p.target[1], p.target[2]], p.position);
-      // A preset is a 3D projection: leave the flat view so it is what shows.
       flatView = false;
+      announceCam();
+      show();
+    },
+    fit: () => {
+      const pose = working ?? recordPose(frame);
+      if (!pose?.length) return;
+      let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+      for (const p of pose) {
+        if (!p) continue;
+        if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0];
+        if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1];
+        if (p[2] < minZ) minZ = p[2]; if (p[2] > maxZ) maxZ = p[2];
+      }
+      if (!Number.isFinite(minX)) return;
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
+      const span = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 400);
+      cam = { ...cam, dist: Math.max(900, span * 2.2), target: [cx, cy, cz] };
+      flatView = false;
+      applyCam();
       announceCam();
       show();
     },
@@ -2345,6 +2389,7 @@ export function createStage(): Stage {
     setBrush: (n) => { brush = Math.max(0, Math.min(30, Math.floor(n) || 0)); },
     setPoseMode: (on) => { poseMode = !!on; },
     setSnapMm: (mm) => { snapMm = Math.max(0, Math.floor(mm) || 0); },
+    setSnapAxes: (axes) => { snapAxes = { x: !!axes.x, y: !!axes.y, z: !!axes.z }; },
     isSym: () => symmetric,
     copyKey: () => {
       if (!working) return false;
@@ -2477,6 +2522,8 @@ export function createStage(): Stage {
       const n = selection.targets.length;
       return `${on ? "locked" : "unlocked"} ${n} joint${n === 1 ? "" : "s"}`;
     },
+    lockJoints: (js) => { selection = { ...selection, locks: [...new Set([...selection.locks, ...js.filter((j) => j >= 0)])] }; show(); },
+    clearLocks: () => { selection = { ...selection, locks: [] }; show(); },
     lockedJoints: () => selection.locks.slice(),
     selectedJoints: () => [...selection.targets],
     // Legacy curveFor: smooth is the default and clears the entry.
