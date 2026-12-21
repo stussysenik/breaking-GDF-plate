@@ -3558,3 +3558,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 
 - Added the three `images/SCR-20261221-*.png` captures to `README.md` in order (`eeia`, `eekj`, `eetr`) under `## What you see`.
 - Verified: `images/` holds the three files (`ls images/`); README references `images/SCR-20261221-eeia.png`, `images/SCR-20261221-eekj.png`, `images/SCR-20261221-eetr.png`.
+
+## 2026-12-21 - README cleanup
+
+- Collapsed `README.md` to a minimal WIP front page: 3 sentences, 3-column image row (the three `images/SCR-20261221-*.png` captures), and a docs list.
+- Moved the full detailed README content to `docs/DETAILS.md` (nested doc) with adjusted relative paths; other images remain there, not on the front page.
+- Verified: `README.md` contains only the three requested images; `docs/DETAILS.md` exists and keeps the prior sections.
