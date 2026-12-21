@@ -45,6 +45,12 @@ keyframes become forces, and the forces become a verdict.
 
 ## What you see
 
+![1](images/SCR-20261221-eeia.png)
+
+![2](images/SCR-20261221-eekj.png)
+
+![3](images/SCR-20261221-eetr.png)
+
 ### The workbench, as designed
 
 The studio surfaces as UI design studies (2026-12-08) in `docs/GUI/` — design,

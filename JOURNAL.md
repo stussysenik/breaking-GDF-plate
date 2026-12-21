@@ -3553,3 +3553,8 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 ## 2026-12-21 - Layered reading
 
 - README top now states the idea in one line and offers three depths with links: 1 minute (status + gallery), 5 minutes (multiview, gates, body), deeper (rotation, motion, docs index) - a reader can stop at any depth and still have the idea.
+
+## 2026-12-21 - README images
+
+- Added the three `images/SCR-20261221-*.png` captures to `README.md` in order (`eeia`, `eekj`, `eetr`) under `## What you see`.
+- Verified: `images/` holds the three files (`ls images/`); README references `images/SCR-20261221-eeia.png`, `images/SCR-20261221-eekj.png`, `images/SCR-20261221-eetr.png`.
