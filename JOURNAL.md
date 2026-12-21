@@ -3549,3 +3549,7 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Pictures: three committed GUI design studies (`docs/GUI/1..jpeg`, `3..jpeg`, `5..jpeg`, labelled design not captures), the committed windmill gif (`docs/reports/2026-12-09-windmill-skeleton/windmill.gif`), and four real 2026-12-18 widget captures copied from the gitignored `apps/studio/.shots/` into `docs/reports/2026-12-18-multiview/` (`widget-full-rate-30fps.png`, `widget-side-view.png`, `widget-dancer-split.png`, `widget-take1-bundle.png`).
 - The multiview section keeps the honest state in front: sync unresolved, bundle median above the 25 px gate, the panel says "not a measurement"; details point to `z-docs/RESEARCH-MULTIVIEW.md` and `z-docs/GUIDE-MULTIVIEW.md`.
 - Verified: all 8 image links resolve to files on disk (`grep` + `test -f` loop); no content was deleted, the gates, body table, hinge table, loop seam and licensing text are preserved.
+
+## 2026-12-21 - Layered reading
+
+- README top now states the idea in one line and offers three depths with links: 1 minute (status + gallery), 5 minutes (multiview, gates, body), deeper (rotation, motion, docs index) - a reader can stop at any depth and still have the idea.

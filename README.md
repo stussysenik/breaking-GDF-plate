@@ -3,10 +3,20 @@
 Design a breaking move on a computer and read the forces it puts into a
 3 × 3 force floor, before anyone takes the risk on the real deck.
 
+**The idea** - author a move once, solve it into forces on a 3 × 3 deck, and
+judge it with gates that can fail; the same solver reads real motion from a
+clip.
+
 **Today:** Gate 1 (Newton consistency) is computed; Gate 2 (muscle
 feasibility) and Gate 3 (cohort match) are UNRUN. Forces come from authored
 motion, so a PASS means the model is consistent with itself, not that a person
 can do the move.
+
+**How to read this**
+
+- **1 minute** - the status line above and the three pictures in [What you see](#what-you-see); the gate is the product
+- **5 minutes** - [Latest: multiview intake](#latest-multiview-intake), [What the numbers are, and are not](#what-the-numbers-are-and-are-not), [Choose your body](#choose-your-body)
+- **Deeper** - [Rotation, and what a hinge will do](#rotation-and-what-a-hinge-will-do), [Motion](#motion), and [Docs](#docs) for every file and what it owns
 
 The CAD half of the project (deck, tiles, cells, cameras, A1 sheets) is in
 `cad/`. This is the software half: an authored move becomes keyframes, the
