@@ -1,6 +1,6 @@
 # BREAKFLOOR
 
-Breaking move workbench: author a move, solve forces on a 3×3 force floor. Work in progress.
+Breaking move workbench: author a move, solve forces on a 3×3 force floor work in progress.
 
 | | | |
 |:---:|:---:|:---:|
