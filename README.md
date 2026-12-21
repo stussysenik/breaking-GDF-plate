@@ -1,8 +1,6 @@
 # BREAKFLOOR — WIP
 
-Breaking move workbench: author a move, solve forces on a 3×3 force floor, and judge with gates that can fail.
-Force numbers come from authored motion; Gate 1 is computed, Gate 2/3 are UNRUN.
-Work in progress.
+Breaking move workbench: author a move, solve forces on a 3×3 force floor.
 
 | | | |
 |:---:|:---:|:---:|
