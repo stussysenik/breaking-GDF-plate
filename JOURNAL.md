@@ -3542,3 +3542,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 ## 2026-12-20 - Widget topology build scope
 
 - constrain-build on the three-way widget split: Total 4 things (model timeline, view transport, derive panel, route manifest); routes keep purposes, widgets reusable, nothing deleted; full list with file actions in `DOCS.md` 2026-12-20.
+
+## 2026-12-21 - README as a navigable front page
+
+- Rewrote `README.md` in place (same facts, regrouped): a contents index, a "What you see" gallery, a "Latest: multiview intake" section, and a "Docs" index that maps every `z-docs/` file and `docs/reports/` artifact to its role.
+- Pictures: three committed GUI design studies (`docs/GUI/1..jpeg`, `3..jpeg`, `5..jpeg`, labelled design not captures), the committed windmill gif (`docs/reports/2026-12-09-windmill-skeleton/windmill.gif`), and four real 2026-12-18 widget captures copied from the gitignored `apps/studio/.shots/` into `docs/reports/2026-12-18-multiview/` (`widget-full-rate-30fps.png`, `widget-side-view.png`, `widget-dancer-split.png`, `widget-take1-bundle.png`).
+- The multiview section keeps the honest state in front: sync unresolved, bundle median above the 25 px gate, the panel says "not a measurement"; details point to `z-docs/RESEARCH-MULTIVIEW.md` and `z-docs/GUIDE-MULTIVIEW.md`.
+- Verified: all 8 image links resolve to files on disk (`grep` + `test -f` loop); no content was deleted, the gates, body table, hinge table, loop seam and licensing text are preserved.
