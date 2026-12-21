@@ -1,4 +1,4 @@
-# BREAKFLOOR — WIP
+# WIP - BREAKFLOOR
 
 Breaking move workbench: author a move, solve forces on a 3×3 force floor.
 
