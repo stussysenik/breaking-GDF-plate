@@ -3564,3 +3564,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Collapsed `README.md` to a minimal WIP front page: 3 sentences, 3-column image row (the three `images/SCR-20261221-*.png` captures), and a docs list.
 - Moved the full detailed README content to `docs/DETAILS.md` (nested doc) with adjusted relative paths; other images remain there, not on the front page.
 - Verified: `README.md` contains only the three requested images; `docs/DETAILS.md` exists and keeps the prior sections.
+
+## 2026-12-22 - Studio mobile layout and production deploy
+
+- `apps/studio/index.html`: viewport gains `viewport-fit=cover` so safe-area insets resolve on notched phones.
+- `apps/studio/src/style.css` mobile block: header is a grid (`brand meta / nav nav` under 480px) with a scrollable nav, so no view tab is clipped (measured: nav client = scroll width at 390, 320 and 844 landscape); `#app`/`.app`/`.studio` form one flex chain so the stage absorbs the leftover height instead of a fixed 54dvh; the inspector keeps its fixed sheet with `overscroll-behavior: contain` and a reduced-motion opt-out.
+- Measured with a throwaway CDP driver (Chrome headless + SwiftShader, exact device metrics): doc width never exceeds the viewport at 320/390/844; desktop 1440x900 render unchanged.
+- Gates: `pnpm typecheck` (vue-tsc) clean; `pnpm test` 66/66 pass.
+- Deployed the built `apps/studio/dist` to the existing Vercel project `breakfloor` (`vercel deploy --prod --project breakfloor`), replacing the legacy static `apps/web` deployment; verified `https://breakfloor.vercel.app/` returns the studio index (200, title `BREAKFLOOR — Studio`) and its hashed JS asset (200).

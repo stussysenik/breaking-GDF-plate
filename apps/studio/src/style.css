@@ -239,23 +239,39 @@ html, body { overflow-x: clip; }
 @media (max-width: 767px), (orientation: landscape) and (max-height: 480px) and (max-width: 1024px) {
   html, body, #app { min-height: 100dvh; }
   body { overscroll-behavior-y: contain; -webkit-text-size-adjust: 100%; }
+  button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 
-  /* Top bar: one 48px row, no wrap, secondary labels dropped. */
-  .top { padding: calc(6px + env(safe-area-inset-top)) 10px 6px; gap: 8px; }
+  /* Top bar: grid, not a row that overflows. Views keep their own track and
+     drop to a second row under 480px, so no tab is ever clipped away. */
+  .top {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+    padding: calc(6px + env(safe-area-inset-top)) 10px 6px; gap: 8px;
+  }
   .brand .name { font-size: 13px; letter-spacing: 0.04em; white-space: nowrap; }
-  .nav { gap: 2px; flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
-  .navbtn { padding: 8px; min-height: 40px; font-size: 12px; white-space: nowrap; }
+  .nav { display: flex; gap: 2px; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .nav::-webkit-scrollbar { display: none; }
+  .navbtn { padding: 8px; min-height: 44px; font-size: 12px; white-space: nowrap; flex: none; }
   .nav-icon { display: none; }
-  .meta { gap: 4px; flex: none; }
+  .meta { gap: 4px; flex: none; justify-self: end; }
   .meta .pill { display: none; }
-  .theme-toggle { min-height: 40px; padding: 6px 8px; font-size: 10px; }
+  .theme-toggle { min-height: 44px; padding: 6px 8px; font-size: 10px; }
+  @media (max-width: 479px) {
+    .top { grid-template-columns: auto auto; grid-template-areas: "brand meta" "nav nav"; row-gap: 2px; }
+    .brand { grid-area: brand; }
+    .meta { grid-area: meta; }
+    .nav { grid-area: nav; }
+  }
 
-  /* Workspace: the sheet is fixed, so the column is just stage + transport. */
-  .studio { display: flex; flex-direction: column; gap: 0; padding: 0 0 calc(56px + env(safe-area-inset-bottom)); }
-  .studio > .stage.block { border: 0; border-radius: 0; padding: 8px 10px 4px; background: transparent; }
+  /* Workspace: one constraint chain (#app → studio → stage → canvas), so the
+     viewer absorbs whatever height the phone has instead of a fixed dvh. */
+  #app { display: flex; flex-direction: column; }
+  .app { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 100dvh; }
+  .studio { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 0; padding: 0 0 calc(56px + env(safe-area-inset-bottom)); }
+  .studio > .stage.block { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; border: 0; border-radius: 0; padding: 8px 10px 4px; background: transparent; }
   .block-head { margin-bottom: 6px; }
-  .stage-row { display: block; }
-  .stage-wrap .stage-box { height: 54dvh; min-height: 240px; }
+  .stage-row { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  .stage-wrap { flex: 1 1 auto; min-height: 240px; }
+  .stage-wrap .stage-box { min-height: 240px; }
   .stage-wrap .compass { top: 10px; right: 10px; }
   .stage-sheet-chip {
     position: absolute; top: 10px; left: 10px; z-index: 3;
@@ -290,7 +306,9 @@ html, body { overflow-x: clip; }
     border-radius: 14px 14px 0 0;
     box-shadow: 0 -10px 30px color-mix(in srgb, #000 22%, transparent);
     transition: height 0.2s ease;
+    overscroll-behavior: contain;
   }
+  @media (prefers-reduced-motion: reduce) { .inspector { transition: none; } }
   .inspector.sheet-half { height: 46dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   .inspector.sheet-full { height: 92dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   .sheet-scrim { display: block; position: fixed; inset: 0; z-index: 39; background: color-mix(in srgb, #000 40%, transparent); }
