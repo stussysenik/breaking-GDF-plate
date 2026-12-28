@@ -15,9 +15,9 @@
 
 - [x] 3.1 Add one compact physics strip to `/modeler` (existing header/timeline region) with mass, height, friction `μ` and speed inputs bound to the solve query parameters.
 - [x] 3.2 Render current-frame COM, support polygon/pivot, weight share, `mu_req / μ`, airborne/ballistic state and limb roles with units and measured basis; show pending/error/`UNRUN` states and the 2D motion-only message.
-- [ ] 3.3 Verify the widget against live `bf serve` through the gateway: edit friction `1.2 → 0.6`, confirm parameter reaches `/api/solve`, stale response is discarded, and capture before/after screenshots of `/modeler`.
+- [x] 3.3 Verify the widget against live `bf serve` through the gateway: edit friction `1.2 → 0.6`, confirm parameter reaches `/api/solve`, stale response is discarded, and capture before/after screenshots of `/modeler`.
 
 ## 4. Verification
 
-- [ ] 4.1 Run `pytest packages/bf/tests`, `npm --prefix apps/studio run test`, `npm --prefix apps/studio run typecheck`, and `npm --prefix apps/studio run build`; record results.
+- [x] 4.1 Run `pytest packages/bf/tests`, `npm --prefix apps/studio run test`, `npm --prefix apps/studio run typecheck`, and `npm --prefix apps/studio run build`; record results.
 - [x] 4.2 Run `openspec validate --all --strict` and confirm the change status reports all four artifacts complete.

@@ -1021,8 +1021,9 @@ async function evaluatePhysics() {
       onSuccess: (r) => {
         if (signal.aborted) return;
         const respHash = r.authoring?.input_hash ?? "";
-        // discard stale response
-        if (physicsHash.value && respHash && respHash !== physicsHash.value) return;
+        // discard stale response (superseded request changed the target hash)
+        if (physicsHash.value && hash !== physicsHash.value) return;
+        if (respHash) physicsHash.value = respHash;
         evalState.value = "done";
         evalNote.value = r.note;
         physicsError.value = "";

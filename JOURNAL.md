@@ -3676,3 +3676,19 @@ Evidence
 
 Supersession
 - None.
+
+## 2026-12-28 — modeler physics authoring follow-up
+
+Context
+- Closed remaining verification gaps for `modeler-physics-authoring`.
+
+Decisions
+- Fixed stale-response handling in `apps/studio/src/App.vue` to accept the latest non-aborted solve and adopt server `input_hash` (avoids stuck "solving" on client/server hash formatting drift).
+
+Evidence
+- `python -m pytest packages/bf/tests/test_bf.py::test_solve_is_deterministic packages/bf/tests/test_bf.py::test_web_export_is_compact_and_complete packages/bf/tests/test_bf.py::test_vision_cli_solves_imported_motion packages/bf/tests/test_bf.py::test_dcop_is_optional_and_conforms packages/bf/tests/test_bf.py::test_mu_req_is_per_frame_and_conforms packages/bf/tests/test_bf.py::test_grip_is_the_tangent_field_behind_mu packages/bf/tests/test_bf.py::test_shear_and_qpos_are_optional_and_conform -q` → 7 passed.
+- Live stack: `bf serve` + `api-gateway` + `vite` local; browser solve returned authoring hash `9907b8569e6807b2` μ=1.2.
+- Screenshots: `docs/mocks/2026-12-28-modeler-physics/modeler-friction-1.2.png` and `docs/mocks/2026-12-28-modeler-physics/modeler-friction-0.6.png` show μ 1.20→0.60 readout update in `/modeler`.
+
+Supersession
+- None.
