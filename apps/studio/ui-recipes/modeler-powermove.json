@@ -1,0 +1,12 @@
+{
+  "format": "breakfloor.ui-recipe",
+  "version": 1,
+  "name": "Modeler powermoves",
+  "notes": "Load a generated powermove (windmill) into a fresh authored move with keys, then a built-in recipe move (arm wave). Exercises the Powermoves picker path: mechanisms and recipes.",
+  "steps": [
+    { "cmd": "goView", "args": { "view": "modeler" }, "expect": { "view": "modeler" } },
+    { "cmd": "setPhysics", "args": { "on": false }, "expect": { "physics": false } },
+    { "cmd": "loadPowermove", "args": { "name": "windmill" }, "expect": { "keys": 68, "tween": true } },
+    { "cmd": "loadPowermove", "args": { "name": "arm wave" }, "expect": { "tween": true } }
+  ]
+}

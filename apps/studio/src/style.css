@@ -374,6 +374,9 @@ html, body { overflow-x: clip; }
 .modeler-pick { display: grid; gap: 8px; margin: 10px 0 6px; }
 .pick-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .pick-group > label.muted { min-width: 78px; font-weight: 600; }
+.pick-tabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pick-tabs .cmd[aria-pressed="true"] { background: var(--p-primary-color, #2f6fde); color: #fff; border-color: transparent; }
+.pick-keys { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
 .pick-tools { gap: 6px 10px; }
 .export-route { display: grid; gap: 6px; }
 .export-step { display: flex; gap: 8px; align-items: center; font-size: 13px; }
@@ -404,6 +407,8 @@ html, body { overflow-x: clip; }
   .frame-pill { margin-left: 0; }
   .pick-group > label.muted { min-width: 100%; }
   .modeler-pick .p-select, .pick-group .cmd, .pick-tools .cmd { flex: 1 1 100%; min-height: 44px; }
+  .pick-tabs .cmd { flex: 1 1 calc(50% - 6px); }
+  .pick-keys { margin-left: 0; flex: 1 1 100%; min-height: 44px; }
   .physics-box .cmd, .physics-box .num { min-height: 44px; font-size: 16px; }
   .physics-toggle, .guide-settings label { min-height: 44px; display: inline-flex; align-items: center; }
   .export-main { flex: 1 1 100%; width: 100%; min-height: 52px; }

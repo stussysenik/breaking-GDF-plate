@@ -208,3 +208,43 @@ Remaining gaps
 - B-Boy clips stay rotation-only/in place: translation keys (pos-key pools) are
   still undecoded, and clip names/events/transition tables remain unmapped.
 - B-Boy library is 28 MB of game data served from apps/web/bboy (research replay).
+
+## 2026-12-28 - Modeler library: mocap, B-Boy, powermoves as keys
+
+Ask
+- Add powermoves and all mocap to the library and turn mocap into keyframe positions.
+
+Did
+- Modeler picker: `My moves` / `Mocap` / `B-Boy` / `Powermoves` source tabs
+  (`PICK_SOURCES`, `pickSource`). Mocap tab lists CMU, BRACE, LAFAN1 and AIST++
+  records loaded from manifests; Powermoves tab lists the 2 built-in recipes and
+  the 7 server mechanisms (windmill, flare, airflare, headspin, halo, swipe, backspin).
+- `Open as keys` checkbox (default on, `bf.modeler.openAsKeys`): opening a
+  non-authored motion (mocap or B-Boy) runs `stage.keyMotion(bakeStep, "record")`
+  so the open motion becomes pose keys on the Keyframes timeline; 2D BRACE stays
+  motion-only with a note. Authored moves keep their own keys.
+- `openPowermoveMechanism(slug)`: new authored move, generate mechanism keys, save
+  them as that move's edits.
+- Library view: new "B-Boy game clips" panel (30 movesets / 5074 clips, character
+  and clip selects, Open in Studio / Open as keys in Modeler) and a "Powermoves"
+  row with all 7 mechanisms; every motion row gets a `Modeler` button.
+- Fixed the blank-move watcher: a picked motion opened into the Modeler from
+  another view no longer gets replaced by a new blank move
+  (`openingPickedInModeler` guard).
+- Automation: `UI_COMMANDS` gains `openMotionAsKeys` and `loadPowermove`;
+  snapshot adds `pickSource`, `openAsKeys`; new recipes
+  `modeler-mocap-keys.json` (CMU 85_05 step 12 -> 138 keys, B-Boy sonicb-c260 ->
+  15 keys, BRACE 2D motion-only) and `modeler-powermove.json` (windmill -> 68 keys,
+  arm wave recipe).
+
+Evidence
+- `vue-tsc --noEmit` exit 0; `npm --prefix apps/studio run test` 103 passed; build ok
+- Browser `/modeler` (5174): 5 UI recipes ok; Library -> Open as keys in Modeler
+  opened B-BOY BENNYA clip 0 with 11 keys; mobile 390px no horizontal overflow,
+  tabs 166x44, picker 337x44
+- Not verified: dropdown option clicks in the embedded browser (overlay CSS
+  transitions stay frozen with pointer-events none there); flows tested via
+  recipes/bindings
+
+Remaining gaps
+- AIST++ 411 clips still load eagerly at startup; B-Boy clips stay rotation-only/in place.

@@ -29,6 +29,8 @@ export const UI_COMMANDS = [
   "setPhysics",
   "setHaptics",
   "copyMotionToKeys",
+  "openMotionAsKeys",
+  "loadPowermove",
   "loadRecipe",
   "openPalette",
   "closePalette",

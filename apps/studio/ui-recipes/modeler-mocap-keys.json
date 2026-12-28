@@ -1,0 +1,13 @@
+{
+  "format": "breakfloor.ui-recipe",
+  "version": 1,
+  "name": "Modeler mocap as keys",
+  "notes": "Mocap opens in the Modeler with Open as keys: a CMU clip becomes pose keys every 12 frames, a B-Boy clip becomes keys every 6 frames, and a BRACE 2D clip stays motion-only.",
+  "steps": [
+    { "cmd": "goView", "args": { "view": "modeler" }, "expect": { "view": "modeler" } },
+    { "cmd": "setPhysics", "args": { "on": false }, "expect": { "physics": false } },
+    { "cmd": "openMotionAsKeys", "args": { "id": "85_05", "step": 12 }, "expect": { "id": "85_05", "keys": 138, "tween": true } },
+    { "cmd": "openMotionAsKeys", "args": { "id": "bboy-sonicb-c260", "step": 6 }, "expect": { "id": "bboy-sonicb-c260", "total": 83, "keys": 15, "tween": true } },
+    { "cmd": "openMotionAsKeys", "args": { "id": "3rIk56dcBTM_1234-1330_powermove", "step": 6 }, "expect": { "id": "3rIk56dcBTM_1234-1330_powermove" } }
+  ]
+}
