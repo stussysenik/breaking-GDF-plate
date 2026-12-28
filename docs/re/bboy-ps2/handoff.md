@@ -73,3 +73,14 @@ All three validate under `openspec validate --all --strict`.
 1. `ps2-bboy-animation-deep-dive` - prove `.SET` payload layout, recover clip names/table, transition graph/timing.
 2. `ps2-bboy-ui-movebook-deep-dive` - graph/list/diamond data sources and unlock rules.
 3. `ps2-bboy-gameplay-input-deep-dive` - battle state machine + input/timing/cancel windows.
+
+## Full clip library extraction (2026-12-28, `bf ps2set library`)
+
+- `python -m bf ps2set library /Volumes/Untitled/MOVESETS --chars /Volumes/Untitled/CHARS --out apps/web/bboy`
+  decoded all 30 movesets (45 DFFs parse with 48 HAnim nodes; KAZHIRO->KAZUHIRO,
+  PHYSICX->PHYSIX, OPPA/ENDTHRO/LEGS/MG2 use BENNY) into 5,074 clips, 189,947
+  frames at 30 fps, longest 235 frames (7.8 s). Output: `manifest.json` (519 KB)
+  plus one `BFBB` int16-mm binary per moveset (28 MB total).
+- `apps/studio/src/engine/bboy.ts` parses the manifest and decodes one clip from
+  the character binary on demand (int16 mm -> 25-joint keypoints, 16 B header).
+- Still open: translation keys (in-place replay), clip names/events/transitions.

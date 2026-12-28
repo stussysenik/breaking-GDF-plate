@@ -6,6 +6,7 @@ emits partial clip-1 output with byteOffsets + provenance + unknown entries.
 
 from pathlib import Path
 import hashlib
+import json
 import struct
 import tempfile
 
@@ -212,3 +213,31 @@ def test_decode_set_animation_produces_full_clip():
     assert m1["schema"] == "motion-1"
     assert len(m1["keypoints"]) == frames
     assert len(m1["keypoints"][0]) == 25
+
+
+@pytest.mark.skipif(not Path("/Volumes/Untitled/CHARS").exists(), reason="ISO not mounted")
+def test_extract_library_bundle(tmp_path):
+    from bf.ps2set import BUNDLE_MAGIC, extract_library
+
+    res = extract_library(
+        ISO_SET.parent, Path("/Volumes/Untitled/CHARS"), tmp_path,
+        fps=30, only=["BENNYA"], max_clips=1,
+    )
+    assert res["clips"] == 1
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    assert manifest["format"] == "bboy-motion-bin"
+    assert manifest["joints"][0] == "pelvis" and len(manifest["joints"]) == 25
+    char = manifest["chars"][0]
+    assert char["char"] == "BENNYA" and char["skeleton"] == "BENNY.DFF"
+    clip = char["clips"][0]
+    assert clip["id"] == "bboy-bennya-c0" and clip["start"] == 0
+    buf = (tmp_path / char["file"]).read_bytes()
+    assert buf[:4] == BUNDLE_MAGIC
+    version, joints, frames = struct.unpack_from("<III", buf, 4)
+    assert version == 1 and joints == 25 and frames == clip["frames"] == 61
+    assert len(buf) == 16 + frames * 25 * 3 * 2
+    # millimetres at int16: the head sits around stature height
+    head_j = manifest["joints"].index("head")
+    off = 16 + (head_j * 3 + 2) * 2
+    z = struct.unpack_from("<h", buf, off)[0]
+    assert 1200 < z < 2200

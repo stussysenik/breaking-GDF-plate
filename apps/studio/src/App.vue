@@ -10,6 +10,7 @@ import { loadBundle, loadRig } from "./engine/load";
 import { loadMotion, motionRecord, spaceNote } from "./engine/mocap";
 import { analyzeBeatMap, beatMapFrames, type BeatMap } from "./engine/beatmap";
 import { clipToRecord, validateClip, type Clip1 } from "./engine/clips";
+import { loadBboyManifest, loadBboyRecord, type BboyManifest } from "./engine/bboy";
 import { solveRecord, solveInputHash, type AuthoringBlock, type SolveParams } from "./engine/evaluate";
 import { analyzeKeypoints, fetchMechanisms, generateMechanism } from "./engine/mechanism";
 import { fromKeys, mechanismDefaults } from "./engine/mechanismKeys";
@@ -53,6 +54,8 @@ import PoseShelf from "./components/PoseShelf.vue";
 import Waveform from "./components/Waveform.vue";
 import Contacts from "./components/Contacts.vue";
 import Timeline from "./components/Timeline.vue";
+import ModelerTimelines, { type HistoryMark } from "./components/ModelerTimelines.vue";
+import { haptic, type HapticKind } from "./engine/haptics";
 import UiConsole from "./components/UiConsole.vue";
 import UiKit from "./components/UiKit.vue";
 import CommandPalette from "./components/CommandPalette.vue";
@@ -124,8 +127,37 @@ const physicsPendingHash = ref("");
 const physicsAuthoring = ref<AuthoringBlock | null>(null);
 const physicsGate1 = ref<{ status?: string; reason?: string; numbers?: Record<string, unknown> } | null>(null);
 const physicsError = ref("");
+// Physics is a check, not the default surface: off means the figure moves
+// exactly as keyed, and every solve path returns early until the box is ticked.
+const PHYSICS_KEY = "bf.modeler.physicsOn";
+const HAPTICS_KEY = "bf.haptics";
+const physicsOn = ref(readPref(PHYSICS_KEY) === "1");
+const hapticsOn = ref(readPref(HAPTICS_KEY) !== "0");
+function buzz(kind: HapticKind) { haptic(kind, hapticsOn.value); }
+watch(physicsOn, (on) => {
+  writePref(PHYSICS_KEY, on ? "1" : "0");
+  if (!on) {
+    if (solveTimer) { clearTimeout(solveTimer); solveTimer = null; }
+    if (solveAbort) { solveAbort.abort(); solveAbort = null; }
+    physicsAuthoring.value = null;
+    physicsGate1.value = null;
+    physicsError.value = "";
+    evalState.value = "idle";
+    evalNote.value = "physics off";
+    actor.send({ type: "PHYSICS_DONE" });
+  } else {
+    schedulePhysicsSolve(0);
+  }
+});
+watch(hapticsOn, (on) => writePref(HAPTICS_KEY, on ? "1" : "0"));
 let solveAbort: AbortController | null = null;
 let solveTimer: ReturnType<typeof setTimeout> | null = null;
+// The last few edits/undo/redo land on the keyframe timeline as marks.
+const actionMarks = ref<HistoryMark[]>([]);
+function noteAction(kind: HistoryMark["kind"], label: string, at = stage.getFrame()) {
+  actionMarks.value = [...actionMarks.value.slice(-7), { frame: at, kind, label }];
+}
+const historyDepth = ref<[number, number]>([0, 0]);
 // Load status of the open record's stored edits; kept apart from evalNote so a
 // restore can never overwrite a Gate verdict.
 const loadNote = ref<string>("");
@@ -536,6 +568,7 @@ function syncTransport() {
   frame.value = stage.getFrame();
   keyframes.value = stage.keyframes();
   frameCount.value = total.value;
+  historyDepth.value = stage.historyDepth();
 }
 // Switching records must not discard authored keys or the undo steps that
 // produced them: both are saved under the record's id and restored rig-checked.
@@ -705,9 +738,11 @@ function playPause() {
   if (stage.isPlaying()) {
     stage.pause();
     actor.send({ type: "PAUSE" });
+    buzz("light");
   } else {
     stage.play();
     actor.send({ type: "PLAY" });
+    buzz("medium");
   }
   syncTransport();
 }
@@ -717,6 +752,7 @@ function step(dir: number) {
   stage.setFrame(stage.getFrame() + dir);
   actor.send({ type: "SCRUB", frame: stage.getFrame() });
   actor.send({ type: "SCRUB_END" });
+  buzz("light");
   syncTransport();
 }
 function setSpeed(v: number) { speed.value = v; stage.setSpeed(v); }
@@ -899,7 +935,12 @@ function videoFollow() {
 }
 // The stage sizes its canvas from the host box; the video pane changes it.
 watch([videoOn, videoUrl], async () => { await nextTick(); stage.resize(); });
-watch(selectedId, () => { markPhysicsUnrun("edits pending solve"); physicsAuthoring.value = null; physicsGate1.value = null; });
+watch(selectedId, () => {
+  if (physicsOn.value) markPhysicsUnrun("edits pending solve");
+  physicsAuthoring.value = null;
+  physicsGate1.value = null;
+  actionMarks.value = [];
+});
 // 2D is the reference view: a loaded video is always shown when the flat
 // drawing opens, unless the owner unchecks it again there.
 watch(flatView, (on) => { if (on && videoUrl.value) videoOn.value = true; });
@@ -958,9 +999,13 @@ function recordStage() {
   });
 }
 function addKey() {
+  const at = stage.getFrame();
+  const had = stage.keyframes().includes(at);
   stage.toggleKeyframe();
   actor.send({ type: "EDIT_KEYFRAME" });
   actor.send({ type: "COMMIT_KEYFRAME" });
+  noteAction("edit", had ? `removed key at ${at}` : `key at ${at}`, at);
+  buzz("medium");
   syncTransport();
   schedulePhysicsSolve();
 }
@@ -1003,6 +1048,15 @@ function markPhysicsUnrun(reason = "edits pending solve") {
 }
 
 function schedulePhysicsSolve(delay = 200) {
+  if (!physicsOn.value) {
+    // Physics is off: clear any stale result and never run the solver.
+    if (solveTimer) { clearTimeout(solveTimer); solveTimer = null; }
+    physicsAuthoring.value = null;
+    physicsGate1.value = null;
+    physicsError.value = "";
+    if (evalState.value === "running") { evalState.value = "idle"; actor.send({ type: "PHYSICS_DONE" }); }
+    return;
+  }
   if (is2d.value) { markPhysicsUnrun("motion-only — Gate 1 needs a 3D pose"); return; }
   if (solveTimer) clearTimeout(solveTimer);
   markPhysicsUnrun("edits pending solve");
@@ -1010,6 +1064,7 @@ function schedulePhysicsSolve(delay = 200) {
 }
 
 async function evaluatePhysics() {
+  if (!physicsOn.value) { evalNote.value = "physics is off · tick Physics to check the move"; return; }
   if (is2d.value) {
     evalState.value = "done";
     markPhysicsUnrun("motion-only — Gate 1 needs a 3D pose");
@@ -1305,6 +1360,135 @@ function keyReferencePose() {
 }
 function keyMotion(source: "record" | "reference") {
   referenceNote.value = stage.keyMotion(bakeStep.value, source);
+  syncTransport();
+}
+// Motion → keys: sample the open motion onto the keyframe timeline so the
+// result is an authored move the user can edit and export.
+function copyMotionToKeys() {
+  if (is2d.value) { evalNote.value = "copy motion: pick a 3D move first"; return; }
+  const step = Math.max(1, Math.min(60, Math.round(Number(bakeStep.value) || 6)));
+  const msg = stage.keyMotion(step, "record");
+  referenceNote.value = msg;
+  evalNote.value = msg;
+  if (stage.keyframes().length > 1) {
+    setTween(true);
+    noteAction("edit", "motion → keys");
+    buzz("success");
+  } else {
+    buzz("warn");
+  }
+  syncTransport();
+  schedulePhysicsSolve();
+}
+// Pickers for the Modeler: only authored moves and the B-Boy game clips,
+// grouped by character so the list stays short and readable.
+const modelerMoves = computed(() =>
+  records.value
+    .filter((r) => isAuthored(r))
+    .sort((a, b) => (b.name || b.id).localeCompare(a.name || a.id)),
+);
+const bboyCatalog = ref<BboyManifest | null>(null);
+const bboyChars = computed(() => bboyCatalog.value?.chars ?? []);
+const bboyChar = ref("");
+const bboyClipId = ref("");
+watch(bboyChars, (chars) => {
+  if (!chars.some((c) => c.char === bboyChar.value)) bboyChar.value = chars[0]?.char ?? "";
+}, { immediate: true });
+const bboyClips = computed(() => bboyChars.value.find((c) => c.char === bboyChar.value)?.clips ?? []);
+watch(bboyClips, (list) => {
+  if (!list.some((c) => c.id === bboyClipId.value)) bboyClipId.value = list[0]?.id ?? "";
+}, { immediate: true });
+// Opening a B-Boy clip by recipe or history moves the picker to it.
+watch(selectedId, (id) => {
+  const m = /^bboy-([a-z0-9]+)-c\d+$/.exec(id);
+  if (!m) return;
+  const ch = bboyChars.value.find((c) => c.char.toLowerCase() === m[1]);
+  if (!ch) return;
+  bboyChar.value = ch.char;
+  bboyClipId.value = id;
+});
+const bboyClipOptions = computed(() =>
+  bboyClips.value.map((c) => ({ label: `Move ${c.index} · ${c.frames} frames · ${c.duration.toFixed(1)} s`, value: c.id })),
+);
+const bboyCharOptions = computed(() =>
+  bboyChars.value.map((c) => ({ label: `${c.char} · ${c.clips.length} moves`, value: c.char })),
+);
+async function ensureBboyCatalog(): Promise<BboyManifest | null> {
+  if (bboyCatalog.value) return bboyCatalog.value;
+  bboyCatalog.value = await loadBboyManifest();
+  return bboyCatalog.value;
+}
+// The full B-Boy library is fetched per clip: one manifest for the picker,
+// one character binary the first time a clip of that character is opened.
+async function ensureBboyRecord(id: string): Promise<RecordItem | null> {
+  const have = records.value.find((r) => r.id === id);
+  if (have) return have;
+  const m = await ensureBboyCatalog();
+  const rec = m ? await loadBboyRecord(m, id) : null;
+  if (rec && bundle.value) bundle.value.records = [...bundle.value.records.filter((r) => r.id !== rec.id), rec];
+  return rec;
+}
+function openModelerMove(id: string) {
+  const r = records.value.find((x) => x.id === id);
+  if (!r) return;
+  openRecord(r, "modeler");
+  syncTransport();
+  setTween(true);
+  buzz("light");
+}
+async function openBboyClip(id: string) {
+  if (!id) return;
+  const rec = await ensureBboyRecord(id);
+  if (!rec) { evalNote.value = `B-Boy clip not available: ${id}`; return; }
+  openRecord(rec, "modeler");
+  syncTransport();
+  setTween(true);
+  buzz("light");
+}
+const motionDetailLine = computed(() => {
+  const r = selected.value;
+  if (!r) return "";
+  const frames = r.frames ?? 0;
+  const fps = r.fps ?? 30;
+  return `${frames} frames · ${fps} fps · ${(frames / fps).toFixed(1)} s`;
+});
+const statusLine = computed(() => {
+  const state = playing.value ? "Playing" : "Paused";
+  const key = keyframes.value.includes(frame.value) ? "key on this frame" : "no key on this frame";
+  return `${state} · frame ${frame.value} of ${Math.max(0, total.value - 1)} · ${keyframes.value.length} keys · ${key}`;
+});
+// One clear export route: keyframes (what was authored) and motion-1 (what
+// plays), both plain JSON the user can keep, move and import again.
+function downloadJson(name: string, data: unknown) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  void nextTick(() => URL.revokeObjectURL(url));
+}
+function exportMotionFile() {
+  const r = selected.value;
+  const kp = stage.bakedKeypoints() ?? (r?.keypoints as number[][][] | undefined);
+  if (!r || !kp?.length) { evalNote.value = "export motion: nothing to export yet"; return; }
+  const data = {
+    schema: "motion-1",
+    id: r.id,
+    name: r.name ?? r.id,
+    fps: r.fps ?? 30,
+    frames: kp.length,
+    source: isAuthored(r) ? "studio-authored" : (r.source ?? "studio"),
+    space: "3d",
+    units: "mm",
+    joints: rig.value?.joints ?? [],
+    subject_height_mm: r.height_mm ?? 1720,
+    keypoints: kp.map((row) => row.map((p) => p.map((n) => Math.round(n * 10) / 10))),
+    provenance: { method: isAuthored(r) ? "authored" : "decoded", from: r.id, keys: stage.keyframes().length },
+  };
+  downloadJson(`motion-${r.id.replace(/\W+/g, "-")}.json`, data);
+  evalNote.value = `motion exported · ${kp.length} frames`;
+  noteAction("edit", "export motion");
+  buzz("success");
   syncTransport();
 }
 // Powermove mechanisms: generated server-side from data/mechanisms/*.json
@@ -1906,10 +2090,11 @@ const uiBindings: UiBindings = {
     goView(v);
     return { view: view.value };
   },
-  openRecord: (a) => {
+  openRecord: async (a) => {
     const q = String(a.id ?? a.name ?? "");
     if (!q) throw new Error("openRecord needs id or name");
-    const rec = records.value.find((r) => r.id === q) ?? records.value.find((r) => (r.name || "").toLowerCase().includes(q.toLowerCase()));
+    let rec = records.value.find((r) => r.id === q) ?? records.value.find((r) => (r.name || "").toLowerCase().includes(q.toLowerCase()));
+    if (!rec && q.startsWith("bboy-")) rec = (await ensureBboyRecord(q)) ?? undefined;
     if (!rec) throw new Error(`record not found: ${q}`);
     openRecord(rec, (typeof a.view === "string" ? a.view : view.value) as View);
     syncTransport();
@@ -1938,6 +2123,17 @@ const uiBindings: UiBindings = {
   addKey: () => { addKey(); return { keys: stage.keyframes().length }; },
   undo: () => { undo(); return { keys: stage.keyframes().length }; },
   redo: () => { redo(); return { keys: stage.keyframes().length }; },
+  setPhysics: (a) => { physicsOn.value = Boolean(a.on); return { physics: physicsOn.value }; },
+  setHaptics: (a) => { hapticsOn.value = Boolean(a.on); return { haptics: hapticsOn.value }; },
+  copyMotionToKeys: (a) => {
+    if (a.step !== undefined) {
+      const s = Number(a.step);
+      if (!Number.isFinite(s) || s < 1 || s > 60) throw new Error("copyMotionToKeys step must be 1..60");
+      bakeStep.value = Math.round(s);
+    }
+    copyMotionToKeys();
+    return { keys: stage.keyframes().length };
+  },
   loadRecipe: (a) => {
     const q = String(a.name ?? "").toLowerCase();
     const r = builtinRecipes.find((x) => x.name.toLowerCase() === q) ?? builtinRecipes.find((x) => x.name.toLowerCase().includes(q));
@@ -1959,6 +2155,10 @@ const uiSnapshot = () => ({
   tween: tween.value,
   speed: speed.value,
   keys: stage.keyframes().length,
+  physics: physicsOn.value,
+  haptics: hapticsOn.value,
+  historyUndo: historyDepth.value[0],
+  historyRedo: historyDepth.value[1],
   records: records.value.length,
   clip: shownClip.value?.source?.file ?? null,
   palette: ui.visible("overlay.palette"),
@@ -2070,8 +2270,8 @@ function pastePoseFromClip() {
 }
 function smoothPose() { evalNote.value = stage.smoothSelected(); keyframes.value = stage.keyframes(); syncTransport(); }
 function plantPose() { evalNote.value = stage.plantSelected(); keyframes.value = stage.keyframes(); syncTransport(); }
-function undo() { const l = stage.undo(); if (l) { evalNote.value = `undo: ${l}`; keyframes.value = stage.keyframes(); syncTransport(); } }
-function redo() { const l = stage.redo(); if (l) { evalNote.value = `redo: ${l}`; keyframes.value = stage.keyframes(); syncTransport(); } }
+function undo() { const l = stage.undo(); if (l) { evalNote.value = `undo: ${l}`; noteAction("undo", l); buzz("medium"); keyframes.value = stage.keyframes(); syncTransport(); } }
+function redo() { const l = stage.redo(); if (l) { evalNote.value = `redo: ${l}`; noteAction("redo", l); buzz("medium"); keyframes.value = stage.keyframes(); syncTransport(); } }
 function clearKeys() { if (stage.clearKeys()) syncTransport(); }
 // Timeline edits change the stage length, so the transport is re-synced after.
 function insertFrame() { evalNote.value = stage.insertFrame(); syncTransport(); }
@@ -2313,6 +2513,8 @@ onMounted(async () => {
       onSuccess: (r) => { rig.value = r; rigErr.value = ""; stage.setRig(r); jobs.set("rig", "done", `${r.joints.length} joints`); },
     }),
   );
+  // The B-Boy picker reads only its manifest; clips arrive on demand.
+  void ensureBboyCatalog();
   // Real 3D captures (CMU breaking) open the Studio: they animate the same
   // skeleton, and a missing file only drops that clip, never the session.
   jobs.set("motion", "loading", "reading captures");
@@ -3231,6 +3433,19 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="loadNote" class="muted" style="margin-top:6px">{{ loadNote }}</div>
       </div> -->
+      <section class="modeler-guide" aria-label="How to make a move">
+        <ol class="guide-steps">
+          <li><b>1</b> <span>Pick a move</span></li>
+          <li><b>2</b> <span>Move it, then press <kbd>+ Add key</kbd></span></li>
+          <li><b>3</b> <span>Press Export to save it</span></li>
+        </ol>
+        <div class="guide-settings">
+          <label class="muted" title="Small vibration on touch devices">
+            <Checkbox :model-value="hapticsOn" :binary="true" @update:model-value="(v: boolean) => { hapticsOn = v; if (v) buzz('light') }" /> Haptics
+          </label>
+          <span class="muted guide-status" role="status" aria-live="polite">{{ statusLine }}</span>
+        </div>
+      </section>
       <div class="modeler-grid" :class="{ 'is-dragging': dragId !== null }">
       <div id="modeler-col-1" class="modeler-col" :class="{ 'drop-col': overCol === 1 }" @dragover.prevent="onColumnOver(1)" @drop.prevent="onColumnDrop(1)"></div>
       <aside id="modeler-col-2" class="modeler-col" :class="{ 'drop-col': overCol === 2 }" @dragover.prevent="onColumnOver(2)" @drop.prevent="onColumnDrop(2)"></aside>
@@ -3248,7 +3463,7 @@ onBeforeUnmount(() => {
             <Button size="small" severity="secondary" class="cmd" @click="newModelerMove()">New blank</Button>
           </div>
           <div class="filters" style="margin-top:8px">
-            <label class="muted" title="Pose mode: drag moves joints, orbit locked"><Checkbox :model-value="poseMode" :binary="true" @update:model-value="(v: boolean) => { poseMode = v }" /> Pose mode</label>
+            <label class="muted" title="Pose mode: drag moves joints, orbit locked"><Checkbox :model-value="poseMode" :binary="true" @update:model-value="(v: boolean) => { poseMode = v; buzz('light') }" /> Pose mode</label>
             <label class="muted" title="Snap joint positions to the lattice grid"><Checkbox :model-value="snapOn" :binary="true" @update:model-value="(v: boolean) => { snapOn = v }" /> Snap</label>
             <label v-if="snapOn" class="muted">Step
               <Select :model-value="snapMm" :options="[{ label: '10 mm', value: 10 }, { label: '25 mm', value: 25 }, { label: '50 mm', value: 50 }, { label: '100 mm', value: 100 }, { label: '200 mm (lattice)', value: 200 }, { label: '500 mm (lattice)', value: 500 }]" option-label="label" option-value="value" size="small" aria-label="Snap step" @update:model-value="(v: number) => { snapMm = Number(v) }" />
@@ -3277,60 +3492,76 @@ onBeforeUnmount(() => {
       <Teleport defer :to="colTarget('transport')">
         <details v-show="shown('modeler.transport')" class="block" :class="{ dragging: dragId === 'transport', 'drop-before': overId === 'transport' && !overAfter, 'drop-after': overId === 'transport' && overAfter }" :style="{ order: orderOf('transport') }" @dragover.prevent.stop="onPanelOver('transport', $event)" @drop.prevent.stop="onPanelDrop('transport')" :open="foldOpen('transport')" @toggle="onFold('transport', $event)">
           <summary draggable="true" @dragstart="onDragStart('transport', $event)" @dragend="onDragEnd">Transport</summary>
-          <div class="transport">
-            <Button size="small" severity="secondary" class="cmd" @click="step(-1)">◀</Button>
-            <Button size="small" severity="secondary" class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</Button>
-            <Button size="small" severity="secondary" class="cmd" @click="step(1)">▶</Button>
-            <Button size="small" severity="secondary" class="cmd" @click="addKey">Add key</Button>
+          <div class="transport transport-main" role="group" aria-label="Playback and edit">
+            <Button size="small" severity="secondary" class="cmd big" aria-label="Step back one frame" title="Back one frame (←)" @click="step(-1)">◀</Button>
+            <Button size="small" severity="secondary" class="cmd big play" :aria-label="playing ? 'Pause' : 'Play'" :aria-pressed="playing" @click="playPause">{{ playing ? '⏸ Pause' : '▶ Play' }}</Button>
+            <Button size="small" severity="secondary" class="cmd big" aria-label="Step forward one frame" title="Forward one frame (→)" @click="step(1)">▶</Button>
+            <Button size="small" severity="secondary" class="cmd big key" :aria-pressed="keyframes.includes(frame)" :title="keyframes.includes(frame) ? 'This frame has a key · press to remove' : 'Add a key at this frame (K)'" @click="addKey">{{ keyframes.includes(frame) ? '◆ Key here' : '+ Add key' }}</Button>
+            <span class="transport-actions" role="group" aria-label="Undo and redo">
+              <Button size="small" severity="secondary" class="cmd" :disabled="historyDepth[0] === 0" :aria-label="`Undo (${historyDepth[0]} steps left)`" title="Undo (⌘/Ctrl+Z)" @click="undo">↶ Undo <span class="count tabular">{{ historyDepth[0] }}</span></Button>
+              <Button size="small" severity="secondary" class="cmd" :disabled="historyDepth[1] === 0" :aria-label="`Redo (${historyDepth[1]} steps left)`" title="Redo (⌘/Ctrl+Shift+Z)" @click="redo">↷ Redo <span class="count tabular">{{ historyDepth[1] }}</span></Button>
+            </span>
+            <span class="pill frame-pill tabular">{{ frame }} / {{ Math.max(0, total - 1) }}</span>
+          </div>
+          <div class="transport-options filters" aria-label="Playback options">
+            <label class="muted"><Checkbox :model-value="tween" :binary="true" @update:model-value="(v: boolean) => setTween(v)" /> Tween keys</label>
+            <label class="muted"><Checkbox :model-value="loop" :binary="true" @update:model-value="(v: boolean) => setLoop(v)" /> Loop</label>
+            <label class="muted"><Checkbox :model-value="snapToBeat" :binary="true" @update:model-value="(v: boolean) => { snapToBeat = v }" /> Snap to beat</label>
+            <label class="muted">Speed
+              <Select :model-value="speed" :options="[{label:'0.25×',value:0.25},{label:'0.5×',value:0.5},{label:'1×',value:1},{label:'1.5×',value:1.5},{label:'2×',value:2}]" option-label="label" option-value="value" size="small" aria-label="Playback speed" @update:model-value="(v:number) => setSpeed(Number(v))" />
+            </label>
             <Button size="small" severity="secondary" class="cmd" @click="copyKey">Copy key</Button>
             <Button size="small" severity="secondary" class="cmd" @click="pasteKey">Paste key</Button>
-            <Button size="small" severity="secondary" class="cmd" :disabled="is2d" :title="is2d ? 'Gate 2/3 UNRUN · needs 3D pose' : ''" @click="evaluatePhysics">Evaluate</Button>
-            <Button size="small" severity="secondary" class="cmd" @click="undo">Undo</Button>
-            <Button size="small" severity="secondary" class="cmd" @click="redo">Redo</Button>
-            <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
           </div>
-          <div v-if="evalNote" class="muted" style="margin-top:6px">{{ evalNote }}</div>
-          <div class="physics-strip" style="margin-top:8px; display:grid; gap:6px">
-            <div class="muted" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">
-              <span>Physics</span>
-              <span v-if="is2d" class="pill">motion-only — Gate 1 needs a 3D pose</span>
-              <span v-else class="pill" :class="physicsGate1?.status === 'PASS' ? 'mode-3d' : (physicsGate1?.status === 'FAIL' ? 'mode-2d' : '')">{{ physicsGate1?.status ?? 'UNRUN' }}</span>
-              <span v-if="physicsPendingHash && evalState==='running'" class="muted">solving…</span>
+          <div v-if="evalNote" class="muted eval-note" role="status" aria-live="polite">{{ evalNote }}</div>
+          <div class="physics-box" :class="{ on: physicsOn }">
+            <div class="physics-head">
+              <label class="physics-toggle">
+                <Checkbox :model-value="physicsOn" :binary="true" @update:model-value="(v: boolean) => { physicsOn = v; buzz('light') }" />
+                <strong>Physics</strong>
+                <span class="pill" :class="physicsOn ? 'mode-3d' : 'muted'">{{ physicsOn ? 'on' : 'off' }}</span>
+              </label>
+              <span v-if="physicsOn && is2d" class="pill">motion-only — needs a 3D pose</span>
+              <span v-else-if="physicsOn" class="pill" :class="physicsGate1?.status === 'PASS' ? 'mode-3d' : (physicsGate1?.status === 'FAIL' ? 'mode-2d' : '')">{{ physicsGate1?.status ?? 'UNRUN' }}</span>
+              <span v-if="physicsOn && physicsPendingHash && evalState==='running'" class="muted">solving…</span>
               <span v-if="physicsError" class="err">{{ physicsError }}</span>
             </div>
-            <div v-if="!is2d" class="filters" style="gap:8px">
-              <label class="muted">mass <input class="num" type="number" min="30" max="160" step="1" v-model.number="physicsMass" @change="schedulePhysicsSolve(0)" style="width:64px" /> kg</label>
-              <label class="muted">height <input class="num" type="number" min="130" max="220" step="1" v-model.number="physicsHeight" @change="schedulePhysicsSolve(0)" style="width:64px" /> cm</label>
-              <label class="muted">μ <input class="num" type="number" min="0.2" max="2" step="0.05" v-model.number="physicsFloor" @change="schedulePhysicsSolve(0)" style="width:64px" /></label>
-              <label class="muted">speed <input class="num" type="number" min="0.25" max="3" step="0.05" v-model.number="physicsSpeed" @change="schedulePhysicsSolve(0)" style="width:64px" />×</label>
-            </div>
-            <div v-if="!is2d && physicsAuthoring" class="kv" style="font-size:12px">
-              <span>COM</span><span class="tabular">{{ (() => { const c = physicsAuthoring.frames.com_mm[Math.min(frame, physicsAuthoring.frames.com_mm.length-1)]; return c ? `${c[0].toFixed(0)}, ${c[1].toFixed(0)}, ${c[2].toFixed(0)} mm` : '—'; })() }}</span>
-              <span>support</span><span class="tabular">{{ (() => { const j = physicsAuthoring.frames.support.active_joints[Math.min(frame, physicsAuthoring.frames.support.active_joints.length-1)]||[]; const p = physicsAuthoring.frames.support.pivot_mm[Math.min(frame, physicsAuthoring.frames.support.pivot_mm.length-1)]; return j.length ? `${j.join('+')} · pivot ${p ? p.map((n:number)=>n.toFixed(0)).join(',')+' mm' : 'null'}` : 'none'; })() }}</span>
-              <span>weight share</span><span class="tabular">{{ (() => { const v = physicsAuthoring.frames.weight_share[Math.min(frame, physicsAuthoring.frames.weight_share.length-1)]; return v==null ? 'null' : (v*100).toFixed(1)+' %BW'; })() }}</span>
-              <span>friction</span><span class="tabular">{{ (() => { const i=Math.min(frame, physicsAuthoring.frames.mu_req.length-1); const r=physicsAuthoring.frames.mu_req[i]; const l=physicsAuthoring.frames.mu_limit[i]; return `${r?.toFixed?.(3) ?? '—'} / μ ${l?.toFixed?.(2) ?? '—'}`; })() }}</span>
-              <span>air/ballistic</span><span class="tabular">{{ (() => { const i=Math.min(frame, physicsAuthoring.frames.airborne.length-1); const a=physicsAuthoring.frames.airborne[i]; const res=physicsAuthoring.frames.residual_n[i]; return a ? `airborne · residual ${res?.toFixed?.(1)} N` : `contact · residual ${res?.toFixed?.(1)} N`; })() }}</span>
-              <span>limb roles</span><span class="tabular">{{ physicsAuthoring.limb_roles ? physicsAuthoring.limb_roles.map((r:any)=>`${r.limb}:${r.role}`).join(' · ') : (physicsAuthoring.attribution_unavailable || 'UNRUN') }}</span>
-            </div>
-            <div v-else-if="!is2d" class="muted">UNRUN · {{ physicsGate1?.reason || 'no matching solve' }}</div>
+            <p v-if="!physicsOn" class="muted" style="margin:4px 0 0">Off by default. The figure moves exactly as you key it. Tick the box to check balance and contact forces.</p>
+            <template v-else-if="!is2d">
+              <div class="filters" style="gap:8px;margin-top:6px">
+                <label class="muted">mass <input class="num" type="number" min="30" max="160" step="1" v-model.number="physicsMass" @change="schedulePhysicsSolve(0)" style="width:64px" /> kg</label>
+                <label class="muted">height <input class="num" type="number" min="130" max="220" step="1" v-model.number="physicsHeight" @change="schedulePhysicsSolve(0)" style="width:64px" /> cm</label>
+                <label class="muted">μ <input class="num" type="number" min="0.2" max="2" step="0.05" v-model.number="physicsFloor" @change="schedulePhysicsSolve(0)" style="width:64px" /></label>
+                <label class="muted">speed <input class="num" type="number" min="0.25" max="3" step="0.05" v-model.number="physicsSpeed" @change="schedulePhysicsSolve(0)" style="width:64px" />×</label>
+                <Button size="small" severity="secondary" class="cmd" data-testid="modeler-evaluate" @click="evaluatePhysics">Check physics</Button>
+              </div>
+              <div v-if="physicsAuthoring" class="kv" style="font-size:12px;margin-top:6px">
+                <span>COM</span><span class="tabular">{{ (() => { const c = physicsAuthoring.frames.com_mm[Math.min(frame, physicsAuthoring.frames.com_mm.length-1)]; return c ? `${c[0].toFixed(0)}, ${c[1].toFixed(0)}, ${c[2].toFixed(0)} mm` : '—'; })() }}</span>
+                <span>support</span><span class="tabular">{{ (() => { const j = physicsAuthoring.frames.support.active_joints[Math.min(frame, physicsAuthoring.frames.support.active_joints.length-1)]||[]; const p = physicsAuthoring.frames.support.pivot_mm[Math.min(frame, physicsAuthoring.frames.support.pivot_mm.length-1)]; return j.length ? `${j.join('+')} · pivot ${p ? p.map((n:number)=>n.toFixed(0)).join(',')+' mm' : 'null'}` : 'none'; })() }}</span>
+                <span>weight share</span><span class="tabular">{{ (() => { const v = physicsAuthoring.frames.weight_share[Math.min(frame, physicsAuthoring.frames.weight_share.length-1)]; return v==null ? 'null' : (v*100).toFixed(1)+' %BW'; })() }}</span>
+                <span>friction</span><span class="tabular">{{ (() => { const i=Math.min(frame, physicsAuthoring.frames.mu_req.length-1); const r=physicsAuthoring.frames.mu_req[i]; const l=physicsAuthoring.frames.mu_limit[i]; return `${r?.toFixed?.(3) ?? '—'} / μ ${l?.toFixed?.(2) ?? '—'}`; })() }}</span>
+                <span>air/ballistic</span><span class="tabular">{{ (() => { const i=Math.min(frame, physicsAuthoring.frames.airborne.length-1); const a=physicsAuthoring.frames.airborne[i]; const res=physicsAuthoring.frames.residual_n[i]; return a ? `airborne · residual ${res?.toFixed?.(1)} N` : `contact · residual ${res?.toFixed?.(1)} N`; })() }}</span>
+                <span>limb roles</span><span class="tabular">{{ physicsAuthoring.limb_roles ? physicsAuthoring.limb_roles.map((r:any)=>`${r.limb}:${r.role}`).join(' · ') : (physicsAuthoring.attribution_unavailable || 'UNRUN') }}</span>
+              </div>
+              <div v-else class="muted" style="margin-top:4px">UNRUN · {{ physicsGate1?.reason || 'no result yet' }}</div>
+            </template>
           </div>
-          <div class="filters" style="margin-top:8px">
-            <label class="muted"><Checkbox :model-value="tween" :binary="true" @update:model-value="(v: boolean) => setTween(v)" /> Tween keys</label>
-            <label class="muted"><Checkbox :model-value="loop" :binary="true" @update:model-value="(v: boolean) => setLoop(v)" /> Loop keys</label>
-            <label class="muted"><Checkbox :model-value="snapToBeat" :binary="true" @update:model-value="(v: boolean) => { snapToBeat = v }" /> Snap to beat</label>
-          </div>
-          <div class="filters" style="margin:8px 0">
-            <label class="cmd" style="cursor:pointer" title="Load clip-1 or motion-1 JSON; raw .bvh/.npz/.set refuse with the exact bf command">Load motion/clip<input type="file" accept=".json,.motion,.set,.bvh,.npz" style="display:none" @change="onMotionClipFile" /></label>
-            <label class="muted">Open
-              <Select :model-value="selectedId" :options="records.map((r: RecordItem) => ({ label: `${r.name || r.id} · ${spaceNote(r)}`, value: r.id }))" option-label="label" option-value="value" size="small" aria-label="Open motion in modeler" @update:model-value="(v: string) => { const r = records.find((x: RecordItem) => x.id === v); if (r) { openRecord(r, 'modeler'); syncTransport(); } }" />
-            </label>
-            <label class="muted">Recipe
-              <Select :model-value="uiRecipeName" :options="builtinUiRecipes.map((r: UiRecipe) => ({ label: r.name, value: r.name }))" option-label="label" option-value="value" size="small" aria-label="UI recipe" @update:model-value="(v: string) => { uiRecipeName = v }" />
-            </label>
-            <Button size="small" severity="secondary" class="cmd" @click="runSelectedUiRecipe">Run</Button>
-            <span v-if="uiRecipeNote" class="muted">{{ uiRecipeNote }}</span>
-            <label class="cmd" style="cursor:pointer" title="Local rehearsal track; never part of the export">Load track<input type="file" accept="audio/*" style="display:none" @change="onMusicFile" /></label>
-            <span class="muted">{{ musicLabel }}</span>
+          <div class="modeler-pick" aria-label="Choose a move">
+            <div class="pick-group">
+              <label class="muted" for="modeler-my-moves">My moves</label>
+              <Select input-id="modeler-my-moves" :model-value="isAuthored(selected) ? selectedId : ''" :options="modelerMoves.map((r: RecordItem) => ({ label: r.name || r.id, value: r.id }))" option-label="label" option-value="value" size="small" placeholder="No moves yet" aria-label="My moves" @update:model-value="(v: string) => openModelerMove(v)" />
+              <Button size="small" severity="secondary" class="cmd" @click="newModelerMove()">＋ New move</Button>
+            </div>
+            <div class="pick-group">
+              <label class="muted" for="modeler-bboy-char">B-Boy moves</label>
+              <Select input-id="modeler-bboy-char" :model-value="bboyChar" :options="bboyCharOptions" option-label="label" option-value="value" size="small" aria-label="B-Boy character" @update:model-value="(v: string) => { bboyChar = v }" />
+              <Select :model-value="bboyClipId" :options="bboyClipOptions" option-label="label" option-value="value" size="small" filter :disabled="!bboyClipOptions.length" :placeholder="bboyClipOptions.length ? 'Pick a move' : 'No clips'" aria-label="B-Boy move" @update:model-value="(v: string) => openBboyClip(v)" />
+            </div>
+            <div class="pick-group pick-tools">
+              <label class="cmd" style="cursor:pointer" title="Load clip-1 or motion-1 JSON; raw .bvh/.npz/.set refuse with the exact bf command">Load file<input type="file" accept=".json,.motion,.set,.bvh,.npz" style="display:none" @change="onMotionClipFile" /></label>
+              <label class="cmd" style="cursor:pointer" title="Local rehearsal track; never part of the export">Load music<input type="file" accept="audio/*" style="display:none" @change="onMusicFile" /></label>
+              <span class="muted">{{ music ? musicLabel : 'No music loaded' }}</span>
+            </div>
           </div>
           <div v-if="shownClip" class="clip-strip muted" style="margin:0 0 8px">
             <span>clip-1 · {{ shownClip.source?.file || shownClip.source?.game || '—' }}</span>
@@ -3338,17 +3569,44 @@ onBeforeUnmount(() => {
             <span>{{ shownClip.events?.length ?? 0 }} events · {{ shownClip.transitions?.length ?? 0 }} transitions · {{ shownClip.markers?.length ?? 0 }} markers</span>
             <span>replay fidelity (not physics)</span>
           </div>
-          <div class="filters" style="margin:6px 0">
+          <ModelerTimelines
+            :frame="frame"
+            :total="total"
+            :keys="keyframes"
+            :beats="beatGrid() ?? []"
+            :zoom="timelineZoom"
+            :music-name="music?.name"
+            :music-detail="music ? musicLabel : 'Load a track to see its beat'"
+            :motion-name="selected ? (selected.name || selected.id) : ''"
+            :motion-detail="motionDetailLine"
+            :history-marks="actionMarks"
+            @seek="scrubSeek"
+            @movekey="moveKey"
+          />
+          <div class="filters transport-tools" style="margin-top:8px">
+            <Button size="small" severity="secondary" class="cmd" :disabled="is2d" title="Turn this motion into keyframes you can edit" @click="copyMotionToKeys">Copy motion → keys</Button>
+            <label class="muted">Every
+              <input class="num" type="number" min="1" max="60" step="1" v-model.number="bakeStep" aria-label="Key every N frames" style="width:56px" />
+              frames
+            </label>
             <label class="muted">Zoom
-              <Slider :min="1" :max="8" :step="0.5" :model-value="timelineZoom" aria-label="Timeline zoom" style="width:120px;display:inline-block;vertical-align:middle" @update:model-value="(v: number | number[]) => { timelineZoom = Number(Array.isArray(v) ? v[0] : v) }" />
+              <Slider :min="1" :max="8" :step="0.5" :model-value="timelineZoom" aria-label="Timeline zoom" style="width:110px;display:inline-block;vertical-align:middle" @update:model-value="(v: number | number[]) => { timelineZoom = Number(Array.isArray(v) ? v[0] : v) }" />
               <span class="tabular">{{ timelineZoom.toFixed(1) }}×</span>
             </label>
-            <span class="muted">{{ keyframes.length }} keys · frame {{ frame }}/{{ Math.max(0, total - 1) }}</span>
           </div>
-          <Timeline :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" :zoom="timelineZoom" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
+          <details class="recipe-row">
+            <summary class="muted">Automation recipe (for tests)</summary>
+            <div class="filters" style="margin-top:6px">
+              <label class="muted">Recipe
+                <Select :model-value="uiRecipeName" :options="builtinUiRecipes.map((r: UiRecipe) => ({ label: r.name, value: r.name }))" option-label="label" option-value="value" size="small" aria-label="UI recipe" @update:model-value="(v: string) => { uiRecipeName = v }" />
+              </label>
+              <Button size="small" severity="secondary" class="cmd" @click="runSelectedUiRecipe">Run</Button>
+              <span v-if="uiRecipeNote" class="muted">{{ uiRecipeNote }}</span>
+            </div>
+          </details>
         </details>
       </Teleport>
-      <Teleport defer :to="colTarget('keys')">
+      <!-- <Teleport defer :to="colTarget('keys')">
         <details v-show="shown('modeler.keys')" class="block" :class="{ dragging: dragId === 'keys', 'drop-before': overId === 'keys' && !overAfter, 'drop-after': overId === 'keys' && overAfter }" :style="{ order: orderOf('keys') }" @dragover.prevent.stop="onPanelOver('keys', $event)" @drop.prevent.stop="onPanelDrop('keys')" :open="foldOpen('keys')" @toggle="onFold('keys', $event)">
           <summary draggable="true" @dragstart="onDragStart('keys', $event)" @dragend="onDragEnd">Keys</summary>
           <div v-if="!keyframes.length" class="muted">No keys yet: pose the record, then Add key.</div>
@@ -3359,8 +3617,8 @@ onBeforeUnmount(() => {
             </span>
           </div>
         </details>
-      </Teleport>
-      <Teleport defer :to="colTarget('pose')">
+      </Teleport> -->
+      <!-- <Teleport defer :to="colTarget('pose')">
         <details v-show="shown('modeler.pose')" class="block" :class="{ dragging: dragId === 'pose', 'drop-before': overId === 'pose' && !overAfter, 'drop-after': overId === 'pose' && overAfter }" :style="{ order: orderOf('pose') }" @dragover.prevent.stop="onPanelOver('pose', $event)" @drop.prevent.stop="onPanelDrop('pose')" :open="foldOpen('pose')" @toggle="onFold('pose', $event)">
           <summary draggable="true" @dragstart="onDragStart('pose', $event)" @dragend="onDragEnd">Pose</summary>
           <template v-if="!is2d">
@@ -3386,10 +3644,16 @@ onBeforeUnmount(() => {
               <Button size="small" severity="secondary" class="cmd" @click="nudge(1,-10)">Y−</Button><Button size="small" severity="secondary" class="cmd" @click="nudge(1,10)">Y+</Button>
               <Button size="small" severity="secondary" class="cmd" @click="nudge(2,-10)">Z−</Button><Button size="small" severity="secondary" class="cmd" @click="nudge(2,10)">Z+</Button>
             </div>
+            <fieldset class="moving-parts">
+              <legend class="muted">Moving parts on the stage</legend>
+              <label v-for="a in ANA_ITEMS" :key="'mv' + a.id" class="muted" :title="a.hint">
+                <Checkbox :model-value="ana[a.id]" :binary="true" @update:model-value="(v: boolean) => setAna(a.id, v)" /> {{ a.label }}
+              </label>
+            </fieldset>
           </template>
           <div v-else class="muted">2D record · no 25-joint pose to edit; the flat drawing is the surface.</div>
         </details>
-      </Teleport>
+      </Teleport> -->
       <Teleport v-if="false" defer :to="colTarget('reference')">
         <details v-if="!is2d" v-show="shown('modeler.reference')" class="block" :class="{ dragging: dragId === 'reference', 'drop-before': overId === 'reference' && !overAfter, 'drop-after': overId === 'reference' && overAfter }" :style="{ order: orderOf('reference') }" @dragover.prevent.stop="onPanelOver('reference', $event)" @drop.prevent.stop="onPanelDrop('reference')" :open="foldOpen('reference')" @toggle="onFold('reference', $event)">
           <summary draggable="true" @dragstart="onDragStart('reference', $event)" @dragend="onDragEnd">Powermove reference · 3D</summary>
@@ -3460,13 +3724,22 @@ onBeforeUnmount(() => {
       </Teleport>
       <Teleport defer :to="colTarget('keysfile')">
         <details v-show="shown('modeler.keysfile')" class="block" :class="{ dragging: dragId === 'keysfile', 'drop-before': overId === 'keysfile' && !overAfter, 'drop-after': overId === 'keysfile' && overAfter }" :style="{ order: orderOf('keysfile') }" @dragover.prevent.stop="onPanelOver('keysfile', $event)" @drop.prevent.stop="onPanelDrop('keysfile')" :open="foldOpen('keysfile')" @toggle="onFold('keysfile', $event)">
-          <summary draggable="true" @dragstart="onDragStart('keysfile', $event)" @dragend="onDragEnd">Save / export</summary>
-          <div class="filters">
-            <Button size="small" severity="secondary" class="cmd" @click="exportKeysFile">Export keys JSON</Button>
-            <label class="muted" style="cursor:pointer"><input type="file" accept="application/json" style="display:none" @change="onKeysFile" /> Import keys JSON</label>
-            <Button size="small" severity="secondary" class="cmd" @click="exportSketch">Export sketch</Button>
+          <summary draggable="true" @dragstart="onDragStart('keysfile', $event)" @dragend="onDragEnd">Export</summary>
+          <div class="export-route">
+            <div class="export-step"><span class="step-no">1</span><span>Shape your move with keys</span></div>
+            <div class="export-step"><span class="step-no">2</span><span>Press a save button</span></div>
+          </div>
+          <div class="filters" style="margin-top:8px">
+            <Button size="small" severity="secondary" class="cmd primary export-main" data-testid="modeler-export-keys" @click="exportKeysFile">⬇ Save move (keys)</Button>
+            <Button size="small" severity="secondary" class="cmd export-main" data-testid="modeler-export-motion" @click="exportMotionFile">⬇ Save motion (motion-1)</Button>
+          </div>
+          <p class="muted" style="margin:6px 0 0">Both buttons save a file on this device. The keys file keeps your keyframes; the motion file keeps every frame. Load a keys file back with the button below.</p>
+          <div class="filters" style="margin-top:8px">
+            <label class="cmd" style="cursor:pointer">⬆ Load keys<input type="file" accept="application/json" style="display:none" @change="onKeysFile" /></label>
+            <span class="muted">or</span>
+            <Button size="small" severity="secondary" class="cmd" @click="exportSketch">Save sketch</Button>
             <Button size="small" severity="secondary" class="cmd" @click="backupWorkspace">Save workspace</Button>
-            <label class="muted" style="cursor:pointer"><input type="file" accept="application/json" style="display:none" @change="onWorkspaceFile" /> Load workspace</label>
+            <label class="cmd" style="cursor:pointer">Load workspace<input type="file" accept="application/json" style="display:none" @change="onWorkspaceFile" /></label>
           </div>
           <div class="muted" style="margin-top:6px">units: mm · space: 3d · joints: {{ joints.length || '—' }} · fps: {{ selected?.fps ?? '—' }} · frames: {{ total || '—' }}</div>
         </details>

@@ -1,0 +1,17 @@
+{
+  "format": "breakfloor.ui-recipe",
+  "version": 1,
+  "name": "Modeler make a move",
+  "notes": "Physics starts off, open a full B-Boy move, copy its motion to keys, scrub, undo and redo. Checks the whole chain: physics off, keys from motion, history counts.",
+  "steps": [
+    { "cmd": "goView", "args": { "view": "modeler" }, "expect": { "view": "modeler" } },
+    { "cmd": "setPhysics", "args": { "on": false }, "expect": { "physics": false } },
+    { "cmd": "openRecord", "args": { "id": "bboy-bennyb-c93" }, "expect": { "id": "bboy-bennyb-c93", "total": 148, "playing": false, "physics": false } },
+    { "cmd": "copyMotionToKeys", "args": { "step": 6 }, "expect": { "keys": 26, "tween": true } },
+    { "cmd": "seek", "args": { "frame": 12 }, "expect": { "frame": 12 } },
+    { "cmd": "undo", "expect": { "historyRedo": 1 } },
+    { "cmd": "redo", "expect": { "historyRedo": 0, "keys": 26 } },
+    { "cmd": "setHaptics", "args": { "on": false }, "expect": { "haptics": false } },
+    { "cmd": "setHaptics", "args": { "on": true }, "expect": { "haptics": true } }
+  ]
+}

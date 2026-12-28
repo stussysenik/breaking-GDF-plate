@@ -17,7 +17,7 @@ from .powermove import (
     load_mechanism,
     mechanism_to_move,
 )
-from .ps2set import clips_to_motion1, decode_set, decode_set_animation, inspect_set
+from .ps2set import clips_to_motion1, decode_set, decode_set_animation, extract_library, inspect_set
 from .solve import SolveConfig, solve, solve_keypoints
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -466,13 +466,25 @@ def cmd_powermove(args) -> int:
 
 
 def cmd_ps2set(args) -> int:
-    """Decode a PS2 .SET file into clip-1 JSON."""
+    """Decode PS2 .SET movesets into clip-1 JSON or a compact clip library."""
+    cmd = args.ps2_cmd
+    if cmd == "library":
+        only = [s.strip() for s in args.sets.split(",") if s.strip()] if args.sets else None
+        try:
+            res = extract_library(
+                Path(args.movesets), Path(args.chars), Path(args.out),
+                fps=args.fps, only=only, max_clips=args.limit,
+            )
+        except ValueError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        print(f"extracted {res['clips']} clip(s) from {res['chars']} moveset(s) to {res['out']}")
+        return 0
     path = Path(args.file)
     if not path.exists():
         print(f"error: file not found: {path}", file=sys.stderr)
         return 1
 
-    cmd = args.ps2_cmd
     if cmd == "inspect":
         result = inspect_set(path)
         print(json.dumps(result, indent=2))
@@ -724,6 +736,14 @@ def build_parser() -> argparse.ArgumentParser:
     psc.add_argument("--manifest", help="index.json path (default <out-dir>/index.json)")
     psc.add_argument("--fps", type=int, default=30, help="replay sampling rate (default 30)")
     psc.add_argument("--limit", type=int, default=None, help="maximum clips to write")
+
+    psl = ps2sub.add_parser("library", help="extract every .SET into compact binary clips + manifest")
+    psl.add_argument("movesets", help="folder of .SET files")
+    psl.add_argument("--chars", required=True, help="folder of character .DFF skeletons")
+    psl.add_argument("--out", required=True, help="output folder (manifest.json + one .bin per set)")
+    psl.add_argument("--fps", type=int, default=30, help="replay sampling rate (default 30)")
+    psl.add_argument("--sets", help="comma-separated .SET stems (default: every set)")
+    psl.add_argument("--limit", type=int, default=None, help="maximum clips per set")
 
     ps2.set_defaults(func=cmd_ps2set)
     return p

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { clipFromMotion1, clipToRecord, validateClip } from "../src/engine/clips.ts";
+import { decodeBboyClip, findBboyClip, parseBboyManifest } from "../src/engine/bboy.ts";
 import { buildNeutral } from "../src/engine/authored.ts";
 
 describe("validateClip", () => {
@@ -170,28 +171,44 @@ describe("validateClip", () => {
 });
 
 describe("B-BOY game clips", () => {
-  const load = (name: string) =>
-    JSON.parse(readFileSync(new URL(`../../web/bboy/${name}.json`, import.meta.url), "utf8"));
+  const manifest = parseBboyManifest(
+    JSON.parse(readFileSync(new URL("../../web/bboy/manifest.json", import.meta.url), "utf8")),
+  );
 
-  it("exports 25-joint motion-1 clips whose manifest lists them", () => {
-    const index = JSON.parse(readFileSync(new URL("../../web/bboy/index.json", import.meta.url), "utf8"));
-    assert.ok(Array.isArray(index) && index.includes("oppa-c0.json"));
-    const raw = load("oppa-c0");
-    assert.strictEqual(raw.joints.length, 25);
-    assert.strictEqual(raw.keypoints[0].length, 25);
-    assert.ok(raw.frames >= 2 && raw.keypoints.length === raw.frames);
+  it("extracts every moveset into the manifest with full-length clips", () => {
+    assert.ok(manifest);
+    assert.strictEqual(manifest.chars.length, 30);
+    const clips = manifest.chars.flatMap((c) => c.clips);
+    assert.ok(clips.length > 4000, `clips ${clips.length}`);
+    assert.ok(clips.some((c) => c.id === "bboy-oppa-c0"));
+    assert.ok(clips.some((c) => c.id === "bboy-bennyb-c399"));
+    assert.ok(clips.some((c) => c.frames > 121), "clips keep their full duration");
   });
 
-  it("converts the bboy-ps2 motion sample to a valid playable 25-joint clip-1", () => {
-    const raw = load("oppa-c0");
-    assert.strictEqual(raw.source, "bboy-ps2");
-    const clip = clipFromMotion1(raw);
+  it("decodes a clip from its binary into a playable 25-joint clip-1", () => {
+    assert.ok(manifest);
+    const hit = findBboyClip(manifest, "bboy-oppa-c0");
+    assert.ok(hit);
+    const raw = readFileSync(new URL(`../../web/bboy/${hit.char.file}`, import.meta.url));
+    const buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer;
+    const rec = decodeBboyClip(manifest, buf, hit.char, hit.clip);
+    assert.ok(rec);
+    assert.strictEqual(rec.id, "bboy-oppa-c0");
+    assert.strictEqual(rec.source, "bboy-ps2");
+    const keypoints = rec.keypoints as number[][][];
+    const joints = rec.joints as string[];
+    assert.strictEqual(joints.length, 25);
+    assert.strictEqual(keypoints.length, hit.clip.frames);
+    assert.strictEqual(keypoints[0].length, 25);
+    const clip = clipFromMotion1({
+      id: rec.id, name: rec.name, fps: rec.fps, frames: rec.frames,
+      source: rec.source, joints, keypoints, subject_height_mm: rec.height_mm,
+    });
     assert.strictEqual(clip.ok, true);
     assert.strictEqual(validateClip(clip.clip1).valid, true);
-    const rigJoints = raw.joints as string[];
-    const playable = clipToRecord(clip.clip1, rigJoints);
+    const playable = clipToRecord(clip.clip1, joints);
     assert.strictEqual(playable.ok, true);
-    assert.strictEqual(playable.record?.keypoints.length, raw.frames);
+    assert.strictEqual(playable.record?.keypoints.length, hit.clip.frames);
   });
 });
 

@@ -148,3 +148,63 @@ Remaining gaps
 - Recipes run against the live app only; there is no file-based recipe runner CLI yet.
 - `expect` checks flat snapshot keys (equality only); no nested path or matcher syntax.
 - UI Run covers built-in recipes; loading a UI recipe from a file is not wired to the picker.
+
+## 2026-12-28 - Modeler desk for everyone + full B-Boy clip library
+
+What changed
+- Full B-Boy extraction: `bf ps2set library <MOVESETS> --chars <CHARS> --out <dir>`
+  (`packages/bf/src/bf/ps2set.py`) decodes every .SET with its character .DFF
+  (aliases KAZHIRO->KAZUHIRO, PHYSICX->PHYSIX; OPPA/ENDTHRO/LEGS/MG2 fall back to
+  BENNY) and writes one int16-mm binary per moveset plus `manifest.json`
+  (format `bboy-motion-bin`, header `BFBB` + version/joints/frames, 16 B).
+  Full clip duration is kept: no 4 s cap (`sample_clip_to_rig` default now full).
+  Result in `apps/web/bboy/`: 30 movesets, 5074 clips, 189,947 frames, 28 MB,
+  manifest 519 KB, longest clip 235 frames (7.8 s).
+- `apps/studio/src/engine/bboy.ts`: manifest parser, pure `decodeBboyClip`
+  (int16 mm -> 25-joint keypoints), on-demand `loadBboyManifest`/`loadBboyRecord`
+  with a per-character binary cache. `mocap.ts` no longer eagerly loads
+  `/bboy/index.json`; the Modeler picker lists characters/clips from the manifest
+  and fetches a clip only when picked. `uiBindings.openRecord` loads a `bboy-*`
+  id on demand so recipes keep working without a preloaded library.
+- Modeler desk (`apps/studio/src/App.vue`, `components/ModelerTimelines.vue`):
+  - Three named timelines sharing one scale and playhead: Music (beats), Motion
+    (open move, frame detail), Keyframes (draggable diamonds, current key number).
+    Last edit/undo/redo land on the key track as marks (`actionMarks`).
+  - Simple transport: big Play/Pause, step, Add key / Key here, Undo/Redo with
+    remaining-step counts and disabled state, frame pill. Copy/Paste key stay in
+    the secondary row; Evaluate moved into the Physics box.
+  - Physics is off by default (`bf.modeler.physicsOn`, default "0"); every solve
+    path (`schedulePhysicsSolve`, `evaluatePhysics`) returns early until ticked;
+    stale results clear when switched off. "Moving parts on the stage" checklist
+    (COM trail, Leading limb, Limb flow, Laser lattice, XYZ gimbal) in Pose.
+  - Modeler picks only its own moves (My moves + New move) or a B-Boy character
+    and clip. `Copy motion → keys` samples the open motion onto the keyframe
+    timeline (`stage.keyMotion`, every N frames, tween on). Export panel rewritten:
+    Save move (keys JSON) + Save motion (motion-1 JSON) with a 2-step guide.
+  - Guide bar (1 Pick, 2 Move + Add key, 3 Export), live status line, Haptics
+    toggle (`bf.haptics`, on by default; `engine/haptics.ts` uses navigator.vibrate
+    where present and is a no-op elsewhere) and vibration on play/step/key/undo/
+    redo/export.
+  - Mobile-first CSS: single-column Modeler under 767px, 44-52px touch targets,
+    full-width pickers/transport, 48px timeline tracks, reduced-motion rule,
+    visible focus outlines, slider roles and arrow-key support on each timeline.
+- Automation: `UI_COMMANDS` gains `setPhysics`, `setHaptics`, `copyMotionToKeys`;
+  snapshot adds `physics`, `haptics`, `historyUndo`, `historyRedo`; new recipe
+  `apps/studio/ui-recipes/modeler-make-move.json` (physics off, open
+  bboy-bennyb-c93, copy motion to keys step 6 -> 26 keys, seek, undo, redo,
+  haptics toggle).
+
+Evidence
+- `pytest packages/bf/tests/test_ps2set.py` -> 10 passed (incl. library bundle test)
+- `npm --prefix apps/studio run test` -> 103 passed; `npx vue-tsc --noEmit` -> exit 0
+- Browser `/modeler` (5174): all 3 UI recipes ok (`Modeler make a move` ok after
+  fixing the redo expectation); lazy clip `bboy-sonicb-c260` opened and seeked 5;
+  3 timeline rows rendered (Music/Motion/Keyframes); mobile 390px: no horizontal
+  overflow (docW 375), Play 200x52, Add key 337x52, Undo 166x48, track 247x48
+- Screenshots: `docs/mocks/2026-12-28-modeler-simple/modeler-desktop.png`,
+  `modeler-mobile.png`
+
+Remaining gaps
+- B-Boy clips stay rotation-only/in place: translation keys (pos-key pools) are
+  still undecoded, and clip names/events/transition tables remain unmapped.
+- B-Boy library is 28 MB of game data served from apps/web/bboy (research replay).

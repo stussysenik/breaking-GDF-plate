@@ -16,7 +16,9 @@ export const MOTION_FILES = [
 // Extra captures live in gitignored served folders (research licences), so
 // each one is discovered through a manifest written beside it. No manifest
 // means that dataset is not installed, which is not an error.
-export const EXTRA_MANIFESTS = ["/aist/index.json", "/lafan1/index.json", "/brace/index.json", "/bboy/index.json"] as const;
+// B-Boy game clips are not listed here: their library is 5,000+ clips, so
+// bboy.ts loads the manifest and one clip binary on demand instead.
+export const EXTRA_MANIFESTS = ["/aist/index.json", "/lafan1/index.json", "/brace/index.json"] as const;
 
 type MotionFile = {
   id?: string;

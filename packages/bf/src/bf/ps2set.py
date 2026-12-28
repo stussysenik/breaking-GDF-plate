@@ -323,7 +323,6 @@ GAME_TO_RIG: dict[str, int] = {
     "r_toe": 404,
 }
 HEEL_ANCHORS = {"l_heel": "l_ankle", "r_heel": "r_ankle"}
-MAX_REPLAY_FRAMES = 120  # 4 s at 30 fps
 
 
 def _c16(u: int) -> float:
@@ -645,17 +644,21 @@ def sample_clip_to_rig(
     raw: dict[str, Any],
     dff: dict[str, Any],
     fps: int = 30,
-    max_duration: float = 4.0,
+    max_duration: float | None = None,
 ) -> dict[str, Any]:
-    """Sample decoded rotation tracks to rig joint positions (mm, z up) on a fps grid."""
+    """Sample decoded rotation tracks to rig joint positions (mm, z up) on a fps grid.
+
+    The whole clip is sampled by default; pass ``max_duration`` to shorten it.
+    """
     frames = dff["frames"]
     id_to_frame = dff["id_to_frame"]
     hanim_order = dff["hanim_order"]
     tracks = raw["tracks"]
-    duration = min(float(raw["duration"]), float(max_duration))
-    n_frames = max(2, min(MAX_REPLAY_FRAMES, round(float(raw["duration"]) * fps) + 1))
-    if duration < float(raw["duration"]) - 1e-6:
-        n_frames = min(n_frames, max(2, round(max_duration * fps) + 1))
+    full = float(raw["duration"])
+    duration = full if max_duration is None else min(full, float(max_duration))
+    n_frames = max(2, round(duration * fps) + 1)
+    if max_duration is not None and duration < full - 1e-6:
+        n_frames = max(2, round(max_duration * fps) + 1)
     # rest pose FK (DFF frame rotations) for heel offsets and ground offset
     rest_p, rest_r = _fk_pose(frames, id_to_frame, hanim_order, [None] * len(hanim_order))  # type: ignore[list-item]
     ankle_frames = {name: id_to_frame.get(GAME_TO_RIG[anchor]) for name, anchor in HEEL_ANCHORS.items()}
@@ -715,7 +718,7 @@ def sample_clip_to_rig(
         "rots": rots,
         "duration_sec": round(float(raw["duration"]), 4),
         "sampled_duration_sec": round(times[-1], 4) if times else 0.0,
-        "truncated": float(raw["duration"]) > duration + 1e-6,
+        "truncated": max_duration is not None and full > duration + 1e-6,
         "ground_offset_m": round(ground, 5),
     }
 
@@ -759,7 +762,7 @@ def decode_set_animation(
     char_path: Path,
     clip_index: int = 0,
     fps: int = 30,
-    max_duration: float = 4.0,
+    max_duration: float | None = None,
 ) -> dict[str, Any]:
     """Decode one .SET animation chunk with a DFF skeleton into a full clip-1.
 
@@ -943,6 +946,134 @@ def clips_to_motion1(
         merged = list(dict.fromkeys([*existing, *written]))
         manifest.write_text(json.dumps(merged, indent=2))
     return written
+
+
+BUNDLE_MAGIC = b"BFBB"
+BUNDLE_VERSION = 1
+BUNDLE_HEADER = 16  # magic + u32 version + u32 joints + u32 frames
+# Movesets without a same-named DFF reuse the closest character skeleton.
+_CHAR_ALIASES = {
+    "KAZHIRO": "KAZUHIRO",
+    "PHYSICX": "PHYSIX",
+    "OPPA": "BENNY",
+    "ENDTHRO": "BENNY",
+    "LEGS": "BENNY",
+    "MG2": "BENNY",
+}
+
+
+def match_dff(set_path: Path, chars_dir: Path) -> Path:
+    """Pick the character .DFF skeleton for a .SET moveset file."""
+    chars = {p.stem.upper(): p for p in Path(chars_dir).rglob("*.DFF")}
+    if not chars:
+        raise ValueError(f"no .DFF skeletons in {chars_dir}")
+    key = Path(set_path).stem.upper()
+    base = key[:-1] if len(key) > 3 and key[-1] in "AB" else key
+    for cand in (key, base):
+        alias = _CHAR_ALIASES.get(cand, cand)
+        if alias in chars:
+            return chars[alias]
+    for name, p in chars.items():
+        if name.startswith(base) or base.startswith(name):
+            return p
+    return chars.get("BENNY") or next(iter(chars.values()))
+
+
+def _pack_clip_frames(sampled: dict[str, Any], joints: list[str]) -> bytes:
+    """Whole millimetres, int16 little-endian: frame → joint → x,y,z."""
+    vals: list[int] = []
+    for pose in sampled["poses"]:
+        for j in joints:
+            p = pose[j]
+            vals.append(max(-32767, min(32767, int(round(p[0])))))
+            vals.append(max(-32767, min(32767, int(round(p[1])))))
+            vals.append(max(-32767, min(32767, int(round(p[2])))))
+    return struct.pack(f"<{len(vals)}h", *vals)
+
+
+def extract_library(
+    movesets_dir: Path,
+    chars_dir: Path,
+    out_dir: Path,
+    fps: int = 30,
+    only: list[str] | None = None,
+    max_clips: int | None = None,
+) -> dict[str, Any]:
+    """Extract every animation clip in a MOVESETS folder into compact bundles.
+
+    Writes one binary per .SET (int16 mm frames, header 16 B) and a single
+    manifest.json with the clip table (start frame, length, duration). Full
+    clip duration is kept; the decode stays rotation-only (no root motion).
+    """
+    movesets_dir = Path(movesets_dir)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    only_upper = {s.upper() for s in only} if only else None
+    sets = sorted(p for p in movesets_dir.glob("*.SET") if not only_upper or p.stem.upper() in only_upper)
+    if not sets:
+        raise ValueError(f"no .SET files in {movesets_dir}")
+    chars: list[dict[str, Any]] = []
+    total_clips = 0
+    for set_path in sets:
+        dff_path = match_dff(set_path, chars_dir)
+        dff = parse_dff_skeleton(dff_path)
+        data = set_path.read_bytes()
+        header = _read_header(data)
+        chunks = _chunks_for_clips(data, header)
+        stem = set_path.stem.lower()
+        clips: list[dict[str, Any]] = []
+        buf = bytearray()
+        total_frames = 0
+        idx = 0
+        for c in chunks:
+            if max_clips is not None and idx >= max_clips:
+                break
+            try:
+                raw = decode_clip_chunk(data, c["offset"])
+            except ValueError:
+                continue
+            if raw["keyframe_count"] <= 0 or raw["unresolved_keys"] > 0:
+                continue
+            sampled = sample_clip_to_rig(raw, dff, fps=fps)
+            buf += _pack_clip_frames(sampled, list(RIG_JOINTS))
+            frames = sampled["frames"]
+            clips.append(
+                {
+                    "id": f"bboy-{stem}-c{idx}",
+                    "name": f"{set_path.stem} clip {idx}",
+                    "index": idx,
+                    "frames": frames,
+                    "start": total_frames,
+                    "duration": round(float(raw["duration"]), 4),
+                }
+            )
+            total_frames += frames
+            idx += 1
+        bin_name = f"{stem}.bin"
+        (out_dir / bin_name).write_bytes(
+            BUNDLE_MAGIC + struct.pack("<III", BUNDLE_VERSION, N_JOINTS, total_frames) + bytes(buf)
+        )
+        chars.append(
+            {
+                "char": set_path.stem,
+                "file": bin_name,
+                "set": set_path.name,
+                "skeleton": dff_path.name,
+                "clips": clips,
+            }
+        )
+        total_clips += len(clips)
+    manifest = {
+        "format": "bboy-motion-bin",
+        "version": BUNDLE_VERSION,
+        "fps": fps,
+        "joints": list(RIG_JOINTS),
+        "units": "mm",
+        "license": "B-Boy (USA) PS2 game data — research replay only",
+        "chars": chars,
+    }
+    (out_dir / "manifest.json").write_text(json.dumps(manifest, separators=(",", ":")))
+    return {"chars": len(chars), "clips": total_clips, "out": str(out_dir)}
 
 
 if __name__ == "__main__":

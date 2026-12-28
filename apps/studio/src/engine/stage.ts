@@ -131,6 +131,8 @@ export type Stage = {
   importKeys: (items: { frame: number; pose: number[][] }[], curves?: [number, CurveName][]) => number;
   undo: () => string | null;
   redo: () => string | null;
+  // [undo steps, redo steps] left in the stage history.
+  historyDepth: () => [number, number];
   exportHistory: () => HistorySnapshot[];
   importHistory: (entries: HistorySnapshot[]) => number;
   clearHistory: () => void;
@@ -2493,6 +2495,10 @@ export function createStage(): Stage {
       if (!e) return null;
       restoreHistory(e);
       return e.label;
+    },
+    historyDepth: () => {
+      const [u, r] = history.depth();
+      return [u, r];
     },
     // A reload keeps the undo steps, keys-only: the working pose is derived
     // from the frame on the first restore, so it is not stored twice.
