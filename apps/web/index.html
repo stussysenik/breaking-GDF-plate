@@ -29,9 +29,9 @@ nav button{padding:3px 10px;font-size:11px;color:var(--muted)}
 nav button[aria-current=true]{color:var(--ink);border-color:var(--ink);background:var(--paper)}
 main{height:calc(100% - 84px);display:grid;grid-template-columns:minmax(0,1fr) 372px}
 main[data-view="library"],main[data-view="deck"],main[data-view="diagnostics"]{grid-template-columns:minmax(0,1fr)}
-#stage{position:relative;overflow:hidden;background:var(--surface);border-right:1px solid var(--line)}
-#stage canvas{display:block;width:100%;height:100%;cursor:grab}
-#stage canvas:active{cursor:grabbing}
+#stage,#stage3d{position:relative;overflow:hidden;background:var(--surface);border-right:1px solid var(--line)}
+#stage canvas,#stage3d canvas{display:block;width:100%;height:100%;cursor:grab}
+#stage canvas:active,#stage3d canvas:active{cursor:grabbing}
 #hint{position:absolute;left:12px;top:10px;font-size:11px;color:var(--muted);pointer-events:none}
 #vignette{position:absolute;inset:0;pointer-events:none;
  background:radial-gradient(ellipse 78% 72% at 50% 44%, transparent 58%,
@@ -157,7 +157,8 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
 <header>
  <span class="brand">BREAKFLOOR</span><span class="tag">move workbench</span>
  <nav aria-label="Views">
-  <button class="navbtn" data-view="studio" aria-current="true">Studio</button>
+  <button class="navbtn" data-view="modeler" aria-current="true">Modeler</button>
+  <button class="navbtn" data-view="3d" aria-current="false">3D</button>
   <button class="navbtn" data-view="library" aria-current="false">Library</button>
   <button class="navbtn" data-view="deck" aria-current="false">Deck</button>
   <button class="navbtn" data-view="diagnostics" aria-current="false">Diagnostics</button>
@@ -174,11 +175,11 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
  <button id="vCam" aria-pressed="false">Camera</button>
  <button id="theme" aria-pressed="false">Dark</button>
 </header>
-<main id="view-studio" data-view="studio">
+<main id="view-modeler" data-view="modeler">
  <section id="stage">
   <div id="hint">drag to orbit · drag a joint to pose · option-drag for depth · wheel to zoom · shift-drag to pan · space play · ←/→ step · [ ] region · k key · , . keys</div>
   <div id="vignette"></div>
-  <div id="drop">Drop a record, motion or BVH file</div>
+  <div id="drop">Drop a motion or record file</div>
  </section>
  <aside>
   <div class="block"><h2>Subject</h2>
@@ -246,9 +247,28 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
    <div class="u" style="margin-top:6px">one pose per key, from the stage camera · click to seek</div></div>
  </aside>
 </main>
+<main id="view-3d" data-view="3d" hidden style="display:none">
+ <section id="stage3d" style="position:relative;overflow:hidden;background:var(--surface);border-right:1px solid var(--line)">
+  <div id="hint3d" style="position:absolute;left:12px;top:10px;font-size:11px;color:var(--muted);pointer-events:none">drag to orbit · wheel to zoom · shift-drag to pan · space play · ←/→ step</div>
+  <div style="position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 78% 72% at 50% 44%, transparent 58%, color-mix(in oklab, var(--ink) 6%, transparent) 100%)"></div>
+  <div id="drop3d" style="position:absolute;inset:0;display:none;place-items:center;background:var(--surface);color:var(--acc);border:2px dashed var(--acc);font-size:14px;z-index:5">Drop a mocap BVH or record file</div>
+ </section>
+ <aside>
+  <div class="block"><h2>3D viewer</h2>
+   <div class="u" style="margin-bottom:8px">Load mocap data to view. Authoring stays in Modeler.</div>
+   <div class="row" style="gap:6px;flex-wrap:wrap">
+    <button id="loadMocap3d" title="load a BVH or record file">Load mocap</button>
+    <input id="mocapFile3d" type="file" accept=".bvh,.json,.txt" hidden>
+    <span class="u" id="mocapStatus3d">no mocap loaded</span>
+   </div>
+  </div>
+  <div class="block"><h2>Clip</h2><div id="clipMeta3d" class="kv"></div></div>
+  <div class="block"><h2>Subject</h2><div id="derived3d" class="kv"></div></div>
+ </aside>
+</main>
 <main id="view-library" data-view="library" hidden style="display:none;grid-template-columns:minmax(0,1fr);padding:16px 20px;overflow:auto;align-content:start;gap:14px">
  <div class="block" style="max-width:980px"><h2>Library · moves &amp; provenance</h2>
-  <div class="u" style="margin-bottom:8px">Load a clip into Studio. Provenance is explicit: every clip is Authored, CMU mocap, AIST++, 2D lift, or Physics-solved.</div>
+  <div class="u" style="margin-bottom:8px">Load mocap into 3D viewer. Create and edit authored moves in Modeler.</div>
   <div class="row" style="margin-bottom:8px;gap:10px"><span class="u">Filter</span><button class="libf" data-f="all" aria-pressed="true">All</button><button class="libf" data-f="up" aria-pressed="false">Upward groove</button><button class="libf" data-f="down" aria-pressed="false">Downward / inverted</button></div>
   <div id="libList" class="moves" style="max-width:980px"></div>
  </div>
@@ -3184,7 +3204,7 @@ cv.addEventListener('pointerdown', e => {
      through the clicked point, option turns vertical travel into depth along
      the view axis, and the brush spreads the edit over neighbouring frames.
      Everything lands on the record as one undoable gesture. */
-  if (S.rec && !S.playing && S.bundle && e.button === 0 && !e.shiftKey) {
+  if (S.rec && !S.playing && S.bundle && e.button === 0 && !e.shiftKey && currentView() === 'modeler') {
     const hit = pickAt(e);
     const j = hit ? jointOfHit(hit) : -1;
     if (j >= 0) {
@@ -3394,7 +3414,8 @@ function selectAt(e) {
 }
 
 function resize() {
-  const w = stage.clientWidth, h = stage.clientHeight;
+  const host = renderer?.domElement?.parentElement || stage;
+  const w = host.clientWidth, h = host.clientHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / Math.max(h, 1);
   // A film camera's frame is fixed by its lens, so re-fit instead of stretching.
@@ -3749,7 +3770,9 @@ $('theme').onclick = () => {
 };
 
 /* ---------------------------------------------------------- views / nav --- */
-const VIEWS = ['studio', 'library', 'deck', 'diagnostics', 'import', 'rig'];
+const VIEWS = ['modeler', '3d', 'library', 'deck', 'diagnostics', 'import', 'rig'];
+let VIEW = 'modeler';
+function currentView() { return VIEW; }
 function provenanceOf(r) {
   const src = (r.source || S.bundle?.source || 'unknown').toLowerCase();
   if (src.includes('aist')) return 'AIST++ mocap';
@@ -3758,6 +3781,10 @@ function provenanceOf(r) {
   if (src.includes('physics') || src.includes('solve')) return 'Physics-solved';
   if (src.includes('author')) return 'Authored';
   return r.source || S.bundle?.source || 'Recorded';
+}
+function isMocapRecord(r) {
+  const p = provenanceOf(r).toLowerCase();
+  return p.includes('mocap') || p.includes('bvh');
 }
 function regimeOf(r) {
   const name = ((r.id || '') + ' ' + (r.name || '')).toLowerCase();
@@ -3771,7 +3798,7 @@ function renderLibrary() {
   el.innerHTML = recs.map(r => {
     const prov = provenanceOf(r);
     const reg = regimeOf(r) === 'up' ? 'upward groove' : 'downward / inverted';
-    const sel = S.rec && r.id === S.rec.id;
+    const go = isMocapRecord(r) ? '3d' : 'modeler';
     return `<div class="mvrow" style="align-items:center;gap:6px">
       <div class="mv" style="flex:1;grid-template-columns:8px 1fr auto auto;gap:10px">
         <span class="st ${(r.gates?.gate1?.status)||((r.tags||[]).includes('validated')?'PASS':'MOTION')}"></span>
@@ -3779,7 +3806,7 @@ function renderLibrary() {
         <span class="t">${reg}</span>
         <span class="t">${prov}</span>
       </div>
-      <button data-rid="${r.id}" data-go="studio">Studio</button>
+      <button data-rid="${r.id}" data-go="${go}">${go === '3d' ? '3D' : 'Modeler'}</button>
       <button data-rid="${r.id}" data-go="diagnostics">Diagnostics</button>
     </div>`;
   }).join('') || '<div class="u">no moves</div>';
@@ -3788,10 +3815,10 @@ function renderLibrary() {
     if (!r) return;
     // The Studio app is a separate surface, handed a record by URL. No base
     // configured (and not local) keeps the in-page studio view.
-    const base = btn.dataset.go === 'studio' ? studioBase() : '';
+    const base = btn.dataset.go === 'modeler' ? studioBase() : '';
     if (base) { location.href = base + '?record=' + encodeURIComponent(r.id); return; }
     pick(r.id);
-    renderLibrary(); showView(btn.dataset.go || 'studio');
+    renderLibrary(); showView(btn.dataset.go || 'modeler');
   });
 }
 function studioBase() {
@@ -4057,6 +4084,25 @@ function renderDiagnostics() {
   }
 }
 
+function renderMocapMeta(fileName) {
+  const r = S.rec || {}, b = S.bundle || {};
+  const meta = $('clipMeta3d');
+  if (meta) {
+    const rows = [
+      ['File', fileName || r.id || '—'],
+      ['Record', r.name || r.id || '—'],
+      ['Provenance', provenanceOf(r)],
+      ['Frames', r.frames ?? (r.keypoints || []).length || '—'],
+      ['FPS', r.fps ?? '—'],
+    ];
+    meta.innerHTML = rows.map(([k,v]) => `<span>${k}</span><span>${v}</span>`).join('');
+  }
+  const d = $('derived3d');
+  if (d) d.innerHTML = $('derived').innerHTML;
+  const st = $('mocapStatus3d');
+  if (st) st.textContent = r.id ? (r.name || r.id) : 'no mocap loaded';
+}
+
 function renderRig() {
   const facts=$('rigFacts'), cams=$('rigCams');
   if(!facts||!cams) return;
@@ -4072,7 +4118,9 @@ function renderRig() {
   cams.innerHTML = K.map((k,i)=>`<span>Cam ${i} K[0][0]</span><span>${k?.[0]?.[0] ?? '—'}</span><span>Cam ${i} t</span><span>${(t[i]||[]).map(v=>Number(v).toFixed(0)).join(', ')||'—'}</span>`).join('');
 }
 function showView(name) {
-  if (!VIEWS.includes(name)) name = 'studio';
+  if (name === 'studio') name = 'modeler';
+  if (!VIEWS.includes(name)) name = 'modeler';
+  VIEW = name;
   for (const v of VIEWS) {
     const el = document.getElementById('view-' + v);
     if (!el) continue;
@@ -4081,22 +4129,22 @@ function showView(name) {
     el.style.display = on ? '' : 'none';
   }
   document.querySelectorAll('.navbtn').forEach(b => b.setAttribute('aria-current', String(b.dataset.view === name)));
-  const studio = name === 'studio';
-  document.querySelector('footer').style.display = studio ? '' : 'none';
+  const workspace = name === 'modeler' || name === '3d';
+  document.querySelector('footer').style.display = workspace ? '' : 'none';
   const cw = $('curveWrap');
-  cw.style.display = (studio && !cw.hidden) ? '' : 'none';
-  // move real WebGL canvas between Studio and Deck view
-  const host = studio ? $('stage') : (name === 'deck' ? $('deckWebgl') : null);
+  cw.style.display = (name === 'modeler' && !cw.hidden) ? '' : 'none';
+  // move real WebGL canvas between workspace and Deck view
+  const host = name === 'modeler' ? $('stage') : (name === '3d' ? $('stage3d') : (name === 'deck' ? $('deckWebgl') : null));
   if (host && renderer?.domElement && renderer.domElement.parentElement !== host) {
     host.appendChild(renderer.domElement);
   }
   if (name === 'deck') { preset('plan'); }
-  if (studio) { /* keep current camera */ }
   if (host) { resize(); paint(); }
   if (name === 'library') renderLibrary();
   if (name === 'deck') renderDeck();
   if (name === 'diagnostics') renderDiagnostics();
   if (name === 'rig') renderRig();
+  if (name === '3d') renderMocapMeta();
   if (location.hash !== '#' + name) location.hash = '#' + name;
 }
 document.querySelectorAll('.navbtn').forEach(b => b.onclick = () => showView(b.dataset.view));
@@ -4110,7 +4158,21 @@ document.querySelectorAll('.libf').forEach(b => b.onclick = () => {
   document.querySelectorAll('.libf').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   renderLibrary();
 });
-window.addEventListener('hashchange', () => showView((location.hash || '#studio').slice(1)));
+window.addEventListener('hashchange', () => showView((location.hash || '#modeler').slice(1)));
+$('loadMocap3d').onclick = () => $('mocapFile3d').click();
+$('mocapFile3d').onchange = e => {
+  const f = e.target.files?.[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const text = String(rd.result);
+      const isBvh = /^\s*HIERARCHY/m.test(text);
+      const bundle = isBvh ? bvhBundle(text, f.name.replace(/\.[^.]*$/, '')) : coerce(JSON.parse(text), f.name);
+      load(bundle); showView('3d'); renderMocapMeta(f.name);
+    } catch (err) { $('msg').textContent = `cannot read file: ${err.message}`; }
+  };
+  rd.readAsText(f); e.target.value = '';
+};
 $('importLoad').onclick = () => {
   const f = $('importFile').files?.[0];
   if (!f) { $('importStatus').textContent = 'No file selected.'; return; }
@@ -4123,7 +4185,7 @@ $('importLoad').onclick = () => {
     ['Lift/solve', kind.startsWith('3D') ? 'Can load as mocap (existing loader)' : 'Not run (no fake 3D)'],
   ].map(([k,v])=>`<span>${k}</span><span>${v}</span>`).join('');
   if (kind === '3D mocap (BVH)') {
-    $('importStatus').innerHTML = 'BVH detected. Use <b>Load mocap</b> in the top bar or drop the file into Studio to load it. Provenance: CMU/3D mocap source file.';
+    $('importStatus').innerHTML = 'BVH detected. Open <b>3D</b> view and use <b>Load mocap</b> (Modeler is for authoring). Provenance: CMU/3D mocap source file.';
   } else if (kind.startsWith('2D')) {
     $('importStatus').innerHTML = '2D source loaded for inspection only. <b>No 3D lift executed.</b> To produce 3D, run the bf lift/vision pipeline and import the resulting record; label result as 2D lift until validated.';
   } else {
@@ -4136,8 +4198,12 @@ $('deckBwLimit').addEventListener('input', e => { S.deckBwLimit = +e.target.valu
 for (const v of ['Track', 'Front', 'Side', 'Plan', 'Force', 'Cam']) {
   $('v' + v).onclick = () => preset(v.toLowerCase());
 }
-addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('on'); });
-addEventListener('dragleave', () => $('drop').classList.remove('on'));
+function showDrop(on) {
+  if ($('drop')) $('drop').classList.toggle('on', !!on && currentView() !== '3d');
+  if ($('drop3d')) $('drop3d').style.display = (on && currentView() === '3d') ? 'grid' : 'none';
+}
+addEventListener('dragover', e => { e.preventDefault(); showDrop(true); });
+addEventListener('dragleave', () => showDrop(false));
 /* A single exported record is wrapped as a one-entry bundle so the same
    player handles both shapes. */
 /* A motion file is animation only: no forces, no verdicts. It plays in the
@@ -4318,15 +4384,23 @@ function bvhBundle(text, label) {
   }, label);
 }
 addEventListener('drop', e => {
-  e.preventDefault(); $('drop').classList.remove('on');
+  e.preventDefault(); showDrop(false);
   const file = e.dataTransfer.files[0]; if (!file) return;
   const rd = new FileReader();
   rd.onload = () => {
     try {
       const text = String(rd.result);
-      load(/^\s*HIERARCHY/m.test(text)
-        ? bvhBundle(text, file.name.replace(/\.[^.]*$/, ''))
-        : coerce(JSON.parse(text), file.name));
+      const isBvh = /^\s*HIERARCHY/m.test(text);
+      const bundle = isBvh ? bvhBundle(text, file.name.replace(/\.[^.]*$/, '')) : coerce(JSON.parse(text), file.name);
+      const mocap = isBvh || (bundle.records || []).some(isMocapRecord);
+      if (currentView() === 'modeler' && mocap) {
+        $('msg').textContent = 'mocap opens in 3D viewer; Modeler is for authoring';
+        showView('3d');
+      } else if (mocap) {
+        showView('3d');
+      }
+      load(bundle);
+      if (mocap) renderMocapMeta(file.name);
     } catch (err) { $('msg').textContent = `cannot read file: ${err.message}`; }
   };
   rd.readAsText(file);
@@ -4628,7 +4702,7 @@ fetch(from, {cache: 'no-store'})
   })
   .then(() => {
     syncControls();
-    showView((location.hash || '#studio').slice(1));
+    showView((location.hash || '#modeler').slice(1));
     if (SOLVE.live) {
       const stale = S.bundle.records.filter(r => !matches(r));
       if (stale.length && !stale.includes(S.rec)) scheduleSolve();

@@ -3,7 +3,7 @@ import darkSrc from './src/tokens/color.dark.tokens.json' with { type: 'json' };
 
 const name = (t) => {
   const [g, ...rest] = t.path;
-  const map = { space: 's', type: 't', radius: 'r', font: 'font', color: 'color' };
+  const map = { space: 's', spacing: 'spacing', size: 'size', type: 't', radius: 'r', font: 'font', color: 'color' };
   return [map[g] || g, ...rest].join('-');
 };
 const line = (t) => `  --${name(t)}: ${t.$value ?? t.value};`;

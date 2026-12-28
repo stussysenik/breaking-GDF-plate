@@ -1,18 +1,9 @@
-@import "@ui-tokens/tokens.css";
-
-:root {
-  --s1: var(--s-1); --s2: var(--s-2); --s3: var(--s-3); --s4: var(--s-4); --s5: var(--s-5); --s6: var(--s-6);
-  --r0: var(--r-0); --r1: var(--r-1); --r2: var(--r-2);
-  --ink: var(--color-ink); --muted: var(--color-muted); --line: var(--color-line); --hair: var(--color-hair);
-  --bg: var(--color-bg); --surface: var(--color-surface); --surface2: var(--color-surface2);
-  --acc: var(--color-accentWarm); --blue: var(--color-accent); --run: var(--color-success); --danger: var(--color-danger);
-  --mono: var(--font-mono); --sans: var(--font-sans);
-}
+@import "@breakfloor/ui/styles";
 * { box-sizing: border-box; }
 html, body, #app { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.45 var(--sans); }
-button { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: var(--r0); padding: 6px 10px; cursor: pointer; }
-button:hover { border-color: var(--ink); background: var(--surface2); }
-button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+:where(button) { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: var(--r0); padding: 6px 10px; cursor: pointer; }
+:where(button:hover) { border-color: var(--ink); background: var(--surface2); }
+:where(button:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 1px; }
 code { font-family: var(--mono); font-size: 11px; }
 .top { display: flex; align-items: center; gap: var(--s4); padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface); position: sticky; top: 0; z-index: 2; }
 .brand .name { font-size: 15px; font-weight: 700; letter-spacing: 0.06em; }
@@ -350,3 +341,9 @@ html, body { overflow-x: clip; }
   .inspector.sheet-half { height: 70dvh; }
   .inspector.sheet-full { height: 96dvh; }
 }
+
+/* PrimeVue component touches */
+.sheet-divider.p-divider { margin: 0; }
+.sheet-tag { margin-left: auto; margin-right: 8px; max-width: 40%; }
+.stage-dial { position: absolute; right: 10px; bottom: 10px; z-index: 5; }
+.stage-dial .p-speeddial-button { width: 2.25rem; height: 2.25rem; }

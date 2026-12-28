@@ -19,6 +19,7 @@ export const VIEWS = [
   { id: "rig", label: "Rig", hash: "#rig", icon: "⋔", panel: "rig" },
   { id: "modeler", label: "Modeler", hash: "#modeler", icon: "◈", panel: "modeler" },
   { id: "multiview", label: "Multiview", hash: "#multiview", icon: "⊞", panel: "multiview" },
+  { id: "kit", label: "Kit", hash: "#kit", icon: "◧", panel: "kit" },
 ] as const satisfies readonly StudioView[];
 
 export type StudioViewId = (typeof VIEWS)[number]["id"];

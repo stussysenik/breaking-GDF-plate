@@ -8,6 +8,7 @@
   --s4: var(--s-4);
   --s5: var(--s-5);
   --s6: var(--s-6);
+  --s7: var(--s-7);
   --r0: var(--r-0);
   --r1: var(--r-1);
   --r2: var(--r-2);
@@ -18,10 +19,18 @@
   --bg: var(--color-bg);
   --surface: var(--color-surface);
   --surface2: var(--color-surface2);
+  --surface3: var(--color-surface3);
   --acc: var(--color-accentWarm);
   --blue: var(--color-accent);
   --run: var(--color-success);
   --danger: var(--color-danger);
+  --warn: var(--color-warn);
   --mono: var(--font-mono);
   --sans: var(--font-sans);
 }
+
+/* PrimeVue component density aligned to studio. */
+.p-component { font-family: var(--sans); font-size: var(--t-sm); }
+.p-button { border-radius: var(--r0); }
+.p-inputtext, .p-select, .p-multiselect, .p-textarea { border-radius: var(--r0); }
+.p-tag { border-radius: var(--r0); }

@@ -1,17 +1,22 @@
 {
   "color": {
-    "bg": { "$value": "#FFFFFF" },
-    "surface": { "$value": "#F4F4F4" },
-    "surface2": { "$value": "#E0E0E0" },
+    "bg": { "$value": "#F4F4F4" },
+    "surface": { "$value": "#FFFFFF" },
+    "surface2": { "$value": "#E8E8E8" },
+    "surface3": { "$value": "#D1D1D1" },
     "ink": { "$value": "#161616" },
     "muted": { "$value": "#525252" },
-    "line": { "$value": "#D1D1D1" },
-    "hair": { "$value": "#E8E8E8" },
+    "line": { "$value": "#C6C6C6" },
+    "hair": { "$value": "#E0E0E0" },
     "accent": { "$value": "#0F62FE" },
+    "accentHover": { "$value": "#0353E9" },
+    "accentActive": { "$value": "#0043CE" },
     "accentWarm": { "$value": "#DA1E28" },
     "success": { "$value": "#24A148" },
     "danger": { "$value": "#DA1E28" },
     "warn": { "$value": "#F1C21B" },
-    "focus": { "$value": "#0F62FE" }
+    "info": { "$value": "#0043CE" },
+    "focus": { "$value": "#0F62FE" },
+    "onAccent": { "$value": "#FFFFFF" }
   }
 }

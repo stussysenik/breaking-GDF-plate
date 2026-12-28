@@ -51,6 +51,7 @@ import Waveform from "./components/Waveform.vue";
 import Contacts from "./components/Contacts.vue";
 import Timeline from "./components/Timeline.vue";
 import UiConsole from "./components/UiConsole.vue";
+import UiKit from "./components/UiKit.vue";
 import CommandPalette from "./components/CommandPalette.vue";
 import MultiviewStage from "./components/MultiviewStage.vue";
 import JobStrip from "./components/JobStrip.vue";
@@ -2269,6 +2270,7 @@ onBeforeUnmount(() => {
             <button class="stage-sheet-chip" :aria-expanded="sheet !== 'closed'" @click="sheet = sheet === 'closed' ? 'half' : 'closed'">
               {{ panelEl(activePanel)?.label ?? 'Stage' }} {{ sheet === 'closed' ? '▲' : '▼' }}
             </button>
+            <SpeedDial :model="[{label:'Fit', command:() => stage.fit()},{label:'Play', command:() => playPause()},{label:'Step', command:() => step(1)},{label:'New', command:() => newModelerMove()}]" direction="up" class="stage-dial" :button-props="{ severity: 'secondary', rounded: true }" aria-label="Stage actions" show-icon="+" hide-icon="×" />
           </div>
           <div v-if="videoUrl && videoOn" class="video-box">
             <div class="video-head">
@@ -2286,20 +2288,10 @@ onBeforeUnmount(() => {
             <!-- <button v-if="shown('timeline.record')" class="cmd" :aria-pressed="recording" title="Record the region as WebM" @click="recordStage">{{ recording ? 'Stop' : 'Record' }}</button> -->
             <button v-if="shown('timeline.step')" class="cmd" @click="step(1)">▶</button>
             <label class="muted" title="Playback rate multiplier; the record's fps never changes">Speed
-              <select id="play-speed" name="play-speed" :value="speed" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="setSpeed(Number(($event.target as HTMLSelectElement).value))">
-                <option :value="0.25">0.25×</option>
-                <option :value="0.5">0.5×</option>
-                <option :value="1">1×</option>
-                <option :value="1.5">1.5×</option>
-                <option :value="2">2×</option>
-              </select>
+              <Select input-id="play-speed" :model-value="speed" :options="[{label:'0.25×',value:0.25},{label:'0.5×',value:0.5},{label:'1×',value:1},{label:'1.5×',value:1.5},{label:'2×',value:2}]" option-label="label" option-value="value" size="small" @update:model-value="(v:number) => setSpeed(Number(v))" />
             </label>
             <label class="muted" title="Stage frame shape: Free fills the pane; 16:9 or 9:16 letterbox the canvas so a recording exports at that aspect">Aspect
-              <select id="play-aspect" name="play-aspect" :value="aspect" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="setAspect(($event.target as HTMLSelectElement).value as 'free' | '16:9' | '9:16')">
-                <option value="free">Free</option>
-                <option value="16:9">16:9</option>
-                <option value="9:16">9:16</option>
-              </select>
+              <Select input-id="play-aspect" :model-value="aspect" :options="[{label:'Free',value:'free'},{label:'16:9',value:'16:9'},{label:'9:16',value:'9:16'}]" option-label="label" option-value="value" size="small" @update:model-value="(v:'free'|'16:9'|'9:16') => setAspect(v)" />
             </label>
             <label v-if="!is2d" class="muted" title="Generate a powermove from its mechanism source and play it">Powermove
               <select id="viewer-mechanism" name="viewer-mechanism" aria-label="Powermove mechanism" :value="mechSlug" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="viewerPickMechanism(($event.target as HTMLSelectElement).value)">
@@ -2331,9 +2323,11 @@ onBeforeUnmount(() => {
         <div class="sheet-handle">
           <span class="sheet-grip" aria-hidden="true" />
           <span class="sheet-title">{{ panelEl(activePanel)?.label ?? 'Panel' }}</span>
+          <Tag v-if="selected" :value="selected.id" severity="secondary" class="sheet-tag" />
           <button class="cmd sheet-btn" :aria-expanded="sheet === 'full'" @click="cycleSheet">{{ sheet === 'full' ? 'Half' : 'Expand' }}</button>
           <button class="cmd sheet-btn" aria-label="close panel" @click="sheet = 'closed'">×</button>
         </div>
+        <Divider class="sheet-divider" />
         <nav v-if="shown('sidebar.rail')" class="panel-rail" aria-label="Sidebar panels">
           <button
             v-for="(p, i) in sidePanels"
@@ -2984,8 +2978,11 @@ onBeforeUnmount(() => {
         <div class="muted">No CAD/mesh/photo assets bundled. Shows declared deck/camera constants only (honest).</div>
       </div>
     </main>
+    <main v-else-if="view === 'kit'" class="page">
+      <UiKit />
+    </main>
     <main v-else-if="view === 'modeler'" class="page modeler-page">
-      <div v-show="shown('modeler.header')" class="block">
+      <!-- <div v-show="shown('modeler.header')" class="block">
         <h2>Modeler · 3D keyframe desk</h2>
         <div class="muted">Drag a joint on the stage to pose, scrub, then Add key. Every edit lands on the same record and the same undo history as the Studio.</div>
         <div class="kv" style="margin-top:10px">
@@ -2995,7 +2992,7 @@ onBeforeUnmount(() => {
           <span>Joints</span><span class="tabular">{{ joints.length || '—' }}</span>
         </div>
         <div v-if="loadNote" class="muted" style="margin-top:6px">{{ loadNote }}</div>
-      </div>
+      </div> -->
       <div class="modeler-grid" :class="{ 'is-dragging': dragId !== null }">
       <div id="modeler-col-1" class="modeler-col" :class="{ 'drop-col': overCol === 1 }" @dragover.prevent="onColumnOver(1)" @drop.prevent="onColumnDrop(1)"></div>
       <aside id="modeler-col-2" class="modeler-col" :class="{ 'drop-col': overCol === 2 }" @dragover.prevent="onColumnOver(2)" @drop.prevent="onColumnDrop(2)"></aside>
@@ -3003,8 +3000,8 @@ onBeforeUnmount(() => {
         <details v-show="shown('modeler.stage')" class="block" :class="{ dragging: dragId === 'stage', 'drop-before': overId === 'stage' && !overAfter, 'drop-after': overId === 'stage' && overAfter }" :style="{ order: orderOf('stage') }" @dragover.prevent.stop="onPanelOver('stage', $event)" @drop.prevent.stop="onPanelDrop('stage')" :open="foldOpen('stage')" @toggle="onFold('stage', $event)">
           <summary draggable="true" @dragstart="onDragStart('stage', $event)" @dragend="onDragEnd">
             Stage
-            <span class="pill" :class="flatView ? 'mode-2d' : 'mode-3d'">{{ flatView ? '2D · flat' : '3D · orbit' }}</span>
-            <span class="muted">{{ selected ? spaceNote(selected) : 'no record' }}</span>
+            <!-- <span class="pill" :class="flatView ? 'mode-2d' : 'mode-3d'">{{ flatView ? '2D · flat' : '3D · orbit' }}</span>
+            <span class="muted">{{ selected ? spaceNote(selected) : 'no record' }}</span> -->
           </summary>
           <div ref="modelerEl" class="stage-box"></div>
           <div class="filters" style="margin-top:8px">

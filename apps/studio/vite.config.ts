@@ -1,6 +1,8 @@
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import vueDevTools from "vite-plugin-vue-devtools";
+import Components from "unplugin-vue-components/vite";
+import { PrimeVueResolver } from "@primevue/auto-import-resolver";
 // @ts-ignore - node builtins available at vite config runtime
 import { createReadStream, existsSync, statSync } from "fs";
 // @ts-ignore - node builtins available at vite config runtime
@@ -33,6 +35,10 @@ export default defineConfig({
     vue(),
     vueDevTools({
       launchEditor: vscode,
+    }),
+    Components({
+      resolvers: [PrimeVueResolver()],
+      dts: "src/components.d.ts",
     }),
     bakedWeb,
   ],

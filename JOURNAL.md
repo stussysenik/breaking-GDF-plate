@@ -3580,3 +3580,7 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Wired `apps/studio`: `apps/studio/src/main.ts` installs PrimeVue globally; `apps/studio/src/style.css` imports `@breakfloor/ui/styles`; `apps/studio/vite.config.ts` adds `unplugin-vue-components` + `PrimeVueResolver` for global template components.
 - Proof: `pnpm --filter @breakfloor/ui-tokens build` wrote `src/generated/tokens.css`; `pnpm --filter @breakfloor/studio typecheck` exit 0; `pnpm --filter @breakfloor/studio build` exit 0 (Vite built, 522 modules).
 - Legacy files left untouched: `packages/ui-tokens/src/tokens.css` and `packages/ui-tokens/src/tokens.json` remain tracked (superseded by Style Dictionary source/generated).
+
+## 2026-12-28 — primevue preset token mapping
+- `packages/ui/src/preset.ts`: replaced hardcoded spacing/radius/color literals with imports from `packages/ui-tokens/src/tokens/base.tokens.json`, `color.light.tokens.json`, `color.dark.tokens.json`; PrimeVue semantic mapping stays in one preset file.
+- PrimeVue-only ramps (primary/surface scales, highlight alphas) remain explicit in preset; token source of truth stays in `ui-tokens`.
