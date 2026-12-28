@@ -1037,6 +1037,12 @@ def extract_library(
             sampled = sample_clip_to_rig(raw, dff, fps=fps)
             buf += _pack_clip_frames(sampled, list(RIG_JOINTS))
             frames = sampled["frames"]
+            # Floor/power flag from the pose alone: head below the hips for at
+            # least half the clip. No game move name is invented.
+            inverted = sum(
+                1 for pose in sampled["poses"]
+                if pose["head"][2] < pose["pelvis"][2] - 40
+            )
             clips.append(
                 {
                     "id": f"bboy-{stem}-c{idx}",
@@ -1045,6 +1051,7 @@ def extract_library(
                     "frames": frames,
                     "start": total_frames,
                     "duration": round(float(raw["duration"]), 4),
+                    "powermove": inverted * 2 >= len(sampled["poses"]),
                 }
             )
             total_frames += frames

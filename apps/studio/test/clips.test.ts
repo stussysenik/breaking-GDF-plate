@@ -185,6 +185,24 @@ describe("B-BOY game clips", () => {
     assert.ok(clips.some((c) => c.frames > 121), "clips keep their full duration");
   });
 
+  it("marks floor/power clips from the pose and keeps all 25 joints in every frame", () => {
+    assert.ok(manifest);
+    const clips = manifest.chars.flatMap((c) => c.clips);
+    const pow = clips.filter((c) => c.powermove);
+    assert.ok(pow.length > 1000, `powermove clips ${pow.length}`);
+    const hit = findBboyClip(manifest, "bboy-bennyb-c210");
+    assert.ok(hit && hit.clip.powermove === true);
+    const raw = readFileSync(new URL(`../../web/bboy/${hit.char.file}`, import.meta.url));
+    const buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer;
+    const rec = decodeBboyClip(manifest, buf, hit.char, hit.clip);
+    assert.ok(rec);
+    const kp = rec.keypoints as number[][][];
+    for (const frame of kp) {
+      assert.strictEqual(frame.length, 25);
+      for (const j of frame) assert.ok(j.some((v) => v !== 0), "every joint has a real position");
+    }
+  });
+
   it("decodes a clip from its binary into a playable 25-joint clip-1", () => {
     assert.ok(manifest);
     const hit = findBboyClip(manifest, "bboy-oppa-c0");

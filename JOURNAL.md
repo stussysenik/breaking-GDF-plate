@@ -248,3 +248,25 @@ Evidence
 
 Remaining gaps
 - AIST++ 411 clips still load eagerly at startup; B-Boy clips stay rotation-only/in place.
+
+## 2026-12-28 - Game powermoves: full-frame camera, limb bones toggle, append clips
+
+Ask
+- Make game powermoves and mocap easy to load, move, arrange, change and export; add a checkbox to turn off the limb directions; keep the skeleton sound.
+
+Did
+- `bf ps2set library` marks `powermove` per clip from the pose alone (head below the hips for at least half the clip): 3,173 of 5,074 game clips; `manifest.json` regenerated, clip frames and 30 `.bin` files unchanged. No game move name is invented.
+- `bboy.ts` parses `powermove`; Modeler B-Boy tab and Library B-Boy panel get a "Powermoves only" filter (BENNYB 281 of 400; the filter moves to the first character with floor clips).
+- Modeler stage: "Limb bones" checkbox (`skeletonOn`, `bf.skeletonOn`) hides the blue bone lines on the anatomical figure; `stage.fitMotion()` frames every frame of the opened motion, and a watcher on `[selectedId, view]` refits on open so inverted clips keep all limbs in frame.
+- `stage.appendMotion(items, frames)` and `sampleRecordMotion`: "＋ Append clip" in the Mocap and B-Boy picker tabs appends the picked clip's sampled keyframes after the open move and extends the stage (keys, tween, undo history). Export stays on Save move (keys) and Save motion (motion-1).
+- Skeleton check: all 5,074 clips, every frame, all 25 joints have a real point (no zero joint); pytest and studio tests assert complete 25-joint frames and the powermove flag.
+- Automation: `UI_COMMANDS` gains `setBones`, `appendClip`; snapshot adds `bones`; recipe `modeler-game-moves.json` (bboy-bennyb-c210 step 6 -> 10 keys, bones off, append bboy-sonicb-c260 -> 25 keys / 134 frames, bones on).
+
+Evidence
+- `pytest packages/bf/tests/test_ps2set.py` 10 passed; `npm --prefix apps/studio run test` pass; `vue-tsc --noEmit` exit 0; build ok
+- Browser `/modeler` (5174): 6 UI recipes ok; screenshot of bboy-bennyb-c210 frame 0 shows the full inverted body in frame with limb bones off; B-Boy tab reads "281 of 400 floor moves"; 390px no horizontal overflow, Append clip 337x44
+- Not verified: dropdown option clicks in the embedded browser (frozen overlay transitions); flows tested via bindings/recipes; append tested with two clips only
+
+Remaining gaps
+- Game clips stay rotation-only and in place; the GLOBAL.DFF movebook names are not mapped to clip indices yet.
+- AIST++ clips still load eagerly at startup.

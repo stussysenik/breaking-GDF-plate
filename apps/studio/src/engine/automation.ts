@@ -30,6 +30,8 @@ export const UI_COMMANDS = [
   "setHaptics",
   "copyMotionToKeys",
   "openMotionAsKeys",
+  "appendClip",
+  "setBones",
   "loadPowermove",
   "loadRecipe",
   "openPalette",

@@ -18,6 +18,8 @@ export type BboyClipMeta = {
   frames: number;
   start: number;
   duration: number;
+  // Inverted floor/power move: the head sits below the hips for half the clip.
+  powermove?: boolean;
 };
 export type BboyChar = {
   char: string;
@@ -59,6 +61,7 @@ export function parseBboyManifest(raw: unknown): BboyManifest | null {
         frames: k.frames,
         start: k.start,
         duration: typeof k.duration === "number" ? k.duration : 0,
+        ...(k.powermove === true ? { powermove: true } : {}),
       });
     }
     chars.push({

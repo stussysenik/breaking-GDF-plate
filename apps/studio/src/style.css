@@ -414,5 +414,6 @@ html, body { overflow-x: clip; }
   .export-main { flex: 1 1 100%; width: 100%; min-height: 52px; }
   .moving-parts label { min-height: 44px; }
   .modeler-page .filters .cmd { min-height: 44px; }
+  .modeler-page .filters label.muted { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
   .modeler-page summary { min-height: 44px; display: flex; align-items: center; }
 }

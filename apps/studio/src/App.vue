@@ -27,7 +27,7 @@ import { frameFromQuery, recordFromQuery, routeFromHash, viewPreset } from "./en
 import { keyPath, plotScale, plotX, plotY } from "./engine/curvePlot";
 import type { CurveName } from "./engine/easing";
 import { bakeKeys } from "./engine/bake";
-import { stepKey } from "./engine/frames";
+import { referenceFrames, referenceIndex, stepKey } from "./engine/frames";
 import { cameraFacts, deckFacts, loadFacts, plateFacts } from "./engine/facts";
 import { recordIdentity, subjectFacts } from "./engine/subject";
 import { battleGroups, battleOf, catalogOf, danceMetaOf, detailIdOf, familyOf, filterRecords, genreOf, licenseLabel, licenseOf, provenanceOf, regimeLabel, regimeOf, SEX_LABEL, SETTING_ORDER, settingLabel, settingName, settingOf, statusOf, titleOf, type DanceMeta, type Family, type Setting } from "./engine/library";
@@ -1402,7 +1402,22 @@ const bboyClipId = ref("");
 watch(bboyChars, (chars) => {
   if (!chars.some((c) => c.char === bboyChar.value)) bboyChar.value = chars[0]?.char ?? "";
 }, { immediate: true });
-const bboyClips = computed(() => bboyChars.value.find((c) => c.char === bboyChar.value)?.clips ?? []);
+const BBOY_POW_KEY = "bf.modeler.bboyPowOnly";
+const bboyPowOnly = ref(readPref(BBOY_POW_KEY) === "1");
+watch(bboyPowOnly, (on) => writePref(BBOY_POW_KEY, on ? "1" : "0"));
+const bboyClipsAll = computed(() => bboyChars.value.find((c) => c.char === bboyChar.value)?.clips ?? []);
+const bboyPowCount = computed(() => bboyClipsAll.value.filter((c) => c.powermove).length);
+const bboyClips = computed(() =>
+  bboyPowOnly.value ? bboyClipsAll.value.filter((c) => c.powermove) : bboyClipsAll.value,
+);
+// Turning the floor-move filter on skips characters with no floor clips.
+watch([bboyPowOnly, bboyChars], () => {
+  if (!bboyPowOnly.value) return;
+  const cur = bboyChars.value.find((c) => c.char === bboyChar.value);
+  if (cur && cur.clips.some((c) => c.powermove)) return;
+  const next = bboyChars.value.find((c) => c.clips.some((c) => c.powermove));
+  if (next) bboyChar.value = next.char;
+}, { immediate: true });
 watch(bboyClips, (list) => {
   if (!list.some((c) => c.id === bboyClipId.value)) bboyClipId.value = list[0]?.id ?? "";
 }, { immediate: true });
@@ -1416,7 +1431,7 @@ watch(selectedId, (id) => {
   bboyClipId.value = id;
 });
 const bboyClipOptions = computed(() =>
-  bboyClips.value.map((c) => ({ label: `Move ${c.index} · ${c.frames} frames · ${c.duration.toFixed(1)} s`, value: c.id })),
+  bboyClips.value.map((c) => ({ label: `${c.powermove ? "◆ " : ""}Move ${c.index} · ${c.frames} frames · ${c.duration.toFixed(1)} s`, value: c.id })),
 );
 const bboyCharOptions = computed(() =>
   bboyChars.value.map((c) => ({ label: `${c.char} · ${c.clips.length} moves`, value: c.char })),
@@ -1444,6 +1459,14 @@ watch(openAsKeys, (on) => writePref(OPEN_KEYS_KEY, on ? "1" : "0"));
 // True while a picked motion is being opened in the Modeler, so the blank-
 // move watcher does not replace it with a new authored move.
 let openingPickedInModeler = false;
+// Reframe the Modeler stage to the whole opened motion so no limb leaves the
+// frame: floor moves lift the legs high above the standing camera.
+watch([selectedId, view], async () => {
+  if (view.value !== "modeler") return;
+  await nextTick();
+  stage.resize();
+  stage.fitMotion();
+});
 function openMotionInModeler(rec: RecordItem) {
   openingPickedInModeler = true;
   openRecord(rec, "modeler");
@@ -1516,6 +1539,42 @@ const mocapOptions = computed(() =>
 function openMocapMove(id: string) {
   const r = records.value.find((x) => x.id === id);
   if (r) openMotionInModeler(r);
+}
+// Sample a record's pose at `step` frames of the open stage and place it after
+// the current keys, so several clips arrange into one keyed move.
+function sampleRecordMotion(rec: RecordItem, step: number): { frames: number; keys: { frame: number; pose: number[][] }[] } {
+  const rows = rec.keypoints as number[][][] | undefined;
+  if (!rows?.length) return { frames: 0, keys: [] };
+  const srcFps = rec.fps && rec.fps > 0 ? rec.fps : 30;
+  const dstFps = selected.value?.fps && selected.value.fps > 0 ? selected.value.fps : 30;
+  const frames = Math.max(2, Math.round(((rows.length - 1) / srcFps) * dstFps) + 1);
+  const fs = referenceFrames(frames, dstFps, rows.length, srcFps, step);
+  const keys: { frame: number; pose: number[][] }[] = [];
+  for (const f of fs) {
+    const pose = rows[referenceIndex(f, dstFps, rows.length, srcFps)];
+    if (pose) keys.push({ frame: f, pose: pose.map((q) => q.slice()) });
+  }
+  return { frames, keys };
+}
+function appendRecordToMove(rec: RecordItem | null) {
+  if (!rec) return;
+  if (is2d.value) { evalNote.value = "append needs a 3D move"; return; }
+  const step = Math.max(1, Math.min(60, Math.round(Number(bakeStep.value) || 6)));
+  const m = sampleRecordMotion(rec, step);
+  if (!m.keys.length) { evalNote.value = "append: clip has no 3D frames"; return; }
+  const msg = stage.appendMotion(m.keys, m.frames);
+  evalNote.value = `appended ${rec.name || rec.id} · ${msg}`;
+  noteAction("edit", "append clip");
+  setTween(true);
+  syncTransport();
+  buzz("success");
+}
+function appendBboyClip(id: string) {
+  if (!id) return;
+  void ensureBboyRecord(id).then((rec) => appendRecordToMove(rec));
+}
+function appendMocapMove(id: string) {
+  appendRecordToMove(records.value.find((r) => r.id === id) ?? null);
 }
 // Powermoves: built-in recipe files plus mechanisms generated by the server.
 const powermoveOptions = computed(() => [
@@ -2241,6 +2300,7 @@ const uiBindings: UiBindings = {
   redo: () => { redo(); return { keys: stage.keyframes().length }; },
   setPhysics: (a) => { physicsOn.value = Boolean(a.on); return { physics: physicsOn.value }; },
   setHaptics: (a) => { hapticsOn.value = Boolean(a.on); return { haptics: hapticsOn.value }; },
+  setBones: (a) => { skeletonOn.value = Boolean(a.on); return { bones: skeletonOn.value }; },
   copyMotionToKeys: (a) => {
     if (a.step !== undefined) {
       const s = Number(a.step);
@@ -2270,6 +2330,20 @@ const uiBindings: UiBindings = {
     }
     openMotionInModeler(rec);
     return { id: rec.id, keys: stage.keyframes().length };
+  },
+  appendClip: async (a) => {
+    const q = String(a.id ?? a.name ?? "");
+    if (!q) throw new Error("appendClip needs id");
+    let rec = records.value.find((r) => r.id === q) ?? records.value.find((r) => (r.name || "").toLowerCase().includes(q.toLowerCase()));
+    if (!rec && q.startsWith("bboy-")) rec = (await ensureBboyRecord(q)) ?? undefined;
+    if (!rec) throw new Error(`record not found: ${q}`);
+    if (a.step !== undefined) {
+      const s = Number(a.step);
+      if (!Number.isFinite(s) || s < 1 || s > 60) throw new Error("step must be 1..60");
+      bakeStep.value = Math.round(s);
+    }
+    appendRecordToMove(rec);
+    return { total: stage.getTotal(), keys: stage.keyframes().length };
   },
   loadPowermove: async (a) => {
     const name = String(a.name ?? a.slug ?? "").toLowerCase();
@@ -2302,6 +2376,7 @@ const uiSnapshot = () => ({
   keys: stage.keyframes().length,
   pickSource: pickSource.value,
   openAsKeys: openAsKeys.value,
+  bones: skeletonOn.value,
   physics: physicsOn.value,
   haptics: hapticsOn.value,
   historyUndo: historyDepth.value[0],
@@ -3376,9 +3451,10 @@ onBeforeUnmount(() => {
             <label class="muted" for="lib-bboy-clip">Move
               <Select input-id="lib-bboy-clip" :model-value="bboyClipId" :options="bboyClipOptions" option-label="label" option-value="value" size="small" filter :disabled="!bboyClipOptions.length" :placeholder="bboyClipOptions.length ? 'Pick a move' : 'No clips'" aria-label="B-Boy move in library" @update:model-value="(v: string) => { bboyClipId = v }" />
             </label>
+            <label class="muted" title="Floor and power moves: head below the hips for at least half the clip"><Checkbox :model-value="bboyPowOnly" :binary="true" @update:model-value="(v: boolean) => { bboyPowOnly = v }" /> Powermoves only</label>
             <Button size="small" severity="secondary" class="cmd" :disabled="!bboyClipId" @click="openBboyClipIn(bboyClipId, 'studio')">Open in Studio</Button>
             <Button size="small" severity="secondary" class="cmd" :disabled="!bboyClipId" @click="openBboyClipIn(bboyClipId, 'modeler')">Open as keys in Modeler</Button>
-            <span class="muted">Loaded one character at a time</span>
+            <span class="muted">{{ bboyPowOnly ? `${bboyPowCount} of ${bboyClipsAll.length} floor moves` : `${bboyClipsAll.length} clips` }} · one character at a time</span>
           </div>
         </div>
 
@@ -3634,6 +3710,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="filters" style="margin-top:8px">
             <label class="muted" title="Pose mode: drag moves joints, orbit locked"><Checkbox :model-value="poseMode" :binary="true" @update:model-value="(v: boolean) => { poseMode = v; buzz('light') }" /> Pose mode</label>
+            <label class="muted" title="Bone lines that show the limb directions; turn off for a clean body"><Checkbox :model-value="skeletonOn" :binary="true" @update:model-value="(v: boolean) => { skeletonOn = v; buzz('light') }" /> Limb bones</label>
             <label class="muted" title="Snap joint positions to the lattice grid"><Checkbox :model-value="snapOn" :binary="true" @update:model-value="(v: boolean) => { snapOn = v }" /> Snap</label>
             <label v-if="snapOn" class="muted">Step
               <Select :model-value="snapMm" :options="[{ label: '10 mm', value: 10 }, { label: '25 mm', value: 25 }, { label: '50 mm', value: 50 }, { label: '100 mm', value: 100 }, { label: '200 mm (lattice)', value: 200 }, { label: '500 mm (lattice)', value: 500 }]" option-label="label" option-value="value" size="small" aria-label="Snap step" @update:model-value="(v: number) => { snapMm = Number(v) }" />
@@ -3732,11 +3809,15 @@ onBeforeUnmount(() => {
               <label class="muted" for="modeler-mocap-family">Mocap</label>
               <Select input-id="modeler-mocap-family" :model-value="mocapFamily" :options="mocapFamilyOptions" option-label="label" option-value="value" size="small" :disabled="!mocapFamilyOptions.length" aria-label="Mocap source" @update:model-value="(v: MocapFamily) => { mocapFamily = v }" />
               <Select :model-value="mocapId" :options="mocapOptions" option-label="label" option-value="value" size="small" filter :disabled="!mocapOptions.length" :placeholder="mocapOptions.length ? 'Pick a mocap move' : 'No mocap loaded'" aria-label="Mocap move" @update:model-value="(v: string) => openMocapMove(v)" />
+              <Button size="small" severity="secondary" class="cmd" :disabled="!mocapId" title="Append this mocap after the open move as keyframes" @click="appendMocapMove(mocapId)">＋ Append clip</Button>
             </div>
             <div v-else-if="pickSource === 'bboy'" class="pick-group">
               <label class="muted" for="modeler-bboy-char">B-Boy moves</label>
               <Select input-id="modeler-bboy-char" :model-value="bboyChar" :options="bboyCharOptions" option-label="label" option-value="value" size="small" aria-label="B-Boy character" @update:model-value="(v: string) => { bboyChar = v }" />
               <Select :model-value="bboyClipId" :options="bboyClipOptions" option-label="label" option-value="value" size="small" filter :disabled="!bboyClipOptions.length" :placeholder="bboyClipOptions.length ? 'Pick a move' : 'No clips'" aria-label="B-Boy move" @update:model-value="(v: string) => openBboyClip(v)" />
+              <label class="muted" title="Floor and power moves: head below the hips for at least half the clip"><Checkbox :model-value="bboyPowOnly" :binary="true" @update:model-value="(v: boolean) => { bboyPowOnly = v }" /> Powermoves only</label>
+              <Button size="small" severity="secondary" class="cmd" :disabled="!bboyClipId" title="Append this game clip after the open move as keyframes" @click="appendBboyClip(bboyClipId)">＋ Append clip</Button>
+              <span class="muted">{{ bboyPowOnly ? `${bboyPowCount} of ${bboyClipsAll.length} floor moves` : `${bboyClipsAll.length} clips` }}</span>
             </div>
             <div v-else class="pick-group">
               <label class="muted" for="modeler-power">Powermoves</label>

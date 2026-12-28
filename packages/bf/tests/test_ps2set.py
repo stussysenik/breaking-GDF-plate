@@ -241,3 +241,7 @@ def test_extract_library_bundle(tmp_path):
     off = 16 + (head_j * 3 + 2) * 2
     z = struct.unpack_from("<h", buf, off)[0]
     assert 1200 < z < 2200
+    assert clip["powermove"] is False
+    # The skeleton is complete: every frame has all 25 joints with a real point.
+    vals = struct.unpack_from(f"<{frames * 25 * 3}h", buf, 16)
+    assert all(any(vals[i:i + 3]) for i in range(0, len(vals), 3))

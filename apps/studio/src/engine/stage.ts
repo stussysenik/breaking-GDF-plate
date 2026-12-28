@@ -56,6 +56,11 @@ export type Stage = {
   resize: () => void;
   setView: (name: ViewName) => void;
   fit: () => void;
+  // Fit the camera to every frame of the open motion, not only this pose, so
+  // a floor move with the legs overhead stays in frame.
+  fitMotion: () => void;
+  // Append sampled keyframes after the open motion and extend the stage.
+  appendMotion: (items: { frame: number; pose: number[][] }[], frames: number) => string;
   // CCTV: the same scene through four projections at once, each pane its own
   // camera (zoomable, pannable, reassignable) and focusable full-stage.
   setGrid: (on: boolean) => void;
@@ -1196,6 +1201,12 @@ export function createStage(): Stage {
       const m = o as THREE.Mesh;
       if (m.isMesh && typeof m.userData?.j !== "number") m.visible = false;
     });
+    // Limb bones off: the anatomical figure keeps only the grabbable joint
+    // knobs, so the body reads as a clean surface with no limb lines.
+    if (target === figure && anatomical && !skeletonOn) g.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && typeof m.userData?.j !== "number") m.visible = false;
+    });
     // A ghost is a bone drawing, not a body: translucent flesh volumes stack
     // into the grey cloud that hides the pose once several peels share a stage.
     if (target === ghost || anatomical) {
@@ -2197,6 +2208,35 @@ export function createStage(): Stage {
       announceCam();
       show();
     },
+    fitMotion: () => {
+      if (space === "2d") return;
+      const rows = (rec?.keypoints as number[][][] | undefined) ?? [];
+      const step = Math.max(1, Math.floor(rows.length / 120));
+      let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+      const add = (p: number[]) => {
+        if (!p) return;
+        if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0];
+        if (p[1] < minY) minY = p[1]; if (p[1] > maxY) maxY = p[1];
+        if (p[2] < minZ) minZ = p[2]; if (p[2] > maxZ) maxZ = p[2];
+      };
+      for (let i = 0; i < rows.length; i += step) for (const p of rows[i]) add(p);
+      if (working) for (const p of working) add(p);
+      if (!Number.isFinite(minX)) return;
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
+      const pad = 160;
+      const half = Math.tan(((camera.fov * Math.PI) / 180) / 2);
+      const aspect = Math.max(0.25, camera.aspect || 1);
+      const dist = Math.max(
+        900,
+        ((maxZ - minZ) / 2 + pad) / half,
+        (Math.max(maxX - minX, maxY - minY) / 2 + pad) / (half * aspect),
+      ) * 1.12;
+      cam = { ...cam, dist, target: [cx, cy, cz] };
+      flatView = false;
+      applyCam();
+      announceCam();
+      show();
+    },
     setGrid: (on) => {
       grid = on;
       if (!on) gridFocus = null;
@@ -2315,6 +2355,22 @@ export function createStage(): Stage {
       frame = Math.min(frame, r.total - 1);
       refreshLoop(); refreshWorking(); show();
       return `retimed · ${r.total} frames`;
+    },
+    appendMotion: (items, frames) => {
+      if (space !== "3d") return "append needs a 3D stage";
+      if (!items.length || frames < 2) return "append: no frames to add";
+      const offset = getTotal();
+      const next = offset + Math.round(frames);
+      if (next > 3600) return "append: stage limit is 3600 frames";
+      checkpoint("append clip");
+      for (const k of items) keys.set(offset + k.frame, k.pose.map((q) => q.slice()));
+      tween = true;
+      totalOverride = next;
+      frame = Math.min(offset, next - 1);
+      refreshLoop();
+      refreshWorking();
+      show();
+      return `appended ${items.length} keys · ${next} frames`;
     },
     setLength: (n) => {
       const t = Math.max(2, Math.min(600, Math.round(n) || getTotal()));
