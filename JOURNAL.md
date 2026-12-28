@@ -3628,3 +3628,13 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Converted remaining native action buttons to PrimeVue `Button` in `apps/studio/src/App.vue`, `apps/studio/src/components/FigurineEditor.vue`, `apps/studio/src/components/UiConsole.vue`, `apps/studio/src/components/MultiviewStage.vue`, `apps/studio/src/components/PoseShelf.vue` (`size="small" severity="secondary"` on cmd/theme/sheet actions; text rounded for console close).
 - Marked `openspec/changes/primevue-component-adoption/tasks.md` task 4.3 complete (Divider/Tag/SpeedDial/MeterGroup/ProgressSpinner already present).
 - Proof: `pnpm --filter @breakfloor/studio typecheck` exit 0; `pnpm --filter @breakfloor/studio build` exit 0.
+
+## 2026-12-28 - bboy ps2 re foundation
+
+- Executed `openspec/changes/ps2-bboy-full-re-foundation/` (spec-driven, 15/15 tasks).
+- Verified local source: `assets/B-BOY2/B-Boy (USA) (EnFrDeEsIt).zip` (1,242,335,269 bytes, sha256 `033732360e5c1f8e556f97f13768bd072a1133e20cc6cdc4fb854590ac45b41a`), contains `B-Boy (USA) (En,Fr,De,Es,It).iso` (3,155,427,328 bytes).
+- Extracted ISO to gitignored `assets/B-BOY2/extracted/`; inventoried via `hdiutil`: `SYSTEM.CNF` -> `SLUS_217.61` (3,657,712 bytes, NTSC), dirs `MOVESETS/CHARS/BBOYS/LOGIC/FRONTEND/ENVIRS/SOUND/TEXT_PS2/CUTSCENE/MOVIES/MODULES`.
+- Animation evidence: `MOVESETS/` 30 files (15 A/B pairs, magic `SET\0`), exe strings `CAnimGraph`, `CFSGMultiAnimate`, move events (`Queued/Entered/Completed/Looped/Executed`), `CBBoyMoveTracker`, `CMovebookMenu`/`CGraphMoveList`, `STR_NEW_TRANSITIONS_AVAILABLE`, `STR_CHEAT_MISC_NOBEATMARKERS`.
+- REA MCP attempt: `open_binary` ok (MIPS ELF, sha256 `0a695a8…`), `binary_overview` blocked (`capability_unavailable`, PS2 MIPS profile unsupported by Ghidra/Hopper/IDA in this setup); fallback evidence recorded.
+- Deliverables: `docs/re/bboy-ps2/{README,00-foundation,commands,glossary,handoff,modeler-mapping}.md`, `docs/re/bboy-ps2/templates/subsystem.md`, 7 subsystem notes under `docs/re/bboy-ps2/subsystems/`.
+- Next: `modeler-keyframe-authoring` (clip contract + scrub/play/keyframe), then `ps2-bboy-animation-deep-dive` (`.SET` decode/transition graph).

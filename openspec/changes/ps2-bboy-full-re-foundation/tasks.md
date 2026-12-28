@@ -26,4 +26,4 @@
 ## 5. Handoff
 
 - [x] 5.1 Summarize findings/unknowns and propose next OpenSpec changes (modeler-keyframe-authoring, modeler-mocap-import, per-subsystem deep dives).
-- [ ] 5.2 Update `JOURNAL.md` and `DOCS.md` with the change record and evidence links when executed.
+- [x] 5.2 Update `JOURNAL.md` and `DOCS.md` with the change record and evidence links when executed.
