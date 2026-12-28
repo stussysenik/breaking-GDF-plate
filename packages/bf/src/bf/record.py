@@ -81,6 +81,8 @@ def write_record(path: str | Path, **fields) -> Path:
     payload = {k: np.asarray(v) for k, v in fields.items()}
     payload["gates"] = np.array(json.dumps(fields["gates"], sort_keys=True))
     payload["meta"] = np.array(json.dumps(fields["meta"], sort_keys=True))
+    if "authoring" in fields and isinstance(fields["authoring"], dict):
+        payload["authoring"] = np.array(json.dumps(fields["authoring"], sort_keys=True))
     np.savez_compressed(path, **payload)
     return path
 
@@ -88,7 +90,7 @@ def write_record(path: str | Path, **fields) -> Path:
 def read_record(path: str | Path) -> dict:
     with np.load(Path(path), allow_pickle=False) as z:
         rec = {k: z[k] for k in z.files}
-    for key in ("gates", "meta"):
+    for key in ("gates", "meta", "authoring"):
         if key in rec:
             rec[key] = json.loads(str(rec[key].item()))
     for key in ("fps", "cue", "subject_mass_kg", "subject_height_mm"):
