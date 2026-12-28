@@ -827,10 +827,9 @@ function onVideoInput(e: Event) {
 // The checkbox is the picker's face: checked means a clip is loaded, and
 // unchecking drops it. The picker decides the check, so a cancel leaves it off.
 const videoInput = ref<HTMLInputElement | null>(null);
-function onLoadVideoToggle(e: Event) {
-  const el = e.target as HTMLInputElement;
-  if (el.checked) {
-    el.checked = false;
+function onLoadVideoToggle(checked: boolean | Event) {
+  const on = typeof checked === "boolean" ? checked : (checked.target as HTMLInputElement).checked;
+  if (on) {
     videoInput.value?.click();
   } else {
     clearVideo();
@@ -2545,16 +2544,16 @@ onBeforeUnmount(() => {
                 <span class="tabular">{{ t }}</span>
               </label>
             </div>
-            <label class="muted" title="Project the dancing figure onto the floor as a shadow"><input type="checkbox" :checked="shadowOn" @change="toggleShadow" /> Figurine shadow</label>
-            <label class="muted" title="Corner compass: world axes as the camera sees them"><input type="checkbox" :checked="shown('stage.compass')" @change="toggleCompass" /> Compass</label>
-            <label class="muted" title="Draw the moldable figurine points on the stage; drag a point to mold it (mirror-aware)"><input id="stage-figurine" name="stage-figurine" type="checkbox" :checked="figInStage" @change="toggleFigurineStage" /> Figurine points</label>
+            <label class="muted" title="Project the dancing figure onto the floor as a shadow"><Checkbox :model-value="shadowOn" :binary="true" @update:model-value="() => toggleShadow()" /> Figurine shadow</label>
+            <label class="muted" title="Corner compass: world axes as the camera sees them"><Checkbox :model-value="shown('stage.compass')" :binary="true" @update:model-value="() => toggleCompass()" /> Compass</label>
+            <label class="muted" title="Draw the moldable figurine points on the stage; drag a point to mold it (mirror-aware)"><Checkbox input-id="stage-figurine" :model-value="figInStage" :binary="true" @update:model-value="() => toggleFigurineStage()" /> Figurine points</label>
             <label class="muted" style="cursor:pointer" title="Load a local source video; it stays on this machine and is never exported">
-              <input type="checkbox" :checked="!!videoUrl" @change="onLoadVideoToggle" /> Load video
+              <Checkbox :model-value="!!videoUrl" :binary="true" @update:model-value="(v: boolean) => onLoadVideoToggle(v)" /> Load video
               <input ref="videoInput" type="file" accept="video/*" style="display:none" @change="onVideoInput" />
             </label>
             <template v-if="videoUrl">
-              <label class="muted" title="Show the source video beside the stage"><input type="checkbox" :checked="videoOn" @change="videoOn = ($event.target as HTMLInputElement).checked" /> Source video</label>
-              <label class="muted" title="The stage is the master clock; the video follows the playhead"><input type="checkbox" :checked="videoSyncOn" @change="videoSyncOn = ($event.target as HTMLInputElement).checked" /> Sync video</label>
+              <label class="muted" title="Show the source video beside the stage"><Checkbox :model-value="videoOn" :binary="true" @update:model-value="(v: boolean) => videoOn = v" /> Source video</label>
+              <label class="muted" title="The stage is the master clock; the video follows the playhead"><Checkbox :model-value="videoSyncOn" :binary="true" @update:model-value="(v: boolean) => videoSyncOn = v" /> Sync video</label>
             </template>
           </div>
           <div v-if="shown('stage.grid')" style="margin-top:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:6px 12px">

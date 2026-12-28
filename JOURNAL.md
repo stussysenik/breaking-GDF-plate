@@ -3596,3 +3596,10 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - `apps/web/index.html`: added Lenis (`https://unpkg.com/lenis@1.3.21`) for the aside scroll panels; wrapped aside content in `.lenis-scroll` and initialized Lenis with `wrapper/content/eventsTarget/autoRaf`.
 - `apps/studio/package.json`, `apps/studio/src/main.ts`, `pnpm-lock.yaml`: added `lenis@1.3.21` and initialized `new Lenis({ autoRaf: true })` with Lenis CSS import.
 - Proof: `pnpm --filter @breakfloor/studio typecheck` exit 0.
+
+## 2026-12-28 - primevue control adoption
+
+- OpenSpec `openspec/changes/primevue-component-adoption/` validated (spec-driven): replace Studio raw controls with PrimeVue components while preserving state/`uiRegistry` behavior.
+- Implemented batch in `apps/studio/src/App.vue`: range controls -> `Slider` (joint X/Y/Z, peel count, frame scrub, timeline zoom); booleans -> `Checkbox` (overlay/video/ghost/deck/grid/pose/snap/tween/loop/figurine); numeric controls -> `InputNumber` (brush/retime/frame count/bake step/revs); speed/aspect/joint pick -> `Select`; scrub handler accepts numeric value.
+- Proof: `pnpm --filter @breakfloor/studio typecheck` exit 0; `pnpm --filter @breakfloor/studio build` exit 0.
+- Remaining in spec: convert remaining native selects, clip-name `Inplace`+`InputText`, inspector `Tabs`, dead CSS cleanup, browser smoke.
