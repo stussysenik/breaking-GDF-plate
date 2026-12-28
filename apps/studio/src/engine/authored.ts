@@ -3,8 +3,8 @@
 // and a local list that survives a reload. Storage is injectable so this runs
 // headless, like edits.ts, poses.ts and workspace.ts.
 import type { Bundle, RecordItem, Rig } from "../../../../packages/contracts/src/index";
-import { mirrorPose } from "./mirror";
-import { browserStore } from "./storage";
+import { mirrorPose } from "./mirror.ts";
+import { browserStore } from "./storage.ts";
 
 export const AUTHORED_KEY = "breakfloor.authored";
 
@@ -36,17 +36,32 @@ const poseAt = (r: RecordItem, frame = 0): number[][] | null => {
   return k?.[frame] ?? k?.[0] ?? null;
 };
 
+// Fallback bone lengths as fractions of stature, used when the base pose has
+// fewer rows than the rig (a 2D 17-joint source) so limbs never collapse to
+// zero length.
+const STATURE_MM = 1750;
+const FALLBACK_FRAC: Record<string, number> = {
+  spine: 0.144, chest: 0.046, neck: 0.150, head: 0.065,
+  l_clavicle: 0.121, l_shoulder: 0.058, l_elbow: 0.186, l_wrist: 0.146, l_hand: 0.054,
+  r_clavicle: 0.121, r_shoulder: 0.058, r_elbow: 0.186, r_wrist: 0.146, r_hand: 0.054,
+  l_hip: 0.097, l_knee: 0.245, l_ankle: 0.246, l_heel: 0.054, l_toe: 0.120,
+  r_hip: 0.097, r_knee: 0.245, r_ankle: 0.246, r_heel: 0.054, r_toe: 0.120,
+};
+
 // Legacy buildNeutral: the pelvis sits 900 mm up, every child follows its rest
 // direction for the bone length the source pose gives, then the lowest point
-// drops to the deck. z is up in the record space.
+// drops to the deck. z is up in the record space. A missing or mismatched base
+// row (2D 17-joint source vs 25-joint rig) uses the fallback length instead.
 export function buildNeutral(joints: string[], bones: [string, string][], source: number[][]): number[][] {
   const idx = new Map(joints.map((n, i) => [n, i]));
   const len = new Map<number, number>();
+  const aligned = source.length === joints.length;
   for (const [a, c] of bones) {
     const ia = idx.get(a), ic = idx.get(c);
     if (ia == null || ic == null) continue;
-    const pa = source[ia], pc = source[ic];
-    if (pa && pc) len.set(ic, Math.hypot(pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]));
+    const pa = aligned ? source[ia] : undefined, pc = aligned ? source[ic] : undefined;
+    const d = pa && pc ? Math.hypot(pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]) : 0;
+    len.set(ic, d > 1 ? d : (FALLBACK_FRAC[c] ?? 0.1) * STATURE_MM);
   }
   const pose = joints.map((): number[] => [0, 0, 0]);
   if (!pose.length) return pose;

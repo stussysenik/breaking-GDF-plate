@@ -17,6 +17,7 @@ from .powermove import (
     load_mechanism,
     mechanism_to_move,
 )
+from .ps2set import clips_to_motion1, decode_set, decode_set_animation, inspect_set
 from .solve import SolveConfig, solve, solve_keypoints
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -464,6 +465,45 @@ def cmd_powermove(args) -> int:
     return 2
 
 
+def cmd_ps2set(args) -> int:
+    """Decode a PS2 .SET file into clip-1 JSON."""
+    path = Path(args.file)
+    if not path.exists():
+        print(f"error: file not found: {path}", file=sys.stderr)
+        return 1
+
+    cmd = args.ps2_cmd
+    if cmd == "inspect":
+        result = inspect_set(path)
+        print(json.dumps(result, indent=2))
+    elif cmd == "decode":
+        if args.char:
+            result = decode_set_animation(
+                path, Path(args.char), clip_index=args.clip, fps=args.fps
+            )
+        else:
+            result = decode_set(path)
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(result, indent=2))
+        print(f"wrote clip-1 to {out_path}")
+    elif cmd == "clips":
+        if not args.char:
+            print("error: --char <DFF> is required for animation clip decode", file=sys.stderr)
+            return 2
+        out_dir = Path(args.out_dir)
+        manifest = Path(args.manifest) if args.manifest else out_dir / "index.json"
+        written = clips_to_motion1(
+            path, Path(args.char), out_dir, fps=args.fps,
+            max_clips=args.limit, manifest=manifest,
+        )
+        print(f"wrote {len(written)} motion-1 clip(s) to {out_dir} (manifest {manifest})")
+    else:
+        print(f"error: unknown ps2set cmd '{cmd}'", file=sys.stderr)
+        return 2
+    return 0
+
+
 def cmd_multiview(args) -> int:
     if args.mv_cmd == "bundle":
         from .multiview.bundle import build_bundle, read_take, write_bundle
@@ -662,6 +702,30 @@ def build_parser() -> argparse.ArgumentParser:
     mvb.add_argument("take", help="take npz: paired joints, K per view, T_AB per instant")
     mvb.add_argument("--out", required=True, help="output bundle JSON")
     mvb.set_defaults(func=cmd_multiview)
+
+    # --- ps2set ---
+    ps2 = sub.add_parser("ps2set", help="decode PS2 .SET moveset files into clip-1")
+    ps2sub = ps2.add_subparsers(dest="ps2_cmd", required=True)
+
+    psi = ps2sub.add_parser("inspect", help="inspect a .SET file's header and offset table")
+    psi.add_argument("file", help="path to .SET file")
+
+    psd = ps2sub.add_parser("decode", help="decode a .SET file into clip-1 JSON")
+    psd.add_argument("file", help="path to .SET file")
+    psd.add_argument("--out", required=True, help="output clip-1 JSON file")
+    psd.add_argument("--char", help="character .DFF skeleton (enables full rotation replay)")
+    psd.add_argument("--clip", type=int, default=0, help="clip index in the .SET file (default 0)")
+    psd.add_argument("--fps", type=int, default=30, help="replay sampling rate (default 30)")
+
+    psc = ps2sub.add_parser("clips", help="decode every animation clip to motion-1 JSON files")
+    psc.add_argument("file", help="path to .SET file")
+    psc.add_argument("--char", required=True, help="character .DFF skeleton")
+    psc.add_argument("--out-dir", required=True, help="output folder")
+    psc.add_argument("--manifest", help="index.json path (default <out-dir>/index.json)")
+    psc.add_argument("--fps", type=int, default=30, help="replay sampling rate (default 30)")
+    psc.add_argument("--limit", type=int, default=None, help="maximum clips to write")
+
+    ps2.set_defaults(func=cmd_ps2set)
     return p
 
 

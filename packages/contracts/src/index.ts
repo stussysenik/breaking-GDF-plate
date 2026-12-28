@@ -269,3 +269,58 @@ export type PowermoveAnalysis = {
     vertical_floor_nm: number;
   };
 };
+
+// clip-1: minimal motion clip with provenance, for import/retarget/keyframe workflow.
+// time base is frames + fps (no float-only seconds). every imported field carries
+// provenance (source.file / source.byte_offset / source.chunk_type / source.hash).
+// unknown fields are explicit (never guessed); every top-level key is optional so
+// legacy/partial clips can validate against required fields only.
+export type Clip1 = {
+  source: {
+    game?: string;
+    file?: string;
+    byte_offset?: number;
+    chunk_type?: number; // e.g. 0x0F59 for .SET payloads
+    hash?: string; // sha256 of the imported source file
+  };
+  skeleton: {
+    id: string;
+    joints: string[]; // ordered list matching the 25-joint rig
+  };
+  tracks: Array<{
+    joint: string; // must appear in skeleton.joints
+    keys: Array<{
+      frame: number;
+      pos: [number, number, number]; // millimetres relative to skeleton root
+      rot: [number, number, number, number]; // quaternion w,x,y,z (w first)
+    }>;
+  }>;
+  events?: Array<{
+    t: number; // frame index
+    type: "queued" | "entered" | "completed" | "looped" | "executed" | "marker";
+    label?: string;
+  }>;
+  transitions?: Array<{
+    to: string; // clip ID the transition targets
+    window: { start: number; end: number }; // frame range, inclusive
+    condition?: string;
+  }>;
+  markers?: Array<{
+    t: number; // frame index
+    label?: string;
+  }>;
+  provenance: {
+    method: "decoded" | "retargeted" | "authored" | "import";
+    notes?: string;
+  };
+  unknown: Record<string, unknown>; // any extra fields, preserved verbatim
+};
+
+// validator return shape
+export type ValidateClipResult = {
+  valid: boolean;
+  path?: string; // why it passed (summary)
+  reason?: string; // why it failed (one reason, shortest)
+};
+
+// deprecated: use apps/studio/src/engine/clips.validateClip instead

@@ -1,0 +1,14 @@
+{
+  "format": "breakfloor.ui-recipe",
+  "version": 1,
+  "name": "Modeler play B-BOY",
+  "notes": "Open the decoded OPPA clip 0 in /modeler, scrub to frame 12, play, then pause. Every step is checked against the app state.",
+  "steps": [
+    { "cmd": "goView", "args": { "view": "modeler" }, "expect": { "view": "modeler" } },
+    { "cmd": "openRecord", "args": { "id": "bboy-oppa-c0" }, "expect": { "id": "bboy-oppa-c0", "total": 96, "playing": false } },
+    { "cmd": "seek", "args": { "frame": 12 }, "expect": { "frame": 12 } },
+    { "cmd": "play", "expect": { "playing": true } },
+    { "cmd": "wait", "args": { "ms": 200 } },
+    { "cmd": "pause", "expect": { "playing": false } }
+  ]
+}

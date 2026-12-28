@@ -1,6 +1,7 @@
 # DOCS — developer's board
 
 ## Active
+- **Modeler motion + PS2 REA resources** (2026-12-28): `/modeler` now loads and plays motion-1/clip-1 files (Load motion/clip, Open record, Load track, beat snap from local `beatmap-1`), `clip-1` validates/converts to playable records (`clips.ts`), and `bf ps2set` walks real `.SET` chunks (BENNYB 400 clips/durations/offsets, evidence strings, honest empty tracks). OpenSpecs remain open where noted below (no `.SET` key decode yet; UI cleanup and sidecar persistence partial).
 - **Modeler future specs** (2026-12-28, `openspec/changes/modeler-{physics-authoring,beat-sync-dsp,motion-intake}/`): three spec-driven changes written: `/solve` authoring readout + `/modeler` physics strip + gate invalidation; local beat-map DSP + quantize/time-warp + beat-anchored pose markers + sidecar; `clip-1` + `bf ps2set` + reverse-fidelity replay + dead/duplicate control cleanup.
 - **B-Boy PS2 full RE foundation** (2026-12-28, `openspec/changes/ps2-bboy-full-re-foundation/`): ISO verified (`assets/B-BOY2/B-Boy (USA) (EnFrDeEsIt).zip` sha256 `0337…b41a`, ISO 3,155,427,328 bytes, `SLUS_217.61` 3,657,712 bytes). Notebook `docs/re/bboy-ps2/` created (inventory, 7 subsystem notes, animation-first deep dive, modeler mapping, handoff). REA MCP opened SLUS (MIPS ELF) but Ghidra/Hopper/IDA could not analyze PS2 MIPS variant; evidence is strings/xxd/hdiutil. Next: `modeler-keyframe-authoring` spec, then `ps2-bboy-animation-deep-dive`.
 - **Multiview side view + legible skeleton** (2026-12-18): the 3D rig reads as scattered dots because bones paint in `#e6e6e6` on a white canvas; the stage has no side elevation to read depth from. Owner: "put a sideview next to it! and also for the 3D rig give us like a skeleton to connect the dots and limbs"
@@ -69,6 +70,7 @@
 
 ## Tasks
 - [x] 2026-12-28 — Wrote and validated `modeler-physics-authoring`, `modeler-beat-sync-dsp`, `modeler-motion-intake` OpenSpec changes (`openspec validate --all --strict` 29 passed, 0 failed; 4/4 artifacts each).
+- [x] 2026-12-28 — Modeler motion playback + beat grid + PS2 `.SET` chunk walker: fixed Vite 500 (missing `</template>` in `App.vue`), fixed `clips.ts`/`beatmap.ts`/`mocap.ts` compile errors, added `Load motion/clip` + `Open` + `Load track` to `/modeler`, wired `analyzeBeatMap` into local track load; `pytest packages/bf/tests/test_ps2set.py` 6 passed; studio test/typecheck/build pass; `openspec validate --all --strict` 29/29.
 - [ ] 2026-12-28 — Implement `modeler-physics-authoring` (solver authoring block, freshness/invalidation, `/modeler` physics strip).
 - [ ] 2026-12-28 — Implement `modeler-beat-sync-dsp` (pure beatmap DSP, quantize/time-warp, beat-anchored pose markers, local sidecar).
 - [ ] 2026-12-28 — Implement `modeler-motion-intake` (`clip-1`, `bf ps2set`, reverse-fidelity replay, remove hidden/duplicate modeler controls).

@@ -15,11 +15,43 @@
 - `BENNYB.SET` tail embeds RenderWare-style names: `fsg_game_05`, `rws_files`, `fsgdata`, `characteranims/benny/animations/graph/idle/ben_wo_15_to_cc_var01.rp2`, `to_headstand_var02.rp2`, `movesets/bennyB.set`, cross-refs `bennyA..H.set`, `pos`, `keys`, `frames`, `names`, and a repeated `st_r1_rightfoot` joint-name record.
 - `SOUND/MUSIC/PS2/{ATOG,HTOM,NTOT,UTOZ}` holds 43 `.RWS` RenderWare audio streams (`*_PS2_stream`, `Segment0/1`, `Segment0_SS`; chunk version `0x1C020037`). No beat-marker table found in headers yet.
 
+## Manual `.SET` decode check (2026-12-28, `bf ps2set`)
+
+- `bf ps2set inspect`/`decode` now walk every `0x0F59` chunk (offset table + `metaOff` + post-table chunk for single-clip A files) and emit partial `clip-1` with `clips[]` (offset, byte size, duration from payload float) and `unknown[]` payload heads.
+- Real files on the mounted ISO: `BENNYB.SET` → 400 clips, first chunk offset 104388, first duration 0.5 s, joints evidence `['st_r1_rightfoot']`, 4 embedded `.rp2` paths; `OPPA.SET` → 10 clips, first duration 3.1667 s; `BENNYA.SET` → 1 clip, duration 2.0 s, 1 embedded path.
+- `validateClip` (`apps/studio/src/engine/clips.ts`) accepts the real `BENNYB.SET` decode (`{valid: true}`); `clipToRecord` refuses it honestly (`clip has no track keys to replay`) because the `0x0F59` payload key layout is still undecoded. `pytest packages/bf/tests/test_ps2set.py` 6 passed (synthetic chunk walk, bad magic, out-of-range offset, sha256).
+
+## Animation payload decode (2026-12-28, `bf ps2set --char`)
+
+- Chunk payload layout: header `[f32 duration][u32 count=24][u32 w8]` at `chunk+12`, then `2*count=48`
+  16-byte base entries (tag `0xff..`, time 0, custom-float quat at bytes 8..16), then 16-byte keyframe
+  records `[u32 prevRelOffset][f32 time][4*u16 custom-float quat xyzw]` starting at `chunk+24+48*16`.
+  `prevRel` chains each key to the previous key of the same track or to a base entry (rel = 24+16*j);
+  records continue PAST the u32 `size` field until an invalid terminator (e.g. `d8 ef 19 ff`).
+- Custom u16 float: sign bit 15, exponent bits 11-14, mantissa bits 0-10,
+  `value = sign * (1 + mant/2048) * 2^(exp - 15)`; quats normalize to ~1.0.
+- `BENNY.DFF` is an FSG container; RenderWare clump (type `0x10`, version `0x1c020065`) at offset 64032,
+  framelist `0x0E` at 64068 -> frame struct `0x01` at 64080 with 49 frames (56 B each: 9 R floats, 3 pos
+  floats, i32 parent, u32 flags); frame extensions `0x03` -> `0x11E` carry the 48 bone IDs; root `0x11E`
+  at 66864 holds `(numBones=48, keyFrameSize=36)` + 48 triples `(boneId, index, flags)` = HAnim order.
+  SET track j matches HAnim triple j (base quats close to DFF rest quats for 38/48 nodes).
+- Verified counts: OPPA chunk @58092 dur 3.1667 s, 2,217 keyframes, 48 tracks, max 93 keys/track, ends 94356;
+  BENNYA @36 dur 2.0, 1,514 keys; BENNYB @104388 dur 0.5, 325 keys. 10 decodable clips in OPPA, 1 in BENNYA.
+- FK row-vector: `wp = pp + transpose(PR) * localPos`, `WR = R_local * PR` gives a correct T-pose
+  (x -0.92..0.92, y 0..1.72 m, z -0.06..0.13). Game -> rig: `(gx, gz, gy)*1000 mm`, z up.
+- 48-node game skeleton -> 25 rig joints: pelvis 66; spine 44; chest 33; neck 22; head 11;
+  l_* 101..105 (clavicle..hand); r_* 201..205; l_hip 301, l_knee 302, l_ankle 303, l_toe 304;
+  r_hip 401..404. No heel node: heels approximated from ankle/toe.
+- Honest limit: **translation keys are not decoded** (pos-key pools at chunk `w8`, 16-byte records
+  `[u32 junk][u32 offset][f32 time][u32 junk]`) -> replay is rotation-only and in place.
+- Exported to `apps/web/bboy/`: 19 motion-1 clips (`oppa-c0..c9`, `bennya-c0`, `bennyb-c0..c7`) + `index.json`;
+  studio loads them as `B-BOY …` in `/modeler` Open picker.
+
 ## What is unknown (blocks 100% RE)
 
-- `.SET` chunk payload layout (key values/curves, skeleton refs, exact clip names per offset, A/B role split).
+- `.SET` translation keys (pos-key pool layout) and per-chunk clip names (only tail string fragments).
 - Function-level move/transition graph and timing/cancel windows.
-- Joint naming / skeleton mapping between DFF chars and movesets (`st_r1_*` naming clues only).
+- `st_r1_*` joint naming vs DFF bone IDs (current map uses DFF HAnim IDs, verified by rest-pose match).
 - Beat marker format and sync path (not found in `.RWS` header scan).
 - Save/progression/unlock internals.
 

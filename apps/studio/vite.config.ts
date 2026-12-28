@@ -18,7 +18,7 @@ const bakedWeb = {
   configureServer(server: { middlewares: { use: (fn: (req: any, res: any, next: () => void) => void) => void } }) {
     server.middlewares.use((req, res, next) => {
       const url = (req.url || "").split("?")[0];
-      const baked = url === "/records.json" || url === "/rig.json" || /^\/cmu-[^/]+\.json$/.test(url) || /^(\/aist\/|\/lafan1\/|\/brace\/)/.test(url);
+      const baked = url === "/records.json" || url === "/rig.json" || /^\/cmu-[^/]+\.json$/.test(url) || /^(\/aist\/|\/lafan1\/|\/brace\/|\/bboy\/)/.test(url);
       if (!baked) return next();
       const file = join(webDir, decodeURIComponent(url));
       if (!file.startsWith(webDir) || !existsSync(file) || !statSync(file).isFile()) return next();
@@ -59,6 +59,7 @@ export default defineConfig({
       "/aist/": "http://127.0.0.1:8765",
       "/lafan1/": "http://127.0.0.1:8765",
       "/brace/": "http://127.0.0.1:8765",
+      "/bboy/": "http://127.0.0.1:8765",
       "/api": "http://127.0.0.1:8788",
     },
   },

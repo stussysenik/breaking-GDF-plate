@@ -7,7 +7,9 @@ import { thumbFrameCount, thumbPose, thumbSourceFrame, type ThumbPose } from "./
 import { deriveMarks } from "./engine/feedback";
 import { transportMachine } from "./machines/transport";
 import { loadBundle, loadRig } from "./engine/load";
-import { loadMotion, spaceNote } from "./engine/mocap";
+import { loadMotion, motionRecord, spaceNote } from "./engine/mocap";
+import { analyzeBeatMap, beatMapFrames, type BeatMap } from "./engine/beatmap";
+import { clipToRecord, validateClip, type Clip1 } from "./engine/clips";
 import { solveRecord, solveInputHash, type AuthoringBlock, type SolveParams } from "./engine/evaluate";
 import { analyzeKeypoints, fetchMechanisms, generateMechanism } from "./engine/mechanism";
 import { fromKeys, mechanismDefaults } from "./engine/mechanismKeys";
@@ -41,6 +43,7 @@ import { mirrorPartners, mirrorPose as mirrorPoseRows } from "./engine/mirror";
 import { beatFrames, detectTempo, snapFrame, waveformPeaks } from "./engine/music";
 import { fileMeta, intake, isTextIntake } from "./engine/intake";
 import { parseRecipe, recipeRecord, recordToRecipe, type Recipe } from "./engine/recipe";
+import { createAutomation, parseUiRecipeText, type UiBindings, type UiRecipe, type UiRun } from "./engine/automation";
 import CopCanvas from "./components/CopCanvas.vue";
 import FigurineEditor from "./components/FigurineEditor.vue";
 import SupportPolygon from "./components/SupportPolygon.vue";
@@ -261,6 +264,9 @@ const SPACE_OPTIONS = [
 ];
 const flatView = ref(false);
 const is2d = computed(() => spaceOf(selected.value ?? {}) === "2d");
+const clipMeta = ref<Clip1 | null>(null);
+const clipRecordId = ref("");
+const shownClip = computed(() => (clipRecordId.value && selectedId.value === clipRecordId.value ? clipMeta.value : null));
 function setSpaceMode(v: string) {
   flatView.value = v === "2d";
   stage.setFlat(flatView.value);
@@ -734,17 +740,29 @@ function scrubSeek(f: number) { seek(snapToBeat.value ? snapFrame(f, beatGrid())
 // stays on this machine and the record stays pure animation interchange.
 type MusicTrack = {
   el: HTMLAudioElement; url: string; name: string; bpm: number; phase: number; dur: number; peaks: Float32Array | null;
+  beats?: number[]; beatMap?: BeatMap | null; audioHash?: string;
   // Built on the first recording: the element feeds both the speakers and a
   // stream destination, so the clip carries the track.
   ctx?: AudioContext; dest?: MediaStreamAudioDestinationNode;
 };
 const music = ref<MusicTrack | null>(null);
 const snapToBeat = ref(false);
-const musicLabel = computed(() => (music.value ? `${music.value.name} · ${music.value.bpm ? Math.round(music.value.bpm) + " bpm" : "no tempo"}` : "no track"));
+const musicLabel = computed(() => {
+  const m = music.value;
+  if (!m) return "no track";
+  if (m.beatMap) {
+    return m.beatMap.status === "grid"
+      ? `${m.name} · ${Math.round(m.beatMap.tempoSegments[0]?.bpm ?? m.bpm)} bpm · ${m.beatMap.beats.length} beats`
+      : `${m.name} · no regular beat`;
+  }
+  return `${m.name} · ${m.bpm ? Math.round(m.bpm) + " bpm" : "no tempo"}`;
+});
 function beatGrid(): number[] | null {
   const m = music.value;
   const r = selected.value;
-  if (!m?.bpm || !m.dur || !r) return null;
+  if (!m || !r) return null;
+  if (m.beats?.length) return m.beats;
+  if (!m.bpm || !m.dur) return null;
   return beatFrames(m.bpm, m.phase, m.dur, total.value, r.fps ?? 30);
 }
 async function onMusicFile(e: Event) {
@@ -757,15 +775,27 @@ async function onMusicFile(e: Event) {
   el.loop = true;
   music.value = { el, url: el.src, name: file.name, bpm: 0, phase: 0, dur: 0, peaks: null };
   try {
+    const bytes = await file.arrayBuffer();
+    let audioHash = "";
+    try {
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      audioHash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    } catch { /* non-secure context still plays; hash is only the sidecar key */ }
     const ctx = new AudioContext();
-    const audio = await ctx.decodeAudioData(await file.arrayBuffer());
+    const audio = await ctx.decodeAudioData(bytes.slice(0));
     ctx.close();
     const m = music.value;
     if (!m || m.name !== file.name) return;
     m.dur = audio.duration;
-    m.peaks = waveformPeaks(audio.getChannelData(0));
-    const tempo = detectTempo(audio.getChannelData(0), audio.sampleRate);
+    m.audioHash = audioHash;
+    const ch = audio.getChannelData(0);
+    m.peaks = waveformPeaks(ch);
+    const map = analyzeBeatMap(ch, audio.sampleRate, audioHash, { fps: selected.value?.fps ?? 30, durationSec: audio.duration });
+    m.beatMap = map;
+    m.beats = map.status === "grid" ? beatMapFrames(map) : [];
+    const tempo = detectTempo(ch, audio.sampleRate);
     if (tempo) { m.bpm = tempo.bpm; m.phase = tempo.phase; }
+    if (map.status === "grid" && map.tempoSegments.length) m.bpm = map.tempoSegments[0].bpm;
   } catch { /* an unreadable track still plays; it just has no grid */ }
 }
 function clearMusic() {
@@ -1066,10 +1096,70 @@ async function handleFile(f: File) {
   } else if (r.recipe) {
     loadRecipe(r.recipe);
     importNote.value = `Recipe "${r.recipe.name}" loaded as a new authored move. Keys only; no physics was run.`;
+  } else if (r.clip) {
+    loadClip(r.clip, f.name);
   } else if (r.bundle) {
     applyBundle(r.bundle, undefined, false);
     importedBundle.value = true;
   }
+}
+// clip-1 → playable record on the shared stage. Validates first; a refusal
+// shows the named reason and loads nothing. Replay fidelity is a motion claim,
+// never physics.
+function loadClip(clip: Clip1, fileName?: string): boolean {
+  const v = validateClip(clip);
+  if (!v.valid) {
+    const msg = `clip-1 refused: ${v.reason}`;
+    importNote.value = msg; evalNote.value = msg;
+    return false;
+  }
+  const id = clip.id ?? `clip-${(fileName ?? "clip").replace(/\W+/g, "-").toLowerCase()}`;
+  const res = clipToRecord(clip, rig.value?.joints, { id });
+  if (!res.ok || !res.record) {
+    const msg = `clip-1 refused: ${res.reason ?? "no playable keys"}`;
+    importNote.value = msg; evalNote.value = msg;
+    return false;
+  }
+  const b = bundle.value;
+  if (!b) { evalNote.value = "clip-1 needs a loaded bundle"; return false; }
+  const rec = res.record;
+  b.records = [...b.records.filter((r) => r.id !== rec.id), rec as unknown as RecordItem];
+  clipMeta.value = clip;
+  clipRecordId.value = rec.id;
+  openRecord(rec as unknown as RecordItem, view.value === "modeler" ? "modeler" : "studio");
+  syncTransport();
+  const note = `clip-1 ${rec.name} · ${rec.frames} frames @ ${rec.fps} fps · ${clip.provenance.method} · source ${clip.source?.file ?? clip.source?.game ?? "—"} · replay (not physics)`;
+  importNote.value = note; evalNote.value = note; loadNote.value = note;
+  if (!playing.value) playPause();
+  return true;
+}
+async function onMotionClipFile(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const f = input.files?.[0];
+  input.value = "";
+  if (!f) return;
+  const ext = f.name.split(".").pop()?.toLowerCase() ?? "";
+  if (ext === "set") { evalNote.value = `raw .SET refused: run bf ps2set decode ${f.name}`; importNote.value = evalNote.value; return; }
+  if (ext === "bvh") { evalNote.value = `raw .bvh refused: run bf vision ${f.name}`; importNote.value = evalNote.value; return; }
+  if (ext === "npz") { evalNote.value = "raw .npz refused: run bf motion ... first"; importNote.value = evalNote.value; return; }
+  let parsed: unknown;
+  try { parsed = JSON.parse(await f.text()); } catch { evalNote.value = "motion/clip import failed: not JSON"; return; }
+  const c = parsed as Record<string, unknown> | null;
+  if (c && typeof c === "object" && c.skeleton && Array.isArray(c.tracks) && c.provenance) {
+    loadClip(c as unknown as Clip1, f.name);
+    return;
+  }
+  const rec = motionRecord(parsed);
+  if (!rec) { evalNote.value = "motion/clip refused: not clip-1, motion-1 or a record"; return; }
+  const b = bundle.value;
+  if (!b) { evalNote.value = "motion needs a loaded bundle"; return; }
+  b.records = [...b.records.filter((r) => r.id !== rec.id), rec];
+  clipMeta.value = null; clipRecordId.value = "";
+  openRecord(rec, view.value === "modeler" ? "modeler" : "studio");
+  syncTransport();
+  const note = `motion ${rec.name ?? rec.id} · ${rec.frames ?? rec.keypoints?.length ?? 0} frames @ ${rec.fps ?? 30} fps`;
+  evalNote.value = note; importNote.value = note;
+  if (!playing.value) playPause();
 }
 function onImportFile(e: Event) {
   const f = (e.target as HTMLInputElement).files?.[0];
@@ -1351,8 +1441,8 @@ function onFold(id: string, e: Event) {
 // like the folds. Order is a CSS `order`; the column is the Teleport target.
 const ORDER_KEY = "bf.modeler.order";
 const COL_KEY = "bf.modeler.cols";
-const PANEL_IDS = ["stage", "transport", "keys", "pose", "reference", "generator", "structure", "keysfile", "analytics"];
-const COL_DEFAULTS: Record<string, 1 | 2> = { pose: 2, reference: 2, generator: 2, structure: 2, keysfile: 2, analytics: 2 };
+const PANEL_IDS = ["stage", "transport", "keys", "pose", "keysfile", "analytics"];
+const COL_DEFAULTS: Record<string, 1 | 2> = { pose: 2, keysfile: 2, analytics: 2 };
 function readOrder(): string[] {
   try {
     const data = JSON.parse(readPref(ORDER_KEY) ?? "[]") as unknown;
@@ -1672,9 +1762,6 @@ const UI_ELEMENTS: UiElement[] = [
   { id: "modeler.transport", region: "modeler", owner: "modeler", label: "Transport", priority: 20 },
   { id: "modeler.keys", region: "modeler", owner: "modeler", label: "Keys", priority: 30 },
   { id: "modeler.pose", region: "modeler", owner: "modeler", label: "Pose", priority: 40 },
-  { id: "modeler.reference", region: "modeler", owner: "modeler", label: "Powermove reference", priority: 50 },
-  { id: "modeler.generator", region: "modeler", owner: "modeler", label: "Powermove generator", priority: 60 },
-  { id: "modeler.structure", region: "modeler", owner: "modeler", label: "Structure", priority: 70 },
   { id: "modeler.keysfile", region: "modeler", owner: "modeler", label: "Keys file", priority: 80 },
   { id: "modeler.analytics", region: "modeler", owner: "modeler", label: "Analytics overlay", priority: 90 },
   { id: "overlay.console", region: "overlay", owner: "shell", label: "Windows console", priority: 10, defaultVisible: false },
@@ -1804,6 +1891,108 @@ function exportRecipe() {
   URL.revokeObjectURL(url);
   evalNote.value = `recipe exported · ${rec.keys.length} keys`;
 }
+// UI recipes: a chain of named commands over the same functions the buttons
+// call. window.bfUi exposes the runner; the Modeler Run button and tests run
+// the exact same bindings, so a recipe is the proof, not a click.
+const builtinUiRecipes = (Object.values(import.meta.glob("../ui-recipes/*.json", { eager: true, query: "?raw", import: "default" })) as string[])
+  .map((text) => parseUiRecipeText(text))
+  .flatMap((r) => (r.ok ? [r.recipe] : []));
+const uiRecipeName = ref(builtinUiRecipes[0]?.name ?? "");
+const uiRecipeNote = ref("");
+const uiBindings: UiBindings = {
+  goView: (a) => {
+    const v = String(a.view ?? "");
+    if (!v) throw new Error("goView needs view");
+    goView(v);
+    return { view: view.value };
+  },
+  openRecord: (a) => {
+    const q = String(a.id ?? a.name ?? "");
+    if (!q) throw new Error("openRecord needs id or name");
+    const rec = records.value.find((r) => r.id === q) ?? records.value.find((r) => (r.name || "").toLowerCase().includes(q.toLowerCase()));
+    if (!rec) throw new Error(`record not found: ${q}`);
+    openRecord(rec, (typeof a.view === "string" ? a.view : view.value) as View);
+    syncTransport();
+    return { id: rec.id };
+  },
+  newBlank: () => { newModelerMove(); return { id: selectedId.value }; },
+  play: () => { if (!stage.isPlaying()) playPause(); return { playing: stage.isPlaying() }; },
+  pause: () => { if (stage.isPlaying()) playPause(); return { playing: stage.isPlaying() }; },
+  playPause: () => { playPause(); return { playing: stage.isPlaying() }; },
+  seek: (a) => {
+    const f = Number(a.frame);
+    if (!Number.isFinite(f)) throw new Error("seek needs a numeric frame");
+    seek(f);
+    return { frame: stage.getFrame() };
+  },
+  step: (a) => { step(Number(a.dir ?? 1)); return { frame: stage.getFrame() }; },
+  setLoop: (a) => { setLoop(Boolean(a.on)); return { loop: loop.value }; },
+  setTween: (a) => { setTween(Boolean(a.on)); return { tween: tween.value }; },
+  setView: (a) => { const v = String(a.view ?? "track") as ViewName; setView(v); return { cameraView: v }; },
+  setSpeed: (a) => {
+    const s = Number(a.speed);
+    if (!Number.isFinite(s) || s <= 0) throw new Error("setSpeed needs speed > 0");
+    setSpeed(s);
+    return { speed: speed.value };
+  },
+  addKey: () => { addKey(); return { keys: stage.keyframes().length }; },
+  undo: () => { undo(); return { keys: stage.keyframes().length }; },
+  redo: () => { redo(); return { keys: stage.keyframes().length }; },
+  loadRecipe: (a) => {
+    const q = String(a.name ?? "").toLowerCase();
+    const r = builtinRecipes.find((x) => x.name.toLowerCase() === q) ?? builtinRecipes.find((x) => x.name.toLowerCase().includes(q));
+    if (!r) throw new Error(`builtin recipe not found: ${String(a.name ?? "")}`);
+    loadRecipe(r);
+    return { id: selectedId.value };
+  },
+  openPalette: () => { ui.setVisible("overlay.palette", true, "recipe"); return { palette: ui.visible("overlay.palette") }; },
+  closePalette: () => { closePalette(); return { palette: ui.visible("overlay.palette") }; },
+  toggleConsole: () => { toggleConsole(); return { console: ui.visible("overlay.console") }; },
+};
+const uiSnapshot = () => ({
+  view: view.value,
+  id: selectedId.value,
+  frame: stage.getFrame(),
+  total: stage.getTotal(),
+  playing: stage.isPlaying(),
+  loop: loop.value,
+  tween: tween.value,
+  speed: speed.value,
+  keys: stage.keyframes().length,
+  records: records.value.length,
+  clip: shownClip.value?.source?.file ?? null,
+  palette: ui.visible("overlay.palette"),
+  console: ui.visible("overlay.console"),
+});
+const automation = createAutomation(uiBindings, { snapshot: uiSnapshot });
+function recordUiRun(run: UiRun): UiRun {
+  const failed = run.steps.find((s) => !s.ok);
+  uiRecipeNote.value = run.ok
+    ? `recipe ${run.recipe} · ${run.steps.length} steps · ok`
+    : `recipe ${run.recipe} · ${failed ? `step ${failed.index + 1} ${failed.cmd}` : "invalid"} · ${run.error ?? "failed"}`;
+  window.dispatchEvent(new CustomEvent("bf:recipe", { detail: run }));
+  return run;
+}
+async function runUiRecipe(r: UiRecipe): Promise<UiRun> {
+  return recordUiRun(await automation.run(r));
+}
+function runSelectedUiRecipe() {
+  const r = builtinUiRecipes.find((x) => x.name === uiRecipeName.value);
+  if (!r) { uiRecipeNote.value = "recipe not found"; return; }
+  void runUiRecipe(r);
+}
+async function runNamedUiRecipe(name: string): Promise<UiRun> {
+  const r = builtinUiRecipes.find((x) => x.name.toLowerCase() === name.toLowerCase());
+  if (!r) return recordUiRun({ recipe: name, ok: false, error: `recipe not found: ${name}`, steps: [], events: [] });
+  return runUiRecipe(r);
+}
+(window as unknown as { bfUi: unknown }).bfUi = {
+  commands: automation.commands,
+  recipes: builtinUiRecipes,
+  run: async (raw: unknown) => recordUiRun(await automation.run(raw)),
+  runText: async (text: string) => recordUiRun(await automation.runText(text)),
+  runNamed: runNamedUiRecipe,
+};
 function takeGhost() {
   const p = stage.ghostPose();
   const base = stage.pose();
@@ -2378,6 +2567,14 @@ onBeforeUnmount(() => {
               <Select input-id="viewer-mechanism" :model-value="mechSlug" :options="(mechanisms.length ? mechanisms : [{ slug: 'windmill', name: 'Windmill' }]).map((m: {slug:string;name:string}) => ({ label: m.name, value: m.slug }))" option-label="label" option-value="value" size="small" aria-label="Powermove mechanism" @update:model-value="(v: string) => viewerPickMechanism(v)" />
             </label>
             <span v-if="!is2d && mechNote" class="muted">{{ mechNote }}</span>
+            <!-- Clip load/replay strip -->
+            <div v-if="shownClip" class="clip-strip muted">
+              <span>Source: {{ shownClip?.source?.file || shownClip?.source?.game || '—' }}</span>
+              <span>SHA256: {{ shownClip?.source?.hash ? shownClip.source.hash.slice(0, 8) + '...' : '—' }}</span>
+              <span>Category: {{ shownClip?.category || '—' }}</span>
+              <span>Frames/FPS: {{ shownClip?.frames || 0 }} / {{ shownClip?.fps || 0 }}</span>
+              <span class="muted">Fidelity: replay (not physics)</span>
+            </div>
           </template>
           <Timeline v-if="shown('timeline.timeline')" :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
@@ -2471,8 +2668,6 @@ onBeforeUnmount(() => {
               <Button size="small" severity="secondary" class="cmd" @click="nudge(2,-10)">Z-</Button><Button size="small" severity="secondary" class="cmd" @click="nudge(2,10)">Z+</Button>
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-              <Button size="small" severity="secondary" class="cmd" @click="copyPoseToClip">Copy pose</Button>
-              <Button size="small" severity="secondary" class="cmd" @click="pastePoseFromClip">Paste pose</Button>
               <span class="muted">{{ clipNote }}</span>
             </div>
             <div v-for="(ax, ai) in ['X','Y','Z']" :key="ax" style="display:flex;align-items:center;gap:8px">
@@ -2540,8 +2735,6 @@ onBeforeUnmount(() => {
             <Button size="small" severity="secondary" class="cmd" :aria-pressed="sym" title="A drag also solves the mirrored joint in the same gesture" @click="toggleSym">Sym {{ sym ? 'on' : 'off' }}</Button>
             <Button size="small" severity="secondary" class="cmd" title="Savitzky–Golay over the key range, bone lengths kept" @click="smoothPose">Smooth</Button>
             <Button size="small" severity="secondary" class="cmd" title="Snap each sliding contact run to its mean position" @click="plantPose">Plant</Button>
-            <Button size="small" severity="secondary" class="cmd" @click="copyKey">Copy key</Button>
-            <Button size="small" severity="secondary" class="cmd" @click="pasteKey">Paste key</Button>
             <Button size="small" severity="secondary" class="cmd" @click="undo">Undo</Button>
             <Button size="small" severity="secondary" class="cmd" @click="redo">Redo</Button>
             <Button size="small" severity="secondary" class="cmd" @click="exportSketch">Export sketch</Button>
@@ -3126,10 +3319,26 @@ onBeforeUnmount(() => {
             <label class="muted"><Checkbox :model-value="loop" :binary="true" @update:model-value="(v: boolean) => setLoop(v)" /> Loop keys</label>
             <label class="muted"><Checkbox :model-value="snapToBeat" :binary="true" @update:model-value="(v: boolean) => { snapToBeat = v }" /> Snap to beat</label>
           </div>
+          <div class="filters" style="margin:8px 0">
+            <label class="cmd" style="cursor:pointer" title="Load clip-1 or motion-1 JSON; raw .bvh/.npz/.set refuse with the exact bf command">Load motion/clip<input type="file" accept=".json,.motion,.set,.bvh,.npz" style="display:none" @change="onMotionClipFile" /></label>
+            <label class="muted">Open
+              <Select :model-value="selectedId" :options="records.map((r: RecordItem) => ({ label: `${r.name || r.id} · ${spaceNote(r)}`, value: r.id }))" option-label="label" option-value="value" size="small" aria-label="Open motion in modeler" @update:model-value="(v: string) => { const r = records.find((x: RecordItem) => x.id === v); if (r) { openRecord(r, 'modeler'); syncTransport(); } }" />
+            </label>
+            <label class="muted">Recipe
+              <Select :model-value="uiRecipeName" :options="builtinUiRecipes.map((r: UiRecipe) => ({ label: r.name, value: r.name }))" option-label="label" option-value="value" size="small" aria-label="UI recipe" @update:model-value="(v: string) => { uiRecipeName = v }" />
+            </label>
+            <Button size="small" severity="secondary" class="cmd" @click="runSelectedUiRecipe">Run</Button>
+            <span v-if="uiRecipeNote" class="muted">{{ uiRecipeNote }}</span>
+            <label class="cmd" style="cursor:pointer" title="Local rehearsal track; never part of the export">Load track<input type="file" accept="audio/*" style="display:none" @change="onMusicFile" /></label>
+            <span class="muted">{{ musicLabel }}</span>
+          </div>
+          <div v-if="shownClip" class="clip-strip muted" style="margin:0 0 8px">
+            <span>clip-1 · {{ shownClip.source?.file || shownClip.source?.game || '—' }}</span>
+            <span>{{ shownClip.provenance.method }}</span>
+            <span>{{ shownClip.events?.length ?? 0 }} events · {{ shownClip.transitions?.length ?? 0 }} transitions · {{ shownClip.markers?.length ?? 0 }} markers</span>
+            <span>replay fidelity (not physics)</span>
+          </div>
           <div class="filters" style="margin:6px 0">
-            <Button size="small" severity="secondary" class="cmd" @click="addKey">Freeze pose</Button>
-            <Button size="small" severity="secondary" class="cmd" @click="copyKey">Copy key</Button>
-            <Button size="small" severity="secondary" class="cmd" @click="pasteKey">Paste key</Button>
             <label class="muted">Zoom
               <Slider :min="1" :max="8" :step="0.5" :model-value="timelineZoom" aria-label="Timeline zoom" style="width:120px;display:inline-block;vertical-align:middle" @update:model-value="(v: number | number[]) => { timelineZoom = Number(Array.isArray(v) ? v[0] : v) }" />
               <span class="tabular">{{ timelineZoom.toFixed(1) }}×</span>
@@ -3164,8 +3373,6 @@ onBeforeUnmount(() => {
               <Button size="small" severity="secondary" class="cmd" @click="clearLocks">Unlock all</Button>
               <Button size="small" severity="secondary" class="cmd" @click="mirrorPose">Mirror pose</Button>
               <Button size="small" severity="secondary" class="cmd" :aria-pressed="sym" @click="toggleSym">Sym</Button>
-              <Button size="small" severity="secondary" class="cmd" @click="copyPoseToClip">Copy pose</Button>
-              <Button size="small" severity="secondary" class="cmd" @click="pastePoseFromClip">Paste pose</Button>
               <span class="muted">{{ lockNote || (locked.length ? `locked: ${locked.join(', ')}` : '') }}</span>
               <span class="muted">{{ clipNote }}</span>
             </div>

@@ -95,3 +95,28 @@
 ### Apply to /modeler (update after this pass)
 - `.SET` is a strong source for the reverse-thinking path: extract finished clip → decode to joint keys → load as keyframes → replay and measure fidelity; until the chunk walker lands, `/modeler` must recognize `.SET` by magic and report `decode: unsupported (chunk walker pending)` rather than fabricate clips.
 - Clip provenance should carry file path + byte offset/chunk id, and skeleton joint names should be mapped against the 25-joint rig explicitly (`st_r1_rightfoot` etc. need a reviewed bone map).
+
+## 2026-12-28 — rotation keyframe + DFF skeleton decode (animation playback)
+
+### Confirmed
+- `0x0F59` payload: `[f32 duration][u32 count=24][u32 w8]`; then `2*count` 16-byte base entries
+  (tag `0xff..`, time 0, compressed quat at bytes 8..16); then 16-byte keyframes
+  `[u32 prevRel][f32 time][4*u16 compressed quat xyzw]` starting at `chunk+24+16*2*count`, continuing past
+  the u32 `size` field to an invalid terminator. `prevRel` is relative to chunk start and chains to the
+  previous key or to a base entry `24+16*j`.
+- Compressed quat float u16: sign bit 15, exponent 11-14, mantissa 0-10,
+  `sign*(1+mant/2048)*2^(exp-15)`.
+- `BENNY.DFF`: clump `0x10` at 64032 -> framelist `0x0E` at 64068 -> `0x01` frame struct (49 frames,
+  56 bytes) + `0x03` extensions with `0x11E` HAnim bone IDs; root `0x11E` at 66864 gives 48 triples
+  `(boneId, index, flags)` = HAnim order. SET track j == HAnim triple j.
+- FK (row-vector): `wp = pp + transpose(PR)*localPos`, `WR = R_local*PR`; T-pose height 1.72 m.
+- Mapping to 25-joint rig: 66 pelvis, 44 spine, 33 chest, 22 neck, 11 head, 101..105 l arm,
+  201..205 r arm, 301..304 l leg, 401..404 r leg; heels approximated from ankle/toe.
+  Rig coords `(gx, gz, gy)*1000 mm` (z up), constant ground offset, sampled at 30 fps, capped at 4 s.
+- Decoded in Python: OPPA clip 0 = 48 tracks / 2,217 keyframes / 3.1667 s -> 25 rig tracks × 96 frames;
+  19 clips exported to `apps/web/bboy/` and loaded into `/modeler` as `B-BOY …`.
+
+### Still unknown
+- Translation keys (pos-key pools at chunk `w8`) are not decoded: replay is rotation-only and in place,
+  the root stays at the bind position.
+- Exact clip names per chunk (tail strings only) and transition/event tables.

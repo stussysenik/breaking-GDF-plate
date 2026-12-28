@@ -1,0 +1,15 @@
+{
+  "format": "breakfloor.ui-recipe",
+  "version": 1,
+  "name": "Modeler scrub B-BOY",
+  "notes": "Open BENNYA clip 0, toggle loop and tween, scrub and step, then turn loop off.",
+  "steps": [
+    { "cmd": "goView", "args": { "view": "modeler" }, "expect": { "view": "modeler" } },
+    { "cmd": "openRecord", "args": { "id": "bboy-bennya-c0" }, "expect": { "id": "bboy-bennya-c0", "total": 61 } },
+    { "cmd": "setLoop", "args": { "on": true }, "expect": { "loop": true } },
+    { "cmd": "seek", "args": { "frame": 30 }, "expect": { "frame": 30 } },
+    { "cmd": "step", "args": { "dir": -1 }, "expect": { "frame": 29 } },
+    { "cmd": "setTween", "args": { "on": true }, "expect": { "tween": true } },
+    { "cmd": "setLoop", "args": { "on": false }, "expect": { "loop": false } }
+  ]
+}

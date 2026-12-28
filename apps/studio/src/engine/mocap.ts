@@ -16,7 +16,7 @@ export const MOTION_FILES = [
 // Extra captures live in gitignored served folders (research licences), so
 // each one is discovered through a manifest written beside it. No manifest
 // means that dataset is not installed, which is not an error.
-export const EXTRA_MANIFESTS = ["/aist/index.json", "/lafan1/index.json", "/brace/index.json"] as const;
+export const EXTRA_MANIFESTS = ["/aist/index.json", "/lafan1/index.json", "/brace/index.json", "/bboy/index.json"] as const;
 
 type MotionFile = {
   id?: string;
@@ -35,8 +35,10 @@ type MotionFile = {
   gate?: number[];
 };
 
-const FAMILY: Record<string, string> = { smpl: "AIST", lafan: "LAFAN1", brace: "BRACE", cmu: "CMU" };
+const FAMILY: Record<string, string> = { smpl: "AIST", lafan: "LAFAN1", brace: "BRACE", cmu: "CMU", bboy: "B-BOY" };
 
+// motion-1 / capture records only. clip-1 is converted by clips.ts
+// (clipToRecord) so skeleton mapping and provenance stay explicit.
 export function motionRecord(raw: unknown): RecordItem | null {
   const m = raw as MotionFile | null;
   if (!m || !Array.isArray(m.keypoints) || !m.keypoints.length) return null;

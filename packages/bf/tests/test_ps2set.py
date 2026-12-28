@@ -1,0 +1,214 @@
+"""pytest coverage for the bf PS2 .SET decoder.
+
+Validates that the decoder refuses invalid files with named reasons and
+emits partial clip-1 output with byteOffsets + provenance + unknown entries.
+"""
+
+from pathlib import Path
+import hashlib
+import struct
+import tempfile
+
+import pytest
+
+from bf.ps2set import decode_set, inspect_set
+
+
+def _make_set_file(n: int, chunks: list | None = None) -> Path:
+    """Create a temporary .SET file with n offsets and optional chunks.
+
+    Returns the path of the created file.
+    """
+    magic = b"SET\x00"
+    word24 = 24
+    word_4n24 = 4 * n + 24
+    zero1 = 0
+    zero2 = 0
+    word_12n24 = 12 * n + 24
+    meta_off = 32  # point to first chunk at byte 32
+
+    data = bytearray()
+    data += magic  # bytes 0-3
+    data += struct.pack("<I", n)  # bytes 4-7: n
+    data += struct.pack("<I", word24)  # bytes 8-11: 24
+    data += struct.pack("<I", word_4n24)  # bytes 12-15: 4n+24
+    data += struct.pack("<I", zero1)  # bytes 16-19: 0
+    data += struct.pack("<I", zero2)  # bytes 20-23: 0
+    data += struct.pack("<I", word_12n24)  # bytes 24-27: 12n+24
+    data += struct.pack("<I", meta_off)  # bytes 28-31: metaOff
+
+    # Offset table at byte 32: n u32 entries
+    for i in range(n):
+        data += struct.pack("<I", 36 + i * 12)  # offset value
+
+    # Add chunks at the specified offsets
+    if chunks:
+        for chunk_offset, chunk_size, chunk_type, chunk_version, chunk_payload in chunks:
+            if isinstance(chunk_type, str):
+                chunk_type = chunk_type.encode()
+            data.seek(chunk_offset)
+            data.extend(chunk_type)  # type (4 bytes)
+            data.extend(struct.pack("<I", chunk_size))  # size (4 bytes)
+            data.extend(struct.pack("<I", chunk_version))  # version (4 bytes)
+            data.extend(chunk_payload)  # payload
+
+    tmp = Path(tempfile.mktemp(suffix=".set"))
+    with open(tmp, "wb") as f:
+        f.write(data)
+    return tmp
+
+
+def test_inspect_minimal_set():
+    """Inspect a minimal .SET file (n=0) and verify header fields."""
+    path = _make_set_file(0)
+    try:
+        result = inspect_set(path)
+        assert result["magic"] == "53455400"
+        assert result["n"] == 0
+        assert result["offset_table"] == []
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def test_decode_minimal_set_refuses():
+    """Decode a minimal .SET file (no 0x0F59 chunks) refuses with named reason."""
+    path = _make_set_file(0)
+    try:
+        with pytest.raises(ValueError) as exc:
+            decode_set(path)
+        assert "unsupported (chunk walker pending)" in str(exc.value)
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def test_decode_set_with_offsets_refuses():
+    """Test .SET decode with n=1 offset beyond file refuses with a named reason."""
+    path = _make_set_file(1)
+    try:
+        with pytest.raises(ValueError) as exc:
+            decode_set(path)
+        assert "out of range" in str(exc.value).lower()
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def test_decode_walks_chunks_and_extracts_evidence():
+    """A valid synthetic .SET decodes to partial clip-1 with chunk metadata."""
+    payload = struct.pack("<fII", 2.0, 24, 1562) + b"\x00" * 8 + b"st_r1_rightfoot\x00C:\\fsg_game_05\\bennyB.set\x00"
+    data = bytearray(b"SET\x00")
+    data += struct.pack("<7I", 1, 24, 28, 0, 0, 36, 0)
+    data += struct.pack("<I", 48)
+    data += b"\x00" * 12
+    data += struct.pack("<3I", 0x0F59, len(payload), 0)
+    data += payload
+    path = Path(tempfile.mktemp(suffix=".set"))
+    path.write_bytes(bytes(data))
+    try:
+        clip = decode_set(path)
+        assert clip["source"]["game"] == "bboy-ps2"
+        assert clip["source"]["chunk_type"] == "0x0F59"
+        assert len(clip["source"]["hash"]) == 64
+        assert clip["skeleton"]["joints"] == ["st_r1_rightfoot"]
+        assert clip["tracks"] == []
+        assert clip["clips"][0]["duration_sec"] == 2.0
+        assert clip["provenance"]["method"] == "decoded"
+        assert 48 in clip["provenance"]["byteOffsets"]
+        assert clip["unknown"] and clip["unknown"][0]["offset"] == 60
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def test_decode_refuses_bad_magic():
+    path = Path(tempfile.mktemp(suffix=".set"))
+    path.write_bytes(b"NOPE" + b"\x00" * 32)
+    try:
+        with pytest.raises(ValueError) as exc:
+            decode_set(path)
+        assert "bad magic" in str(exc.value)
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def test_sha256_computed_directly():
+    """Verify sha256 can be computed from a .SET file directly."""
+    path = _make_set_file(0)
+    try:
+        # Read the file and compute sha256 directly
+        data = path.read_bytes()
+        h = hashlib.sha256(data).hexdigest()
+        assert len(h) == 64
+        # Also verify the decoder's internal _sha256_of_path works on the file
+        from bf.ps2set import _sha256_of_path as _internal_sha256
+        internal_hash = _internal_sha256(path)
+        assert internal_hash == h
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def test_custom_float_and_matrix_quat_roundtrip():
+    from bf.ps2set import _c16, _mat_to_quat, _q_to_mat
+
+    assert abs(_c16(0x8000)) < 1e-4  # sign bit only -> ~ -2^-15
+    assert abs(_c16(0x7800) - 1.0) < 1e-6  # exp 15, mant 0 -> 1.0
+    m = [0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0]  # 90 deg about z
+    q = _mat_to_quat(m)
+    m2 = _q_to_mat(q)
+    assert max(abs(a - b) for a, b in zip(m, m2)) < 1e-6
+    assert abs(sum(x * x for x in q) - 1.0) < 1e-6
+
+
+ISO_CHAR = Path("/Volumes/Untitled/CHARS/A_TO_M/BENNY.DFF")
+ISO_SET = Path("/Volumes/Untitled/MOVESETS/OPPA.SET")
+
+
+@pytest.mark.skipif(not (ISO_CHAR.exists() and ISO_SET.exists()), reason="ISO not mounted")
+def test_parse_dff_skeleton_rest_pose():
+    from bf.ps2set import GAME_TO_RIG, _fk_pose, parse_dff_skeleton
+
+    dff = parse_dff_skeleton(ISO_CHAR)
+    assert len(dff["frames"]) == 49
+    assert len(dff["hanim_order"]) == 48
+    rest_p, _rest_r = _fk_pose(
+        dff["frames"], dff["id_to_frame"], dff["hanim_order"], [None] * 48
+    )
+    head = rest_p[dff["id_to_frame"][GAME_TO_RIG["head"]]]
+    ankle = rest_p[dff["id_to_frame"][GAME_TO_RIG["l_ankle"]]]
+    # T-pose: head at ~1.72 m, ankle near the ground, left leg on +x
+    assert 1.6 < head[1] < 1.8
+    assert 0.05 < ankle[1] < 0.25
+    assert ankle[0] > 0.2
+
+
+@pytest.mark.skipif(not (ISO_CHAR.exists() and ISO_SET.exists()), reason="ISO not mounted")
+@pytest.mark.skipif(
+    not Path("/Volumes/Untitled/CHARS/A_TO_M/BENNY.DFF").exists(),
+    reason="ISO char missing",
+)
+def test_decode_set_animation_produces_full_clip():
+    from bf.ps2set import RIG_JOINTS, clip_to_motion1, decode_set_animation, list_ps2_clips
+
+    metas = list_ps2_clips(ISO_SET, ISO_CHAR)
+    assert len(metas) >= 1
+    clip = decode_set_animation(ISO_SET, ISO_CHAR, clip_index=0, fps=30)
+    assert clip["id"] == "bboy-oppa-c0"
+    assert clip["source"]["game"] == "bboy-ps2"
+    assert clip["provenance"]["method"] == "decoded"
+    assert "rotation-only" in clip["provenance"]["notes"]
+    assert clip["skeleton"]["joints"] == list(RIG_JOINTS)
+    assert len(clip["tracks"]) == 25
+    frames = clip["frames"]
+    assert frames == 96
+    for tr in clip["tracks"]:
+        assert [k["frame"] for k in tr["keys"]] == list(range(frames))
+        for k in tr["keys"]:
+            assert len(k["pos"]) == 3
+            assert abs(sum(x * x for x in k["rot"]) - 1.0) < 0.05
+    # feet stay near the deck and the head is up around stature height
+    heel = next(t for t in clip["tracks"] if t["joint"] == "l_heel")
+    head = next(t for t in clip["tracks"] if t["joint"] == "head")
+    assert min(k["pos"][2] for k in heel["keys"]) > -150
+    assert max(k["pos"][2] for k in head["keys"]) > 1500
+    m1 = clip_to_motion1(clip)
+    assert m1["schema"] == "motion-1"
+    assert len(m1["keypoints"]) == frames
+    assert len(m1["keypoints"][0]) == 25
