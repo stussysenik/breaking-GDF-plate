@@ -1382,11 +1382,10 @@ function copyMotionToKeys() {
 }
 // Pickers for the Modeler: My moves, all mocap families, the B-Boy game
 // clips and powermoves, one source tab at a time so the list stays short.
-type PickSource = "mine" | "mocap" | "bboy" | "power";
+type PickSource = "mine" | "mocap" | "power";
 const PICK_SOURCES: { id: PickSource; label: string }[] = [
   { id: "mine", label: "My moves" },
   { id: "mocap", label: "Mocap" },
-  { id: "bboy", label: "B-Boy" },
   { id: "power", label: "Powermoves" },
 ];
 const pickSource = ref<PickSource>("mine");
@@ -3750,6 +3749,15 @@ onBeforeUnmount(() => {
             </span>
             <span class="pill frame-pill tabular">{{ frame }} / {{ Math.max(0, total - 1) }}</span>
           </div>
+          <div class="pick-group game-row" role="group" aria-label="Load a motion from the B-Boy game">
+            <strong class="game-title">B-Boy game</strong>
+            <Select input-id="transport-game-char" :model-value="bboyChar" :options="bboyCharOptions" option-label="label" option-value="value" size="small" filter aria-label="B-Boy character" @update:model-value="(v: string) => { bboyChar = v }" />
+            <Select input-id="transport-game-move" :model-value="bboyClipId" :options="bboyClipOptions" option-label="label" option-value="value" size="small" filter :disabled="!bboyClipOptions.length" :placeholder="bboyClipOptions.length ? 'Pick a game move' : 'No clips'" aria-label="B-Boy game move" @update:model-value="(v: string) => { bboyClipId = v }" />
+            <Button size="small" severity="secondary" class="cmd primary" :disabled="!bboyClipId" title="Load this game clip as keyframes on the timeline" @click="openBboyClip(bboyClipId)">Load</Button>
+            <Button size="small" severity="secondary" class="cmd" :disabled="!bboyClipId" title="Append this game clip after the open move as keyframes" @click="appendBboyClip(bboyClipId)">＋ Append clip</Button>
+            <label class="muted" title="Floor and power moves: head below the hips for at least half the clip"><Checkbox :model-value="bboyPowOnly" :binary="true" @update:model-value="(v: boolean) => { bboyPowOnly = v }" /> Powermoves only</label>
+            <span class="muted">{{ bboyPowOnly ? `${bboyPowCount} of ${bboyClipsAll.length} floor moves` : `${bboyClipsAll.length} clips` }} · full length</span>
+          </div>
           <div class="transport-options filters" aria-label="Playback options">
             <label class="muted"><Checkbox :model-value="tween" :binary="true" @update:model-value="(v: boolean) => setTween(v)" /> Tween keys</label>
             <label class="muted"><Checkbox :model-value="loop" :binary="true" @update:model-value="(v: boolean) => setLoop(v)" /> Loop</label>
@@ -3810,14 +3818,6 @@ onBeforeUnmount(() => {
               <Select input-id="modeler-mocap-family" :model-value="mocapFamily" :options="mocapFamilyOptions" option-label="label" option-value="value" size="small" :disabled="!mocapFamilyOptions.length" aria-label="Mocap source" @update:model-value="(v: MocapFamily) => { mocapFamily = v }" />
               <Select :model-value="mocapId" :options="mocapOptions" option-label="label" option-value="value" size="small" filter :disabled="!mocapOptions.length" :placeholder="mocapOptions.length ? 'Pick a mocap move' : 'No mocap loaded'" aria-label="Mocap move" @update:model-value="(v: string) => openMocapMove(v)" />
               <Button size="small" severity="secondary" class="cmd" :disabled="!mocapId" title="Append this mocap after the open move as keyframes" @click="appendMocapMove(mocapId)">＋ Append clip</Button>
-            </div>
-            <div v-else-if="pickSource === 'bboy'" class="pick-group">
-              <label class="muted" for="modeler-bboy-char">B-Boy moves</label>
-              <Select input-id="modeler-bboy-char" :model-value="bboyChar" :options="bboyCharOptions" option-label="label" option-value="value" size="small" aria-label="B-Boy character" @update:model-value="(v: string) => { bboyChar = v }" />
-              <Select :model-value="bboyClipId" :options="bboyClipOptions" option-label="label" option-value="value" size="small" filter :disabled="!bboyClipOptions.length" :placeholder="bboyClipOptions.length ? 'Pick a move' : 'No clips'" aria-label="B-Boy move" @update:model-value="(v: string) => openBboyClip(v)" />
-              <label class="muted" title="Floor and power moves: head below the hips for at least half the clip"><Checkbox :model-value="bboyPowOnly" :binary="true" @update:model-value="(v: boolean) => { bboyPowOnly = v }" /> Powermoves only</label>
-              <Button size="small" severity="secondary" class="cmd" :disabled="!bboyClipId" title="Append this game clip after the open move as keyframes" @click="appendBboyClip(bboyClipId)">＋ Append clip</Button>
-              <span class="muted">{{ bboyPowOnly ? `${bboyPowCount} of ${bboyClipsAll.length} floor moves` : `${bboyClipsAll.length} clips` }}</span>
             </div>
             <div v-else class="pick-group">
               <label class="muted" for="modeler-power">Powermoves</label>

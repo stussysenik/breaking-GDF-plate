@@ -270,3 +270,17 @@ Evidence
 Remaining gaps
 - Game clips stay rotation-only and in place; the GLOBAL.DFF movebook names are not mapped to clip indices yet.
 - AIST++ clips still load eagerly at startup.
+
+## 2026-12-28 - B-Boy game loader inside the Transport widget
+
+Ask
+- The Transport widget must clearly let you load the motion from the B-Boy game.
+
+Did
+- Transport block: new always-visible "B-Boy game" row under the play controls: character select, move select (`◆` marks floor moves), `Load` (opens the game clip as keyframes on the timeline), `＋ Append clip`, `Powermoves only` filter and count (e.g. "281 of 400 floor moves · full length").
+- The "Choose a move" picker tabs are now My moves / Mocap / Powermoves only; the old hidden B-Boy tab is gone.
+
+Evidence
+- Browser `/modeler` (5174): clicking `Load` opened B-BOY BENNYB clip 0 as 4 keys on 16 frames (Keyframes timeline 4 keys); 6 UI recipes ok; desktop row reads "B-Boy game BENNYB · 400 moves ◆ Move 0 · 16 frames · 0.5 s Load ＋ Append clip Powermoves only 281 of 400 floor moves · full length"; 390px: docW 375, controls 319x44
+- `vue-tsc --noEmit` exit 0; build ok; studio tests pass
+- Not verified: dropdown option clicks in the embedded browser; selection left at default clip 0
