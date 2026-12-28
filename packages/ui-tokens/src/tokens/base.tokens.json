@@ -1,0 +1,27 @@
+{
+  "space": {
+    "1": { "$value": "4px" },
+    "2": { "$value": "8px" },
+    "3": { "$value": "12px" },
+    "4": { "$value": "16px" },
+    "5": { "$value": "24px" },
+    "6": { "$value": "32px" },
+    "7": { "$value": "48px" }
+  },
+  "type": {
+    "xs": { "$value": "11px" },
+    "sm": { "$value": "12px" },
+    "md": { "$value": "14px" },
+    "lg": { "$value": "20px" },
+    "xl": { "$value": "28px" }
+  },
+  "radius": {
+    "0": { "$value": "0px" },
+    "1": { "$value": "2px" },
+    "2": { "$value": "4px" }
+  },
+  "font": {
+    "sans": { "$value": "'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif" },
+    "mono": { "$value": "'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace" }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "color": {
+    "bg": { "$value": "#FFFFFF" },
+    "surface": { "$value": "#F4F4F4" },
+    "surface2": { "$value": "#E0E0E0" },
+    "ink": { "$value": "#161616" },
+    "muted": { "$value": "#525252" },
+    "line": { "$value": "#D1D1D1" },
+    "hair": { "$value": "#E8E8E8" },
+    "accent": { "$value": "#0F62FE" },
+    "accentWarm": { "$value": "#DA1E28" },
+    "success": { "$value": "#24A148" },
+    "danger": { "$value": "#DA1E28" },
+    "warn": { "$value": "#F1C21B" },
+    "focus": { "$value": "#0F62FE" }
+  }
+}

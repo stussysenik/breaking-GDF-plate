@@ -1,0 +1,27 @@
+@import "@breakfloor/ui-tokens/tokens.css";
+
+/* Breakfloor design system base: PrimeVue + app share these roles. */
+:root {
+  --s1: var(--s-1);
+  --s2: var(--s-2);
+  --s3: var(--s-3);
+  --s4: var(--s-4);
+  --s5: var(--s-5);
+  --s6: var(--s-6);
+  --r0: var(--r-0);
+  --r1: var(--r-1);
+  --r2: var(--r-2);
+  --ink: var(--color-ink);
+  --muted: var(--color-muted);
+  --line: var(--color-line);
+  --hair: var(--color-hair);
+  --bg: var(--color-bg);
+  --surface: var(--color-surface);
+  --surface2: var(--color-surface2);
+  --acc: var(--color-accentWarm);
+  --blue: var(--color-accent);
+  --run: var(--color-success);
+  --danger: var(--color-danger);
+  --mono: var(--font-mono);
+  --sans: var(--font-sans);
+}

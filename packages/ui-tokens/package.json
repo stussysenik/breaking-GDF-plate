@@ -4,6 +4,20 @@
   "version": "0.0.0",
   "type": "module",
   "exports": {
-    "./tokens.css": "./src/tokens.css"
+    "./tokens.css": "./src/generated/tokens.css",
+    "./tokens.json": "./src/tokens.json"
+  },
+  "files": [
+    "src/generated",
+    "src/tokens",
+    "src/tokens.json",
+    "style-dictionary.config.mjs",
+    "build.mjs"
+  ],
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "style-dictionary": "^4.4.0"
   }
 }

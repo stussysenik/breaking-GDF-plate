@@ -1,0 +1,23 @@
+{
+  "name": "@breakfloor/ui",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./preset": "./src/preset.ts",
+    "./plugin": "./src/plugin.ts",
+    "./styles": "./src/styles/index.css"
+  },
+  "files": [
+    "src"
+  ],
+  "dependencies": {
+    "@breakfloor/ui-tokens": "workspace:*",
+    "@primeuix/themes": "^2.0.3",
+    "primevue": "^4.5.5"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  }
+}

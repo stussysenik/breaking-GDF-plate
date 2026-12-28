@@ -3572,3 +3572,11 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Measured with a throwaway CDP driver (Chrome headless + SwiftShader, exact device metrics): doc width never exceeds the viewport at 320/390/844; desktop 1440x900 render unchanged.
 - Gates: `pnpm typecheck` (vue-tsc) clean; `pnpm test` 66/66 pass.
 - Deployed the built `apps/studio/dist` to the existing Vercel project `breakfloor` (`vercel deploy --prod --project breakfloor`), replacing the legacy static `apps/web` deployment; verified `https://breakfloor.vercel.app/` returns the studio index (200, title `BREAKFLOOR — Studio`) and its hashed JS asset (200).
+
+## 2026-12-28 - PrimeVue design system foundation
+
+- Added `packages/ui-tokens` Style Dictionary build (`packages/ui-tokens/style-dictionary.config.mjs`, `packages/ui-tokens/build.mjs`): source tokens in `packages/ui-tokens/src/tokens/{base,color.light,color.dark}.tokens.json`, generated output `packages/ui-tokens/src/generated/tokens.css` (same light/dark variables as before).
+- Added `packages/ui` design-system package (`packages/ui/src/{index,preset,plugin}.ts`, `packages/ui/src/styles/index.css`, `packages/ui/src/components/index.ts`): PrimeVue v4 preset mapped to Breakfloor tokens, global PrimeVue install (`installBreakfloorUi`), dark mode selector `[data-theme="dark"]`.
+- Wired `apps/studio`: `apps/studio/src/main.ts` installs PrimeVue globally; `apps/studio/src/style.css` imports `@breakfloor/ui/styles`; `apps/studio/vite.config.ts` adds `unplugin-vue-components` + `PrimeVueResolver` for global template components.
+- Proof: `pnpm --filter @breakfloor/ui-tokens build` wrote `src/generated/tokens.css`; `pnpm --filter @breakfloor/studio typecheck` exit 0; `pnpm --filter @breakfloor/studio build` exit 0 (Vite built, 522 modules).
+- Legacy files left untouched: `packages/ui-tokens/src/tokens.css` and `packages/ui-tokens/src/tokens.json` remain tracked (superseded by Style Dictionary source/generated).
