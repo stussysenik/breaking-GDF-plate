@@ -3647,3 +3647,32 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Beat sync: pure local `beatmap-1` DSP (spectral-flux onsets, DP beat tracker, tempo-curve segments, bars/downbeats, confidence, honest `no-regular-beat`), thresholded reversible quantize, monotonic anchor time-warp that invalidates verdicts, beat-anchored T-pose/joint-pose markers driving keys, local sidecar keyed by audio hash; audio/beat data never exported.
 - Intake: strict `clip-1` contract/validator with provenance and explicit unknowns, `bf ps2set` decoder emitting byte/chunk provenance and raw unknowns only, reverse-fidelity replay report (`PASS/FAIL/UNVERIFIED`), honest refusals for raw BVH/NPZ/SET and BRACE 2D `NO_LIFT`, removal of hidden `reference/generator/structure` panels and duplicate key controls.
 - Proof: `openspec validate --all --strict` -> 29 passed, 0 failed; `openspec status --change <name>` -> 4/4 artifacts complete for all three changes.
+
+## 2026-12-28 - sync harness trace rule
+
+- Synced canonical §25 Harness learning (incl. DeepSeek trace discipline bullet) into `AGENTS.md` after §24 to match `/Users/s3nik/Desktop/ULTIMATE.md/ULTIMATE.md` commit `808a3da`.
+- Proof: `git diff -- AGENTS.md JOURNAL.md` shows only the appended §25 section + this journal entry.
+
+## 2026-12-28 — modeler physics authoring
+
+Context
+- Continued OpenSpec `modeler-physics-authoring` (commit 1bd3a55 specs).
+- Goal: expose physics authoring/readout in `/modeler` with fresh hash-gated solve results.
+
+Decisions
+- Added additive `authoring` block in `packages/bf/src/bf/solve.py` (input hash, params, per-frame COM/support/pivot/weight_share/airborne/mu_req/mu_limit/friction_ratio/residual_n, limb roles, thresholds).
+- Input hash = sha256 (16 hex) of canonical JSON `{keypoints(round4), fps, mass_kg, height_mm, friction, speed, macros}` (sorted keys) to match client/server contract.
+- Limb roles derived from existing `analyze_powermove` metrics plus contact force share; `<3` frames => `limb_roles: null` with reason.
+- Studio `evaluate.ts` computes same hash and carries abortable solve; `App.vue` adds physics strip (mass/height/μ/speed) and marks UNRUN on edits/param change, discarding stale responses by hash.
+- Did not guess 2D physics: 2D path reports motion-only and skips /solve.
+
+Evidence
+- `python -m pytest packages/bf/tests/test_solve_authoring.py packages/bf/tests/test_serve.py -q` → 7 passed.
+- `npm --prefix apps/studio run test` → 66 pass, 0 fail.
+- `npm --prefix apps/studio run typecheck` → exit 0.
+- `npm --prefix apps/studio run build` → built.
+- `openspec validate --all --strict` → 29 passed, 0 failed.
+- Live API probe: friction 1.2→0.6 on Windmill changed `input_hash` and friction ratio (0.051783→0.103566), mu_limit reflected param.
+
+Supersession
+- None.

@@ -7,6 +7,8 @@ Every number in the record is recomputable from the record plus the mass.
 
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -251,6 +253,219 @@ def _repair_meta(repairs: list[dict]) -> dict | None:
         "repair_delta_mm": max(r["max_delta_mm"] for r in repairs),
         "repair_frames": sum(r["corrected_frames"] for r in repairs),
         "repair_refusals": [r["reason"] for r in repairs if r["refused"]],
+    }
+
+
+AUTHORING_THRESHOLDS = {
+    "driving_spin_share_pct": 14.0,
+    "driving_spin_share_alt_pct": 5.0,
+    "driving_impulse_ratio": 0.55,
+    "assistive_spin_share_pct": -2.0,
+    "assistive_offset_share_pct": 35.0,
+    "assistive_transverse_cancel_pct": 35.0,
+    "assistive_contact_force_share_pct": 5.0,
+}
+
+
+def _canon(value):
+    if isinstance(value, dict):
+        return {k: _canon(v) for k, v in sorted(value.items())}
+    if isinstance(value, (list, tuple)):
+        return [_canon(v) for v in value]
+    if isinstance(value, np.ndarray):
+        return _canon(value.tolist())
+    if isinstance(value, (np.floating, float)):
+        v = float(value)
+        if not np.isfinite(v):
+            return None
+        return round(v, 6)
+    if isinstance(value, (np.integer, int)):
+        return int(value)
+    if isinstance(value, bool):
+        return bool(value)
+    return value
+
+
+def input_hash(payload: dict) -> str:
+    canon = json.dumps(_canon(payload), separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canon.encode()).hexdigest()[:16]
+
+
+def _limb_for_joint(joint: str) -> str | None:
+    for limb, joints in analyze_powermove.__globals__["LIMB_JOINTS"].items():
+        if joint in joints:
+            return limb
+    return None
+
+
+def _contact_force_share(frames: int, contacts: list[np.ndarray], force_xy: np.ndarray, fz_per_frame: np.ndarray, grip: np.ndarray) -> dict[str, list[float]]:
+    from .analyze_pm import LIMB_ORDER, LIMB_JOINTS
+    joint_to_limb = {j: limb for limb, joints in LIMB_JOINTS.items() for j in joints}
+    out = {limb: [0.0] * frames for limb in LIMB_ORDER}
+    for t in range(frames):
+        idx = contacts[t]
+        if idx.size == 0:
+            continue
+        total = 0.0
+        limb_force = {limb: 0.0 for limb in LIMB_ORDER}
+        for j in idx:
+            joint = rig.JOINTS[int(j)]
+            limb = joint_to_limb.get(joint)
+            if limb is None:
+                continue
+            share_fz = 0.0
+            # vertical share is not stored per joint here; approximate via grip magnitude + equal load share unavailable.
+            # use grip magnitude as contact-force proxy when present, else 0.
+            g = float(np.linalg.norm(grip[t, int(j), :2]))
+            limb_force[limb] += g
+            total += g
+        # include vertical load share via contact_weights
+        contact_xy = None
+        # fallback: distribute vertical load equally over contacts for share
+        if idx.size:
+            vz = float(max(fz_per_frame[t], 0.0)) / idx.size
+            for j in idx:
+                joint = rig.JOINTS[int(j)]
+                limb = joint_to_limb.get(joint)
+                if limb is None:
+                    continue
+                limb_force[limb] += vz
+                total += vz
+        if total <= 1e-9:
+            continue
+        for limb in LIMB_ORDER:
+            out[limb][t] = round(limb_force[limb] / total * 100.0, 3)
+    return out
+
+
+def _authoring_block(
+    *,
+    kp: np.ndarray,
+    cfg: SolveConfig,
+    com: np.ndarray,
+    contacts: list[np.ndarray],
+    total_fz: np.ndarray,
+    mu_req: np.ndarray,
+    mu_joint: np.ndarray,
+    grip: np.ndarray,
+    force_xy: np.ndarray,
+    analysis_block: dict | None,
+    frames: int,
+    macros: dict | None = None,
+) -> dict:
+    from .analyze_pm import LIMB_ORDER
+    g = 9.81
+    bw = cfg.mass_kg * g
+    params = {
+        "mass_kg": round(float(cfg.mass_kg), 6),
+        "height_mm": round(float(cfg.height_mm), 6),
+        "friction": round(float(cfg.friction), 6),
+        "speed": round(float(cfg.speed), 6),
+        "fps": round(float(cfg.fps), 6),
+        "g": g,
+    }
+    hash_payload = {
+        "keypoints": _canon(np.round(kp, 4)),
+        "fps": params["fps"],
+        "mass_kg": params["mass_kg"],
+        "height_mm": params["height_mm"],
+        "friction": params["friction"],
+        "speed": params["speed"],
+        "macros": _canon(macros or {}),
+    }
+    ih = input_hash(hash_payload)
+
+    support_active = []
+    support_polygon = []
+    pivot = []
+    weight_share = []
+    airborne = []
+    residual_n = []
+    friction_ratio = []
+    for t in range(frames):
+        idx = contacts[t]
+        names = [rig.JOINTS[int(j)] for j in idx]
+        poly = kp[t, idx, :2].round(3).tolist() if idx.size else []
+        pivot_pt = None
+        if idx.size:
+            pivot_pt = np.round(kp[t, idx, :2].mean(axis=0), 3).tolist()
+        support_active.append(names)
+        support_polygon.append(poly)
+        pivot.append(pivot_pt)
+        fz = float(max(total_fz[t], 0.0))
+        share = (fz / bw) if bw > 1e-9 else None
+        weight_share.append(round(share, 6) if share is not None else None)
+        # ballistic residual: a_COM.z + g, using total_fz = m*(a_z + g) => residual = total_fz/m
+        res = float(total_fz[t]) / max(cfg.mass_kg, 1e-9)
+        residual_n.append(round(res, 4))
+        no_loaded = idx.size == 0 or fz <= 0.05 * bw
+        ballistic = abs(res) <= 0.35 * g  # tolerance: within 0.35g of free-fall/ballistic
+        airborne.append(bool(no_loaded and ballistic))
+        mu = float(mu_req[t]) if t < len(mu_req) else 0.0
+        friction_ratio.append(round((mu / cfg.friction), 6) if cfg.friction > 1e-9 else None)
+
+    contact_share = _contact_force_share(frames, contacts, force_xy, np.maximum(total_fz, 0.0), grip)
+
+    limb_roles = None
+    attribution_unavailable = None
+    if analysis_block is None or frames < 3:
+        attribution_unavailable = "analysis needs at least three frames"
+    else:
+        rows = {r["limb"]: r for r in analysis_block.get("limbs", [])}
+        max_drive = max((float(r.get("drive_impulse_n_m_s", 0.0)) for r in rows.values()), default=0.0)
+        roles = []
+        for limb in LIMB_ORDER:
+            r = rows.get(limb, {})
+            drive = float(r.get("drive_impulse_n_m_s", 0.0))
+            spin_share = float(r.get("spin_share_pct", 0.0))
+            offset_share = float(r.get("offset_share_pct", 0.0))
+            cancel = float(r.get("transverse_cancel_pct", 0.0))
+            cshare = contact_share.get(limb, [0.0] * frames)
+            mean_contact_share = round(float(np.mean(cshare)) if cshare else 0.0, 3)
+            peak_contact_share = round(float(np.max(cshare)) if cshare else 0.0, 3)
+            is_driving = (
+                spin_share >= AUTHORING_THRESHOLDS["driving_spin_share_pct"]
+                or (spin_share > AUTHORING_THRESHOLDS["driving_spin_share_alt_pct"] and drive >= AUTHORING_THRESHOLDS["driving_impulse_ratio"] * max_drive)
+            ) and (drive > 0.0 or spin_share > 0.0)
+            is_assistive = (
+                spin_share < AUTHORING_THRESHOLDS["assistive_spin_share_pct"]
+                or offset_share >= AUTHORING_THRESHOLDS["assistive_offset_share_pct"]
+                or cancel >= AUTHORING_THRESHOLDS["assistive_transverse_cancel_pct"]
+                or peak_contact_share >= AUTHORING_THRESHOLDS["assistive_contact_force_share_pct"]
+            ) and not is_driving
+            role = "driving" if is_driving else "assistive" if is_assistive else "neutral"
+            roles.append({
+                "limb": limb,
+                "role": role,
+                "drive_impulse_n_m_s": round(drive, 4),
+                "spin_share_pct": round(spin_share, 3),
+                "offset_share_pct": round(offset_share, 3),
+                "transverse_cancel_pct": round(cancel, 3),
+                "contact_force_share_pct": mean_contact_share,
+                "peak_contact_force_share_pct": peak_contact_share,
+            })
+        limb_roles = roles
+
+    return {
+        "input_hash": ih,
+        "params": params,
+        "frames": {
+            "com_mm": np.round(com, 3).tolist(),
+            "support": {
+                "active_joints": support_active,
+                "polygon_mm": support_polygon,
+                "pivot_mm": pivot,
+            },
+            "weight_share": weight_share,
+            "airborne": airborne,
+            "mu_req": [round(float(x), 6) for x in mu_req],
+            "mu_limit": [params["friction"]] * frames,
+            "friction_ratio": friction_ratio,
+            "residual_n": residual_n,
+        },
+        "limb_roles": limb_roles,
+        "attribution_unavailable": attribution_unavailable,
+        "thresholds": AUTHORING_THRESHOLDS,
     }
 
 
@@ -516,6 +731,20 @@ def solve_keypoints(
     )
 
     K, R, tvec = camera_block()
+    authoring = _authoring_block(
+        kp=kp,
+        cfg=cfg,
+        com=com,
+        contacts=contacts,
+        total_fz=total_fz,
+        mu_req=friction_req,
+        mu_joint=mu_joint,
+        grip=grip,
+        force_xy=force_xy,
+        analysis_block=analysis_block,
+        frames=frames,
+        macros=cfg.extra.get("macros"),
+    )
     rec = {
         "force": force.astype(np.float32),
         "keypoints": kp.astype(np.float32),
@@ -550,6 +779,7 @@ def solve_keypoints(
         "subject_mass_kg": np.float32(cfg.mass_kg),
         "subject_height_mm": np.float32(cfg.height_mm),
         "gates": gate_block,
+        "authoring": authoring,
         "meta": {
             "schema": record.SCHEMA_VERSION,
             "solver": SOLVER,

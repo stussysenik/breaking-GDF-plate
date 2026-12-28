@@ -79,6 +79,8 @@ def _frames(rec: dict, stride: int) -> dict:
         dc = np.asarray(rec["dcop"], dtype=np.float64)[::stride]
         # NaN means "no CoP this frame"; JSON has no NaN, so it becomes null.
         out["dcop"] = [[round(float(v), 1) if np.isfinite(v) else None for v in row] for row in dc]
+    if "authoring" in rec:
+        out["authoring"] = rec["authoring"]
     return out
 
 

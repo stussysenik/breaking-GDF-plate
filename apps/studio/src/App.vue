@@ -8,7 +8,7 @@ import { deriveMarks } from "./engine/feedback";
 import { transportMachine } from "./machines/transport";
 import { loadBundle, loadRig } from "./engine/load";
 import { loadMotion, spaceNote } from "./engine/mocap";
-import { solveRecord } from "./engine/evaluate";
+import { solveRecord, solveInputHash, type AuthoringBlock, type SolveParams } from "./engine/evaluate";
 import { analyzeKeypoints, fetchMechanisms, generateMechanism } from "./engine/mechanism";
 import { fromKeys, mechanismDefaults } from "./engine/mechanismKeys";
 import type { GeneratedKeysOk, PlantSide, PowermoveAnalysis, PowermoveMechanism } from "../../../packages/contracts/src/index";
@@ -112,6 +112,17 @@ const speed = ref(1);
 const aspect = ref<"free" | "16:9" | "9:16">("free");
 const evalState = ref<"idle"|"running"|"done">("idle");
 const evalNote = ref<string>("");
+const physicsFloor = ref(1.2);
+const physicsSpeed = ref(1);
+const physicsMass = ref(70);
+const physicsHeight = ref(175);
+const physicsHash = ref("");
+const physicsPendingHash = ref("");
+const physicsAuthoring = ref<AuthoringBlock | null>(null);
+const physicsGate1 = ref<{ status?: string; reason?: string; numbers?: Record<string, unknown> } | null>(null);
+const physicsError = ref("");
+let solveAbort: AbortController | null = null;
+let solveTimer: ReturnType<typeof setTimeout> | null = null;
 // Load status of the open record's stored edits; kept apart from evalNote so a
 // restore can never overwrite a Gate verdict.
 const loadNote = ref<string>("");
@@ -858,6 +869,7 @@ function videoFollow() {
 }
 // The stage sizes its canvas from the host box; the video pane changes it.
 watch([videoOn, videoUrl], async () => { await nextTick(); stage.resize(); });
+watch(selectedId, () => { markPhysicsUnrun("edits pending solve"); physicsAuthoring.value = null; physicsGate1.value = null; });
 // 2D is the reference view: a loaded video is always shown when the flat
 // drawing opens, unless the owner unchecks it again there.
 watch(flatView, (on) => { if (on && videoUrl.value) videoOn.value = true; });
@@ -920,6 +932,7 @@ function addKey() {
   actor.send({ type: "EDIT_KEYFRAME" });
   actor.send({ type: "COMMIT_KEYFRAME" });
   syncTransport();
+  schedulePhysicsSolve();
 }
 function seek(frameNum: number) {
   stage.pause();
@@ -933,32 +946,88 @@ function stepToKey(dir: 1 | -1) {
   const k = stepKey(keyframes.value, frame.value, dir);
   if (k !== null) seek(k);
 }
+function currentSolveParams(): SolveParams {
+  return { floor: physicsFloor.value, speed: physicsSpeed.value, mass_kg: physicsMass.value, height_mm: physicsHeight.value * 10 };
+}
+
+async function currentSolveHash(): Promise<string> {
+  const target = selected.value;
+  const kp = stage.bakedKeypoints() ?? target?.keypoints;
+  return solveInputHash({
+    keypoints: kp ?? [],
+    fps: target?.fps ?? 60,
+    mass_kg: physicsMass.value,
+    height_mm: physicsHeight.value * 10,
+    friction: physicsFloor.value,
+    speed: physicsSpeed.value,
+    macros: {},
+  });
+}
+
+function markPhysicsUnrun(reason = "edits pending solve") {
+  physicsAuthoring.value = null;
+  physicsGate1.value = { status: "UNRUN", reason };
+  physicsError.value = "";
+  evalState.value = "idle";
+  evalNote.value = reason;
+}
+
+function schedulePhysicsSolve(delay = 200) {
+  if (is2d.value) { markPhysicsUnrun("motion-only — Gate 1 needs a 3D pose"); return; }
+  if (solveTimer) clearTimeout(solveTimer);
+  markPhysicsUnrun("edits pending solve");
+  solveTimer = setTimeout(() => { void evaluatePhysics(); }, delay);
+}
+
 async function evaluatePhysics() {
-  // 2D never reaches the solver: Gate 2/3 need a 3D pose and stay UNRUN.
   if (is2d.value) {
     evalState.value = "done";
-    evalNote.value = "Gate 2/3 UNRUN · needs 3D pose";
+    markPhysicsUnrun("motion-only — Gate 1 needs a 3D pose");
     return;
   }
+  if (solveTimer) { clearTimeout(solveTimer); solveTimer = null; }
+  const hash = await currentSolveHash();
+  physicsHash.value = hash;
+  physicsPendingHash.value = hash;
   actor.send({ type: "EVALUATE_PHYSICS" });
   evalState.value = "running";
   evalNote.value = "checking...";
   jobs.set("solve", "loading", "running physics");
+  if (solveAbort) solveAbort.abort();
+  solveAbort = new AbortController();
+  const signal = solveAbort.signal;
   const target = selected.value;
+  const params = currentSolveParams();
   await Effect.runPromise(
     Effect.match(solveRecord({
       id: target?.id ?? "",
       name: target?.name ?? target?.id ?? "",
       keypoints: stage.bakedKeypoints() ?? target?.keypoints,
       fps: target?.fps,
-      mass_kg: target?.mass_kg,
-      height_mm: target?.height_mm,
+      mass_kg: physicsMass.value,
+      height_mm: physicsHeight.value * 10,
       source: target?.source,
-    }), {
-      onFailure: (e) => { evalState.value = "done"; evalNote.value = e.message; jobs.set("solve", "error", e.message); actor.send({ type: "PHYSICS_DONE" }); },
+    }, params, signal), {
+      onFailure: (e) => {
+        if (signal.aborted) return;
+        evalState.value = "done";
+        evalNote.value = e.message;
+        physicsError.value = e.message;
+        physicsGate1.value = { status: "UNRUN", reason: e.message };
+        physicsAuthoring.value = null;
+        jobs.set("solve", "error", e.message);
+        actor.send({ type: "PHYSICS_DONE" });
+      },
       onSuccess: (r) => {
+        if (signal.aborted) return;
+        const respHash = r.authoring?.input_hash ?? "";
+        // discard stale response
+        if (physicsHash.value && respHash && respHash !== physicsHash.value) return;
         evalState.value = "done";
         evalNote.value = r.note;
+        physicsError.value = "";
+        physicsAuthoring.value = (r.authoring as AuthoringBlock | null) ?? null;
+        physicsGate1.value = r.gate1 ?? null;
         jobs.set("solve", "done", r.note);
         if (r.bundle) { keepEdits(); stage.load(r.bundle as Bundle, selectedId.value); restoreEdits(selectedId.value); syncTransport(); }
         actor.send({ type: "PHYSICS_DONE" });
@@ -1037,7 +1106,7 @@ const sym = ref(false);
 // Legacy brush radius: a drag eases into neighbouring authored keys.
 const brush = ref(0);
 function toggleSym() { sym.value = !sym.value; stage.setSym(sym.value); }
-function mirrorAll() { evalNote.value = stage.mirrorAll(); syncTransport(); }
+function mirrorAll() { evalNote.value = stage.mirrorAll(); syncTransport(); schedulePhysicsSolve(); }
 const viewNames = Object.keys(VIEW_PRESETS) as ViewName[];
 function setView(n: ViewName) { stage.setView(n); flatView.value = stage.flat(); }
 // The export envelope is what Import accepts, so the authored motion leaves
@@ -1056,10 +1125,10 @@ function exportRecord() {
   evalNote.value = `record: ${b.baked} keys baked${b.skipped.length ? ` · skipped ${b.skipped.join(", ")}` : ""}`;
 }
 function copyKey() { stage.copyKey(); }
-function pasteKey() { if (stage.pasteKey()) { keyframes.value = stage.keyframes(); syncTransport(); } }
-function deleteKey(k: number) { if (stage.deleteKey(k)) syncTransport(); }
+function pasteKey() { if (stage.pasteKey()) { keyframes.value = stage.keyframes(); syncTransport(); schedulePhysicsSolve(); } }
+function deleteKey(k: number) { if (stage.deleteKey(k)) { syncTransport(); schedulePhysicsSolve(); } }
 function moveKey(from: number, to: number) {
-  if (stage.moveKey(from, to)) syncTransport();
+  if (stage.moveKey(from, to)) { syncTransport(); schedulePhysicsSolve(); }
   else evalNote.value = `move refused · frame ${to} is taken or out of range`;
 }
 // The keys file is the record's animation without the record: frames, poses
@@ -3027,6 +3096,30 @@ onBeforeUnmount(() => {
             <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
           </div>
           <div v-if="evalNote" class="muted" style="margin-top:6px">{{ evalNote }}</div>
+          <div class="physics-strip" style="margin-top:8px; display:grid; gap:6px">
+            <div class="muted" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center">
+              <span>Physics</span>
+              <span v-if="is2d" class="pill">motion-only — Gate 1 needs a 3D pose</span>
+              <span v-else class="pill" :class="physicsGate1?.status === 'PASS' ? 'mode-3d' : (physicsGate1?.status === 'FAIL' ? 'mode-2d' : '')">{{ physicsGate1?.status ?? 'UNRUN' }}</span>
+              <span v-if="physicsPendingHash && evalState==='running'" class="muted">solving…</span>
+              <span v-if="physicsError" class="err">{{ physicsError }}</span>
+            </div>
+            <div v-if="!is2d" class="filters" style="gap:8px">
+              <label class="muted">mass <input class="num" type="number" min="30" max="160" step="1" v-model.number="physicsMass" @change="schedulePhysicsSolve(0)" style="width:64px" /> kg</label>
+              <label class="muted">height <input class="num" type="number" min="130" max="220" step="1" v-model.number="physicsHeight" @change="schedulePhysicsSolve(0)" style="width:64px" /> cm</label>
+              <label class="muted">μ <input class="num" type="number" min="0.2" max="2" step="0.05" v-model.number="physicsFloor" @change="schedulePhysicsSolve(0)" style="width:64px" /></label>
+              <label class="muted">speed <input class="num" type="number" min="0.25" max="3" step="0.05" v-model.number="physicsSpeed" @change="schedulePhysicsSolve(0)" style="width:64px" />×</label>
+            </div>
+            <div v-if="!is2d && physicsAuthoring" class="kv" style="font-size:12px">
+              <span>COM</span><span class="tabular">{{ (() => { const c = physicsAuthoring.frames.com_mm[Math.min(frame, physicsAuthoring.frames.com_mm.length-1)]; return c ? `${c[0].toFixed(0)}, ${c[1].toFixed(0)}, ${c[2].toFixed(0)} mm` : '—'; })() }}</span>
+              <span>support</span><span class="tabular">{{ (() => { const j = physicsAuthoring.frames.support.active_joints[Math.min(frame, physicsAuthoring.frames.support.active_joints.length-1)]||[]; const p = physicsAuthoring.frames.support.pivot_mm[Math.min(frame, physicsAuthoring.frames.support.pivot_mm.length-1)]; return j.length ? `${j.join('+')} · pivot ${p ? p.map((n:number)=>n.toFixed(0)).join(',')+' mm' : 'null'}` : 'none'; })() }}</span>
+              <span>weight share</span><span class="tabular">{{ (() => { const v = physicsAuthoring.frames.weight_share[Math.min(frame, physicsAuthoring.frames.weight_share.length-1)]; return v==null ? 'null' : (v*100).toFixed(1)+' %BW'; })() }}</span>
+              <span>friction</span><span class="tabular">{{ (() => { const i=Math.min(frame, physicsAuthoring.frames.mu_req.length-1); const r=physicsAuthoring.frames.mu_req[i]; const l=physicsAuthoring.frames.mu_limit[i]; return `${r?.toFixed?.(3) ?? '—'} / μ ${l?.toFixed?.(2) ?? '—'}`; })() }}</span>
+              <span>air/ballistic</span><span class="tabular">{{ (() => { const i=Math.min(frame, physicsAuthoring.frames.airborne.length-1); const a=physicsAuthoring.frames.airborne[i]; const res=physicsAuthoring.frames.residual_n[i]; return a ? `airborne · residual ${res?.toFixed?.(1)} N` : `contact · residual ${res?.toFixed?.(1)} N`; })() }}</span>
+              <span>limb roles</span><span class="tabular">{{ physicsAuthoring.limb_roles ? physicsAuthoring.limb_roles.map((r:any)=>`${r.limb}:${r.role}`).join(' · ') : (physicsAuthoring.attribution_unavailable || 'UNRUN') }}</span>
+            </div>
+            <div v-else-if="!is2d" class="muted">UNRUN · {{ physicsGate1?.reason || 'no matching solve' }}</div>
+          </div>
           <div class="filters" style="margin-top:8px">
             <label class="muted"><Checkbox :model-value="tween" :binary="true" @update:model-value="(v: boolean) => setTween(v)" /> Tween keys</label>
             <label class="muted"><Checkbox :model-value="loop" :binary="true" @update:model-value="(v: boolean) => setLoop(v)" /> Loop keys</label>
