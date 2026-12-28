@@ -3584,3 +3584,15 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 ## 2026-12-28 — primevue preset token mapping
 - `packages/ui/src/preset.ts`: replaced hardcoded spacing/radius/color literals with imports from `packages/ui-tokens/src/tokens/base.tokens.json`, `color.light.tokens.json`, `color.dark.tokens.json`; PrimeVue semantic mapping stays in one preset file.
 - PrimeVue-only ramps (primary/surface scales, highlight alphas) remain explicit in preset; token source of truth stays in `ui-tokens`.
+
+## 2026-12-28 - typography spacing contracts
+
+- Added `TYPOGRAPHY.md` (repo root): applied type contract for Vue 3 + PrimeVue + `@breakfloor/ui-tokens` (roles mapped to `--t-*`/`--font-*`, 65ch prose measure, WCAG AA contrast/zoom/spacing, semantic headings, PrimeVue inheritance rules).
+- Added `SPACING.md` (repo root): applied spacing contract for the same stack (space scale `--s-1..7` = 4/8/12/16/24/32/48px, 4px grid, 24px rows/8px gutters, gap-over-margin, 60/30/10 layout split).
+- Universal enforcement proposed for canonical `/Users/s3nik/Desktop/ULTIMATE.md/ULTIMATE.md` §1 (add "Typography and spacing contracts" bullet after "Tokens, not literals"); not applied pending owner yes (owner-controlled file).
+
+## 2026-12-28 - lenis scroll
+
+- `apps/web/index.html`: added Lenis (`https://unpkg.com/lenis@1.3.21`) for the aside scroll panels; wrapped aside content in `.lenis-scroll` and initialized Lenis with `wrapper/content/eventsTarget/autoRaf`.
+- `apps/studio/package.json`, `apps/studio/src/main.ts`, `pnpm-lock.yaml`: added `lenis@1.3.21` and initialized `new Lenis({ autoRaf: true })` with Lenis CSS import.
+- Proof: `pnpm --filter @breakfloor/studio typecheck` exit 0.

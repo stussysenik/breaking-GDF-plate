@@ -151,7 +151,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;heigh
 input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink);
  border:0;border-radius:2px;cursor:pointer}
 @media(max-width:1000px){main{grid-template-columns:1fr}aside{max-height:46vh}}
+aside .lenis-scroll{min-height:100%}
 </style>
+<link rel="stylesheet" href="https://unpkg.com/lenis@1.3.21/dist/lenis.css">
 </head>
 <body>
 <header>
@@ -182,6 +184,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
   <div id="drop">Drop a motion or record file</div>
  </section>
  <aside>
+  <div class="lenis-scroll">
   <div class="block"><h2>Subject</h2>
    <div class="row" style="margin-bottom:6px"><select id="preset" aria-label="Subject preset"></select></div>
    <div class="sl"><span class="u">Height</span><input id="height" type="range" min="150" max="205" step="1" value="175"><span class="v" id="heightv">175 cm</span></div>
@@ -245,6 +248,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
    <div class="row" style="margin-bottom:6px"><button id="kAdd">Add key</button><button id="kPrev">◀ key</button><button id="kNext">key ▶</button><button id="kTween">Tween</button></div>
    <div id="keyPoses"></div>
    <div class="u" style="margin-top:6px">one pose per key, from the stage camera · click to seek</div></div>
+  </div>
  </aside>
 </main>
 <main id="view-3d" data-view="3d" hidden style="display:none">
@@ -254,6 +258,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
   <div id="drop3d" style="position:absolute;inset:0;display:none;place-items:center;background:var(--surface);color:var(--acc);border:2px dashed var(--acc);font-size:14px;z-index:5">Drop a mocap BVH or record file</div>
  </section>
  <aside>
+  <div class="lenis-scroll">
   <div class="block"><h2>3D viewer</h2>
    <div class="u" style="margin-bottom:8px">Load mocap data to view. Authoring stays in Modeler.</div>
    <div class="row" style="gap:6px;flex-wrap:wrap">
@@ -264,6 +269,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
   </div>
   <div class="block"><h2>Clip</h2><div id="clipMeta3d" class="kv"></div></div>
   <div class="block"><h2>Subject</h2><div id="derived3d" class="kv"></div></div>
+  </div>
  </aside>
 </main>
 <main id="view-library" data-view="library" hidden style="display:none;grid-template-columns:minmax(0,1fr);padding:16px 20px;overflow:auto;align-content:start;gap:14px">
@@ -355,6 +361,17 @@ input[type=range]::-moz-range-thumb{width:12px;height:16px;background:var(--ink)
  <span class="foot"><b id="frame">0</b> / <b id="total">0</b></span>
 </footer>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<script type="module">
+import Lenis from 'https://unpkg.com/lenis@1.3.21/dist/lenis.mjs';
+const init = () => {
+  document.querySelectorAll('aside').forEach((wrapper) => {
+    const content = wrapper.querySelector('.lenis-scroll');
+    if (!content) return;
+    new Lenis({ wrapper, content, eventsTarget: wrapper, smoothWheel: true, autoRaf: true });
+  });
+};
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+</script>
 <script type="module">
 import * as THREE from 'three';
 
