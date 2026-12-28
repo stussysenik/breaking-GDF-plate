@@ -76,7 +76,7 @@ details.block > summary .pill, details.block > summary .muted { text-transform: 
 .inspector { display: flex; flex-direction: column; gap: 12px; }
 .panel-rail { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--hair); }
 .panel-tab { border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); padding: 7px 9px; font: inherit; font-size: 12px; cursor: pointer; }
-.panel-tab[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--blue); }
+.panel-tab[aria-pressed="true"], .panel-tab[aria-selected="true"], .panel-tab[data-p-active="true"] { color: var(--ink); border-bottom-color: var(--blue); }
 .panel-tab:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 .kv { display: grid; grid-template-columns: 160px 1fr; gap: 6px 10px; font-size: 12px; }
 .kv span:nth-child(odd) { color: var(--muted); }
@@ -323,13 +323,8 @@ html, body { overflow-x: clip; }
   .stage-toggles > label { min-height: 40px; display: flex; align-items: center; gap: 8px; }
   .ana-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 10px; }
   .ana-grid > div { min-height: 40px; }
-  .stage-toggles input[type="checkbox"], .ana-grid input[type="checkbox"] { width: 20px; height: 20px; flex: none; }
   .block label.muted { min-height: 32px; align-items: center; }
-  .block label.muted > select { flex: 1 1 auto; min-width: 0; }
-  .block select, .block input[type="number"], .block input[type="text"], .block input:not([type]) {
-    min-height: 38px; font-size: 16px; max-width: 100%;
-  }
-  .block input[type="range"] { min-height: 36px; }
+  .block input:not([type]) { min-height: 38px; font-size: 16px; max-width: 100%; }
   .block details > summary { min-height: 40px; display: flex; align-items: center; }
   .row-actions .cmd, .block .cmd { min-height: 44px; }
 }

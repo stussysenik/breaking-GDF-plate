@@ -708,8 +708,8 @@ function setAspect(v: "free" | "16:9" | "9:16") {
   stage.setAspect(v === "16:9" ? 16 / 9 : v === "9:16" ? 9 / 16 : null);
 }
 // Legacy snap: only scrubbing lands on the beat grid; key steps stay exact.
-function scrubTo(e: Event) {
-  const v = Number((e.target as HTMLInputElement).value);
+function scrubTo(e: Event | number) {
+  const v = typeof e === "number" ? e : Number((e.target as HTMLInputElement).value);
   stage.pause();
   const f = snapToBeat.value ? snapFrame(v, beatGrid()) : v;
   actor.send({ type: "SCRUB", frame: f });
@@ -796,7 +796,9 @@ function musicTracks(): MediaStreamTrack[] {
 const videoUrl = ref("");
 const videoName = ref("");
 const videoOn = ref(true);
-const videoSyncOn = ref(true);
+const VIDEO_SYNC_KEY = "bf.videoSync";
+const videoSyncOn = ref(readPref(VIDEO_SYNC_KEY) !== "0");
+watch(videoSyncOn, (on) => writePref(VIDEO_SYNC_KEY, on ? "1" : "0"));
 function loadVideo(f: File) {
   clearVideo();
   videoUrl.value = URL.createObjectURL(f);
@@ -1026,8 +1028,8 @@ const timelineMarks = computed(() => {
 });
 const tween = ref(false);
 const loop = ref(false);
-function setLoop(e: Event) { loop.value = (e.target as HTMLInputElement).checked; stage.setLoop(loop.value); }
-function setTween(e: Event) { tween.value = (e.target as HTMLInputElement).checked; stage.setTween(tween.value); }
+function setLoop(e: Event | boolean) { loop.value = typeof e === "boolean" ? e : (e.target as HTMLInputElement).checked; stage.setLoop(loop.value); }
+function setTween(e: Event | boolean) { tween.value = typeof e === "boolean" ? e : (e.target as HTMLInputElement).checked; stage.setTween(tween.value); }
 function resetPose() { stage.resetPose(); syncTransport(); }
 function mirrorPose() { stage.mirrorPose(); syncTransport(); }
 // Legacy S.sym toggle: drag one side, solve the other in the same gesture.
@@ -2030,7 +2032,6 @@ onMounted(async () => {
     stage.setPoseMode(poseMode.value);
     stage.setSnapMm(snapOn.value ? snapMm.value : 0);
     stage.setSnapAxes(snapAxes.value);
-    stage.setDeckVisible(ui.visible("stage.deck"));
     stage.setShadowVisible(shadowOn.value);
     tileOn.value.forEach((on, i) => stage.setTileVisible(i, on));
     camAngles.value = stage.cameraAngles();
@@ -2101,6 +2102,17 @@ onMounted(async () => {
   // ⌘⇧P hide survives a reload. Restore first, then start autosaving.
   restoreLayout(ui);
   watchLayout(ui);
+  // Re-sync stage + mirrors from the restored layout (fresh install = defaults).
+  stage.setDeckVisible(ui.visible("stage.deck"));
+  stage.setGrid(ui.visible("stage.grid"));
+  stage.setGhosts(ui.visible("stage.ghostPrev"), ui.visible("stage.ghostNext"));
+  stage.setOverlay2d(ui.visible("stage.overlay2d"));
+  trail.value = ui.visible("stage.trail");
+  stage.setTrail(trail.value);
+  showOrig.value = ui.visible("stage.orig");
+  stage.setShowOrig(showOrig.value);
+  peels.value = ui.visible("stage.peels") ? Math.max(1, peels.value) : 0;
+  stage.setPeels(peels.value);
 });
 
 // Legacy Home/End: jump to the region bounds when a region is set, else the ends.
@@ -2246,8 +2258,8 @@ onBeforeUnmount(() => {
           <!-- <span class="muted">record: {{ selected ? spaceNote(selected) : "no record" }}</span> -->
           <!-- <span v-if="!videoUrl" class="pill muted">no footage</span> -->
           <span v-if="view === 'ground-force'" class="pill" :class="hasForce ? 'mode-3d' : 'muted'">{{ hasForce ? "force channel" : "no force channel" }}</span>
-          <label v-if="is2d" class="muted" title="Draw the 2D keypoints, COCO bones, detector box and floor line"><input type="checkbox" :checked="shown('stage.overlay2d')" @change="ui.setVisible('stage.overlay2d', ($event.target as HTMLInputElement).checked, '2D overlay checkbox')" /> 2D overlay</label>
-          <label v-if="flatView && videoUrl" class="muted" title="Show the reference video beside the flat drawing"><input type="checkbox" :checked="videoOn" @change="videoOn = ($event.target as HTMLInputElement).checked" /> Reference video</label>
+          <label v-if="is2d" class="muted" title="Draw the 2D keypoints, COCO bones, detector box and floor line"><Checkbox :model-value="shown('stage.overlay2d')" :binary="true" @update:model-value="(v: boolean) => ui.setVisible('stage.overlay2d', v, '2D overlay checkbox')" /> 2D overlay</label>
+          <label v-if="flatView && videoUrl" class="muted" title="Show the reference video beside the flat drawing"><Checkbox :model-value="videoOn" :binary="true" @update:model-value="(v: boolean) => { videoOn = v }" /> Reference video</label>
           <!-- <h2>Studio · Upward-Facing Groove / Keyframe Authoring</h2>
           <span class="muted">human-proportioned figure · onion-skin ghost · 3x3 force deck</span> -->
         </div>
@@ -2293,25 +2305,27 @@ onBeforeUnmount(() => {
               <Select input-id="play-aspect" :model-value="aspect" :options="[{label:'Free',value:'free'},{label:'16:9',value:'16:9'},{label:'9:16',value:'9:16'}]" option-label="label" option-value="value" size="small" @update:model-value="(v:'free'|'16:9'|'9:16') => setAspect(v)" />
             </label>
             <label v-if="!is2d" class="muted" title="Generate a powermove from its mechanism source and play it">Powermove
-              <select id="viewer-mechanism" name="viewer-mechanism" aria-label="Powermove mechanism" :value="mechSlug" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="viewerPickMechanism(($event.target as HTMLSelectElement).value)">
-                <option v-for="m in mechanisms" :key="m.slug" :value="m.slug">{{ m.name }}</option>
-                <option v-if="!mechanisms.length" value="windmill">Windmill</option>
-              </select>
+              <Select input-id="viewer-mechanism" :model-value="mechSlug" :options="(mechanisms.length ? mechanisms : [{ slug: 'windmill', name: 'Windmill' }]).map((m: {slug:string;name:string}) => ({ label: m.name, value: m.slug }))" option-label="label" option-value="value" size="small" aria-label="Powermove mechanism" @update:model-value="(v: string) => viewerPickMechanism(v)" />
             </label>
             <span v-if="!is2d && mechNote" class="muted">{{ mechNote }}</span>
           </template>
           <Timeline v-if="shown('timeline.timeline')" :frame="frame" :total="total" :keys="keyframes" :marks="timelineMarks" :beats="beatGrid() ?? []" :region-a="regionA" :region-b="regionB" :clips="clips" @seek="scrubSeek" @movekey="moveKey" @region="setRegion" />
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
         </div>
-        <!-- <div v-if="shown('timeline.clips')" class="filters" style="margin:0">
+        <div v-if="shown('timeline.clips')" class="filters" style="margin:0">
           <button class="cmd" @click="addClip">Add clip</button>
-          <span v-for="(c, i) in clips" :key="c.start" class="chip" style="display:inline-flex;gap:4px;align-items:center">
-            <input :value="c.name" aria-label="Clip name" style="width:9ch;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px;font:inherit" @change="renameClip(i, ($event.target as HTMLInputElement).value)" />
+          <span v-for="(c, i) in clips" :key="`${c.start}-${i}`" class="chip" style="display:inline-flex;gap:4px;align-items:center">
+            <Inplace>
+              <template #display><span :title="c.name">{{ c.name }}</span></template>
+              <template #content>
+                <InputText :model-value="c.name" aria-label="Clip name" size="small" style="width:10ch" @update:model-value="(v: string | undefined) => renameClip(i, v ?? '')" @keydown.enter="($event.target as HTMLInputElement)?.blur()" />
+              </template>
+            </Inplace>
             <span class="muted tabular">{{ c.start }}</span>
             <button class="cmd" :aria-label="`delete ${c.name}`" @click="deleteClip(i)">×</button>
           </span>
           <span class="muted">{{ clipSpanNote }}</span>
-        </div> -->
+        </div>
         <div v-if="recordNote" class="muted">{{ recordNote }}</div>
         <Waveform v-if="music && shown('timeline.waveform')" :peaks="music.peaks" :dur="music.dur" :frames="total" :fps="selected?.fps ?? 30" />
         <!-- <Contacts v-if="shown('timeline.contacts')" :keypoints="(selected?.keypoints as number[][][] | undefined) ?? null" :joints="joints" :radius="JOINT_R" /> -->
@@ -2327,20 +2341,21 @@ onBeforeUnmount(() => {
           <button class="cmd sheet-btn" aria-label="close panel" @click="sheet = 'closed'">×</button>
         </div>
         <Divider class="sheet-divider" />
-        <nav v-if="shown('sidebar.rail')" class="panel-rail" aria-label="Sidebar panels">
-          <button
-            v-for="(p, i) in sidePanels"
-            :id="`panel-tab-${p.id}`"
-            :key="p.id"
-            class="panel-tab"
-            :aria-pressed="activePanel === p.id"
-            @click="activePanel = p.id"
-            @keydown.left.prevent="swapPanel(i, -1)"
-            @keydown.right.prevent="swapPanel(i, 1)"
-          >
-            <span class="nav-icon" aria-hidden="true">{{ p.icon }}</span>{{ p.label }}
-          </button>
-        </nav>
+        <Tabs v-if="shown('sidebar.rail')" :value="activePanel" aria-label="Sidebar panels" @update:value="(v: string | number) => { activePanel = v as SidebarPanelId }">
+          <TabList class="panel-rail">
+            <Tab
+              v-for="(p, i) in sidePanels"
+              :id="`panel-tab-${p.id}`"
+              :key="p.id"
+              :value="p.id"
+              class="panel-tab"
+              @keydown.left.prevent="swapPanel(i, -1)"
+              @keydown.right.prevent="swapPanel(i, 1)"
+            >
+              <span class="nav-icon" aria-hidden="true">{{ p.icon }}</span>{{ p.label }}
+            </Tab>
+          </TabList>
+        </Tabs>
         <div v-if="!shown(panelEl(activePanel)?.element ?? '')" class="block muted">{{ panelEl(activePanel)?.label }} panel hidden · Windows console (⌘/Ctrl+Shift+U)</div>
         <div v-if="savedSketch && !isViewer" class="block restore" role="status">
           <span class="muted">Autosaved: <span class="tabular">{{ savedSketch.keys.length }}</span> keys ({{ savedSketch.name || savedSketch.record || 'untitled' }}) · autosave paused</span>
@@ -2362,9 +2377,7 @@ onBeforeUnmount(() => {
           </div>
           <div v-if="!is2d" style="margin-top:10px;display:grid;gap:8px">
             <label class="muted">Joint
-              <select id="joint-pick" name="joint-pick" v-model.number="joint" @change="stage.selectJoint(joint)" style="margin-left:8px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px">
-                <option v-for="(j,i) in joints" :key="i" :value="i">{{ i }} {{ j }}</option>
-              </select>
+              <Select input-id="joint-pick" :model-value="joint" :options="joints.map((j: string, i: number) => ({ label: `${i} ${j}`, value: i }))" option-label="label" option-value="value" size="small" style="margin-left:8px" @update:model-value="(v: number) => { joint = v; stage.selectJoint(v); }" />
             </label>
             <div style="display:flex;gap:6px;align-items:center">
               <button class="cmd" :aria-pressed="locked.includes(joint)" @click="toggleLock">{{ locked.includes(joint) ? 'Unlock' : 'Lock' }}</button>
@@ -2394,18 +2407,18 @@ onBeforeUnmount(() => {
             </div>
             <div v-for="(ax, ai) in ['X','Y','Z']" :key="ax" style="display:flex;align-items:center;gap:8px">
               <span class="muted tabular" style="width:14px">{{ ax }}</span>
-              <input :id="`joint-range-${ax}`" :name="`joint-range-${ax}`" type="range" min="-1200" max="1200" step="1" :value="poseNow?.[joint]?.[ai] ?? 0" style="flex:1" @input="setJoint(ai as 0|1|2, Number(($event.target as HTMLInputElement).value))" />
+              <Slider :input-id="`joint-range-${ax}`" :name="`joint-range-${ax}`" :min="-1200" :max="1200" :step="1" :model-value="poseNow?.[joint]?.[ai] ?? 0" style="flex:1" @update:model-value="(v: number | number[]) => setJoint(ai as 0|1|2, Number(Array.isArray(v) ? v[0] : v))" />
               <span class="tabular" style="width:56px;text-align:right">{{ Math.round(poseNow?.[joint]?.[ai] ?? 0) }} mm</span>
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-              <input v-for="(ax, ai) in ['X','Y','Z']" :key="'n'+ax" :id="`joint-target-${ax}`" :name="`joint-target-${ax}`" v-model.number="jointWant[ai]" type="number" step="1" :aria-label="`${ax} target`" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" />
+              <InputNumber v-for="(ax, ai) in ['X','Y','Z']" :key="'n'+ax" :input-id="`joint-target-${ax}`" :name="`joint-target-${ax}`" v-model="jointWant[ai]" :step="1" :use-grouping="false" :aria-label="`${ax} target`" :input-style="{ width: '72px' }" size="small" />
               <button class="cmd" @click="applyJoint">Apply</button>
               <span class="muted">{{ jointNote }}</span>
             </div>
             <!-- <div class="muted">Nudge joint 10mm (local edit, XState edit/commit). No solver run.</div> -->
             <div style="display:flex;gap:6px;align-items:center">
               <span class="muted">Brush</span>
-              <input id="brush-falloff" name="brush-falloff" v-model.number="brush" type="number" min="0" max="30" step="1" aria-label="Brush falloff in frames" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @input="stage.setBrush(brush)" />
+              <InputNumber input-id="brush-falloff" v-model="brush" :min="0" :max="30" :step="1" :use-grouping="false" aria-label="Brush falloff in frames" :input-style="{ width: '56px' }" size="small" @update:model-value="(v: number | null) => stage.setBrush(v ?? 0)" />
               <span class="muted">frames of falloff on neighbouring keys</span>
             </div>
             </template>
@@ -2449,8 +2462,8 @@ onBeforeUnmount(() => {
             <button v-if="keyframes.length > 1" class="cmd" @click="clearKeys">Clear keys</button>
           </div>
           <div style="display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap">
-            <label class="muted"><input id="tween-keys" name="tween-keys" type="checkbox" :checked="tween" @change="setTween" /> Tween between keys</label>
-            <label class="muted"><input id="loop-keys" name="loop-keys" type="checkbox" :checked="loop" @change="setLoop" /> Loop keys</label>
+            <label class="muted"><Checkbox input-id="tween-keys" :model-value="tween" :binary="true" @update:model-value="(v: boolean) => setTween(v)" /> Tween between keys</label>
+            <label class="muted"><Checkbox input-id="loop-keys" :model-value="loop" :binary="true" @update:model-value="(v: boolean) => setLoop(v)" /> Loop keys</label>
             <button class="cmd" @click="resetPose">Reset pose</button>
             <button class="cmd" @click="mirrorPose">Mirror</button>
             <button class="cmd" title="Mirror every key: l/r swap by name, x negated" @click="mirrorAll">Mirror all keys</button>
@@ -2472,9 +2485,9 @@ onBeforeUnmount(() => {
             <button class="cmd" title="Region B at the current frame" @click="setRegion('b')">B=frame</button>
             <button class="cmd" title="Drop the region; Repeat falls back to the loop or key range" @click="clearRegion">Clear region</button>
             <span class="muted tabular">{{ regionNote }}</span>
-            <input id="retime-factor" name="retime-factor" v-model.number="retimeFactor" type="number" min="0.1" max="10" step="0.05" aria-label="Retime factor" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" />
+            <InputNumber input-id="retime-factor" v-model="retimeFactor" :min="0.1" :max="10" :step="0.05" :min-fraction-digits="1" :max-fraction-digits="2" aria-label="Retime factor" :input-style="{ width: '72px' }" size="small" />
             <button class="cmd" title="Rescale the authored timing by the factor" @click="retime">Retime</button>
-            <input id="stage-frames" name="stage-frames" v-model.number="frameCount" type="number" min="2" max="600" step="1" aria-label="Stage length in frames" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" />
+            <InputNumber input-id="stage-frames" v-model="frameCount" :min="2" :max="600" :step="1" :use-grouping="false" aria-label="Stage length in frames" :input-style="{ width: '72px' }" size="small" />
             <button class="cmd" title="Extend or trim the stage; a trim below a key is refused" @click="resizeStage">Set frames</button>
             <button class="cmd" title="Every record's edits, undo history, poses and autosaved sketch as one JSON file" @click="backupWorkspace">Backup</button>
             <label class="cmd" style="cursor:pointer">Restore backup<input type="file" accept="application/json,.json" style="display:none" @change="onWorkspaceFile" /></label>
@@ -2486,7 +2499,7 @@ onBeforeUnmount(() => {
           <div style="margin-top:12px; max-width:340px">
             <div class="muted" style="margin-bottom:6px">Versions · snapshot this move's keys, restore one later</div>
             <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
-              <input id="version-name" name="version-name" v-model="versionNameInput" placeholder="version name" aria-label="Version name" style="flex:1;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @keydown.enter="snapshotVersion" />
+              <InputText id="version-name" name="version-name" v-model="versionNameInput" placeholder="version name" aria-label="Version name" fluid @keydown.enter="snapshotVersion" />
               <button class="cmd" @click="snapshotVersion">Save version</button>
             </div>
             <div v-if="!versions.length" class="muted">no versions saved</div>
@@ -2502,14 +2515,11 @@ onBeforeUnmount(() => {
         <div v-if="panelShown('ghost')" class="block">
           <h2>Ghost · onion skin</h2>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-            <select id="ghost-move" name="ghost-move" :value="ghostId" aria-label="Reference ghost move" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @change="setGhostMove(($event.target as HTMLSelectElement).value)">
-              <option value="">none</option>
-              <option v-for="r in (bundle?.records ?? []).filter((x) => x.id !== selectedId)" :key="r.id" :value="r.id">{{ r.name || r.id }}</option>
-            </select>
+            <Select input-id="ghost-move" :model-value="ghostId" :options="[{ label: 'none', value: '' }, ...(bundle?.records ?? []).filter((x) => x.id !== selectedId).map((r) => ({ label: r.name || r.id, value: r.id }))]" option-label="label" option-value="value" size="small" aria-label="Reference ghost move" @update:model-value="(v: string) => setGhostMove(v)" />
             <button class="cmd" @click="takeGhost">Take pose</button>
             <button class="cmd" :aria-pressed="showOrig" title="Show this record's pose before the edits" @click="toggleOrig">Orig {{ showOrig ? 'on' : 'off' }}</button>
             <label class="muted">Peels
-              <input id="peels" name="peels" type="range" min="0" max="8" step="1" :value="peels" style="width:90px;vertical-align:middle" @input="setPeels(Number(($event.target as HTMLInputElement).value))" />
+              <Slider input-id="peels" :min="0" :max="8" :step="1" :model-value="peels" style="width:90px;display:inline-block;vertical-align:middle" @update:model-value="(v: number | number[]) => setPeels(Number(Array.isArray(v) ? v[0] : v))" />
               <span class="tabular">{{ peels }}</span>
             </label>
           </div>
@@ -2520,27 +2530,22 @@ onBeforeUnmount(() => {
           <div v-if="is2d" class="muted" style="margin-bottom:8px">2D record · 3D stage layers stay hidden in flat view · the projection switch sits above the viewport</div>
           <div class="stage-toggles">
             <label class="muted" title="Dancer surface: joint points, the anatomical skeleton, the muscular rigify rig, or a SMPL-X template">Body
-              <select id="body-rig" name="body-rig" :value="bodyRig" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="bodyRig = ($event.target as HTMLSelectElement).value as BodyRigId">
-                <option v-for="m in BODY_RIGS" :key="m.id" :value="m.id">{{ m.label }}</option>
-              </select>
+              <Select input-id="body-rig" :model-value="bodyRig" :options="BODY_RIGS.map((m) => ({ label: m.label, value: m.id }))" option-label="label" option-value="value" size="small" @update:model-value="(v: BodyRigId) => { bodyRig = v }" />
             </label>
-            <label class="muted" title="Skeleton overlay on the other body rigs: bones in front of the mesh"><input type="checkbox" :checked="skeletonOn" @change="skeletonOn = ($event.target as HTMLInputElement).checked" /> Skeleton</label>
-            <label class="muted" title="Skeleton colour: the drawing's own colour, or one custom colour"><select id="skeleton-mode" name="skeleton-mode" :value="skeletonMode" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="skeletonMode = ($event.target as HTMLSelectElement).value as 'original' | 'custom'">
-              <option value="original">Rig colors</option>
-              <option value="custom">Custom color</option>
-            </select></label>
+            <label class="muted" title="Skeleton overlay on the other body rigs: bones in front of the mesh"><Checkbox :model-value="skeletonOn" :binary="true" @update:model-value="(v: boolean) => { skeletonOn = v }" /> Skeleton</label>
+            <label class="muted" title="Skeleton colour: the drawing's own colour, or one custom colour"><Select input-id="skeleton-mode" :model-value="skeletonMode" :options="[{ label: 'Rig colors', value: 'original' }, { label: 'Custom color', value: 'custom' }]" option-label="label" option-value="value" size="small" @update:model-value="(v: 'original' | 'custom') => { skeletonMode = v }" /></label>
             <label v-if="skeletonMode === 'custom'" class="muted" title="Custom skeleton colour, saved on this machine"><input type="color" :value="skeletonColor" style="width:26px;height:18px;padding:0;border:1px solid var(--line);background:none" @input="skeletonColor = ($event.target as HTMLInputElement).value" @change="skeletonColor = ($event.target as HTMLInputElement).value" /> Skeleton color</label>
             <label class="muted" title="Body surface colour of the human mesh, saved on this machine"><input type="color" :value="palette.skin" style="width:26px;height:18px;padding:0;border:1px solid var(--line);background:none" @input="setColor('skin', ($event.target as HTMLInputElement).value)" @change="setColor('skin', ($event.target as HTMLInputElement).value)" /> Body color</label>
             <span v-if="bodyRig === 'rigify' && activationText" class="muted" style="flex-basis:100%" title="Each loaded plate tile is attributed to the nearest contacting limb and normalised into a share: a proximity heuristic, not a measured per-muscle force">Muscle activation · {{ activationText }} · attributed by tile proximity, not measured per muscle</span>
-            <label class="muted" title="Dots of the interpolated path between neighbouring keys; a drag snaps onto them (t)"><input type="checkbox" :checked="trail" @change="toggleTrail" /> Trail dots</label>
-            <label class="muted" title="Blue ghost of the previous key pose and the peels behind the playhead"><input type="checkbox" :checked="shown('stage.ghostPrev')" @change="toggleGhost('prev')" /> Ghost · start</label>
-            <label class="muted" title="Blue ghost of the next key pose and the peels ahead of the playhead"><input type="checkbox" :checked="shown('stage.ghostNext')" @change="toggleGhost('next')" /> Ghost · end</label>
-            <label class="muted" title="Four projections at once; each pane drags, zooms and can be reassigned"><input type="checkbox" :checked="shown('stage.grid')" @change="toggleGrid" /> CCTV grid</label>
-            <label class="muted" title="Show the 3x3 force deck under the figure"><input type="checkbox" :checked="shown('stage.deck')" @change="toggleDeck" /> Floor plates</label>
+            <label class="muted" title="Dots of the interpolated path between neighbouring keys; a drag snaps onto them (t)"><Checkbox :model-value="trail" :binary="true" @update:model-value="() => toggleTrail()" /> Trail dots</label>
+            <label class="muted" title="Blue ghost of the previous key pose and the peels behind the playhead"><Checkbox :model-value="shown('stage.ghostPrev')" :binary="true" @update:model-value="() => toggleGhost('prev')" /> Ghost · start</label>
+            <label class="muted" title="Blue ghost of the next key pose and the peels ahead of the playhead"><Checkbox :model-value="shown('stage.ghostNext')" :binary="true" @update:model-value="() => toggleGhost('next')" /> Ghost · end</label>
+            <label class="muted" title="Four projections at once; each pane drags, zooms and can be reassigned"><Checkbox :model-value="shown('stage.grid')" :binary="true" @update:model-value="() => toggleGrid()" /> CCTV grid</label>
+            <label class="muted" title="Show the 3x3 force deck under the figure"><Checkbox :model-value="shown('stage.deck')" :binary="true" @update:model-value="() => toggleDeck()" /> Floor plates</label>
             <div class="muted" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap" title="Show or hide each floor plate tile">
               <span>Plates</span>
               <label v-for="t in 9" :key="`tile-${t - 1}`" style="display:inline-flex;gap:2px;align-items:center">
-                <input type="checkbox" :checked="tileOn[t - 1]" @change="toggleTile(t - 1)" />
+                <Checkbox :model-value="tileOn[t - 1]" :binary="true" @update:model-value="() => toggleTile(t - 1)" />
                 <span class="tabular">{{ t }}</span>
               </label>
             </div>
@@ -2559,9 +2564,7 @@ onBeforeUnmount(() => {
           <div v-if="shown('stage.grid')" style="margin-top:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:6px 12px">
             <div v-for="(v, i) in cctvViews" :key="i" class="muted" style="display:flex;gap:6px;align-items:center">
               <span class="tabular" style="min-width:46px">Pane {{ i + 1 }}</span>
-              <select :value="v" :aria-label="`CCTV pane ${i + 1} view`" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="setPaneView(i, ($event.target as HTMLSelectElement).value as ViewName)">
-                <option v-for="p in CCTV_VIEWS" :key="p" :value="p">{{ p }}</option>
-              </select>
+              <Select :model-value="v" :options="CCTV_VIEWS.map((p) => ({ label: p, value: p }))" option-label="label" option-value="value" size="small" :aria-label="`CCTV pane ${i + 1} view`" @update:model-value="(val: ViewName) => setPaneView(i, val)" />
               <button class="cmd" :aria-pressed="cctvFocus === i" @click="togglePaneFocus(i)">{{ cctvFocus === i ? 'Unfocus' : 'Focus' }}</button>
               <button class="cmd" @click="resetPane(i)">Reset</button>
             </div>
@@ -2592,7 +2595,7 @@ onBeforeUnmount(() => {
           <div class="muted" style="margin-top:10px">Analytics layers · read-only views of the record's motion</div>
           <div class="ana-grid">
             <div v-for="a in ANA_ITEMS" :key="a.id" class="muted" :title="a.hint" style="display:flex;gap:6px;align-items:center">
-              <input :id="`ana-${a.id}`" type="checkbox" :checked="ana[a.id]" @change="setAna(a.id, ($event.target as HTMLInputElement).checked)" />
+              <Checkbox :input-id="`ana-${a.id}`" :model-value="ana[a.id]" :binary="true" @update:model-value="(v: boolean) => setAna(a.id, v)" />
               <span style="display:inline-flex;flex:none;border-radius:2px;overflow:hidden">
                 <label v-for="c in a.colors" :key="c" :title="`${PALETTE_LABELS[c] ?? c} · ${palette[c]}`" style="display:inline-flex;position:relative;cursor:pointer">
                   <input class="chip-color" type="color" :value="palette[c]" :aria-label="PALETTE_LABELS[c] ?? c" @input="setColor(c, ($event.target as HTMLInputElement).value)" @change="setColor(c, ($event.target as HTMLInputElement).value)" />
@@ -2604,9 +2607,7 @@ onBeforeUnmount(() => {
           </div>
           <label v-if="ana.grid" class="muted" style="display:flex;gap:6px;align-items:center;margin-top:4px">
             <span>Lattice spacing</span>
-            <select :value="laserId" aria-label="Laser lattice spacing" @change="laserId = ($event.target as HTMLSelectElement).value as LaserDensityId">
-              <option v-for="d in LASER_DENSITIES" :key="d.id" :value="d.id">{{ d.label }}</option>
-            </select>
+            <Select :model-value="laserId" :options="LASER_DENSITIES.map((d) => ({ label: d.label, value: d.id }))" option-label="label" option-value="value" size="small" aria-label="Laser lattice spacing" @update:model-value="(v: LaserDensityId) => { laserId = v }" />
           </label>
           <div class="muted" style="margin-top:6px">Lead sequence · <span class="tabular">{{ leadSummary }}</span></div>
           <div v-if="reading" style="display:flex;gap:14px;align-items:center;margin-top:8px">
@@ -2661,17 +2662,11 @@ onBeforeUnmount(() => {
             <div class="filter-row">
               <label class="filter-control">
                 <span>Source</span>
-                <select id="lib-family" name="lib-family" :value="libFamily" @change="setFamily(($event.target as HTMLSelectElement).value)">
-                  <option value="all">All sources · {{ records.length }}</option>
-                  <option v-for="f in familyCounts" :key="f.family" :value="f.family">{{ f.family }} · {{ f.count }}</option>
-                </select>
+                <Select input-id="lib-family" :model-value="libFamily" :options="[{ label: `All sources · ${records.length}`, value: 'all' }, ...familyCounts.map((f) => ({ label: `${f.family} · ${f.count}`, value: f.family }))]" option-label="label" option-value="value" size="small" @update:model-value="(v: string) => setFamily(v)" />
               </label>
               <label class="filter-control">
                 <span>Genre</span>
-                <select id="lib-genre" name="lib-genre" :value="libGenre" @change="libGenre = ($event.target as HTMLSelectElement).value">
-                  <option value="all">All genres</option>
-                  <option v-for="g in visibleGenres" :key="g.code" :value="g.code">{{ g.family }} · {{ g.label }} · {{ g.count }}</option>
-                </select>
+                <Select input-id="lib-genre" :model-value="libGenre" :options="[{ label: 'All genres', value: 'all' }, ...visibleGenres.map((g) => ({ label: `${g.family} · ${g.label} · ${g.count}`, value: g.code }))]" option-label="label" option-value="value" size="small" @update:model-value="(v: string) => { libGenre = v }" />
               </label>
             </div>
           </div>
@@ -2681,18 +2676,11 @@ onBeforeUnmount(() => {
             <div class="filter-row">
               <label class="filter-control">
                 <span>Regime</span>
-                <select id="lib-regime" name="lib-regime" :value="libFilter" @change="libFilter = ($event.target as HTMLSelectElement).value as 'all' | 'up' | 'down'">
-                  <option value="all">All regimes</option>
-                  <option value="up">Upward groove</option>
-                  <option value="down">Downward / inverted</option>
-                </select>
+                <Select input-id="lib-regime" :model-value="libFilter" :options="[{ label: 'All regimes', value: 'all' }, { label: 'Upward groove', value: 'up' }, { label: 'Downward / inverted', value: 'down' }]" option-label="label" option-value="value" size="small" @update:model-value="(v: 'all' | 'up' | 'down') => { libFilter = v }" />
               </label>
               <label class="filter-control">
                 <span>Footage</span>
-                <select id="lib-setting" name="lib-setting" :value="libSetting" @change="libSetting = ($event.target as HTMLSelectElement).value as 'all' | Setting">
-                  <option value="all">All footage</option>
-                  <option v-for="s in settingCounts" :key="s.setting" :value="s.setting">{{ s.label }} · {{ s.count }}</option>
-                </select>
+                <Select input-id="lib-setting" :model-value="libSetting" :options="[{ label: 'All footage', value: 'all' }, ...settingCounts.map((s) => ({ label: `${s.label} · ${s.count}`, value: s.setting }))]" option-label="label" option-value="value" size="small" @update:model-value="(v: 'all' | Setting) => { libSetting = v }" />
               </label>
             </div>
           </div>
@@ -2702,24 +2690,15 @@ onBeforeUnmount(() => {
             <div class="filter-row">
               <label class="filter-control">
                 <span>Dancer</span>
-                <select id="lib-dancer" name="lib-dancer" :value="libDancer" @change="libDancer = ($event.target as HTMLSelectElement).value">
-                  <option value="all">All dancers</option>
-                  <option v-for="d in dancerOptions" :key="d.value" :value="d.value">{{ d.value }} · {{ d.count }}</option>
-                </select>
+                <Select input-id="lib-dancer" :model-value="libDancer" :options="[{ label: 'All dancers', value: 'all' }, ...dancerOptions.map((d) => ({ label: `${d.value} · ${d.count}`, value: d.value }))]" option-label="label" option-value="value" size="small" @update:model-value="(v: string) => { libDancer = v }" />
               </label>
               <label class="filter-control">
                 <span>Round</span>
-                <select id="lib-round" name="lib-round" :value="libRound" @change="libRound = ($event.target as HTMLSelectElement).value">
-                  <option value="all">All rounds</option>
-                  <option v-for="x in roundOptions" :key="x.value" :value="x.value">{{ x.value }} · {{ x.count }}</option>
-                </select>
+                <Select input-id="lib-round" :model-value="libRound" :options="[{ label: 'All rounds', value: 'all' }, ...roundOptions.map((x) => ({ label: `${x.value} · ${x.count}`, value: x.value }))]" option-label="label" option-value="value" size="small" @update:model-value="(v: string) => { libRound = v }" />
               </label>
               <label class="filter-control">
                 <span>Sex</span>
-                <select id="lib-sex" name="lib-sex" :value="libSex" @change="libSex = ($event.target as HTMLSelectElement).value">
-                  <option value="all">All sexes</option>
-                  <option v-for="s in sexOptions" :key="s.value" :value="s.value">{{ s.value }} · {{ s.count }}</option>
-                </select>
+                <Select input-id="lib-sex" :model-value="libSex" :options="[{ label: 'All sexes', value: 'all' }, ...sexOptions.map((s) => ({ label: `${s.value} · ${s.count}`, value: s.value }))]" option-label="label" option-value="value" size="small" @update:model-value="(v: string) => { libSex = v }" />
               </label>
             </div>
           </div>
@@ -2729,14 +2708,11 @@ onBeforeUnmount(() => {
             <div class="filter-row">
               <label class="filter-control">
                 <span>Tag</span>
-                <select id="lib-tag" name="lib-tag" :value="libTag" @change="libTag = ($event.target as HTMLSelectElement).value">
-                  <option value="all">All tags</option>
-                  <option v-for="t in tagOptions" :key="t.tag" :value="t.tag">{{ t.tag }} · {{ t.count }}</option>
-                </select>
+                <Select input-id="lib-tag" :model-value="libTag" :options="[{ label: 'All tags', value: 'all' }, ...tagOptions.map((t) => ({ label: `${t.tag} · ${t.count}`, value: t.tag }))]" option-label="label" option-value="value" size="small" @update:model-value="(v: string) => { libTag = v }" />
               </label>
               <label class="filter-control filter-wide">
                 <span>Search</span>
-                <input id="lib-search" name="lib-search" v-model="libQuery" placeholder="id, name, or tag" />
+                <InputText id="lib-search" name="lib-search" v-model="libQuery" placeholder="id, name, or tag" size="small" fluid />
               </label>
               <label class="filter-control">
                 <span>Group by</span>
@@ -2875,7 +2851,7 @@ onBeforeUnmount(() => {
       <div v-if="shown('deck.status')" class="block">
         <h2>Current frame · <span class="tabular">{{ frameIndex }}</span> / {{ Math.max(0, total - 1) }}</h2>
         <StatusStrip :force="(selected as any)?.force" :muReq="(selected as any)?.mu_req" :dcop="(selected as any)?.dcop" :frame="frameIndex" :massKg="selected?.mass_kg" :friction="frictionLimit" :gate="selected?.gates?.gate1?.status" :contact="hasContact" />
-        <input id="frame-scrub" name="frame-scrub" type="range" min="0" :max="Math.max(0, total - 1)" :value="frame" style="width:100%;margin-top:8px" @input="scrubTo" />
+        <Slider input-id="frame-scrub" :min="0" :max="Math.max(0, total - 1)" :step="1" :model-value="frame" style="width:100%;margin-top:8px" @update:model-value="(v: number | number[]) => scrubTo(Number(Array.isArray(v) ? v[0] : v))" />
       </div>
       <div class="block">
         <ForceGrid :force="hasContact ? (selected as any)?.force : undefined" :frame="frameIndex" label="3x3 tile load at frame (N, real record)" />
@@ -3009,21 +2985,14 @@ onBeforeUnmount(() => {
             <button class="cmd" @click="newModelerMove()">New blank</button>
           </div>
           <div class="filters" style="margin-top:8px">
-            <label class="muted" title="Pose mode: drag moves joints, orbit locked"><input type="checkbox" :checked="poseMode" @change="poseMode = ($event.target as HTMLInputElement).checked" /> Pose mode</label>
-            <label class="muted" title="Snap joint positions to the lattice grid"><input type="checkbox" :checked="snapOn" @change="snapOn = ($event.target as HTMLInputElement).checked" /> Snap</label>
+            <label class="muted" title="Pose mode: drag moves joints, orbit locked"><Checkbox :model-value="poseMode" :binary="true" @update:model-value="(v: boolean) => { poseMode = v }" /> Pose mode</label>
+            <label class="muted" title="Snap joint positions to the lattice grid"><Checkbox :model-value="snapOn" :binary="true" @update:model-value="(v: boolean) => { snapOn = v }" /> Snap</label>
             <label v-if="snapOn" class="muted">Step
-              <select :value="snapMm" aria-label="Snap step" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="snapMm = Number(($event.target as HTMLSelectElement).value)">
-                <option :value="10">10 mm</option>
-                <option :value="25">25 mm</option>
-                <option :value="50">50 mm</option>
-                <option :value="100">100 mm</option>
-                <option :value="200">200 mm (lattice)</option>
-                <option :value="500">500 mm (lattice)</option>
-              </select>
+              <Select :model-value="snapMm" :options="[{ label: '10 mm', value: 10 }, { label: '25 mm', value: 25 }, { label: '50 mm', value: 50 }, { label: '100 mm', value: 100 }, { label: '200 mm (lattice)', value: 200 }, { label: '500 mm (lattice)', value: 500 }]" option-label="label" option-value="value" size="small" aria-label="Snap step" @update:model-value="(v: number) => { snapMm = Number(v) }" />
             </label>
-            <label v-if="snapOn" class="muted" title="Snap on horizontal X lines"><input type="checkbox" :checked="snapAxes.x" @change="snapAxes = { ...snapAxes, x: ($event.target as HTMLInputElement).checked }" /> X</label>
-            <label v-if="snapOn" class="muted" title="Snap on horizontal Y lines"><input type="checkbox" :checked="snapAxes.y" @change="snapAxes = { ...snapAxes, y: ($event.target as HTMLInputElement).checked }" /> Y</label>
-            <label v-if="snapOn" class="muted" title="Snap on vertical Z lines"><input type="checkbox" :checked="snapAxes.z" @change="snapAxes = { ...snapAxes, z: ($event.target as HTMLInputElement).checked }" /> Z</label>
+            <label v-if="snapOn" class="muted" title="Snap on horizontal X lines"><Checkbox :model-value="snapAxes.x" :binary="true" @update:model-value="(v: boolean) => { snapAxes = { ...snapAxes, x: v } }" /> X</label>
+            <label v-if="snapOn" class="muted" title="Snap on horizontal Y lines"><Checkbox :model-value="snapAxes.y" :binary="true" @update:model-value="(v: boolean) => { snapAxes = { ...snapAxes, y: v } }" /> Y</label>
+            <label v-if="snapOn" class="muted" title="Snap on vertical Z lines"><Checkbox :model-value="snapAxes.z" :binary="true" @update:model-value="(v: boolean) => { snapAxes = { ...snapAxes, z: v } }" /> Z</label>
             <button v-if="snapOn" class="cmd" @click="snapMm = (LASER_DENSITIES.find(d => d.id === laserId)?.floor ?? 200)">Use lattice</button>
             <span class="muted">{{ poseMode ? 'drag = move joint · right-drag = orbit' : 'drag = orbit' }}</span>
           </div>
@@ -3032,8 +3001,8 @@ onBeforeUnmount(() => {
             <template v-if="videoUrl">
               <span class="muted" :title="videoName">{{ videoName }}</span>
               <button class="cmd" aria-label="close the source video" @click="clearVideo">×</button>
-              <label class="muted"><input type="checkbox" :checked="videoOn" @change="videoOn = ($event.target as HTMLInputElement).checked" /> Show</label>
-              <label class="muted"><input type="checkbox" :checked="videoSyncOn" @change="videoSyncOn = ($event.target as HTMLInputElement).checked" /> Sync</label>
+              <label class="muted"><Checkbox :model-value="videoOn" :binary="true" @update:model-value="(v: boolean) => { videoOn = v }" /> Show</label>
+              <label class="muted"><Checkbox :model-value="videoSyncOn" :binary="true" @update:model-value="(v: boolean) => { videoSyncOn = v }" /> Sync</label>
             </template>
             <span v-else class="muted">no footage · session-only reference take</span>
           </div>
@@ -3059,16 +3028,16 @@ onBeforeUnmount(() => {
           </div>
           <div v-if="evalNote" class="muted" style="margin-top:6px">{{ evalNote }}</div>
           <div class="filters" style="margin-top:8px">
-            <label class="muted"><input type="checkbox" :checked="tween" @change="setTween" /> Tween keys</label>
-            <label class="muted"><input type="checkbox" :checked="loop" @change="setLoop" /> Loop keys</label>
-            <label class="muted"><input type="checkbox" :checked="snapToBeat" @change="snapToBeat = ($event.target as HTMLInputElement).checked" /> Snap to beat</label>
+            <label class="muted"><Checkbox :model-value="tween" :binary="true" @update:model-value="(v: boolean) => setTween(v)" /> Tween keys</label>
+            <label class="muted"><Checkbox :model-value="loop" :binary="true" @update:model-value="(v: boolean) => setLoop(v)" /> Loop keys</label>
+            <label class="muted"><Checkbox :model-value="snapToBeat" :binary="true" @update:model-value="(v: boolean) => { snapToBeat = v }" /> Snap to beat</label>
           </div>
           <div class="filters" style="margin:6px 0">
             <button class="cmd" @click="addKey">Freeze pose</button>
             <button class="cmd" @click="copyKey">Copy key</button>
             <button class="cmd" @click="pasteKey">Paste key</button>
             <label class="muted">Zoom
-              <input type="range" min="1" max="8" step="0.5" :value="timelineZoom" aria-label="Timeline zoom" style="width:120px;vertical-align:middle" @input="timelineZoom = Number(($event.target as HTMLInputElement).value)" />
+              <Slider :min="1" :max="8" :step="0.5" :model-value="timelineZoom" aria-label="Timeline zoom" style="width:120px;display:inline-block;vertical-align:middle" @update:model-value="(v: number | number[]) => { timelineZoom = Number(Array.isArray(v) ? v[0] : v) }" />
               <span class="tabular">{{ timelineZoom.toFixed(1) }}×</span>
             </label>
             <span class="muted">{{ keyframes.length }} keys · frame {{ frame }}/{{ Math.max(0, total - 1) }}</span>
@@ -3094,9 +3063,7 @@ onBeforeUnmount(() => {
           <template v-if="!is2d">
             <div class="filters">
               <label class="muted">Joint
-                <select id="modeler-joint-pick" name="modeler-joint-pick" v-model.number="joint" @change="stage.selectJoint(joint)" style="margin-left:6px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px">
-                  <option v-for="(j,i) in joints" :key="i" :value="i">{{ i }} {{ j }}</option>
-                </select>
+                <Select input-id="modeler-joint-pick" :model-value="joint" :options="joints.map((j: string, i: number) => ({ label: `${i} ${j}`, value: i }))" option-label="label" option-value="value" size="small" style="margin-left:6px" @update:model-value="(v: number) => { joint = v; stage.selectJoint(v); }" />
               </label>
               <button class="cmd" :aria-pressed="locked.includes(joint)" @click="toggleLock">{{ locked.includes(joint) ? 'Unlock' : 'Lock' }}</button>
               <button class="cmd" @click="lockTorso">Lock torso</button>
@@ -3110,7 +3077,7 @@ onBeforeUnmount(() => {
             </div>
             <div v-for="(ax, ai) in ['X','Y','Z']" :key="ax" style="display:flex;align-items:center;gap:8px;margin-top:6px">
               <span class="muted tabular" style="width:14px">{{ ax }}</span>
-              <input :id="`modeler-joint-${ax}`" :name="`modeler-joint-${ax}`" :aria-label="`Joint ${joint} ${ax} offset in millimetres`" type="range" min="-1200" max="1200" step="1" :value="poseNow?.[joint]?.[ai] ?? 0" style="flex:1" @input="setJoint(ai as 0|1|2, Number(($event.target as HTMLInputElement).value))" />
+              <Slider :input-id="`modeler-joint-${ax}`" :name="`modeler-joint-${ax}`" :aria-label="`Joint ${joint} ${ax} offset in millimetres`" :min="-1200" :max="1200" :step="1" :model-value="poseNow?.[joint]?.[ai] ?? 0" style="flex:1" @update:model-value="(v: number | number[]) => setJoint(ai as 0|1|2, Number(Array.isArray(v) ? v[0] : v))" />
               <span class="tabular" style="width:56px;text-align:right">{{ Math.round(poseNow?.[joint]?.[ai] ?? 0) }} mm</span>
             </div>
             <div class="filters" style="margin-top:8px">
@@ -3127,12 +3094,9 @@ onBeforeUnmount(() => {
           <summary draggable="true" @dragstart="onDragStart('reference', $event)" @dragend="onDragEnd">Powermove reference · 3D</summary>
           <div class="muted">Ghost another capture in amber, then key its pose or bake its whole motion into keys. Both are undo steps.</div>
           <div class="filters" style="margin-top:8px">
-            <select id="modeler-reference" name="modeler-reference" aria-label="Powermove reference" :value="ghostId" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px" @change="setGhostMove(($event.target as HTMLSelectElement).value)">
-              <option value="">none</option>
-              <option v-for="r in referenceOptions" :key="r.id" :value="r.id">{{ r.name || r.id }} · {{ regimes.get(r.id) }}</option>
-            </select>
+            <Select input-id="modeler-reference" :model-value="ghostId" :options="[{ label: 'none', value: '' }, ...referenceOptions.map((r) => ({ label: `${r.name || r.id} · ${regimes.get(r.id) ?? ''}`, value: r.id }))]" option-label="label" option-value="value" size="small" aria-label="Powermove reference" @update:model-value="(v: string) => setGhostMove(v)" />
             <label class="muted">Every
-              <input id="modeler-bake-step" name="modeler-bake-step" v-model.number="bakeStep" type="number" min="1" max="60" step="1" style="width:56px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px" />
+              <InputNumber input-id="modeler-bake-step" v-model="bakeStep" :min="1" :max="60" :step="1" :use-grouping="false" :input-style="{ width: '64px' }" size="small" />
               frames
             </label>
             <button class="cmd" :disabled="!ghostId" @click="keyReferencePose">Key reference pose</button>
@@ -3148,25 +3112,19 @@ onBeforeUnmount(() => {
           <div class="muted">Generate a powermove from its mechanism source on this record: revolutions, tempo, plant side. Then tweak keys by hand and Evaluate.</div>
           <div class="filters" style="margin-top:8px">
             <label class="muted">Mechanism
-              <select id="modeler-gen-source" name="modeler-gen-source" aria-label="Powermove mechanism" :value="mechSlug" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px;margin-left:6px" @change="onMechSlug(($event.target as HTMLSelectElement).value)">
-                <option v-for="m in mechanisms" :key="m.slug" :value="m.slug">{{ m.name }} · {{ m.revolutions }}×{{ m.seconds_per_rev }}s</option>
-                <option v-if="!mechanisms.length" value="windmill">Windmill</option>
-              </select>
+              <Select input-id="modeler-gen-source" :model-value="mechSlug" :options="(mechanisms.length ? mechanisms : [{ slug: 'windmill', name: 'Windmill', revolutions: 1, seconds_per_rev: 1 }]).map((m: {slug:string;name:string;revolutions?:number;seconds_per_rev?:number}) => ({ label: m.revolutions ? `${m.name} · ${m.revolutions}×${m.seconds_per_rev}s` : m.name, value: m.slug }))" option-label="label" option-value="value" size="small" aria-label="Powermove mechanism" @update:model-value="(v: string) => onMechSlug(v)" />
             </label>
             <label class="muted">Revolutions
-              <input id="modeler-gen-revs" name="modeler-gen-revs" v-model.number="mechRevs" type="number" min="1" max="16" step="1" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" @change="scheduleMechanism" />
+              <InputNumber input-id="modeler-gen-revs" v-model="mechRevs" :min="1" :max="16" :step="1" :use-grouping="false" :input-style="{ width: '60px' }" size="small" @update:model-value="() => scheduleMechanism()" />
             </label>
             <label class="muted">Sec / rev
-              <input id="modeler-gen-sec" name="modeler-gen-sec" v-model.number="mechSec" type="number" min="0.3" max="5" step="0.01" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" @change="scheduleMechanism" />
+              <InputNumber input-id="modeler-gen-sec" v-model="mechSec" :min="0.3" :max="5" :step="0.01" :min-fraction-digits="1" :max-fraction-digits="2" :input-style="{ width: '72px' }" size="small" @update:model-value="() => scheduleMechanism()" />
             </label>
             <label class="muted">Plant
-              <select id="modeler-gen-plant" name="modeler-gen-plant" aria-label="Powermove plant side" :value="mechPlant" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:4px;margin-left:6px" @change="mechPlant = ($event.target as HTMLSelectElement).value as PlantSide; scheduleMechanism()">
-                <option value="left">Left</option>
-                <option value="right">Right</option>
-              </select>
+              <Select input-id="modeler-gen-plant" :model-value="mechPlant" :options="[{ label: 'Left', value: 'left' }, { label: 'Right', value: 'right' }]" option-label="label" option-value="value" size="small" aria-label="Powermove plant side" @update:model-value="(v: PlantSide) => { mechPlant = v; scheduleMechanism(); }" />
             </label>
             <label class="muted">Key every
-              <input id="modeler-gen-step" name="modeler-gen-step" v-model.number="mechStep" type="number" min="1" max="30" step="1" style="width:52px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:3px;margin-left:6px" @change="scheduleMechanism" />
+              <InputNumber input-id="modeler-gen-step" v-model="mechStep" :min="1" :max="30" :step="1" :use-grouping="false" :input-style="{ width: '60px' }" size="small" @update:model-value="() => scheduleMechanism()" />
               frames
             </label>
             <button class="cmd" @click="runMechanism(false)">Generate</button>
@@ -3218,15 +3176,13 @@ onBeforeUnmount(() => {
           <div class="muted">Read-only views of this record's motion · the same toggles as the Studio sidebar</div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:4px 12px;margin-top:6px">
             <label v-for="a in ANA_ITEMS" :key="a.id" class="muted" :title="a.hint" style="display:flex;gap:6px;align-items:center">
-              <input :id="`modeler-ana-${a.id}`" :name="`modeler-ana-${a.id}`" type="checkbox" :checked="ana[a.id]" @change="setAna(a.id, ($event.target as HTMLInputElement).checked)" />
+              <Checkbox :input-id="`modeler-ana-${a.id}`" :model-value="ana[a.id]" :binary="true" @update:model-value="(v: boolean) => setAna(a.id, v)" />
               {{ a.label }}
             </label>
           </div>
           <label v-if="ana.grid" class="muted" style="display:flex;gap:6px;align-items:center;margin-top:6px">
             <span>Lattice spacing</span>
-            <select :value="laserId" aria-label="Laser lattice spacing" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @change="laserId = ($event.target as HTMLSelectElement).value as LaserDensityId">
-              <option v-for="d in LASER_DENSITIES" :key="d.id" :value="d.id">{{ d.label }}</option>
-            </select>
+            <Select :model-value="laserId" :options="LASER_DENSITIES.map((d) => ({ label: d.label, value: d.id }))" option-label="label" option-value="value" size="small" aria-label="Laser lattice spacing" @update:model-value="(v: LaserDensityId) => { laserId = v }" />
           </label>
           <div class="muted" style="margin-top:6px">Lead sequence · <span class="tabular">{{ leadSummary }}</span></div>
           <div v-if="reading" style="display:flex;gap:14px;align-items:center;margin-top:8px">

@@ -3603,3 +3603,22 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Implemented batch in `apps/studio/src/App.vue`: range controls -> `Slider` (joint X/Y/Z, peel count, frame scrub, timeline zoom); booleans -> `Checkbox` (overlay/video/ghost/deck/grid/pose/snap/tween/loop/figurine); numeric controls -> `InputNumber` (brush/retime/frame count/bake step/revs); speed/aspect/joint pick -> `Select`; scrub handler accepts numeric value.
 - Proof: `pnpm --filter @breakfloor/studio typecheck` exit 0; `pnpm --filter @breakfloor/studio build` exit 0.
 - Remaining in spec: convert remaining native selects, clip-name `Inplace`+`InputText`, inspector `Tabs`, dead CSS cleanup, browser smoke.
+
+## 2026-12-28 - typography picker
+
+- Added `apps/studio/src/engine/typography.ts`: 6 font presets (IBM Plex Sans default, System UI, Inter, Atkinson Hyperlegible Next, Source Serif 4, IBM Plex Mono), persisted (`bf.typography.sans`), applied by setting `--sans`/`--font-sans` on `:root`, web fonts loaded on demand via Google Fonts.
+- Wired `apps/studio/src/main.ts` to `initFont()` before mount.
+- Added WYSIWYG typography Select in `apps/studio/src/components/UiConsole.vue` (PrimeVue `Select` with per-option font preview) and font commands in `apps/studio/src/components/CommandPalette.vue` (`Typography: ...`).
+- Proof: `pnpm --filter @breakfloor/studio typecheck` exit 0; `pnpm --filter @breakfloor/studio test` 66/66 pass.
+
+## 2026-12-28 - sync choices on-load
+
+- Persisted video sync toggle in `apps/studio/src/App.vue` (`bf.videoSync`, read on init, saved on change) so the Sync video choice survives reload.
+- Re-synced stage + mirrors after `restoreLayout(ui)` in `apps/studio/src/App.vue` (`deck/grid/ghosts/overlay2d/trail/orig/peels`) so saved layout visibility applies on load (including fresh-install defaults).
+- Proof: `pnpm --filter @breakfloor/studio typecheck` exit 0; `pnpm --filter @breakfloor/studio test` 66/66 pass.
+
+## 2026-12-28 - primevue control adoption finish
+
+- Finished `openspec/changes/primevue-component-adoption/`: remaining raw selects -> PrimeVue `Select` (library filters, ghost/body/skeleton/laser/pane/snap/joint/reference/mechanism/plant); XYZ targets + brush/retime/frame count/bake step/revs/sec/step -> `InputNumber`; remaining checkboxes -> `Checkbox`; frame/peel/joint/zoom ranges -> `Slider`; clip rename -> `Inplace`+`InputText`; inspector rail -> `Tabs`/`TabList`/`Tab`; dead raw-control CSS removed from `apps/studio/src/style.css`.
+- `setLoop`/`setTween`/`scrubTo` accept boolean/number for PrimeVue emit types; Slider handlers accept `number | number[]`.
+- Proof: `pnpm --filter @breakfloor/studio typecheck` exit 0; `pnpm --filter @breakfloor/studio build` exit 0; browser smoke `http://127.0.0.1:4175` (chrome-devtools) confirmed Select opens, Checkbox toggles, clip Inplace rename to "intro" persisted, Play toggled.
