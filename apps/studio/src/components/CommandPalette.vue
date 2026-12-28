@@ -7,6 +7,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { ui } from "../engine/ui";
 import { NAV_VIEWS } from "../engine/views";
+import { FONT_PRESETS, fontPreset, loadFont, saveFont } from "../engine/typography";
 
 const emit = defineEmits<{ view: [v: string]; close: [] }>();
 
@@ -37,6 +38,16 @@ const items = computed<Item[]>(() => {
     { key: "cmd:console", group: "Command", label: "Open Windows console", hint: "⌘⇧U", run: () => ui.setVisible("overlay.console", true, "palette") },
     { key: "cmd:reset", group: "Command", label: "Reset layout", hint: "defaults", run: () => ui.reset() },
   );
+  const currentFont = loadFont();
+  for (const f of FONT_PRESETS) {
+    out.push({
+      key: `type:${f.id}`,
+      group: "Command",
+      label: `Typography: ${f.label}${f.id === currentFont ? " (current)" : ""}`,
+      hint: f.note,
+      run: () => saveFont(f.id),
+    });
+  }
   return out;
 });
 

@@ -4,13 +4,23 @@
 // same tick. It answers "what is on screen?" and runs nothing; the command
 // palette is the action side of the same registry.
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import Select from "primevue/select";
 import { ui } from "../engine/ui";
 import type { UiLogEntry, UiRegion } from "../engine/uiRegistry";
+import { FONT_PRESETS, fontPreset, loadFont, saveFont, TYPE_EVENT, type FontPreset } from "../engine/typography";
 
 const q = ref("");
 const version = ref(0);
 const announced = ref("");
 const searchEl = ref<HTMLInputElement | null>(null);
+const fontId = ref(loadFont());
+const fontOptions = FONT_PRESETS;
+
+function setFont(id: string) {
+  fontId.value = fontPreset(id).id;
+  saveFont(fontId.value);
+  announced.value = `Typography ${fontPreset(fontId.value).label}`;
+}
 
 const REGION_ORDER: UiRegion[] = ["stage", "timeline", "sidebar", "rail", "hud", "modeler", "overlay", "console"];
 const REGION_LABEL: Record<UiRegion, string> = {
@@ -27,13 +37,15 @@ const REGION_LABEL: Record<UiRegion, string> = {
 const off = ui.subscribe(() => {
   version.value++;
 });
+function onType() { fontId.value = loadFont(); }
+window.addEventListener(TYPE_EVENT, onType);
 
 onMounted(async () => {
   await nextTick();
   searchEl.value?.focus();
 });
 
-onUnmounted(off);
+onUnmounted(() => { off(); window.removeEventListener(TYPE_EVENT, onType); });
 
 const entries = computed(() => {
   version.value; // re-read the registry on every change
@@ -101,6 +113,34 @@ function clearLog() {
         </label>
       </section>
       <p v-if="!groups.length" class="muted uiwin-empty">No element matches “{{ q }}”.</p>
+
+      <section class="uiwin-group uiwin-typo" aria-label="Typography">
+        <h3>Typography <span class="muted">{{ fontPreset(fontId).label }}</span></h3>
+        <div class="uiwin-typo-row">
+          <Select
+            :model-value="fontId"
+            :options="fontOptions"
+            option-label="label"
+            option-value="id"
+            aria-label="Typography"
+            class="uiwin-font"
+            @update:model-value="(v: string) => setFont(v)"
+          >
+            <template #value="{ value }">
+              <span class="font-opt" :style="{ fontFamily: fontPreset(value).family }">
+                {{ fontPreset(value).label }}
+              </span>
+            </template>
+            <template #option="{ option }">
+              <div class="font-opt" :style="{ fontFamily: (option as FontPreset).family }">
+                <span class="font-opt-label">{{ (option as FontPreset).label }}</span>
+                <span class="font-opt-note">{{ (option as FontPreset).note }}</span>
+              </div>
+            </template>
+          </Select>
+          <p class="muted uiwin-typo-note">Applies to the whole studio.</p>
+        </div>
+      </section>
     </div>
 
     <footer class="uiwin-foot">
@@ -215,6 +255,37 @@ function clearLog() {
 }
 .uiwin-empty {
   padding: 8px 12px;
+}
+.uiwin-typo {
+  border-top: 1px solid var(--hair);
+  padding-bottom: 8px;
+}
+.uiwin-typo-row {
+  padding: 4px 12px 0;
+  display: grid;
+  gap: 6px;
+}
+.uiwin-font {
+  width: 100%;
+}
+.font-opt {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+.font-opt-label {
+  font-size: 13px;
+}
+.font-opt-note {
+  font-size: 10px;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+.uiwin-typo-note {
+  margin: 0;
+  font-size: 11px;
 }
 .uiwin-foot {
   border-top: 1px solid var(--hair);
