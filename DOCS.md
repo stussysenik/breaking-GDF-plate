@@ -1,6 +1,7 @@
 # DOCS — developer's board
 
 ## Active
+- **Modeler future specs** (2026-12-28, `openspec/changes/modeler-{physics-authoring,beat-sync-dsp,motion-intake}/`): three spec-driven changes written: `/solve` authoring readout + `/modeler` physics strip + gate invalidation; local beat-map DSP + quantize/time-warp + beat-anchored pose markers + sidecar; `clip-1` + `bf ps2set` + reverse-fidelity replay + dead/duplicate control cleanup.
 - **B-Boy PS2 full RE foundation** (2026-12-28, `openspec/changes/ps2-bboy-full-re-foundation/`): ISO verified (`assets/B-BOY2/B-Boy (USA) (EnFrDeEsIt).zip` sha256 `0337…b41a`, ISO 3,155,427,328 bytes, `SLUS_217.61` 3,657,712 bytes). Notebook `docs/re/bboy-ps2/` created (inventory, 7 subsystem notes, animation-first deep dive, modeler mapping, handoff). REA MCP opened SLUS (MIPS ELF) but Ghidra/Hopper/IDA could not analyze PS2 MIPS variant; evidence is strings/xxd/hdiutil. Next: `modeler-keyframe-authoring` spec, then `ps2-bboy-animation-deep-dive`.
 - **Multiview side view + legible skeleton** (2026-12-18): the 3D rig reads as scattered dots because bones paint in `#e6e6e6` on a white canvas; the stage has no side elevation to read depth from. Owner: "put a sideview next to it! and also for the 3D rig give us like a skeleton to connect the dots and limbs"
   - [x] dark rig default + thicker bones + head ring in the 3D canvas (`MultiviewStage.vue`)
@@ -67,6 +68,10 @@
 - Ruling principles, bottleneck audit, OpenSpec change `real-human-motion-and-honest-physics` (`4/4` artifacts, `openspec validate --all --strict` `8/8`), and three verified project skills (`.agents/skills/{physics-honest-gating,lifting-2d-to-3d-motion,stack-discipline}/SKILL.md`) added in `z-docs/PRINCIPLES.md` and `z-docs/DIRECTIONS.md`, steering the solver away from synthetic splines and particle checks toward real 3D human motion (`AIST++`/`CMU-85`), articulated 22-capsule MuJoCo inverse/IK, two-stage temporal + physics 2D→3D lifting, and honest `dcop_err` Gate 1 checks
 
 ## Tasks
+- [x] 2026-12-28 — Wrote and validated `modeler-physics-authoring`, `modeler-beat-sync-dsp`, `modeler-motion-intake` OpenSpec changes (`openspec validate --all --strict` 29 passed, 0 failed; 4/4 artifacts each).
+- [ ] 2026-12-28 — Implement `modeler-physics-authoring` (solver authoring block, freshness/invalidation, `/modeler` physics strip).
+- [ ] 2026-12-28 — Implement `modeler-beat-sync-dsp` (pure beatmap DSP, quantize/time-warp, beat-anchored pose markers, local sidecar).
+- [ ] 2026-12-28 — Implement `modeler-motion-intake` (`clip-1`, `bf ps2set`, reverse-fidelity replay, remove hidden/duplicate modeler controls).
 - [x] 2026-12-28 — B-Boy PS2 RE foundation: verified ISO (`assets/B-BOY2/B-Boy (USA) (EnFrDeEsIt).zip`, sha256 `033732360e5c1f8e556f97f13768bd072a1133e20cc6cdc4fb854590ac45b41a`), extracted/inventoried locally (gitignored), created `docs/re/bboy-ps2/` notebook + 7 subsystem notes + `modeler-mapping.md` + handoff; REA MCP MIPS limitation recorded; next OpenSpec `modeler-keyframe-authoring`.
 - [x] 2026-12-18 — Studio multiview dancer split: continuity segments a/b/c, shape gauge (metric only with the baseline), symmetry read + symmetrize, support/plumb, per-take checkpoints; 61 studio tests pass, typecheck clean, screenshot in `apps/studio/.shots/` (gitignored)
 - [ ] 2026-12-07 — Owner check: the workbench neutral pose reads as a person at a glance (P0's only unverified acceptance; `make solve PYTHON=python3.12`, then `make dev`)

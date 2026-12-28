@@ -55,3 +55,12 @@ Rules:
 - Full movebook graph editor UI.
 - Physics/active-ragdoll constraints.
 - Automatic retargeting from B-Boy -> BREAKFLOOR without reviewed bone map.
+
+## 2026-12-28 — reverse-thinking clip contract update
+
+New `.SET` evidence adds two concrete requirements to the proposed clip schema:
+
+- **Reverse-fidelity replay**: importing a finished clip (B-Boy `.SET` chunk when decodable, BVH/mocap, BRACE/AIST++ motion) loads it as keyframes and replays it through the modeler stage; fidelity is a measured report (per-frame joint error in mm and % stature, bone-length deviation, timing/frame mapping, contact agreement) against the source, never a "loaded" boolean.
+- **Chunk provenance**: every clip keeps `source.file`, `source.byte_offset`, `source.chunk_type` (`0x0F59` for `.SET` payloads), `source.hash`, and a reviewed joint-map status (`st_r1_*` table not yet mapped to the 25-joint rig). `.SET` stays `decode: unsupported (chunk walker pending)` until the staged decoder exists — no partial fake clips.
+- **Events/transitions**: keep `queued/entered/completed/looped/executed` with frame windows; `idle`, `ben_wo_15_to_cc_var01`, `to_headstand_var02` are known name examples for the graph layer.
+- **First slice widgets**: Stage, Timeline (with beat map), Keys, and one consolidated Transport/Pose control strip only; no hidden `reference/generator/structure` panels or duplicated Add/Copy/Paste key buttons.

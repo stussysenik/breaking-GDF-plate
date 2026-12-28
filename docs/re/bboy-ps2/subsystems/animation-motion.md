@@ -63,3 +63,35 @@
 - Editor needs: scrub/play, keyframe set/delete, transition edges, cancel/blend windows (later), beat marker overlay (later).
 - Import target: map external BVH/BRACE/SFU clips into this contract; keep source evidence/provenance.
 - Validation: event ordering, transition validity, loop points, timing window bounds.
+
+## 2026-12-28 — `.SET` header, offset table and chunk evidence (partial decode)
+
+### Header (all 30 `MOVESETS/*.SET` files)
+- Magic `SET\0` (`53 45 54 00`) at `+0x00`; then little-endian u32 fields at `+0x04`..`+0x1c`:
+  `n, 24, 4n+24, 0, 0, 12n+24, metaOff` for every one of the 30 files (checked by script).
+- Examples: `BENNYA.SET` `(n=1, 24, 28, 0, 0, 36, 0)`; `BENNYB.SET` `(n=401, 24, 1628, 0, 0, 4836, 39132)`; `OPPA.SET` `(n=11, 24, 68, 0, 0, 156, 16324)`; `ENDTHROA.SET` `(n=4, 24, 40, 0, 0, 72, 74912)`.
+- Count `n` and file size: `BENNYB` `n=401` / `5,789,696` bytes; `MG2B` `n=748` / `8,697,856`; `LILOUB` `n=444` / `7,038,976`; `BENNYA` `n=1` / `28,672`; `OPPA` `n=11` / `241,664`; `ENDTHROA` `n=4` / `186,368`.
+- `+0x20` begins a table of `n` little-endian u32 offsets for large files: `BENNYB` first entries `104388, 112172, 120004, 150476, 177652, …` (400 positive increasing offsets, entry 400 = `0`; max `5,787,116` < file size). Each positive offset begins a chunk header `59 0f 00 00` (`0x0F59`) followed by a size and u32 version `0` (e.g. `104388: 0x0F59, 373`, `112172: 0x0F59, 376`, `120004: 0x0F59, 1759`).
+- `BENNYA.SET` (n=1): first u32 at `+0x20` is `0`, then `0x0F59` chunk header at `+0x24` (size `1562`, version `0`), then payload starting with float `2.0` (`00 00 00 40`) and `24`.
+- `metaOff` (`+0x1c`) points to a `0x0F59` chunk header in `BENNYB` (`39132`, size `3755`), `OPPA` (`16324`, size `2426`), `ENDTHROA` (`74912`, size `1554`), each payload beginning with float `4.4` / `3.233` / `4.0` then `24`; single-clip A files set `metaOff=0`.
+- Occurrences of the 12-byte `0x0F59` pattern: `BENNYA` 2, `BENNYB` 402, `ENDTHROA` 5 (`n+1` in these samples, with extra in payload possible). Hypothesis: animation chunk tag used by a RenderWare-style chunk stream; not yet verified against a chunk reader.
+
+### Embedded RWS / naming strings (`BENNYB.SET` tail, offsets decimal)
+- At `5,787,124`..`5,787,795`: repeated `st_r1_rightfoot\0` records (each preceded by `uint64 5`, 32-byte stride); a joint/bone-name string table, not a single string.
+- `5,787,892`: `fsg_game_05`, `rws_files`, `fsgdata`, `characteranims`, `benny`, `animations`, `graph`, `idle`, `ben_wo_15_to_cc_var01`, `rp2`, `to_headstand_var02`, `rp2`.
+- `5,788,185`: `SET`; `5,788,252`: `fsg_game_05`, `rws_files`, `fsgdata`, `movesets`, `bennyB`, `set`, `bennyA`, `bennyB`, `bennyC` … `bennyH`, `set` (cross-references between `bennyA..H.set`).
+- `5,788,567`: `pos`, `keys`, `_var01`, `frames`, `names` (animation field-name clues).
+- Interpretation: `.SET` is a RenderWare-style chunked animation container carrying clip records, an `animations/graph` path (idle + named animation refs with `.rp2`), character moveset cross-references, and bone names; A/B roles remain unconfirmed (B holds the dense clip table; A files are near-empty stubs or single-record holders).
+
+### Tool limits (this pass)
+- REA `inspect_with_objdump disassemble` on `SLUS_217.61` fails (`can't find target: unable to get target for 'mipsel--'`, exit 1), matching the earlier `capability_unavailable` for MIPS.
+- `capstone` Python module not installed; `llvm-objdump` absent; only Apple LLVM `objdump` 21.0.0 (no MIPS target). Ghidra/Hopper/IDA still unavailable.
+
+### Next RE step (`.SET` decode plan)
+1. Write a small Python chunk walker (`type,size,version,payload`) over `BENNYB.SET` starting at `0x24`, `+0x20[0]`, and `metaOff`, and dump a chunk tree with offsets/sizes.
+2. Identify the skeleton/joint table (`st_r1_*` records) and the rotation/translation key layout inside `0x0F59` payloads; cross-check DFF bone names.
+3. Map clip index/offset table entries to animation names (`idle`, `ben_wo_15_to_cc_var01`, `to_headstand_var02`) and graph transitions; only then claim any clip is decodable.
+
+### Apply to /modeler (update after this pass)
+- `.SET` is a strong source for the reverse-thinking path: extract finished clip → decode to joint keys → load as keyframes → replay and measure fidelity; until the chunk walker lands, `/modeler` must recognize `.SET` by magic and report `decode: unsupported (chunk walker pending)` rather than fabricate clips.
+- Clip provenance should carry file path + byte offset/chunk id, and skeleton joint names should be mapped against the 25-joint rig explicitly (`st_r1_rightfoot` etc. need a reviewed bone map).

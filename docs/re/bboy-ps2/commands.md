@@ -90,3 +90,35 @@ Observed:
 - Ghidra rejection: "Machine-specific MIPS variants, including PSP Allegrex, need a separately supported processor profile."
 - Hopper/IDA unavailable or MIPS lane not supported in this REA setup.
 - Conclusion: REA connected but cannot analyze this PS2 MIPS ELF with current providers; fallback evidence used (strings/xxd/hdiutil).
+- Later probe: REA `inspect_with_objdump disassemble` on `SLUS_217.61` exits 1 with `can't find target: unable to get target for 'mipsel--'` (no MIPS objdump target; `capstone` not installed, `llvm-objdump` absent).
+
+## 9) `.SET` header/offset-table scan (2026-12-28)
+
+```python
+import struct, glob, os
+for f in sorted(glob.glob('/Volumes/Untitled/MOVESETS/*.SET')):
+    b = open(f, 'rb').read(0x24)
+    n, f8, f0c, z1, z2, f18, f1c = struct.unpack_from('<7I', b, 4)
+    print(os.path.basename(f), os.path.getsize(f), n, f8, f0c, z1, z2, f18, f1c)
+# all 30: magic SET\0, then n, 24, 4n+24, 0, 0, 12n+24, metaOff
+
+b = open('/Volumes/Untitled/MOVESETS/BENNYB.SET', 'rb').read()
+n = struct.unpack_from('<I', b, 4)[0]
+offs = struct.unpack_from(f'<{n}I', b, 0x20)
+# BENNYB: n=401, first offsets 104388,112172,120004,150476,177652...
+# each positive offset starts with chunk header 0x0F59, size, version 0
+# tail strings: st_r1_rightfoot, fsg_game_05, rws_files, fsgdata,
+# characteranims, animations, graph, idle, movesets, bennyA..H.set, pos, keys
+```
+
+## 10) `.RWS` music container scan (2026-12-28)
+
+```python
+import glob, os, re
+rws = sorted(glob.glob('/Volumes/Untitled/SOUND/MUSIC/PS2/*/*.RWS'))
+print(len(rws))  # 43: ATOG 18, HTOM 6, NTOT 12, UTOZ 7
+b = open(rws[0], 'rb').read(0x400)
+print(b[:48].hex(' '))  # 0d080000 ... 3700021c ... chunk type,size,version 0x1c020037
+print(re.findall(rb'[A-Za-z0-9_]{4,}', b)[:8])
+# *_PS2_stream, Segment0, Segment1, Segment0_SS (not WAV/RIFF)
+```
