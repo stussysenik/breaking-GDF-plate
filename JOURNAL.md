@@ -3622,3 +3622,9 @@ An annotations pass on frame 13 was committed then rejected by the owner, who pr
 - Finished `openspec/changes/primevue-component-adoption/`: remaining raw selects -> PrimeVue `Select` (library filters, ghost/body/skeleton/laser/pane/snap/joint/reference/mechanism/plant); XYZ targets + brush/retime/frame count/bake step/revs/sec/step -> `InputNumber`; remaining checkboxes -> `Checkbox`; frame/peel/joint/zoom ranges -> `Slider`; clip rename -> `Inplace`+`InputText`; inspector rail -> `Tabs`/`TabList`/`Tab`; dead raw-control CSS removed from `apps/studio/src/style.css`.
 - `setLoop`/`setTween`/`scrubTo` accept boolean/number for PrimeVue emit types; Slider handlers accept `number | number[]`.
 - Proof: `pnpm --filter @breakfloor/studio typecheck` exit 0; `pnpm --filter @breakfloor/studio build` exit 0; browser smoke `http://127.0.0.1:4175` (chrome-devtools) confirmed Select opens, Checkbox toggles, clip Inplace rename to "intro" persisted, Play toggled.
+
+## 2026-12-28 - primevue button adoption
+
+- Converted remaining native action buttons to PrimeVue `Button` in `apps/studio/src/App.vue`, `apps/studio/src/components/FigurineEditor.vue`, `apps/studio/src/components/UiConsole.vue`, `apps/studio/src/components/MultiviewStage.vue`, `apps/studio/src/components/PoseShelf.vue` (`size="small" severity="secondary"` on cmd/theme/sheet actions; text rounded for console close).
+- Marked `openspec/changes/primevue-component-adoption/tasks.md` task 4.3 complete (Divider/Tag/SpeedDial/MeterGroup/ProgressSpinner already present).
+- Proof: `pnpm --filter @breakfloor/studio typecheck` exit 0; `pnpm --filter @breakfloor/studio build` exit 0.

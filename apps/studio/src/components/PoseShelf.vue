@@ -14,13 +14,13 @@ function save() {
   <div class="shelf">
     <div class="row">
       <input v-model="name" class="name" placeholder="Pose name" aria-label="Pose name" @keydown.enter="save" />
-      <button class="cmd" @click="save">Save pose</button>
+      <Button size="small" severity="secondary" class="cmd" @click="save">Save pose</Button>
     </div>
     <div v-if="!props.poses.length" class="empty muted">no saved poses</div>
     <div v-for="(p, i) in props.poses" :key="i" class="row">
       <span class="n" :title="p.name">{{ p.name }}</span>
-      <button class="cmd" @click="emit('insert', i)">Insert</button>
-      <button class="cmd del" :aria-label="`Delete pose ${p.name}`" @click="emit('remove', i)">×</button>
+      <Button size="small" severity="secondary" class="cmd" @click="emit('insert', i)">Insert</Button>
+      <Button size="small" severity="secondary" class="cmd del" :aria-label="`Delete pose ${p.name}`" @click="emit('remove', i)">×</Button>
     </div>
   </div>
 </template>

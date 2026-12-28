@@ -85,7 +85,7 @@ function clearLog() {
         aria-label="Search registered elements"
         @keydown.esc.stop="ui.setVisible('overlay.console', false, 'escape')"
       />
-      <button class="uiwin-x" aria-label="Close the Windows console" title="Close (Esc)" @click="ui.setVisible('overlay.console', false, 'close')">×</button>
+      <Button text rounded size="small" class="uiwin-x" aria-label="Close the Windows console" title="Close (Esc)" @click="ui.setVisible('overlay.console', false, 'close')">×</Button>
     </header>
 
     <div class="uiwin-body">
@@ -112,7 +112,7 @@ function clearLog() {
         </div>
         <div v-if="!recent.length" class="muted">No changes yet.</div>
       </div>
-      <button class="cmd" title="Every element back to its default visibility" @click="clearLog">Reset layout</button>
+      <Button size="small" severity="secondary" class="cmd" title="Every element back to its default visibility" @click="clearLog">Reset layout</Button>
     </footer>
 
     <p class="sr-only" aria-live="polite">{{ announced }}</p>

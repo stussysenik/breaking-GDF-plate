@@ -1047,12 +1047,12 @@ const onWheel = (e: WheelEvent) => {
         Open
         <input type="file" accept=".json,application/json" @change="openFile" />
       </label>
-      <button class="cmd" @click="loadToday">Take 2 bundle</button>
-      <button class="cmd" :disabled="busy" @click="loadFull">{{ busy ? "Reading take…" : "Take 2 full rate" }}</button>
-      <button class="cmd" @click="loadTake1">Take 1 bundle</button>
-      <button class="cmd" @click="fitContent">Fit</button>
-      <button class="cmd" @click="loadText(JSON.stringify(demoBundle()), 'Demo bundle (fixture)')">Demo bundle</button>
-      <button class="cmd" @click="loadText(JSON.stringify(demoMotion()), 'Demo motion (fixture)')">Demo motion</button>
+      <Button size="small" severity="secondary" class="cmd" @click="loadToday">Take 2 bundle</Button>
+      <Button size="small" severity="secondary" class="cmd" :disabled="busy" @click="loadFull">{{ busy ? "Reading take…" : "Take 2 full rate" }}</Button>
+      <Button size="small" severity="secondary" class="cmd" @click="loadTake1">Take 1 bundle</Button>
+      <Button size="small" severity="secondary" class="cmd" @click="fitContent">Fit</Button>
+      <Button size="small" severity="secondary" class="cmd" @click="loadText(JSON.stringify(demoBundle()), 'Demo bundle (fixture)')">Demo bundle</Button>
+      <Button size="small" severity="secondary" class="cmd" @click="loadText(JSON.stringify(demoMotion()), 'Demo motion (fixture)')">Demo motion</Button>
       <span v-if="error" class="err" role="alert">{{ error }}</span>
     </header>
 
@@ -1094,21 +1094,21 @@ const onWheel = (e: WheelEvent) => {
             <span class="swatch" :style="{ background: colors.viewA }"></span>
             <span class="dname">view A</span>
             <span class="tabular muted">{{ countA ?? 0 }}/{{ instant?.joints_A.length ?? 0 }}</span>
-            <button class="cmd solo" @click="solo('a')">Solo</button>
+            <Button size="small" severity="secondary" class="cmd solo" @click="solo('a')">Solo</Button>
           </div>
           <div class="dancer">
             <input v-model="showB" type="checkbox" aria-label="show view B" />
             <span class="swatch" :style="{ background: colors.viewB }"></span>
             <span class="dname">view B</span>
             <span class="tabular muted">{{ countB ?? 0 }}/{{ instant?.joints_B.length ?? 0 }}</span>
-            <button class="cmd solo" @click="solo('b')">Solo</button>
+            <Button size="small" severity="secondary" class="cmd solo" @click="solo('b')">Solo</Button>
           </div>
           <div class="dancer">
             <input v-model="showRig" type="checkbox" :disabled="!rigAvailable" aria-label="show 3D rig" />
             <span class="swatch" :style="{ background: colors.rig }"></span>
             <span class="dname">3D rig</span>
             <span class="tabular muted">{{ rigSummary ? `${rigSummary.placed}/${rigSummary.total} · worst ${rigSummary.worst.toFixed(1)} px` : "hidden" }}</span>
-            <button class="cmd solo" :disabled="!rigAvailable" @click="solo('rig')">Solo</button>
+            <Button size="small" severity="secondary" class="cmd solo" :disabled="!rigAvailable" @click="solo('rig')">Solo</Button>
           </div>
         </div>
         <div v-if="source?.kind === 'bundle'" class="mv-dancers" aria-label="Dancer split">
@@ -1116,7 +1116,7 @@ const onWheel = (e: WheelEvent) => {
             <span class="notes-title">dancers · continuous segments</span>
             <span class="tabular muted">{{ segments.length }}/3</span>
           </div>
-          <button
+          <Button
             v-for="d in dancerReadouts"
             :key="d.dancer"
             class="dancer row"
@@ -1132,10 +1132,10 @@ const onWheel = (e: WheelEvent) => {
             <span class="tabular muted">{{ d.start.toFixed(1) }}–{{ d.end.toFixed(1) }}s · {{ d.instants }}</span>
             <span class="tabular">{{ d.gauge.cm === null ? (d.gauge.stature === null ? "—" : d.gauge.stature.toFixed(2)) : `${d.gauge.cm.toFixed(0)} cm` }}</span>
             <span class="tabular muted">{{ d.symmetry === null ? "sym —" : `sym ${d.symmetry.toFixed(2)}` }}</span>
-          </button>
+          </Button>
           <div class="note-add">
             <input v-model="baselineM" name="baseline" class="note-label" inputmode="decimal" placeholder="baseline m" aria-label="camera baseline in metres" />
-            <button class="cmd" :class="{ on: symmetrized }" @click="symmetrized = !symmetrized">symmetrize</button>
+            <Button size="small" severity="secondary" class="cmd" :class="{ on: symmetrized }" @click="symmetrized = !symmetrized">symmetrize</Button>
           </div>
           <div class="muted small">
             <template v-if="activeReadout?.gauge.kg">weight band {{ activeReadout.gauge.kg[0].toFixed(0) }}–{{ activeReadout.gauge.kg[1].toFixed(0) }} kg · BMI prior, not a measurement</template>
@@ -1149,35 +1149,35 @@ const onWheel = (e: WheelEvent) => {
           </div>
           <div class="note-add">
             <input v-model="cpName" name="checkpoint" class="note-label" placeholder="name" aria-label="checkpoint name" @keydown.enter="saveCp" />
-            <button class="cmd" :disabled="!cpName.trim()" @click="saveCp">save at {{ timeLabel }}</button>
+            <Button size="small" severity="secondary" class="cmd" :disabled="!cpName.trim()" @click="saveCp">save at {{ timeLabel }}</Button>
           </div>
           <ol v-if="checkpoints.length" class="note-list">
             <li v-for="cp in checkpoints" :key="cp.name">
-              <button class="cmd jump tabular" @click="restoreCp(cp)">{{ cp.t.toFixed(1) }}s</button>
+              <Button size="small" severity="secondary" class="cmd jump tabular" @click="restoreCp(cp)">{{ cp.t.toFixed(1) }}s</Button>
               <span class="note-tag">{{ cp.name }}</span>
               <span class="note-body muted">{{ cp.segments.map((s) => s.dancer).join("") || "no split" }}{{ cp.metresPerUnit === null ? "" : ` · ${cp.metresPerUnit} m` }}</span>
-              <button class="cmd del" aria-label="delete checkpoint" @click="deleteCp(cp.name)">×</button>
+              <Button size="small" severity="secondary" class="cmd del" aria-label="delete checkpoint" @click="deleteCp(cp.name)">×</Button>
             </li>
           </ol>
         </div>
         <div v-if="source?.kind === 'bundle'" class="mv-notes" aria-label="Notes">
           <div class="notes-head">
             <span class="notes-title">notes</span>
-            <button class="cmd" :disabled="!notes.length" @click="exportNotes">export</button>
+            <Button size="small" severity="secondary" class="cmd" :disabled="!notes.length" @click="exportNotes">export</Button>
             <label class="cmd file">import<input type="file" accept="application/json,.json" hidden @change="importNotes" /></label>
           </div>
           <div v-if="notesError" class="notes-error">{{ notesError }}</div>
           <div class="note-add">
             <input v-model="noteLabel" class="note-label" placeholder="label" aria-label="note label" />
             <input v-model="noteText" class="note-text" placeholder="note at this moment" aria-label="note text" @keydown.enter="addNote" />
-            <button class="cmd" :disabled="!noteText.trim()" @click="addNote">add · {{ timeLabel }}</button>
+            <Button size="small" severity="secondary" class="cmd" :disabled="!noteText.trim()" @click="addNote">add · {{ timeLabel }}</Button>
           </div>
           <ol v-if="notes.length" class="note-list">
             <li v-for="n in notes" :key="n.id">
-              <button class="cmd jump tabular" @click="jumpTo(n.t)">{{ n.t.toFixed(1) }}s</button>
+              <Button size="small" severity="secondary" class="cmd jump tabular" @click="jumpTo(n.t)">{{ n.t.toFixed(1) }}s</Button>
               <span class="note-tag">{{ n.label }}</span>
               <span class="note-body">{{ n.note }}</span>
-              <button class="cmd del" aria-label="delete note" @click="deleteNote(n.id)">×</button>
+              <Button size="small" severity="secondary" class="cmd del" aria-label="delete note" @click="deleteNote(n.id)">×</Button>
             </li>
           </ol>
         </div>
@@ -1243,12 +1243,12 @@ const onWheel = (e: WheelEvent) => {
             </template>
           </tbody>
         </table>
-        <button v-if="source?.kind === 'bundle'" class="cmd" @click="downloadCsv">Export CSV</button>
+        <Button size="small" severity="secondary" v-if="source?.kind === 'bundle'" class="cmd" @click="downloadCsv">Export CSV</Button>
       </aside>
     </div>
 
     <footer class="mv-transport">
-      <button class="cmd" :disabled="count < 2" @click="playing = !playing">{{ playing ? "Pause" : "Play" }}</button>
+      <Button size="small" severity="secondary" class="cmd" :disabled="count < 2" @click="playing = !playing">{{ playing ? "Pause" : "Play" }}</Button>
       <div class="scrub">
         <input v-model.number="index" type="range" min="0" :max="Math.max(0, count - 1)" step="1" aria-label="Timeline" />
         <div v-if="source?.kind === 'bundle' && segments.length" class="mv-segments" aria-hidden="true">

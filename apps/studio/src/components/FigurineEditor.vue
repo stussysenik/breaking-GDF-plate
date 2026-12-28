@@ -183,20 +183,20 @@ function reset() {
         <input id="fig-depth" name="fig-depth" type="range" min="-800" max="800" step="1" :value="mm(point.pos[1])" @input="setAxis(1, Number(($event.target as HTMLInputElement).value))" />
       </label>
       <div class="row">
-        <button class="cmd" @click="addChild">Add child</button>
-        <button class="cmd" @click="remove">Delete</button>
+        <Button size="small" severity="secondary" class="cmd" @click="addChild">Add child</Button>
+        <Button size="small" severity="secondary" class="cmd" @click="remove">Delete</Button>
       </div>
       <div class="row">
         <select id="fig-parent" name="fig-parent" v-model="connectTo" class="field" aria-label="New parent">
           <option value="">(make root)</option>
           <option v-for="p in fig.points" :key="p.name" :value="p.name">{{ p.name }}</option>
         </select>
-        <button class="cmd" @click="connect">Connect</button>
+        <Button size="small" severity="secondary" class="cmd" @click="connect">Connect</Button>
       </div>
     </template>
 
     <div class="row">
-      <button class="cmd" @click="reset">Reset to Rigify</button>
+      <Button size="small" severity="secondary" class="cmd" @click="reset">Reset to Rigify</Button>
       <span class="muted tabular">{{ report.facts.points }} pts · {{ report.facts.height.toFixed(2) }} m · {{ report.facts.pairs }} pairs · mirror {{ (report.facts.worstMirror * 1000).toFixed(1) }} mm</span>
     </div>
     <div v-if="!report.ok" class="muted err">{{ report.errors.slice(0, 3).join(" · ") }}</div>

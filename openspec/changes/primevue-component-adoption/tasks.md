@@ -17,7 +17,7 @@
 
 - [x] 4.1 Replace clip name editor with PrimeVue `Inplace` + `InputText`
 - [x] 4.2 Replace inspector panel rail with PrimeVue `Tabs` (or Tab components) while preserving `activePanel`/`uiRegistry` behavior
-- [~] 4.3 Use PrimeVue `Button`/`Divider`/`Tag`/`MeterGroup`/`ProgressSpinner` consistently in studio flows (extend existing usage) — StatusStrip/JobStrip/SpeedDial/Divider/Tag already used; many action buttons remain native
+- [x] 4.3 Use PrimeVue `Button`/`Divider`/`Tag`/`MeterGroup`/`ProgressSpinner` consistently in studio flows (extend existing usage) — native action buttons converted to PrimeVue Button in App.vue/FigurineEditor/UiConsole/MultiviewStage/PoseShelf; Divider/Tag/SpeedDial/StatusStrip(MeterGroup)/JobStrip(ProgressSpinner) already present
 
 ## 5. Design system and cleanup
 

@@ -2227,7 +2227,7 @@ onBeforeUnmount(() => {
         <!-- <div class="sub">Move Workbench</div> -->
       </div>
       <nav v-if="shown('rail.views')" class="nav" aria-label="Views">
-        <button
+        <Button
           v-for="v in NAV_VIEWS.filter((x) => shown(`view.${x.id}`))"
           :key="v.id"
           class="navbtn"
@@ -2235,7 +2235,7 @@ onBeforeUnmount(() => {
           @click="goView(v.id)"
         >
           <span class="nav-icon" aria-hidden="true">{{ v.icon }}</span>{{ v.label }}
-        </button>
+        </Button>
       </nav>
       <div class="meta">
         <span v-if="routeNote" class="pill muted" role="status">{{ routeNote }}</span>
@@ -2243,8 +2243,8 @@ onBeforeUnmount(() => {
         <span v-if="shown('hud.provenance')" class="pill muted">{{ provenance(selected) }}</span>
         <span v-if="shown('hud.license') && selected" class="pill muted" :title="licenseOf(selected)">{{ licenseLabel(selected) }}</span> -->
         <!-- <JobStrip v-if="shown('hud.jobs')" /> -->
-        <button class="theme-toggle" title="Windows console (⌘/Ctrl+Shift+U)" :aria-expanded="consoleOpen" @click="toggleConsole">Windows</button>
-        <button v-if="shown('hud.theme')" class="theme-toggle" @click="toggleTheme">{{ theme === 'light' ? 'dark' : 'light' }}</button>
+        <Button size="small" severity="secondary" class="theme-toggle" title="Windows console (⌘/Ctrl+Shift+U)" :aria-expanded="consoleOpen" @click="toggleConsole">Windows</Button>
+        <Button size="small" severity="secondary" v-if="shown('hud.theme')" class="theme-toggle" @click="toggleTheme">{{ theme === 'light' ? 'dark' : 'light' }}</Button>
       </div>
     </header>
 
@@ -2265,7 +2265,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="is2d && !flatView" class="err" role="alert">
           2D record · no depth to orbit
-          <button class="cmd" @click="goView('studio-2d')">Open 2D viewer</button>
+          <Button size="small" severity="secondary" class="cmd" @click="goView('studio-2d')">Open 2D viewer</Button>
         </div>
         <div class="stage-row" :class="{ 'has-video': videoUrl && videoOn }">
           <div class="stage-wrap">
@@ -2278,15 +2278,15 @@ onBeforeUnmount(() => {
                 <text :x="ax.x * 1.3" :y="ax.y * 1.3 + 2.6" :fill="ax.c" font-size="8" text-anchor="middle">{{ ax.k }}</text>
               </g>
             </svg>
-            <button class="stage-sheet-chip" :aria-expanded="sheet !== 'closed'" @click="sheet = sheet === 'closed' ? 'half' : 'closed'">
+            <Button size="small" severity="secondary" class="stage-sheet-chip" :aria-expanded="sheet !== 'closed'" @click="sheet = sheet === 'closed' ? 'half' : 'closed'">
               {{ panelEl(activePanel)?.label ?? 'Stage' }} {{ sheet === 'closed' ? '▲' : '▼' }}
-            </button>
+            </Button>
             <SpeedDial :model="[{label:'Fit', command:() => stage.fit()},{label:'Play', command:() => playPause()},{label:'Step', command:() => step(1)},{label:'New', command:() => newModelerMove()}]" direction="up" class="stage-dial" :button-props="{ severity: 'secondary', rounded: true }" aria-label="Stage actions" show-icon="+" hide-icon="×" />
           </div>
           <div v-if="videoUrl && videoOn" class="video-box">
             <div class="video-head">
               <span class="name muted" :title="videoName">{{ videoName }}</span>
-              <button class="cmd" aria-label="close the source video" @click="clearVideo">×</button>
+              <Button size="small" severity="secondary" class="cmd" aria-label="close the source video" @click="clearVideo">×</Button>
             </div>
             <video data-footage :src="videoUrl" controls muted playsinline preload="metadata" />
           </div>
@@ -2294,10 +2294,10 @@ onBeforeUnmount(() => {
         <div v-if="rigErr" class="err">Rig contract unavailable: {{ rigErr }} (figure draws joints without bones)</div>
         <div class="transport">
           <template v-if="shown('timeline.transport')">
-            <button v-if="shown('timeline.stepback')" class="cmd" @click="step(-1)">◀</button>
-            <button v-if="shown('timeline.play')" class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
+            <Button size="small" severity="secondary" v-if="shown('timeline.stepback')" class="cmd" @click="step(-1)">◀</Button>
+            <Button size="small" severity="secondary" v-if="shown('timeline.play')" class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</Button>
             <!-- <button v-if="shown('timeline.record')" class="cmd" :aria-pressed="recording" title="Record the region as WebM" @click="recordStage">{{ recording ? 'Stop' : 'Record' }}</button> -->
-            <button v-if="shown('timeline.step')" class="cmd" @click="step(1)">▶</button>
+            <Button size="small" severity="secondary" v-if="shown('timeline.step')" class="cmd" @click="step(1)">▶</Button>
             <label class="muted" title="Playback rate multiplier; the record's fps never changes">Speed
               <Select input-id="play-speed" :model-value="speed" :options="[{label:'0.25×',value:0.25},{label:'0.5×',value:0.5},{label:'1×',value:1},{label:'1.5×',value:1.5},{label:'2×',value:2}]" option-label="label" option-value="value" size="small" @update:model-value="(v:number) => setSpeed(Number(v))" />
             </label>
@@ -2313,7 +2313,7 @@ onBeforeUnmount(() => {
           <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
         </div>
         <div v-if="shown('timeline.clips')" class="filters" style="margin:0">
-          <button class="cmd" @click="addClip">Add clip</button>
+          <Button size="small" severity="secondary" class="cmd" @click="addClip">Add clip</Button>
           <span v-for="(c, i) in clips" :key="`${c.start}-${i}`" class="chip" style="display:inline-flex;gap:4px;align-items:center">
             <Inplace>
               <template #display><span :title="c.name">{{ c.name }}</span></template>
@@ -2322,7 +2322,7 @@ onBeforeUnmount(() => {
               </template>
             </Inplace>
             <span class="muted tabular">{{ c.start }}</span>
-            <button class="cmd" :aria-label="`delete ${c.name}`" @click="deleteClip(i)">×</button>
+            <Button size="small" severity="secondary" class="cmd" :aria-label="`delete ${c.name}`" @click="deleteClip(i)">×</Button>
           </span>
           <span class="muted">{{ clipSpanNote }}</span>
         </div>
@@ -2337,8 +2337,8 @@ onBeforeUnmount(() => {
           <span class="sheet-grip" aria-hidden="true" />
           <span class="sheet-title">{{ panelEl(activePanel)?.label ?? 'Panel' }}</span>
           <Tag v-if="selected" :value="selected.id" severity="secondary" class="sheet-tag" />
-          <button class="cmd sheet-btn" :aria-expanded="sheet === 'full'" @click="cycleSheet">{{ sheet === 'full' ? 'Half' : 'Expand' }}</button>
-          <button class="cmd sheet-btn" aria-label="close panel" @click="sheet = 'closed'">×</button>
+          <Button size="small" severity="secondary" class="cmd sheet-btn" :aria-expanded="sheet === 'full'" @click="cycleSheet">{{ sheet === 'full' ? 'Half' : 'Expand' }}</Button>
+          <Button size="small" severity="secondary" class="cmd sheet-btn" aria-label="close panel" @click="sheet = 'closed'">×</Button>
         </div>
         <Divider class="sheet-divider" />
         <Tabs v-if="shown('sidebar.rail')" :value="activePanel" aria-label="Sidebar panels" @update:value="(v: string | number) => { activePanel = v as SidebarPanelId }">
@@ -2359,8 +2359,8 @@ onBeforeUnmount(() => {
         <div v-if="!shown(panelEl(activePanel)?.element ?? '')" class="block muted">{{ panelEl(activePanel)?.label }} panel hidden · Windows console (⌘/Ctrl+Shift+U)</div>
         <div v-if="savedSketch && !isViewer" class="block restore" role="status">
           <span class="muted">Autosaved: <span class="tabular">{{ savedSketch.keys.length }}</span> keys ({{ savedSketch.name || savedSketch.record || 'untitled' }}) · autosave paused</span>
-          <button class="cmd" @click="restoreSaved">Restore</button>
-          <button class="cmd" @click="discardSaved">Discard</button>
+          <Button size="small" severity="secondary" class="cmd" @click="restoreSaved">Restore</Button>
+          <Button size="small" severity="secondary" class="cmd" @click="discardSaved">Discard</Button>
         </div>
         <FigurineEditor v-if="panelActive('body') && shown('sidebar.figurine')" class="block" />
         <div v-if="panelShown('body')" class="block">
@@ -2380,13 +2380,13 @@ onBeforeUnmount(() => {
               <Select input-id="joint-pick" :model-value="joint" :options="joints.map((j: string, i: number) => ({ label: `${i} ${j}`, value: i }))" option-label="label" option-value="value" size="small" style="margin-left:8px" @update:model-value="(v: number) => { joint = v; stage.selectJoint(v); }" />
             </label>
             <div style="display:flex;gap:6px;align-items:center">
-              <button class="cmd" :aria-pressed="locked.includes(joint)" @click="toggleLock">{{ locked.includes(joint) ? 'Unlock' : 'Lock' }}</button>
+              <Button size="small" severity="secondary" class="cmd" :aria-pressed="locked.includes(joint)" @click="toggleLock">{{ locked.includes(joint) ? 'Unlock' : 'Lock' }}</Button>
               <span class="muted">{{ lockNote || (locked.length ? `locked: ${locked.join(', ')}` : 'no locks') }}</span>
             </div>
             <template v-if="!isViewer">
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
               <span class="muted">Ease</span>
-              <button v-for="c in CURVES" :key="c" class="cmd" :aria-pressed="(stage.curveOf(joint) ?? 'smooth') === c" @click="setCurve(c)">{{ c }}</button>
+              <Button size="small" severity="secondary" v-for="c in CURVES" :key="c" class="cmd" :aria-pressed="(stage.curveOf(joint) ?? 'smooth') === c" @click="setCurve(c)">{{ c }}</Button>
               <span class="muted">{{ curveNote }}</span>
             </div>
             <svg v-if="plot" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Authored keys of the selected joint" style="width:100%;height:120px;display:block;background:var(--surface);border:1px solid var(--hair)">
@@ -2396,13 +2396,13 @@ onBeforeUnmount(() => {
             </svg>
             <span v-else class="muted">curves · no authored keys</span>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button class="cmd" @click="nudge(0,-10)">X-</button><button class="cmd" @click="nudge(0,10)">X+</button>
-              <button class="cmd" @click="nudge(1,-10)">Y-</button><button class="cmd" @click="nudge(1,10)">Y+</button>
-              <button class="cmd" @click="nudge(2,-10)">Z-</button><button class="cmd" @click="nudge(2,10)">Z+</button>
+              <Button size="small" severity="secondary" class="cmd" @click="nudge(0,-10)">X-</Button><Button size="small" severity="secondary" class="cmd" @click="nudge(0,10)">X+</Button>
+              <Button size="small" severity="secondary" class="cmd" @click="nudge(1,-10)">Y-</Button><Button size="small" severity="secondary" class="cmd" @click="nudge(1,10)">Y+</Button>
+              <Button size="small" severity="secondary" class="cmd" @click="nudge(2,-10)">Z-</Button><Button size="small" severity="secondary" class="cmd" @click="nudge(2,10)">Z+</Button>
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-              <button class="cmd" @click="copyPoseToClip">Copy pose</button>
-              <button class="cmd" @click="pastePoseFromClip">Paste pose</button>
+              <Button size="small" severity="secondary" class="cmd" @click="copyPoseToClip">Copy pose</Button>
+              <Button size="small" severity="secondary" class="cmd" @click="pastePoseFromClip">Paste pose</Button>
               <span class="muted">{{ clipNote }}</span>
             </div>
             <div v-for="(ax, ai) in ['X','Y','Z']" :key="ax" style="display:flex;align-items:center;gap:8px">
@@ -2412,7 +2412,7 @@ onBeforeUnmount(() => {
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
               <InputNumber v-for="(ax, ai) in ['X','Y','Z']" :key="'n'+ax" :input-id="`joint-target-${ax}`" :name="`joint-target-${ax}`" v-model="jointWant[ai]" :step="1" :use-grouping="false" :aria-label="`${ax} target`" :input-style="{ width: '72px' }" size="small" />
-              <button class="cmd" @click="applyJoint">Apply</button>
+              <Button size="small" severity="secondary" class="cmd" @click="applyJoint">Apply</Button>
               <span class="muted">{{ jointNote }}</span>
             </div>
             <!-- <div class="muted">Nudge joint 10mm (local edit, XState edit/commit). No solver run.</div> -->
@@ -2454,42 +2454,42 @@ onBeforeUnmount(() => {
           <div class="muted" style="margin-top:8px">Keys:</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center">
             <span v-for="k in keyframes" :key="k" class="keychip" :data-current="k === frame">
-              <button class="cmd" @click="seek(k)">{{ k }}</button>
-              <button class="cmd keydel" :aria-label="`Delete key ${k}`" @click="deleteKey(k)">×</button>
+              <Button size="small" severity="secondary" class="cmd" @click="seek(k)">{{ k }}</Button>
+              <Button size="small" severity="secondary" class="cmd keydel" :aria-label="`Delete key ${k}`" @click="deleteKey(k)">×</Button>
             </span>
-            <button class="cmd" @click="stepToKey(-1)">◀ key</button>
-            <button class="cmd" @click="stepToKey(1)">key ▶</button>
-            <button v-if="keyframes.length > 1" class="cmd" @click="clearKeys">Clear keys</button>
+            <Button size="small" severity="secondary" class="cmd" @click="stepToKey(-1)">◀ key</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="stepToKey(1)">key ▶</Button>
+            <Button v-if="keyframes.length > 1" class="cmd" @click="clearKeys">Clear keys</Button>
           </div>
           <div style="display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap">
             <label class="muted"><Checkbox input-id="tween-keys" :model-value="tween" :binary="true" @update:model-value="(v: boolean) => setTween(v)" /> Tween between keys</label>
             <label class="muted"><Checkbox input-id="loop-keys" :model-value="loop" :binary="true" @update:model-value="(v: boolean) => setLoop(v)" /> Loop keys</label>
-            <button class="cmd" @click="resetPose">Reset pose</button>
-            <button class="cmd" @click="mirrorPose">Mirror</button>
-            <button class="cmd" title="Mirror every key: l/r swap by name, x negated" @click="mirrorAll">Mirror all keys</button>
-            <button class="cmd" :aria-pressed="sym" title="A drag also solves the mirrored joint in the same gesture" @click="toggleSym">Sym {{ sym ? 'on' : 'off' }}</button>
-            <button class="cmd" title="Savitzky–Golay over the key range, bone lengths kept" @click="smoothPose">Smooth</button>
-            <button class="cmd" title="Snap each sliding contact run to its mean position" @click="plantPose">Plant</button>
-            <button class="cmd" @click="copyKey">Copy key</button>
-            <button class="cmd" @click="pasteKey">Paste key</button>
-            <button class="cmd" @click="undo">Undo</button>
-            <button class="cmd" @click="redo">Redo</button>
-            <button class="cmd" @click="exportSketch">Export sketch</button>
-            <button class="cmd" title="This move as a portable recipe (named joints, authored keys), loadable on any rig" @click="exportRecipe">Export recipe</button>
-            <button class="cmd" title="The served record with the authored keys baked in, as an Import-compatible JSON" @click="exportRecord">Export record</button>
+            <Button size="small" severity="secondary" class="cmd" @click="resetPose">Reset pose</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="mirrorPose">Mirror</Button>
+            <Button size="small" severity="secondary" class="cmd" title="Mirror every key: l/r swap by name, x negated" @click="mirrorAll">Mirror all keys</Button>
+            <Button size="small" severity="secondary" class="cmd" :aria-pressed="sym" title="A drag also solves the mirrored joint in the same gesture" @click="toggleSym">Sym {{ sym ? 'on' : 'off' }}</Button>
+            <Button size="small" severity="secondary" class="cmd" title="Savitzky–Golay over the key range, bone lengths kept" @click="smoothPose">Smooth</Button>
+            <Button size="small" severity="secondary" class="cmd" title="Snap each sliding contact run to its mean position" @click="plantPose">Plant</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="copyKey">Copy key</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="pasteKey">Paste key</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="undo">Undo</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="redo">Redo</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="exportSketch">Export sketch</Button>
+            <Button size="small" severity="secondary" class="cmd" title="This move as a portable recipe (named joints, authored keys), loadable on any rig" @click="exportRecipe">Export recipe</Button>
+            <Button size="small" severity="secondary" class="cmd" title="The served record with the authored keys baked in, as an Import-compatible JSON" @click="exportRecord">Export record</Button>
             <label class="cmd" style="cursor:pointer">Import sketch<input type="file" accept="application/json,.json" style="display:none" @change="onSketchFile" /></label>
-            <button class="cmd" title="Shift every key at or after this frame one frame right" @click="insertFrame">Insert frame</button>
-            <button class="cmd" title="Drop this frame's key and shift later keys left" @click="cutFrame">Cut frame</button>
-            <button class="cmd" title="Copy the loop region (or the whole key range) right after itself" @click="repeatSpan">Repeat</button>
-            <button class="cmd" title="Region A at the current frame" @click="setRegion('a')">A=frame</button>
-            <button class="cmd" title="Region B at the current frame" @click="setRegion('b')">B=frame</button>
-            <button class="cmd" title="Drop the region; Repeat falls back to the loop or key range" @click="clearRegion">Clear region</button>
+            <Button size="small" severity="secondary" class="cmd" title="Shift every key at or after this frame one frame right" @click="insertFrame">Insert frame</Button>
+            <Button size="small" severity="secondary" class="cmd" title="Drop this frame's key and shift later keys left" @click="cutFrame">Cut frame</Button>
+            <Button size="small" severity="secondary" class="cmd" title="Copy the loop region (or the whole key range) right after itself" @click="repeatSpan">Repeat</Button>
+            <Button size="small" severity="secondary" class="cmd" title="Region A at the current frame" @click="setRegion('a')">A=frame</Button>
+            <Button size="small" severity="secondary" class="cmd" title="Region B at the current frame" @click="setRegion('b')">B=frame</Button>
+            <Button size="small" severity="secondary" class="cmd" title="Drop the region; Repeat falls back to the loop or key range" @click="clearRegion">Clear region</Button>
             <span class="muted tabular">{{ regionNote }}</span>
             <InputNumber input-id="retime-factor" v-model="retimeFactor" :min="0.1" :max="10" :step="0.05" :min-fraction-digits="1" :max-fraction-digits="2" aria-label="Retime factor" :input-style="{ width: '72px' }" size="small" />
-            <button class="cmd" title="Rescale the authored timing by the factor" @click="retime">Retime</button>
+            <Button size="small" severity="secondary" class="cmd" title="Rescale the authored timing by the factor" @click="retime">Retime</Button>
             <InputNumber input-id="stage-frames" v-model="frameCount" :min="2" :max="600" :step="1" :use-grouping="false" aria-label="Stage length in frames" :input-style="{ width: '72px' }" size="small" />
-            <button class="cmd" title="Extend or trim the stage; a trim below a key is refused" @click="resizeStage">Set frames</button>
-            <button class="cmd" title="Every record's edits, undo history, poses and autosaved sketch as one JSON file" @click="backupWorkspace">Backup</button>
+            <Button size="small" severity="secondary" class="cmd" title="Extend or trim the stage; a trim below a key is refused" @click="resizeStage">Set frames</Button>
+            <Button size="small" severity="secondary" class="cmd" title="Every record's edits, undo history, poses and autosaved sketch as one JSON file" @click="backupWorkspace">Backup</Button>
             <label class="cmd" style="cursor:pointer">Restore backup<input type="file" accept="application/json,.json" style="display:none" @change="onWorkspaceFile" /></label>
           </div>
           <div style="margin-top:12px; max-width:340px">
@@ -2500,14 +2500,14 @@ onBeforeUnmount(() => {
             <div class="muted" style="margin-bottom:6px">Versions · snapshot this move's keys, restore one later</div>
             <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
               <InputText id="version-name" name="version-name" v-model="versionNameInput" placeholder="version name" aria-label="Version name" fluid @keydown.enter="snapshotVersion" />
-              <button class="cmd" @click="snapshotVersion">Save version</button>
+              <Button size="small" severity="secondary" class="cmd" @click="snapshotVersion">Save version</Button>
             </div>
             <div v-if="!versions.length" class="muted">no versions saved</div>
             <div v-for="(v, i) in versions" :key="i" class="versrow" style="display:flex;gap:6px;align-items:center;margin-top:4px">
               <span style="flex:1" :title="v.at">{{ v.name }}</span>
               <span class="muted tabular">{{ v.frames }}f</span>
-              <button class="cmd" @click="restoreVersion(i)">Restore</button>
-              <button class="cmd" :aria-label="`delete ${v.name}`" @click="removeVersion(i)">×</button>
+              <Button size="small" severity="secondary" class="cmd" @click="restoreVersion(i)">Restore</Button>
+              <Button size="small" severity="secondary" class="cmd" :aria-label="`delete ${v.name}`" @click="removeVersion(i)">×</Button>
             </div>
           </div>
           </template>
@@ -2516,8 +2516,8 @@ onBeforeUnmount(() => {
           <h2>Ghost · onion skin</h2>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
             <Select input-id="ghost-move" :model-value="ghostId" :options="[{ label: 'none', value: '' }, ...(bundle?.records ?? []).filter((x) => x.id !== selectedId).map((r) => ({ label: r.name || r.id, value: r.id }))]" option-label="label" option-value="value" size="small" aria-label="Reference ghost move" @update:model-value="(v: string) => setGhostMove(v)" />
-            <button class="cmd" @click="takeGhost">Take pose</button>
-            <button class="cmd" :aria-pressed="showOrig" title="Show this record's pose before the edits" @click="toggleOrig">Orig {{ showOrig ? 'on' : 'off' }}</button>
+            <Button size="small" severity="secondary" class="cmd" @click="takeGhost">Take pose</Button>
+            <Button size="small" severity="secondary" class="cmd" :aria-pressed="showOrig" title="Show this record's pose before the edits" @click="toggleOrig">Orig {{ showOrig ? 'on' : 'off' }}</Button>
             <label class="muted">Peels
               <Slider input-id="peels" :min="0" :max="8" :step="1" :model-value="peels" style="width:90px;display:inline-block;vertical-align:middle" @update:model-value="(v: number | number[]) => setPeels(Number(Array.isArray(v) ? v[0] : v))" />
               <span class="tabular">{{ peels }}</span>
@@ -2565,19 +2565,19 @@ onBeforeUnmount(() => {
             <div v-for="(v, i) in cctvViews" :key="i" class="muted" style="display:flex;gap:6px;align-items:center">
               <span class="tabular" style="min-width:46px">Pane {{ i + 1 }}</span>
               <Select :model-value="v" :options="CCTV_VIEWS.map((p) => ({ label: p, value: p }))" option-label="label" option-value="value" size="small" :aria-label="`CCTV pane ${i + 1} view`" @update:model-value="(val: ViewName) => setPaneView(i, val)" />
-              <button class="cmd" :aria-pressed="cctvFocus === i" @click="togglePaneFocus(i)">{{ cctvFocus === i ? 'Unfocus' : 'Focus' }}</button>
-              <button class="cmd" @click="resetPane(i)">Reset</button>
+              <Button size="small" severity="secondary" class="cmd" :aria-pressed="cctvFocus === i" @click="togglePaneFocus(i)">{{ cctvFocus === i ? 'Unfocus' : 'Focus' }}</Button>
+              <Button size="small" severity="secondary" class="cmd" @click="resetPane(i)">Reset</Button>
             </div>
           </div>
           <details style="margin-top:10px">
             <summary class="muted">Stage and status colors · per element, saved on this machine</summary>
             <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
-              <button v-for="p in presetSwatches" :key="p.preset.id" class="cmd" :title="p.preset.hint" :aria-pressed="activePreset === p.preset.id" style="display:flex;align-items:center;gap:6px;padding:4px 8px" @click="applyPreset(p.preset)">
+              <Button size="small" severity="secondary" v-for="p in presetSwatches" :key="p.preset.id" class="cmd" :title="p.preset.hint" :aria-pressed="activePreset === p.preset.id" style="display:flex;align-items:center;gap:6px;padding:4px 8px" @click="applyPreset(p.preset)">
                 <span style="display:inline-flex;border-radius:2px;overflow:hidden" aria-hidden="true">
                   <span v-for="(c, i) in p.colors" :key="i" :style="{ width: '7px', height: '10px', background: c }" />
                 </span>
                 {{ p.preset.name }}
-              </button>
+              </Button>
             </div>
             <div class="muted" style="margin-top:6px">Presets re-solve for the current theme · palettes that clear WCAG contrast on both backgrounds</div>
             <div v-for="g in PALETTE_GROUPS" :key="g.label" style="margin-top:6px">
@@ -2590,7 +2590,7 @@ onBeforeUnmount(() => {
                 </label>
               </div>
             </div>
-            <button class="cmd" style="margin-top:8px" @click="resetColors">Reset colors</button>
+            <Button size="small" severity="secondary" class="cmd" style="margin-top:8px" @click="resetColors">Reset colors</Button>
           </details>
           <div class="muted" style="margin-top:10px">Analytics layers · read-only views of the record's motion</div>
           <div class="ana-grid">
@@ -2631,8 +2631,8 @@ onBeforeUnmount(() => {
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             <label class="cmd" style="cursor:pointer" title="Load a local track for rehearsal; it is never part of the export">Load track<input type="file" accept="audio/*" style="display:none" @change="onMusicFile" /></label>
             <span class="muted" :title="music?.name ?? ''">{{ musicLabel }}</span>
-            <button v-if="music" class="cmd" aria-label="clear the music track" @click="clearMusic">×</button>
-            <button class="cmd" :aria-pressed="snapToBeat" title="Scrubbing lands on the track's beat grid" @click="snapToBeat = !snapToBeat">Snap</button>
+            <Button size="small" severity="secondary" v-if="music" class="cmd" aria-label="clear the music track" @click="clearMusic">×</Button>
+            <Button size="small" severity="secondary" class="cmd" :aria-pressed="snapToBeat" title="Scrubbing lands on the track's beat grid" @click="snapToBeat = !snapToBeat">Snap</Button>
           </div>
           <!-- <div class="muted" style="margin-top:8px">Never part of the export · the waveform stays on the timeline</div> -->
         </div>
@@ -2716,7 +2716,7 @@ onBeforeUnmount(() => {
               </label>
               <label class="filter-control">
                 <span>Group by</span>
-                <button class="cmd" :aria-pressed="libGroup === 'battle'" style="min-height:32px" @click="libGroup = libGroup === 'battle' ? 'catalog' : 'battle'">{{ libGroup === "battle" ? "Battles" : "Catalog" }}</button>
+                <Button size="small" severity="secondary" class="cmd" :aria-pressed="libGroup === 'battle'" style="min-height:32px" @click="libGroup = libGroup === 'battle' ? 'catalog' : 'battle'">{{ libGroup === "battle" ? "Battles" : "Catalog" }}</Button>
               </label>
             </div>
           </div>
@@ -2724,27 +2724,27 @@ onBeforeUnmount(() => {
 
         <div class="lib-actions">
           <span class="lib-action-label">Moves</span>
-          <button class="cmd" @click="newMove">New</button>
-          <button class="cmd" @click="duplicateMove">Duplicate</button>
-          <button class="cmd" @click="mirrorMove">Mirror</button>
+          <Button size="small" severity="secondary" class="cmd" @click="newMove">New</Button>
+          <Button size="small" severity="secondary" class="cmd" @click="duplicateMove">Duplicate</Button>
+          <Button size="small" severity="secondary" class="cmd" @click="mirrorMove">Mirror</Button>
           <span class="muted">authored moves stay on this machine</span>
         </div>
         <div class="lib-actions">
           <span class="lib-action-label">Combo</span>
-          <button class="cmd" @click="buildComboAction">Build</button>
-          <button class="cmd" @click="clearCombo">Clear</button>
+          <Button size="small" severity="secondary" class="cmd" @click="buildComboAction">Build</Button>
+          <Button size="small" severity="secondary" class="cmd" @click="clearCombo">Clear</Button>
           <span v-for="(id, i) in combo" :key="i" class="chip" style="display:inline-flex;gap:4px;align-items:center">
             {{ i + 1 }}. {{ id }}
-            <button class="cmd" :aria-label="`move ${id} up`" :disabled="i === 0" @click="reorderCombo(i, -1)">↑</button>
-            <button class="cmd" :aria-label="`move ${id} down`" :disabled="i === combo.length - 1" @click="reorderCombo(i, 1)">↓</button>
-            <button class="cmd" :aria-label="`duplicate ${id}`" @click="duplicateCombo(i)">⧉</button>
-            <button class="cmd" :aria-label="`remove ${id}`" @click="removeCombo(i)">×</button>
+            <Button size="small" severity="secondary" class="cmd" :aria-label="`move ${id} up`" :disabled="i === 0" @click="reorderCombo(i, -1)">↑</Button>
+            <Button size="small" severity="secondary" class="cmd" :aria-label="`move ${id} down`" :disabled="i === combo.length - 1" @click="reorderCombo(i, 1)">↓</Button>
+            <Button size="small" severity="secondary" class="cmd" :aria-label="`duplicate ${id}`" @click="duplicateCombo(i)">⧉</Button>
+            <Button size="small" severity="secondary" class="cmd" :aria-label="`remove ${id}`" @click="removeCombo(i)">×</Button>
           </span>
           <span class="muted">{{ comboNote }}</span>
         </div>
         <div class="lib-actions">
           <span class="lib-action-label">Recipes</span>
-          <button v-for="rec in builtinRecipes" :key="rec.name" class="cmd" :title="rec.notes ?? ''" @click="loadRecipe(rec)">{{ rec.name }}</button>
+          <Button size="small" severity="secondary" v-for="rec in builtinRecipes" :key="rec.name" class="cmd" :title="rec.notes ?? ''" @click="loadRecipe(rec)">{{ rec.name }}</Button>
           <label class="cmd" style="cursor:pointer">Load recipe file<input type="file" accept="application/json,.json" style="display:none" @change="onRecipeFile" /></label>
         </div>
 
@@ -2758,7 +2758,7 @@ onBeforeUnmount(() => {
             <div v-for="r in grp.recs" :key="r.id" class="row">
               <div class="row-main">
                 <div class="row-lead">
-                  <button class="thumb-btn" :class="{ playing: playId === r.id }" :aria-pressed="playId === r.id" :aria-label="playId === r.id ? 'Pause preview' : 'Play preview'" :title="playId === r.id ? 'Pause preview' : 'Play preview'" @click="togglePlay(r)">
+                  <Button class="thumb-btn" :class="{ playing: playId === r.id }" :aria-pressed="playId === r.id" :aria-label="playId === r.id ? 'Pause preview' : 'Play preview'" :title="playId === r.id ? 'Pause preview' : 'Play preview'" @click="togglePlay(r)">
                     <svg class="row-thumb" viewBox="0 0 64 48" aria-hidden="true">
                       <g v-if="thumbOf(r)">
                         <line v-for="(s, i) in thumbOf(r)!.segs" :key="`s${i}`" :x1="s[0][0]" :y1="s[0][1]" :x2="s[1][0]" :y2="s[1][1]" />
@@ -2767,7 +2767,7 @@ onBeforeUnmount(() => {
                       <text v-else x="32" y="27" text-anchor="middle">no pose</text>
                     </svg>
                     <span class="thumb-glyph" aria-hidden="true">{{ playId === r.id ? "❚❚" : "▶" }}</span>
-                  </button>
+                  </Button>
                   <span class="dot" :class="statusOf(r).toLowerCase()" role="img" :aria-label="`Status ${statusOf(r)}`" :title="`Status: ${statusOf(r)}`"></span>
                 </div>
                 <div class="row-title">
@@ -2788,21 +2788,21 @@ onBeforeUnmount(() => {
                     <div class="row-tags" aria-label="Tags">
                       <span v-for="t in shownTags(r)" :key="t" class="pill tag">
                         {{ t }}
-                        <button v-if="tagsOf(customTags, r.id).includes(t)" class="tag-x" :aria-label="`remove tag ${t}`" @click="dropTag(r.id, t)">×</button>
+                        <Button v-if="tagsOf(customTags, r.id).includes(t)" class="tag-x" :aria-label="`remove tag ${t}`" @click="dropTag(r.id, t)">×</Button>
                       </span>
                       <span v-if="restTags(r).length" class="pill tag tag-rest" :title="restTags(r).join(', ')">+{{ restTags(r).length }}</span>
                       <span v-if="!rowTags(r).length" class="tag-empty">no tags</span>
                       <input v-if="tagEditId === r.id" ref="tagInput" v-model="tagDraft" class="tag-input" aria-label="New tag" placeholder="new tag" @keydown.enter.prevent="commitTag(r.id)" @keydown.esc="cancelTag()" @blur="blurTag(r.id)" />
-                      <button v-else class="cmd" @click="startTag(r.id)">+ tag</button>
+                      <Button size="small" severity="secondary" v-else class="cmd" @click="startTag(r.id)">+ tag</Button>
                     </div>
                   </div>
                 </div>
               </div>
               <div class="row-actions">
-                <button class="cmd primary" @click="openRecord(r,'studio')">Studio</button>
-                <button class="cmd" @click="addToCombo(r)">+ Combo</button>
-                <button class="cmd" @click="openRecord(r,'diagnostics')">Diagnostics</button>
-                <button class="cmd" @click="deleteMove(r)">Delete</button>
+                <Button size="small" severity="secondary" class="cmd primary" @click="openRecord(r,'studio')">Studio</Button>
+                <Button size="small" severity="secondary" class="cmd" @click="addToCombo(r)">+ Combo</Button>
+                <Button size="small" severity="secondary" class="cmd" @click="openRecord(r,'diagnostics')">Diagnostics</Button>
+                <Button size="small" severity="secondary" class="cmd" @click="deleteMove(r)">Delete</Button>
               </div>
             </div>
           </template>
@@ -2835,13 +2835,13 @@ onBeforeUnmount(() => {
             <div class="muted" style="margin-bottom:6px">3D deck · same stage as Studio · drag a joint to pose</div>
             <div ref="deckEl" class="stage-box" style="height:320px;min-height:320px"></div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
-              <button class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
-              <button class="cmd" @click="step(-1)">←</button>
-              <button class="cmd" @click="step(1)">→</button>
+              <Button size="small" severity="secondary" class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</Button>
+              <Button size="small" severity="secondary" class="cmd" @click="step(-1)">←</Button>
+              <Button size="small" severity="secondary" class="cmd" @click="step(1)">→</Button>
               <span class="muted tabular" style="align-self:center">{{ frameIndex }} / {{ Math.max(0, total - 1) }}</span>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
-              <button v-for="n in viewNames" :key="n" class="cmd" @click="setView(n)">{{ n }}</button>
+              <Button size="small" severity="secondary" v-for="n in viewNames" :key="n" class="cmd" @click="setView(n)">{{ n }}</Button>
             </div>
           </div>
           <CopCanvas :dcop="(selected as any)?.dcop" :deckMm="bundle?.deck_mm" />
@@ -2915,8 +2915,8 @@ onBeforeUnmount(() => {
         </div>
         <div class="muted" style="margin-top:8px">{{ importNote }}</div>
         <div v-if="importedBundle" style="display:flex;gap:6px;margin-top:10px">
-          <button class="cmd" @click="view = 'studio'">Open in Studio</button>
-          <button class="cmd" @click="restoreLibrary">Restore session library</button>
+          <Button size="small" severity="secondary" class="cmd" @click="view = 'studio'">Open in Studio</Button>
+          <Button size="small" severity="secondary" class="cmd" @click="restoreLibrary">Restore session library</Button>
         </div>
       </div>
     </main>
@@ -2980,9 +2980,9 @@ onBeforeUnmount(() => {
           </summary>
           <div ref="modelerEl" class="stage-box"></div>
           <div class="filters" style="margin-top:8px">
-            <button v-for="v in viewNames" :key="v" class="cmd" @click="setView(v)">{{ v }}</button>
-            <button class="cmd" @click="stage.fit()">Fit</button>
-            <button class="cmd" @click="newModelerMove()">New blank</button>
+            <Button size="small" severity="secondary" v-for="v in viewNames" :key="v" class="cmd" @click="setView(v)">{{ v }}</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="stage.fit()">Fit</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="newModelerMove()">New blank</Button>
           </div>
           <div class="filters" style="margin-top:8px">
             <label class="muted" title="Pose mode: drag moves joints, orbit locked"><Checkbox :model-value="poseMode" :binary="true" @update:model-value="(v: boolean) => { poseMode = v }" /> Pose mode</label>
@@ -2993,14 +2993,14 @@ onBeforeUnmount(() => {
             <label v-if="snapOn" class="muted" title="Snap on horizontal X lines"><Checkbox :model-value="snapAxes.x" :binary="true" @update:model-value="(v: boolean) => { snapAxes = { ...snapAxes, x: v } }" /> X</label>
             <label v-if="snapOn" class="muted" title="Snap on horizontal Y lines"><Checkbox :model-value="snapAxes.y" :binary="true" @update:model-value="(v: boolean) => { snapAxes = { ...snapAxes, y: v } }" /> Y</label>
             <label v-if="snapOn" class="muted" title="Snap on vertical Z lines"><Checkbox :model-value="snapAxes.z" :binary="true" @update:model-value="(v: boolean) => { snapAxes = { ...snapAxes, z: v } }" /> Z</label>
-            <button v-if="snapOn" class="cmd" @click="snapMm = (LASER_DENSITIES.find(d => d.id === laserId)?.floor ?? 200)">Use lattice</button>
+            <Button size="small" severity="secondary" v-if="snapOn" class="cmd" @click="snapMm = (LASER_DENSITIES.find(d => d.id === laserId)?.floor ?? 200)">Use lattice</Button>
             <span class="muted">{{ poseMode ? 'drag = move joint · right-drag = orbit' : 'drag = orbit' }}</span>
           </div>
           <div v-if="false" class="filters" style="margin-top:8px">
             <label class="cmd" style="cursor:pointer">Load footage<input type="file" accept="video/*" style="display:none" @change="onVideoInput" /></label>
             <template v-if="videoUrl">
               <span class="muted" :title="videoName">{{ videoName }}</span>
-              <button class="cmd" aria-label="close the source video" @click="clearVideo">×</button>
+              <Button size="small" severity="secondary" class="cmd" aria-label="close the source video" @click="clearVideo">×</Button>
               <label class="muted"><Checkbox :model-value="videoOn" :binary="true" @update:model-value="(v: boolean) => { videoOn = v }" /> Show</label>
               <label class="muted"><Checkbox :model-value="videoSyncOn" :binary="true" @update:model-value="(v: boolean) => { videoSyncOn = v }" /> Sync</label>
             </template>
@@ -3015,15 +3015,15 @@ onBeforeUnmount(() => {
         <details v-show="shown('modeler.transport')" class="block" :class="{ dragging: dragId === 'transport', 'drop-before': overId === 'transport' && !overAfter, 'drop-after': overId === 'transport' && overAfter }" :style="{ order: orderOf('transport') }" @dragover.prevent.stop="onPanelOver('transport', $event)" @drop.prevent.stop="onPanelDrop('transport')" :open="foldOpen('transport')" @toggle="onFold('transport', $event)">
           <summary draggable="true" @dragstart="onDragStart('transport', $event)" @dragend="onDragEnd">Transport</summary>
           <div class="transport">
-            <button class="cmd" @click="step(-1)">◀</button>
-            <button class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</button>
-            <button class="cmd" @click="step(1)">▶</button>
-            <button class="cmd" @click="addKey">Add key</button>
-            <button class="cmd" @click="copyKey">Copy key</button>
-            <button class="cmd" @click="pasteKey">Paste key</button>
-            <button class="cmd" :disabled="is2d" :title="is2d ? 'Gate 2/3 UNRUN · needs 3D pose' : ''" @click="evaluatePhysics">Evaluate</button>
-            <button class="cmd" @click="undo">Undo</button>
-            <button class="cmd" @click="redo">Redo</button>
+            <Button size="small" severity="secondary" class="cmd" @click="step(-1)">◀</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="playPause">{{ playing ? 'Pause' : 'Play' }}</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="step(1)">▶</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="addKey">Add key</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="copyKey">Copy key</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="pasteKey">Paste key</Button>
+            <Button size="small" severity="secondary" class="cmd" :disabled="is2d" :title="is2d ? 'Gate 2/3 UNRUN · needs 3D pose' : ''" @click="evaluatePhysics">Evaluate</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="undo">Undo</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="redo">Redo</Button>
             <span class="muted tabular">frame {{ frame }} / {{ Math.max(0, total - 1) }}</span>
           </div>
           <div v-if="evalNote" class="muted" style="margin-top:6px">{{ evalNote }}</div>
@@ -3033,9 +3033,9 @@ onBeforeUnmount(() => {
             <label class="muted"><Checkbox :model-value="snapToBeat" :binary="true" @update:model-value="(v: boolean) => { snapToBeat = v }" /> Snap to beat</label>
           </div>
           <div class="filters" style="margin:6px 0">
-            <button class="cmd" @click="addKey">Freeze pose</button>
-            <button class="cmd" @click="copyKey">Copy key</button>
-            <button class="cmd" @click="pasteKey">Paste key</button>
+            <Button size="small" severity="secondary" class="cmd" @click="addKey">Freeze pose</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="copyKey">Copy key</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="pasteKey">Paste key</Button>
             <label class="muted">Zoom
               <Slider :min="1" :max="8" :step="0.5" :model-value="timelineZoom" aria-label="Timeline zoom" style="width:120px;display:inline-block;vertical-align:middle" @update:model-value="(v: number | number[]) => { timelineZoom = Number(Array.isArray(v) ? v[0] : v) }" />
               <span class="tabular">{{ timelineZoom.toFixed(1) }}×</span>
@@ -3051,8 +3051,8 @@ onBeforeUnmount(() => {
           <div v-if="!keyframes.length" class="muted">No keys yet: pose the record, then Add key.</div>
           <div v-else class="filters" style="max-height:160px;overflow:auto">
             <span v-for="k in keyframes" :key="k" style="display:inline-flex;gap:4px;align-items:center;margin:0 8px 6px 0">
-              <button class="cmd" :aria-pressed="frame === k" @click="scrubSeek(k)">{{ k }}</button>
-              <button class="cmd" :aria-label="`delete the key at frame ${k}`" @click="deleteKey(k)">×</button>
+              <Button size="small" severity="secondary" class="cmd" :aria-pressed="frame === k" @click="scrubSeek(k)">{{ k }}</Button>
+              <Button size="small" severity="secondary" class="cmd" :aria-label="`delete the key at frame ${k}`" @click="deleteKey(k)">×</Button>
             </span>
           </div>
         </details>
@@ -3065,13 +3065,13 @@ onBeforeUnmount(() => {
               <label class="muted">Joint
                 <Select input-id="modeler-joint-pick" :model-value="joint" :options="joints.map((j: string, i: number) => ({ label: `${i} ${j}`, value: i }))" option-label="label" option-value="value" size="small" style="margin-left:6px" @update:model-value="(v: number) => { joint = v; stage.selectJoint(v); }" />
               </label>
-              <button class="cmd" :aria-pressed="locked.includes(joint)" @click="toggleLock">{{ locked.includes(joint) ? 'Unlock' : 'Lock' }}</button>
-              <button class="cmd" @click="lockTorso">Lock torso</button>
-              <button class="cmd" @click="clearLocks">Unlock all</button>
-              <button class="cmd" @click="mirrorPose">Mirror pose</button>
-              <button class="cmd" :aria-pressed="sym" @click="toggleSym">Sym</button>
-              <button class="cmd" @click="copyPoseToClip">Copy pose</button>
-              <button class="cmd" @click="pastePoseFromClip">Paste pose</button>
+              <Button size="small" severity="secondary" class="cmd" :aria-pressed="locked.includes(joint)" @click="toggleLock">{{ locked.includes(joint) ? 'Unlock' : 'Lock' }}</Button>
+              <Button size="small" severity="secondary" class="cmd" @click="lockTorso">Lock torso</Button>
+              <Button size="small" severity="secondary" class="cmd" @click="clearLocks">Unlock all</Button>
+              <Button size="small" severity="secondary" class="cmd" @click="mirrorPose">Mirror pose</Button>
+              <Button size="small" severity="secondary" class="cmd" :aria-pressed="sym" @click="toggleSym">Sym</Button>
+              <Button size="small" severity="secondary" class="cmd" @click="copyPoseToClip">Copy pose</Button>
+              <Button size="small" severity="secondary" class="cmd" @click="pastePoseFromClip">Paste pose</Button>
               <span class="muted">{{ lockNote || (locked.length ? `locked: ${locked.join(', ')}` : '') }}</span>
               <span class="muted">{{ clipNote }}</span>
             </div>
@@ -3081,9 +3081,9 @@ onBeforeUnmount(() => {
               <span class="tabular" style="width:56px;text-align:right">{{ Math.round(poseNow?.[joint]?.[ai] ?? 0) }} mm</span>
             </div>
             <div class="filters" style="margin-top:8px">
-              <button class="cmd" @click="nudge(0,-10)">X−</button><button class="cmd" @click="nudge(0,10)">X+</button>
-              <button class="cmd" @click="nudge(1,-10)">Y−</button><button class="cmd" @click="nudge(1,10)">Y+</button>
-              <button class="cmd" @click="nudge(2,-10)">Z−</button><button class="cmd" @click="nudge(2,10)">Z+</button>
+              <Button size="small" severity="secondary" class="cmd" @click="nudge(0,-10)">X−</Button><Button size="small" severity="secondary" class="cmd" @click="nudge(0,10)">X+</Button>
+              <Button size="small" severity="secondary" class="cmd" @click="nudge(1,-10)">Y−</Button><Button size="small" severity="secondary" class="cmd" @click="nudge(1,10)">Y+</Button>
+              <Button size="small" severity="secondary" class="cmd" @click="nudge(2,-10)">Z−</Button><Button size="small" severity="secondary" class="cmd" @click="nudge(2,10)">Z+</Button>
             </div>
           </template>
           <div v-else class="muted">2D record · no 25-joint pose to edit; the flat drawing is the surface.</div>
@@ -3099,9 +3099,9 @@ onBeforeUnmount(() => {
               <InputNumber input-id="modeler-bake-step" v-model="bakeStep" :min="1" :max="60" :step="1" :use-grouping="false" :input-style="{ width: '64px' }" size="small" />
               frames
             </label>
-            <button class="cmd" :disabled="!ghostId" @click="keyReferencePose">Key reference pose</button>
-            <button class="cmd" :disabled="!ghostId" @click="keyMotion('reference')">Bake reference</button>
-            <button class="cmd" @click="keyMotion('record')">Key this motion</button>
+            <Button size="small" severity="secondary" class="cmd" :disabled="!ghostId" @click="keyReferencePose">Key reference pose</Button>
+            <Button size="small" severity="secondary" class="cmd" :disabled="!ghostId" @click="keyMotion('reference')">Bake reference</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="keyMotion('record')">Key this motion</Button>
           </div>
           <div class="muted" style="margin-top:6px">{{ referenceNote || 'No reference keyed yet.' }}</div>
         </details>
@@ -3127,8 +3127,8 @@ onBeforeUnmount(() => {
               <InputNumber input-id="modeler-gen-step" v-model="mechStep" :min="1" :max="30" :step="1" :use-grouping="false" :input-style="{ width: '60px' }" size="small" @update:model-value="() => scheduleMechanism()" />
               frames
             </label>
-            <button class="cmd" @click="runMechanism(false)">Generate</button>
-            <button class="cmd" @click="analyzeCurrent">Analyze</button>
+            <Button size="small" severity="secondary" class="cmd" @click="runMechanism(false)">Generate</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="analyzeCurrent">Analyze</Button>
           </div>
           <div class="muted" style="margin-top:6px">{{ mechNote || 'Not generated yet.' }}</div>
           <div v-if="mechMetrics" class="muted tabular" style="margin-top:4px">seam {{ mechMetrics?.seam_pose_mm }}mm · vel {{ mechMetrics?.seam_vel_mm_s }}mm/s · step {{ mechMetrics?.joint_step_mm }}mm · bone {{ mechMetrics?.bone_dev_mm }}mm · floor {{ mechMetrics?.surface_min_mm }}mm</div>
@@ -3139,21 +3139,21 @@ onBeforeUnmount(() => {
         <details v-show="shown('modeler.structure')" class="block" :class="{ dragging: dragId === 'structure', 'drop-before': overId === 'structure' && !overAfter, 'drop-after': overId === 'structure' && overAfter }" :style="{ order: orderOf('structure') }" @dragover.prevent.stop="onPanelOver('structure', $event)" @drop.prevent.stop="onPanelDrop('structure')" :open="foldOpen('structure')" @toggle="onFold('structure', $event)">
           <summary draggable="true" @dragstart="onDragStart('structure', $event)" @dragend="onDragEnd">Structure</summary>
           <div class="filters">
-            <button class="cmd" @click="insertFrame">Insert frame</button>
-            <button class="cmd" @click="cutFrame">Cut frame</button>
-            <button class="cmd" @click="repeatSpan">Repeat span</button>
+            <Button size="small" severity="secondary" class="cmd" @click="insertFrame">Insert frame</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="cutFrame">Cut frame</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="repeatSpan">Repeat span</Button>
             <label class="muted">Retime ×
               <input type="number" min="0.1" max="4" step="0.1" :value="retimeFactor" style="width:64px;background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:2px 4px" @input="retimeFactor = Number(($event.target as HTMLInputElement).value)" />
-              <button class="cmd" @click="retime">Apply</button>
+              <Button size="small" severity="secondary" class="cmd" @click="retime">Apply</Button>
             </label>
-            <button class="cmd" @click="mirrorAll">Mirror all</button>
-            <button class="cmd" @click="clearKeys">Clear keys</button>
+            <Button size="small" severity="secondary" class="cmd" @click="mirrorAll">Mirror all</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="clearKeys">Clear keys</Button>
           </div>
           <div class="filters" style="margin-top:8px">
             <span class="muted tabular">Region {{ regionA ?? '—' }} – {{ regionB ?? '—' }}</span>
-            <button class="cmd" @click="setRegion('a')">Region A</button>
-            <button class="cmd" @click="setRegion('b')">Region B</button>
-            <button class="cmd" @click="clearRegion">Clear region</button>
+            <Button size="small" severity="secondary" class="cmd" @click="setRegion('a')">Region A</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="setRegion('b')">Region B</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="clearRegion">Clear region</Button>
           </div>
         </details>
       </Teleport>
@@ -3161,10 +3161,10 @@ onBeforeUnmount(() => {
         <details v-show="shown('modeler.keysfile')" class="block" :class="{ dragging: dragId === 'keysfile', 'drop-before': overId === 'keysfile' && !overAfter, 'drop-after': overId === 'keysfile' && overAfter }" :style="{ order: orderOf('keysfile') }" @dragover.prevent.stop="onPanelOver('keysfile', $event)" @drop.prevent.stop="onPanelDrop('keysfile')" :open="foldOpen('keysfile')" @toggle="onFold('keysfile', $event)">
           <summary draggable="true" @dragstart="onDragStart('keysfile', $event)" @dragend="onDragEnd">Save / export</summary>
           <div class="filters">
-            <button class="cmd" @click="exportKeysFile">Export keys JSON</button>
+            <Button size="small" severity="secondary" class="cmd" @click="exportKeysFile">Export keys JSON</Button>
             <label class="muted" style="cursor:pointer"><input type="file" accept="application/json" style="display:none" @change="onKeysFile" /> Import keys JSON</label>
-            <button class="cmd" @click="exportSketch">Export sketch</button>
-            <button class="cmd" @click="backupWorkspace">Save workspace</button>
+            <Button size="small" severity="secondary" class="cmd" @click="exportSketch">Export sketch</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="backupWorkspace">Save workspace</Button>
             <label class="muted" style="cursor:pointer"><input type="file" accept="application/json" style="display:none" @change="onWorkspaceFile" /> Load workspace</label>
           </div>
           <div class="muted" style="margin-top:6px">units: mm · space: 3d · joints: {{ joints.length || '—' }} · fps: {{ selected?.fps ?? '—' }} · frames: {{ total || '—' }}</div>
