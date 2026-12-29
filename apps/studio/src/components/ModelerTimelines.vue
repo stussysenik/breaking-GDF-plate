@@ -8,6 +8,8 @@
 import { computed, ref } from "vue";
 
 export type HistoryMark = { frame: number; kind: "edit" | "undo" | "redo"; label: string };
+export type ClipSpan = { uid?: string; start: number; end: number; name: string; index?: number };
+export type GapSpan = { id: string; from: number; to: number; frames: number };
 
 const props = defineProps<{
   frame: number;
@@ -22,12 +24,18 @@ const props = defineProps<{
   historyMarks?: HistoryMark[];
   selection?: number[];
   keyLabels?: Record<number, string>;
+  clips?: ClipSpan[];
+  gaps?: GapSpan[];
+  selectedClipUid?: string | null;
+  selectedGapId?: string | null;
 }>();
 const emit = defineEmits<{
   (e: "seek", frame: number): void;
   (e: "movekey", from: number, to: number): void;
   (e: "select", frames: number[], mode?: "set" | "toggle"): void;
   (e: "deletekeys"): void;
+  (e: "selectclip", uid: string): void;
+  (e: "selectgap", id: string): void;
 }>();
 
 const last = computed(() => Math.max(0, props.total - 1));
@@ -38,9 +46,12 @@ const marks = computed(() => (props.historyMarks ?? []).filter((m) => m.frame >=
 const zoom = computed(() => Math.max(1, props.zoom ?? 1));
 const selected = computed(() => new Set(props.selection ?? []));
 
+const clipBlocks = computed(() => (props.clips ?? []).slice().sort((a,b)=>a.start-b.start));
+const gapBlocks = computed(() => (props.gaps ?? []).slice().sort((a,b)=>a.from-b.from));
 // Consecutive keys with the same source label form one named span.
 const spans = computed(() => {
-  const out: { a: number; b: number; label: string }[] = [];
+  if (clipBlocks.value.length) return clipBlocks.value.map((c, i) => ({ a: c.start, b: c.end, label: c.name || `clip ${i+1}`, uid: c.uid }));
+  const out: { a: number; b: number; label: string; uid?: string }[] = [];
   let cur: { a: number; b: number; label: string } | null = null;
   for (const k of keys.value) {
     const label = (props.keyLabels?.[k] ?? "").trim();
@@ -228,7 +239,21 @@ const markLabel = (m: HistoryMark) => `${m.kind === "undo" ? "Undo" : m.kind ===
             @keydown="onKey"
           >
             <div class="mt-motion-bar" :style="{ width: pct(last) + '%' }"></div>
-            <div v-if="motionDetail" class="mt-empty mt-motion-note">{{ motionDetail }}</div>
+            <div
+              v-for="(c,i) in clipBlocks" :key="'mc'+(c.uid||i)" class="mt-clip"
+              :class="{ selected: !!c.uid && c.uid === selectedClipUid }"
+              :title="`${i+1} · ${c.name} · ${c.start}–${c.end}`"
+              :style="{ left: pct(c.start) + '%', width: Math.max(0, pct(c.end) - pct(c.start)) + '%' }"
+              @pointerdown.stop="c.uid && emit('selectclip', c.uid)"
+            ><span class="mt-span-text">{{ i+1 }} · {{ c.name }}</span></div>
+            <div
+              v-for="g in gapBlocks" :key="'mg'+g.id" class="mt-gap"
+              :class="{ selected: g.id === selectedGapId }"
+              :title="`Gap ${g.from}–${g.to} · ${g.frames} f`"
+              :style="{ left: pct(g.from) + '%', width: Math.max(0.5, pct(g.to) - pct(g.from)) + '%' }"
+              @pointerdown.stop="emit('selectgap', g.id)"
+            ><span class="mt-span-text">gap · {{ g.frames }} f</span></div>
+            <div v-if="!clipBlocks.length && motionDetail" class="mt-empty mt-motion-note">{{ motionDetail }}</div>
             <div class="mt-playhead" :style="{ left: pct(frame) + '%' }"></div>
           </div>
         </div>
@@ -316,6 +341,10 @@ const markLabel = (m: HistoryMark) => `${m.kind === "undo" ? "Undo" : m.kind ===
 .mt-beat { position: absolute; top: 6px; bottom: 6px; width: 2px; margin-left: -1px; background: var(--color-accentWarm, var(--acc)); opacity: 0.75; pointer-events: none; border-radius: 1px; }
 .mt-span { position: absolute; top: 7px; bottom: 7px; min-width: 2px; border-radius: 4px; background: color-mix(in srgb, var(--blue) 12%, transparent); border-left: 2px solid color-mix(in srgb, var(--blue) 45%, transparent); overflow: hidden; pointer-events: none; }
 .mt-span-text { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); max-width: calc(100% - 6px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; color: var(--muted); }
+.mt-clip { position: absolute; top: 4px; bottom: 4px; min-width: 2px; border-radius: 4px; background: color-mix(in srgb, var(--blue) 18%, transparent); border: 1px solid color-mix(in srgb, var(--blue) 35%, transparent); overflow: hidden; cursor: pointer; }
+.mt-clip.selected { outline: 2px solid var(--blue); outline-offset: 1px; }
+.mt-gap { position: absolute; top: 6px; bottom: 6px; min-width: 4px; border-radius: 3px; background: color-mix(in srgb, var(--acc) 16%, transparent); border: 1px dashed color-mix(in srgb, var(--acc) 55%, transparent); overflow: hidden; cursor: pointer; }
+.mt-gap.selected { outline: 2px solid var(--acc); outline-offset: 1px; background: color-mix(in srgb, var(--acc) 26%, transparent); }
 .mt-key { position: absolute; top: -4px; bottom: -4px; width: 26px; margin-left: -13px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: ew-resize; touch-action: none; }
 .mt-key-dot { width: 12px; height: 12px; background: var(--ink); opacity: 0.75; transform: rotate(45deg); border-radius: 2px; }
 .mt-key.current .mt-key-dot { background: var(--blue); opacity: 1; width: 14px; height: 14px; }

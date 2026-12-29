@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { spaceOf, type Bundle, type RecordItem, type Rig, type Space } from "../../../../packages/contracts/src/index";
 import { createHistory, type HistoryEntry } from "./history";
+import { normalizeClips, type SequenceClip, type GapEaseEntry } from "./sequence.ts";
 import { comOf } from "./balance";
 import { emptySelection, isClick, isLocked, pick, selectAt, toggleLocks, type Selection } from "./selection";
 import { smoothKeys } from "./smooth";
@@ -34,7 +35,7 @@ import { gate as gate2d, torsoScale as torsoScale2d } from "./analytics2d";
 import type { StageKey } from "./mechanismKeys";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
-export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; total?: number; curves?: [number, CurveName][]; labels?: [number, string][] };
+export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; total?: number; curves?: [number, CurveName][]; labels?: [number, string][]; clips?: SequenceClip[]; gapEases?: GapEaseEntry[] };
 
 // Export style for the stage snapshot: the themed view, or the black
 // computer-vision view used for analysis.
@@ -66,7 +67,7 @@ export type Stage = {
   // a floor move with the legs overhead stays in frame.
   fitMotion: () => void;
   // Append sampled keyframes after the open motion and extend the stage.
-  appendMotion: (items: { frame: number; pose: number[][] }[], frames: number) => string;
+  appendMotion: (items: { frame: number; pose: number[][] }[], frames: number, opts?: { offset?: number; replace?: boolean; loopRange?: boolean }) => string;
   // CCTV: the same scene through four projections at once, each pane its own
   // camera (zoomable, pannable, reassignable) and focusable full-stage.
   setGrid: (on: boolean) => void;
@@ -119,6 +120,7 @@ export type Stage = {
   setJoint: (joint: number, axis: 0 | 1 | 2, value: number) => void;
   applyPose: (entries: [number, number[]][]) => number;
   pose: () => number[][] | null;
+  poseAtFrame: (f: number) => number[][] | null;
   setGhostMove: (id: string | null) => void;
   setPeels: (n: number) => void;
   setGhosts: (prev: boolean, next: boolean) => void;
@@ -160,6 +162,10 @@ export type Stage = {
   exportHistory: () => HistorySnapshot[];
   importHistory: (entries: HistorySnapshot[]) => number;
   clearHistory: () => void;
+  clips: () => SequenceClip[];
+  gapEases: () => GapEaseEntry[];
+  setSequence: (clips: SequenceClip[], gapEases: GapEaseEntry[], total?: number) => void;
+  replaceSequence: (next: { keys: { frame: number; pose: number[][] }[]; labels?: [number, string][]; clips: SequenceClip[]; gapEases: GapEaseEntry[]; total: number }, label?: string) => void;
   selected: () => number;
   selectJoint: (j: number) => void;
   toggleJoint: (j: number) => void;
@@ -876,6 +882,8 @@ export function createStage(): Stage {
   function replaceKeys(next: Map<number, number[][]>) {
     keys.clear();
     keyLabels.clear();
+    seqClips = [];
+    seqGapEases = [];
     next.forEach((p, f) => keys.set(f, p));
   }
 
@@ -884,12 +892,14 @@ export function createStage(): Stage {
   // gesture; rapid same-label edits coalesce so a slider drag is one step.
   // `total` rides the snapshot so an undo of an append, insert, repeat or
   // retime also puts the stage length back with the keys.
-  type EditState = { keys: Map<number, number[][]>; curves: Map<number, CurveName>; labels: Map<number, string>; working: number[][] | null; frame: number; total?: number };
+  type EditState = { keys: Map<number, number[][]>; curves: Map<number, CurveName>; labels: Map<number, string>; clips: SequenceClip[]; gapEases: GapEaseEntry[]; working: number[][] | null; frame: number; total?: number };
   const history = createHistory<EditState>({ now: () => performance.now() });
+  let seqClips: SequenceClip[] = [];
+  let seqGapEases: GapEaseEntry[] = [];
   function editState(): EditState {
     const k = new Map<number, number[][]>();
     keys.forEach((p, f) => k.set(f, p.map((q) => q.slice())));
-    return { keys: k, curves: new Map(curves), labels: new Map(keyLabels), working: working ? clonePose(working) : null, frame, total: getTotal() };
+    return { keys: k, curves: new Map(curves), labels: new Map(keyLabels), clips: seqClips.map((c) => ({ ...c })), gapEases: seqGapEases.map((g) => ({ ...g })), working: working ? clonePose(working) : null, frame, total: getTotal() };
   }
   function checkpoint(label: string, coalesce = false) {
     history.checkpoint(editState(), label, coalesce);
@@ -901,6 +911,8 @@ export function createStage(): Stage {
     e.state.curves.forEach((c, j) => curves.set(j, c));
     keyLabels.clear();
     e.state.labels.forEach((l, f) => keyLabels.set(f, l));
+    seqClips = (e.state.clips ?? []).map((c) => ({ ...c }));
+    seqGapEases = (e.state.gapEases ?? []).map((g) => ({ ...g }));
     frame = e.state.frame;
     if (e.state.total !== undefined) totalOverride = e.state.total;
     refreshLoop();
@@ -1843,7 +1855,7 @@ export function createStage(): Stage {
       // A 2D record opens flat; a 3D record opens in the orbit view.
       flatView = space === "2d";
       frame = 0; last = 0; stepAcc = 0; totalOverride = null;
-      keys.clear(); curves.clear(); keyLabels.clear();
+      keys.clear(); curves.clear(); keyLabels.clear(); seqClips = []; seqGapEases = [];
       refreshScale();
       drawDeck();
       deck.visible = deckOn && space !== "2d";
@@ -2181,6 +2193,8 @@ export function createStage(): Stage {
       checkpoint("clear keys");
       keys.clear();
       keyLabels.clear();
+      seqClips = [];
+      seqGapEases = [];
       refreshLoop();
       refreshWorking();
       show();
@@ -2232,21 +2246,24 @@ export function createStage(): Stage {
       refreshLoop(); refreshWorking(); show();
       return `retimed · ${r.total} frames`;
     },
-    appendMotion: (items, frames) => {
+    appendMotion: (items, frames, opts) => {
       if (space !== "3d") return "append needs a 3D stage";
       if (!items.length || frames < 2) return "append: no frames to add";
-      const offset = getTotal();
-      const next = offset + Math.round(frames);
+      const offset = Math.max(0, Math.round(opts?.offset ?? getTotal()));
+      const next = Math.max(getTotal(), offset + Math.round(frames));
       if (next > 3600) return "append: stage limit is 3600 frames";
       checkpoint("append clip");
+      if (opts?.replace) { keys.clear(); keyLabels.clear(); seqClips = []; seqGapEases = []; }
       for (const k of items) {
-        keys.set(offset + k.frame, k.pose.map((q) => q.slice()));
-        keyLabels.delete(offset + k.frame);
+        const at = offset + k.frame;
+        keys.set(at, k.pose.map((q) => q.slice()));
+        keyLabels.delete(at);
       }
       tween = true;
       totalOverride = next;
-      frame = Math.min(offset, next - 1);
-      refreshLoop();
+      frame = Math.min(offset, Math.max(0, next - 1));
+      if (opts?.loopRange === false) loopRange = null;
+      else refreshLoop();
       refreshWorking();
       show();
       return `appended ${items.length} keys · ${next} frames`;
@@ -2294,6 +2311,7 @@ export function createStage(): Stage {
       return n;
     },
     pose: () => working,
+    poseAtFrame: (f: number) => poseAt(Math.round(f)), 
     setGhostMove: (id) => { ghostId = id; show(); },
     setPeels: (n) => { peels = Math.max(0, Math.min(8, Math.round(n))); show(); },
     setGhosts: (prev, next) => { ghostPrev = prev; ghostNext = next; show(); },
@@ -2454,16 +2472,41 @@ export function createStage(): Stage {
       ...(e.state.total !== undefined ? { total: e.state.total } : {}),
       ...(e.state.curves.size ? { curves: [...e.state.curves.entries()] as [number, CurveName][] } : {}),
       ...(e.state.labels.size ? { labels: [...e.state.labels.entries()] as [number, string][] } : {}),
+      ...((e.state.clips?.length ?? 0) ? { clips: e.state.clips.map((c) => ({ ...c })) } : {}),
+      ...((e.state.gapEases?.length ?? 0) ? { gapEases: e.state.gapEases.map((g) => ({ ...g })) } : {}),
     })),
     importHistory: (entries) => {
       if (!entries.length) return 0;
       history.hydrate(entries.map((e) => ({
         label: e.label,
-        state: { keys: new Map(e.keys.map((k) => [k.frame, k.pose.map((q) => q.slice())])), curves: new Map(e.curves ?? []), labels: new Map(e.labels ?? []), working: null, frame: e.frame, ...(e.total !== undefined ? { total: e.total } : {}) },
+        state: { keys: new Map(e.keys.map((k) => [k.frame, k.pose.map((q) => q.slice())])), curves: new Map(e.curves ?? []), labels: new Map((e.labels ?? []) as [number, string][]), clips: ((e as { clips?: SequenceClip[] }).clips ?? []).map((c) => ({ ...c })), gapEases: ((e as { gapEases?: GapEaseEntry[] }).gapEases ?? []).map((g) => ({ ...g })), working: null, frame: e.frame, ...(e.total !== undefined ? { total: e.total } : {}) },
       })));
       return entries.length;
     },
     clearHistory: () => history.clear(),
+    clips: () => seqClips.map((c) => ({ ...c })),
+    gapEases: () => seqGapEases.map((g) => ({ ...g })),
+    setSequence: (clips, gapEases, total) => {
+      seqClips = normalizeClips(clips).map((c) => ({ ...c }));
+      seqGapEases = (gapEases ?? []).map((g) => ({ ...g }));
+      if (total !== undefined) totalOverride = Math.max(2, Math.min(3600, Math.round(total)));
+      refreshLoop();
+      show();
+    },
+    replaceSequence: (next, label = "edit sequence") => {
+      checkpoint(label);
+      keys.clear();
+      next.keys.forEach((k) => keys.set(k.frame, k.pose.map((q) => q.slice())));
+      keyLabels.clear();
+      (next.labels ?? []).forEach(([f, l]) => keyLabels.set(f, l));
+      seqClips = normalizeClips(next.clips).map((c) => ({ ...c }));
+      seqGapEases = (next.gapEases ?? []).map((g) => ({ ...g }));
+      totalOverride = Math.max(2, Math.min(3600, Math.round(next.total)));
+      frame = Math.min(frame, totalOverride - 1);
+      refreshLoop();
+      refreshWorking();
+      show();
+    },
     selected: () => selNow(),
     selectJoint: (j) => { selection = pick(selection, j); show(); },
     toggleJoint: (j) => { selection = pick(selection, j, true); show(); },

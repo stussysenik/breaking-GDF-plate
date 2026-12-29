@@ -3,6 +3,7 @@
 // Storage is injectable so this runs headless, like sketch.ts and poses.ts.
 import { type CurveName } from "./easing.ts";
 import { browserStore } from "./storage.ts";
+import { parseClipsV2, parseGapEases, clipsFromLabels, type SequenceClip, type GapEaseEntry } from "./sequence.ts";
 
 export type KeyEdit = { frame: number; pose: number[][] };
 
@@ -33,7 +34,7 @@ export function parseKeyLabels(v: unknown): KeyLabelEdit[] | undefined {
   return l.length ? l : undefined;
 }
 
-export type StoredEdit = { joints: string[]; keys: KeyEdit[]; curves?: CurveEdit[]; clips?: Clip[]; labels?: KeyLabelEdit[] };
+export type StoredEdit = { joints: string[]; keys: KeyEdit[]; curves?: CurveEdit[]; clips?: SequenceClip[]; labels?: KeyLabelEdit[]; gapEases?: GapEaseEntry[]; total?: number };
 
 // A named clip span: starts at `start` and runs to the next clip or the end.
 // Clips are annotations, not keys: they share the envelope so they reload with
@@ -42,9 +43,10 @@ export type Clip = { start: number; name: string };
 
 export function parseClips(v: unknown): Clip[] | undefined {
   if (!Array.isArray(v)) return undefined;
+  // v2 clips have uid+end - accept and project to legacy shape for compat.
   const c = v
-    .filter((x): x is Clip => !!x && typeof x === "object" && Number.isInteger((x as Clip).start) && (x as Clip).start >= 0 && typeof (x as Clip).name === "string")
-    .map((x) => ({ start: x.start, name: x.name }))
+    .filter((x): x is Record<string, unknown> => !!x && typeof x === "object" && Number.isInteger((x as Clip).start) && (x as Clip).start >= 0 && typeof (x as Clip).name === "string")
+    .map((x) => ({ start: x.start as number, name: x.name as string }))
     .sort((a, b) => a.start - b.start);
   return c.length ? c : undefined;
 }
@@ -67,6 +69,9 @@ const isEnvelope = (v: unknown): v is { joints: string[]; keys: unknown[] } => {
   return !!e && typeof e === "object" && Array.isArray(e.joints) && e.joints.every((j) => typeof j === "string") && Array.isArray(e.keys);
 };
 
+function parseTotal(v: unknown): number | undefined {
+  return Number.isInteger(v) && (v as number) >= 2 ? (v as number) : undefined;
+}
 
 // Malformed entries are dropped rather than trusted; an unreadable record is
 // null, which the caller treats as "nothing stored", never as an empty edit.
@@ -77,10 +82,14 @@ export function parseStoredEdit(v: unknown): StoredEdit | null {
   const joints = v.joints;
   const keys = v.keys.filter((k): k is KeyEdit => isKeyEdit(k) && k.pose.length === joints.length);
   const curves = parseCurves((v as { curves?: unknown }).curves);
-  const clips = parseClips((v as { clips?: unknown }).clips);
   const labels = parseKeyLabels((v as { labels?: unknown }).labels);
-  if (!keys.length && !clips) return null;
-  return { joints, keys, ...(curves ? { curves } : {}), ...(clips ? { clips } : {}), ...(labels ? { labels } : {}) };
+  const clipsV2 = parseClipsV2((v as { clips?: unknown }).clips);
+  const legacy = !clipsV2 ? parseClips((v as { clips?: unknown }).clips) : undefined;
+  const clips = clipsV2 ?? (legacy && labels ? clipsFromLabels(labels.map(([frame, label]) => ({ frame, label })), parseTotal((v as { total?: unknown }).total) ?? 0) : undefined) ?? (legacy ? legacy.map((c, i) => ({ uid: `legacy-${i + 1}`, sourceId: c.name, name: c.name, start: c.start, end: c.start })) : undefined);
+  const gapEases = parseGapEases((v as { gapEases?: unknown }).gapEases);
+  const total = parseTotal((v as { total?: unknown }).total);
+  if (!keys.length && !clips?.length) return null;
+  return { joints, keys, ...(curves ? { curves } : {}), ...(clips?.length ? { clips } : {}), ...(labels ? { labels } : {}), ...(gapEases ? { gapEases } : {}), ...(total ? { total } : {}) };
 }
 
 export function loadEdits(id: string, store: Storage | null = browserStore()): StoredEdit | null {
@@ -92,30 +101,41 @@ export function loadEdits(id: string, store: Storage | null = browserStore()): S
   }
 }
 
+function readEnvelope(id: string, store: Storage): { joints?: unknown; keys?: unknown; curves?: unknown; clips?: unknown; labels?: unknown; gapEases?: unknown; total?: unknown } | null {
+  const raw = store.getItem(editKey(id));
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as unknown;
+    return v && typeof v === "object" ? (v as { joints?: unknown; keys?: unknown; curves?: unknown; clips?: unknown; labels?: unknown; gapEases?: unknown; total?: unknown }) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeEnvelope(id: string, store: Storage, e: { joints: string[]; keys: KeyEdit[]; curves?: CurveEdit[]; clips?: SequenceClip[]; labels?: KeyLabelEdit[]; gapEases?: GapEaseEntry[]; total?: number }) {
+  if (!e.keys.length && !e.clips?.length) { store.removeItem(editKey(id)); return; }
+  store.setItem(editKey(id), JSON.stringify({
+    joints: e.joints,
+    keys: e.keys,
+    ...(e.curves?.length ? { curves: e.curves } : {}),
+    ...(e.clips?.length ? { clips: e.clips } : {}),
+    ...(e.labels?.length ? { labels: e.labels } : {}),
+    ...(e.gapEases?.length ? { gapEases: e.gapEases } : {}),
+    ...(e.total ? { total: e.total } : {}),
+  }));
+}
+
 // Empty keys remove the entry: a record the user cleared must not resurrect.
 // Clips survive a key clear: they are annotations, not edits.
 export function saveEdits(id: string, joints: string[], keys: KeyEdit[], curves: CurveEdit[] = [], store: Storage | null = browserStore()): boolean {
   if (!store) return false;
   try {
     const prev = readEnvelope(id, store);
-    const clips = prev ? parseClips(prev.clips) : undefined;
-    const labels = prev ? parseKeyLabels(prev.labels) : undefined;
-    if (!keys.length && !clips) store.removeItem(editKey(id));
-    else store.setItem(editKey(id), JSON.stringify({ joints, keys, ...(curves.length ? { curves } : {}), ...(clips ? { clips } : {}), ...(labels ? { labels } : {}) }));
+    const parsed = prev ? parseStoredEdit(prev) : null;
+    writeEnvelope(id, store, { joints, keys, curves, clips: parsed?.clips, labels: parsed?.labels, gapEases: parsed?.gapEases, total: parsed?.total });
     return true;
   } catch {
     return false;
-  }
-}
-
-function readEnvelope(id: string, store: Storage): { joints?: unknown; keys?: unknown; curves?: unknown; clips?: unknown; labels?: unknown } | null {
-  const raw = store.getItem(editKey(id));
-  if (!raw) return null;
-  try {
-    const v = JSON.parse(raw) as unknown;
-    return v && typeof v === "object" ? (v as { joints?: unknown; keys?: unknown; curves?: unknown; clips?: unknown; labels?: unknown }) : null;
-  } catch {
-    return null;
   }
 }
 
@@ -126,12 +146,8 @@ export function saveKeyLabels(id: string, joints: string[], labels: KeyLabelEdit
   try {
     const prev = readEnvelope(id, store);
     const parsed = prev ? parseStoredEdit(prev) : null;
-    const keys = parsed?.keys ?? [];
-    const curves = parsed?.curves ?? [];
-    const clips = parsed?.clips ?? [];
     const clean = parseKeyLabels(labels);
-    if (!keys.length && !clips.length) store.removeItem(editKey(id));
-    else store.setItem(editKey(id), JSON.stringify({ joints: parsed?.joints ?? joints, keys, ...(curves.length ? { curves } : {}), ...(clips.length ? { clips } : {}), ...(clean ? { labels: clean } : {}) }));
+    writeEnvelope(id, store, { joints: parsed?.joints ?? joints, keys: parsed?.keys ?? [], curves: parsed?.curves ?? [], clips: parsed?.clips, labels: clean, gapEases: parsed?.gapEases, total: parsed?.total });
     return true;
   } catch {
     return false;
@@ -145,12 +161,21 @@ export function saveClips(id: string, joints: string[], clips: Clip[], store: St
   try {
     const prev = readEnvelope(id, store);
     const parsed = prev ? parseStoredEdit(prev) : null;
-    const kept = parsed ? parsed : null;
-    const keys = kept?.keys ?? [];
-    const curves = kept?.curves ?? [];
-    const labels = kept?.labels;
-    if (!keys.length && !clips.length) store.removeItem(editKey(id));
-    else store.setItem(editKey(id), JSON.stringify({ joints: kept?.joints ?? joints, keys, ...(curves.length ? { curves } : {}), ...(clips.length ? { clips } : {}), ...(labels ? { labels } : {}) }));
+    // Legacy callers pass {start,name}; keep them as legacy-derived v2 clips only if no v2 clips exist.
+    const v2 = parsed?.clips ?? clips.map((c, i) => ({ uid: `legacy-${i + 1}`, sourceId: c.name, name: c.name, start: c.start, end: c.start }));
+    writeEnvelope(id, store, { joints: parsed?.joints ?? joints, keys: parsed?.keys ?? [], curves: parsed?.curves ?? [], clips: v2, labels: parsed?.labels, gapEases: parsed?.gapEases, total: parsed?.total });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function saveSequence(id: string, joints: string[], seq: { clips: SequenceClip[]; gapEases: GapEaseEntry[]; total: number }, store: Storage | null = browserStore()): boolean {
+  if (!store) return false;
+  try {
+    const prev = readEnvelope(id, store);
+    const parsed = prev ? parseStoredEdit(prev) : null;
+    writeEnvelope(id, store, { joints: parsed?.joints ?? joints, keys: parsed?.keys ?? [], curves: parsed?.curves ?? [], clips: seq.clips, labels: parsed?.labels, gapEases: seq.gapEases, total: seq.total });
     return true;
   } catch {
     return false;
@@ -159,7 +184,7 @@ export function saveClips(id: string, joints: string[], clips: Clip[], store: St
 
 export function loadClips(id: string, store: Storage | null = browserStore()): Clip[] {
   const e = loadEdits(id, store);
-  return e?.clips ?? [];
+  return (e?.clips ?? []).map((c) => ({ start: c.start, name: c.name }));
 }
 
 // A stored pose is joint-ordered: restoring it onto another rig would silently
@@ -172,7 +197,7 @@ export function editsMatchJoints(e: { joints: string[] }, joints: string[]): boo
 // edit made just before it. Entries are keys-and-curves snapshots (the working
 // pose is re-derived on hydrate), capped by count and by bytes so one record
 // cannot fill the localStorage quota.
-export type StoredHistoryEntry = { label: string; frame: number; keys: KeyEdit[]; total?: number; curves?: CurveEdit[]; labels?: KeyLabelEdit[] };
+export type StoredHistoryEntry = { label: string; frame: number; keys: KeyEdit[]; total?: number; curves?: CurveEdit[]; labels?: KeyLabelEdit[]; clips?: SequenceClip[]; gapEases?: GapEaseEntry[] };
 export type StoredHistory = { joints: string[]; entries: StoredHistoryEntry[] };
 
 export const HISTORY_PREFIX = "breakfloor.history:";
@@ -203,8 +228,10 @@ export function parseStoredHistory(v: unknown): StoredHistory | null {
     .map((e) => {
       const curves = parseCurves(e.curves);
       const labels = parseKeyLabels((e as { labels?: unknown }).labels);
+      const clips = parseClipsV2((e as { clips?: unknown }).clips);
+      const gapEases = parseGapEases((e as { gapEases?: unknown }).gapEases);
       const total = Number.isInteger(e.total) && (e.total as number) >= 2 ? { total: e.total as number } : {};
-      return { label: e.label, frame: e.frame, keys: e.keys, ...total, ...(curves ? { curves } : {}), ...(labels ? { labels } : {}) };
+      return { label: e.label, frame: e.frame, keys: e.keys, ...total, ...(curves ? { curves } : {}), ...(labels ? { labels } : {}), ...(clips ? { clips } : {}), ...(gapEases ? { gapEases } : {}) };
     })
     .slice(-MAX_HISTORY_ENTRIES);
   return entries.length ? { joints, entries } : null;

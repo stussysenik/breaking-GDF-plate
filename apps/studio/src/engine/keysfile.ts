@@ -2,6 +2,7 @@
 // keyframes, the per-joint curves, the key source labels and the segments those
 // labels form. Music and beat data are never part of it.
 import { parseCurves, parseKeyLabels, type CurveEdit, type KeyEdit, type KeyLabelEdit } from "./edits.ts";
+import { parseClipsV2, parseGapEases, type SequenceClip, type GapEaseEntry } from "./sequence.ts";
 
 export const KEYS_SCHEMA = "breakfloor.keys";
 
@@ -20,6 +21,9 @@ export type KeysFile = {
   curves: CurveEdit[];
   labels: KeyLabelEdit[];
   segments: KeySegment[];
+  clips?: SequenceClip[];
+  gapEases?: GapEaseEntry[];
+  total?: number;
 };
 
 // Consecutive keys with the same source label form one segment; keys with no
@@ -53,8 +57,14 @@ export function buildKeysFile(args: {
   keys: KeyEdit[];
   curves: CurveEdit[];
   labels: KeyLabelEdit[];
+  clips?: SequenceClip[];
+  gapEases?: GapEaseEntry[];
+  total?: number;
 }): KeysFile {
   const labels = parseKeyLabels(args.labels) ?? [];
+  const clips = parseClipsV2(args.clips);
+  const gapEases = parseGapEases(args.gapEases);
+  const total = Number.isInteger(args.total) && (args.total as number) >= 2 ? (args.total as number) : undefined;
   return {
     schema: KEYS_SCHEMA,
     version: 1,
@@ -69,6 +79,9 @@ export function buildKeysFile(args: {
     curves: args.curves.map(([j, c]) => [j, c] as CurveEdit),
     labels,
     segments: keySegments(args.keys, labels),
+    ...(clips ? { clips } : {}),
+    ...(gapEases ? { gapEases } : {}),
+    ...(total ? { total } : {}),
   };
 }
 
@@ -93,6 +106,9 @@ export function parseKeysFile(raw: unknown): { ok: true; file: KeysFile } | { ok
   }
   const curves = parseCurves(v.curves) ?? [];
   const labels = parseKeyLabels(v.labels) ?? [];
+  const clips = parseClipsV2((v as { clips?: unknown }).clips);
+  const gapEases = parseGapEases((v as { gapEases?: unknown }).gapEases);
+  const total = Number.isInteger((v as { total?: unknown }).total) && ((v as { total?: unknown }).total as number) >= 2 ? ((v as { total?: unknown }).total as number) : undefined;
   return {
     ok: true,
     file: {
@@ -109,6 +125,9 @@ export function parseKeysFile(raw: unknown): { ok: true; file: KeysFile } | { ok
       curves,
       labels,
       segments: keySegments(keys, labels),
+      ...(clips ? { clips } : {}),
+      ...(gapEases ? { gapEases } : {}),
+      ...(total ? { total } : {}),
     },
   };
 }
