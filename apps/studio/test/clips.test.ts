@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { clipFromMotion1, clipToRecord, validateClip } from "../src/engine/clips.ts";
-import { decodeBboyClip, findBboyClip, parseBboyManifest } from "../src/engine/bboy.ts";
+import { decodeBboyClip, findBboyClip, parseBboyManifest, parseBboyMovebook } from "../src/engine/bboy.ts";
 import { buildNeutral } from "../src/engine/authored.ts";
 
 describe("validateClip", () => {
@@ -185,13 +185,20 @@ describe("B-BOY game clips", () => {
     assert.ok(clips.some((c) => c.frames > 121), "clips keep their full duration");
   });
 
-  it("marks floor/power clips from the pose and keeps all 25 joints in every frame", () => {
+  it("names each clip's creator category from the pose, grounded with all 25 joints in every frame", () => {
     assert.ok(manifest);
     const clips = manifest.chars.flatMap((c) => c.clips);
-    const pow = clips.filter((c) => c.powermove);
-    assert.ok(pow.length > 1000, `powermove clips ${pow.length}`);
+    const counts = new Map<string, number>();
+    for (const c of clips) {
+      assert.ok(c.category, `${c.id} has a category`);
+      counts.set(c.category!, (counts.get(c.category!) ?? 0) + 1);
+    }
+    for (const cat of ["PowerMove", "Freeze", "Footwork", "TopRock"]) assert.ok((counts.get(cat) ?? 0) > 0, `${cat} clips`);
+    assert.strictEqual(counts.get("PowerMove"), clips.filter((c) => c.powermove).length);
     const hit = findBboyClip(manifest, "bboy-bennyb-c210");
-    assert.ok(hit && hit.clip.powermove === true);
+    assert.ok(hit && hit.clip.category === "PowerMove" && hit.clip.powermove === true);
+    const freeze = findBboyClip(manifest, "bboy-bennyb-c12");
+    assert.ok(freeze && freeze.clip.category === "Freeze");
     const raw = readFileSync(new URL(`../../web/bboy/${hit.char.file}`, import.meta.url));
     const buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer;
     const rec = decodeBboyClip(manifest, buf, hit.char, hit.clip);
@@ -200,6 +207,7 @@ describe("B-BOY game clips", () => {
     for (const frame of kp) {
       assert.strictEqual(frame.length, 25);
       for (const j of frame) assert.ok(j.some((v) => v !== 0), "every joint has a real position");
+      assert.strictEqual(Math.min(...frame.map((p) => p[2])), 0, "lowest joint rests on the floor");
     }
   });
 
@@ -227,6 +235,25 @@ describe("B-BOY game clips", () => {
     const playable = clipToRecord(clip.clip1, joints);
     assert.strictEqual(playable.ok, true);
     assert.strictEqual(playable.record?.keypoints.length, hit.clip.frames);
+  });
+});
+
+describe("B-BOY creator movebook", () => {
+  const book = parseBboyMovebook(
+    JSON.parse(readFileSync(new URL("../../web/bboy/movebook.json", import.meta.url), "utf8")),
+  );
+
+  it("reads the game's category names, move ids, characters and input slots", () => {
+    assert.ok(book);
+    assert.strictEqual(book.moves.length, 111);
+    const flare = book.moves.find((m) => m.id === "anim_PM_FLARE");
+    assert.ok(flare);
+    assert.strictEqual(flare.category, "PowerMove");
+    assert.ok(flare.slots.includes("UU_C"));
+    assert.ok(flare.chars.includes("BUDDY") && !flare.chars.includes("BRONX"));
+    assert.ok(book.categories.PowerMove.includes("anim_BM_WIND"));
+    assert.strictEqual(book.categories.Freeze.length, 17);
+    for (const m of book.moves) assert.ok(m.category, `${m.id} has a category`);
   });
 });
 

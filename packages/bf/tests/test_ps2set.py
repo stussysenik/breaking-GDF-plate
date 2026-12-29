@@ -12,7 +12,7 @@ import tempfile
 
 import pytest
 
-from bf.ps2set import decode_set, inspect_set
+from bf.ps2set import BOY_CATEGORIES, RIG_JOINTS, classify_clip_pose, decode_set, inspect_set, parse_movebook
 
 
 def _make_set_file(n: int, chunks: list | None = None) -> Path:
@@ -241,7 +241,51 @@ def test_extract_library_bundle(tmp_path):
     off = 16 + (head_j * 3 + 2) * 2
     z = struct.unpack_from("<h", buf, off)[0]
     assert 1200 < z < 2200
-    assert clip["powermove"] is False
+    assert clip["category"] in BOY_CATEGORIES
+    assert clip["powermove"] is (clip["category"] == "PowerMove")
+    assert manifest["category_basis"] == "pose"
     # The skeleton is complete: every frame has all 25 joints with a real point.
     vals = struct.unpack_from(f"<{frames * 25 * 3}h", buf, 16)
     assert all(any(vals[i:i + 3]) for i in range(0, len(vals), 3))
+    # Grounded: each frame's lowest joint rests on z=0 (mm).
+    for f in range(frames):
+        assert min(vals[(f * 25 + j) * 3 + 2] for j in range(25)) == 0
+
+
+def _test_pose(*, head: float, pelvis: float, hand: float, dx: float = 0.0) -> dict:
+    p = {j: [dx, 0.0, 900.0] for j in RIG_JOINTS}
+    p["pelvis"] = [dx, 0.0, pelvis]
+    p["head"] = [dx, 0.0, head]
+    p["l_hand"] = [dx - 100, 0.0, hand]
+    p["r_hand"] = [dx + 100, 0.0, hand]
+    p["l_wrist"] = [dx - 80, 0.0, hand + 20]
+    p["r_wrist"] = [dx + 80, 0.0, hand + 20]
+    p["l_shoulder"] = [dx - 150, 0.0, pelvis + 250]
+    p["r_shoulder"] = [dx + 150, 0.0, pelvis + 250]
+    return p
+
+
+def test_classify_clip_pose_uses_creator_categories():
+    still = [_test_pose(head=1500, pelvis=1000, hand=900)] * 8
+    moving = [_test_pose(head=1500, pelvis=1000, hand=900, dx=40.0 * i) for i in range(8)]
+    assert classify_clip_pose(still) == "Diss"
+    assert classify_clip_pose(moving) == "TopRock"
+    assert classify_clip_pose([_test_pose(head=400, pelvis=1000, hand=1100)] * 8) == "Freeze"
+    assert classify_clip_pose(
+        [_test_pose(head=400 + 5.0 * i, pelvis=1000, hand=1100, dx=40.0 * i) for i in range(8)]
+    ) == "PowerMove"
+    assert classify_clip_pose(
+        [_test_pose(head=1200, pelvis=500, hand=20, dx=40.0 * i) for i in range(8)]
+    ) == "Footwork"
+
+
+@pytest.mark.skipif(not Path("/Volumes/Untitled/GLOBAL/GLOBAL.DFF").exists(), reason="ISO not mounted")
+def test_parse_movebook_reads_game_categories_and_slots():
+    book = parse_movebook(Path("/Volumes/Untitled/GLOBAL/GLOBAL.DFF"), Path("/Volumes/Untitled/CHARS"))
+    assert book["format"] == "bboy-movebook"
+    assert len(book["moves"]) == 111
+    assert set(book["categories"]) == {"TopRock", "Footwork", "PowerMove", "Freeze", "Diss", "Entrance", "Finishing"}
+    flare = next(m for m in book["moves"] if m["id"] == "anim_PM_FLARE")
+    assert flare["category"] == "PowerMove" and flare["slots"] == ["UU_C"]
+    assert "BUDDY" in flare["chars"] and "BRONX" not in flare["chars"]
+    assert all(m["category"] for m in book["moves"])

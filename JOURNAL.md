@@ -284,3 +284,24 @@ Evidence
 - Browser `/modeler` (5174): clicking `Load` opened B-BOY BENNYB clip 0 as 4 keys on 16 frames (Keyframes timeline 4 keys); 6 UI recipes ok; desktop row reads "B-Boy game BENNYB · 400 moves ◆ Move 0 · 16 frames · 0.5 s Load ＋ Append clip Powermoves only 281 of 400 floor moves · full length"; 390px: docW 375, controls 319x44
 - `vue-tsc --noEmit` exit 0; build ok; studio tests pass
 - Not verified: dropdown option clicks in the embedded browser; selection left at default clip 0
+
+## 2026-12-29 - Creator categories, grounded game clips, powermove rig fixes
+
+Ask
+- Categorize the game clip metadata as the creators intended, make the powermove rigging connected and working, and showcase the powermoves accurately (IDEAS/BBOY-2.md).
+
+Did
+- `bf ps2set movebook` reads the creators' movebook: GLOBAL.DFF `<Moves>` XML comment sections (TopRock 16, Footwork 38, PowerMove 31, Freeze 17, Diss 4, Entrance 4, Finishing 1 = 111 moves) + per-character moves and input slots from CHARS/*.DFF `<Moves>` lists → `apps/web/bboy/movebook.json`; Library shows "Creator movebook".
+- `extract_library`: each clip gets a creator category name from the pose (`category_basis: "pose"`; 5074 clips → PowerMove 3337, TopRock 806, Freeze 567, Footwork 351, Diss 11, Other 2) and is grounded (lowest joint on z=0 every frame) so inverted moves stop floating; `powermove` = PowerMove. Library re-extracted.
+- Modeler Transport "B-Boy game" row and Library B-Boy panel: "Powermoves only" checkbox replaced by a Category select (All / PowerMove / Freeze / Footwork / TopRock / Diss with counts); clip labels show the category.
+- Rig fixes: generated rigs now set the Tween switch in the UI (recipe `modeler-powermove` returns tween again); "Open as keys" clears restored/previous keys so a clip keys fresh; `fitMotion` frames keyed moves (generated rigs, appended clips); authored Motion row shows stage total + key count; Powermoves tab labels "generated rig / keyed recipe".
+- Automation: `setBboyCategory`; snapshot adds `bboyCategory`, `bboyClips`; recipe `modeler-game-moves.json` checks BENNYB counts (PowerMove 309, Freeze 44, all 400).
+- Tests: pytest test_ps2set.py 12 passed (classifier, movebook, grounding); studio tests 105 passed; `vue-tsc --noEmit` exit 0; build ok; docs/re/bboy-ps2/subsystems/animation-motion.md dated section added.
+
+Evidence
+- Browser `/modeler` (5174): all 6 UI recipes ok; screenshot of bboy-bennyb-c210 frame 0 rests on the floor; row reads "B-Boy game BENNYB · 400 clips | PowerMove · Move 210 · 51 f · 1.7 s | Load | ＋ Append clip | Category All moves · 400"; Library movebook reads "111 moves"; 390px docW 375, row controls 319x44
+- Not verified: dropdown option clicks in the embedded browser; categories are pose-derived because SET chunks carry no move ids; root translation keys stay undecoded
+
+Remaining gaps
+- MOVESETS/*.SET clip → movebook name mapping is not in the data read so far.
+- AIST++ clips still load eagerly at startup.

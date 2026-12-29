@@ -17,7 +17,7 @@ from .powermove import (
     load_mechanism,
     mechanism_to_move,
 )
-from .ps2set import clips_to_motion1, decode_set, decode_set_animation, extract_library, inspect_set
+from .ps2set import clips_to_motion1, decode_set, decode_set_animation, extract_library, inspect_set, parse_movebook
 from .solve import SolveConfig, solve, solve_keypoints
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -480,6 +480,17 @@ def cmd_ps2set(args) -> int:
             return 1
         print(f"extracted {res['clips']} clip(s) from {res['chars']} moveset(s) to {res['out']}")
         return 0
+    if cmd == "movebook":
+        try:
+            book = parse_movebook(Path(args.global_dff), Path(args.chars) if args.chars else None)
+        except (OSError, ValueError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(book, separators=(",", ":")))
+        print(f"wrote movebook · {len(book['moves'])} moves · {len(book['categories'])} categories to {out}")
+        return 0
     path = Path(args.file)
     if not path.exists():
         print(f"error: file not found: {path}", file=sys.stderr)
@@ -744,6 +755,11 @@ def build_parser() -> argparse.ArgumentParser:
     psl.add_argument("--fps", type=int, default=30, help="replay sampling rate (default 30)")
     psl.add_argument("--sets", help="comma-separated .SET stems (default: every set)")
     psl.add_argument("--limit", type=int, default=None, help="maximum clips per set")
+
+    psm = ps2sub.add_parser("movebook", help="extract the creators' movebook (categories + move ids) from GLOBAL.DFF")
+    psm.add_argument("global_dff", help="path to GLOBAL.DFF")
+    psm.add_argument("--chars", help="folder of character .DFF files for move availability and input slots")
+    psm.add_argument("--out", required=True, help="output movebook JSON")
 
     ps2.set_defaults(func=cmd_ps2set)
     return p

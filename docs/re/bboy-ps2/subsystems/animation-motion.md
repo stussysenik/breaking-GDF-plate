@@ -120,3 +120,10 @@
 - Translation keys (pos-key pools at chunk `w8`) are not decoded: replay is rotation-only and in place,
   the root stays at the bind position.
 - Exact clip names per chunk (tail strings only) and transition/event tables.
+
+## 2026-12-29 — creator movebook + pose categories + grounded replay
+
+- `bf ps2set movebook <GLOBAL.DFF> --chars <CHARS> --out apps/web/bboy/movebook.json`: categories from the `GLOBAL.DFF` `<Moves>` XML comment sections (toprock/footwork/power/freeze/disses/Accents/special entrances/finishing) — 111 active moves: TopRock 16, Footwork 38, PowerMove 31, Freeze 17, Diss 4, Entrance 4, Finishing 1; per-character availability + input slots from `CHARS/*.DFF` `<Moves>` lists (e.g. `anim_PM_FLARE`: slot `UU_C`, 9 characters, not BRONX where it is commented out). Flips are commented out in the XML by the game, so they are not listed.
+- Clip chunks still carry no move ids: `MOVESETS/*.SET` has no reference to `anim_*` names, so `manifest.json` clips get a pose-derived creator category (`category`, `category_basis: "pose"`): 5074 clips → PowerMove 3337, TopRock 806, Freeze 567, Footwork 351, Diss 11, Other 2; `powermove` stays as `category == "PowerMove"`.
+- Grounding: rotation-only FK kept the root at bind height, so inverted/frozen clips floated 0.4–1 m above the floor. Each sampled frame now drops so its lowest joint touches z=0 (`sample_clip_to_rig`, `grounded: true`); root translation keys remain undecoded.
+- Still unknown: per-clip move names and root translation keys.

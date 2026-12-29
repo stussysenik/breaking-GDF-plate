@@ -708,6 +708,14 @@ def sample_clip_to_rig(
         for joint in RIG_JOINTS:
             pos.setdefault(joint, [0.0, 0.0, 0.0])
             rot.setdefault(joint, [0.0, 0.0, 0.0, 1.0])
+        # Rotation-only decode keeps the root at its bind height, so inverted
+        # and floor clips float. Drop each frame onto the floor so its lowest
+        # joint touches z=0 (pose-derived contact; root translation keys stay
+        # undecoded).
+        floor = min(p[2] for p in pos.values())
+        if floor > 0:
+            for p in pos.values():
+                p[2] -= floor
         poses.append(pos)
         rots.append(rot)
     return {
@@ -720,7 +728,60 @@ def sample_clip_to_rig(
         "sampled_duration_sec": round(times[-1], 4) if times else 0.0,
         "truncated": max_duration is not None and full > duration + 1e-6,
         "ground_offset_m": round(ground, 5),
+        "grounded": True,
     }
+
+
+BOY_CATEGORIES = ("Diss", "TopRock", "Footwork", "PowerMove", "Freeze", "Other")
+_HANDS = ("l_hand", "r_hand", "l_wrist", "r_wrist")
+
+
+def classify_clip_pose(poses: list[dict[str, list[float]]]) -> str:
+    """Name a clip's creator-category from its grounded pose.
+
+    The .SET chunks carry no move names, so the category comes from the pose:
+    standing still is a Diss, standing and stepping is TopRock, a held inverted
+    or hand-supported pose is a Freeze, a rotating inverted or spinning floor
+    pose is a PowerMove, and the remaining low hand/floor work is Footwork.
+    """
+    n = len(poses)
+    if n == 0:
+        return "Other"
+    up = inv = hand = 0
+    pelvis = 0.0
+    for p in poses:
+        if p["head"][2] > p["pelvis"][2] + 50:
+            up += 1
+        if p["head"][2] < p["pelvis"][2] - 40:
+            inv += 1
+        if min(p[j][2] for j in _HANDS) < 90:
+            hand += 1
+        pelvis += p["pelvis"][2]
+    speeds: list[float] = []
+    spin = 0.0
+    for a, b in zip(poses, poses[1:]):
+        speeds.append(sum(math.dist(a[j], b[j]) for j in RIG_JOINTS) / len(RIG_JOINTS))
+        va = [a["r_shoulder"][k] - a["l_shoulder"][k] for k in range(3)]
+        vb = [b["r_shoulder"][k] - b["l_shoulder"][k] for k in range(3)]
+        na = math.sqrt(sum(x * x for x in va)) or 1.0
+        nb = math.sqrt(sum(x * x for x in vb)) or 1.0
+        c = max(-1.0, min(1.0, sum(va[k] * vb[k] for k in range(3)) / (na * nb)))
+        spin += math.degrees(math.acos(c))
+    ms = sum(speeds) / len(speeds) if speeds else 0.0
+    still = sum(1 for s in speeds if s < 6) / len(speeds) if speeds else 1.0
+    up /= n
+    inv /= n
+    hand /= n
+    pelvis /= n
+    if up >= 0.7 and hand < 0.2:
+        return "Diss" if (still >= 0.5 or ms < 8) else "TopRock"
+    if still >= 0.45 and (inv >= 0.2 or hand >= 0.25):
+        return "Freeze"
+    if still < 0.45 and (inv >= 0.3 or (up < 0.7 and pelvis < 500 and spin >= 180)):
+        return "PowerMove"
+    if pelvis < 750 or hand >= 0.2 or inv >= 0.1:
+        return "Footwork"
+    return "Other"
 
 
 def _chunks_for_clips(data: bytes, header: dict[str, int]) -> list[dict[str, Any]]:
@@ -991,6 +1052,122 @@ def _pack_clip_frames(sampled: dict[str, Any], joints: list[str]) -> bytes:
     return struct.pack(f"<{len(vals)}h", *vals)
 
 
+_MOVEBOOK_MOVE_RE = re.compile(
+    r'<Move\s+id="([^"]+)"\s+locked="([^"]+)"\s+level="([^"]+)"\s+levelstep="([^"]+)"', re.I
+)
+_MOVEBOOK_SECTION = {
+    "toprock": "TopRock",
+    "footwork": "Footwork",
+    "power": "PowerMove",
+    "freeze": "Freeze",
+    "disses": "Diss",
+    "special entries": "Entrance",
+    "special entrances": "Entrance",
+    "finishing moves": "Finishing",
+}
+_MOVEBOOK_ORDER = ("TopRock", "Footwork", "PowerMove", "Freeze", "Diss", "Entrance", "Finishing")
+_CHAR_MOVE_RE = re.compile(r'<Move\b[^>]*?\bmoveid="([^"]+)"[^>]*?>', re.I)
+_SLOT_RE = re.compile(r'\bslot="([^"]+)"', re.I)
+
+
+def _move_label(mid: str) -> str:
+    rest = mid[len("anim_"):] if mid.lower().startswith("anim_") else mid
+    return rest.replace("_", " ").upper()
+
+
+def _accent_category(mid: str) -> str:
+    """Category of an accent move from its id prefix/tokens (creators' grouping)."""
+    low = mid.lower()[5:] if mid.lower().startswith("anim_") else mid.lower()
+    if low.startswith(("toprock", "wop_")):
+        return "TopRock"
+    if low.startswith(("fw_", "fr_")) or any(
+        k in low for k in ("6step", "cc_", "_cc", "web", "pretzel", "kneespin", "zulu", "heli", "blove", "bellyroll", "hooks", "sidekicks")
+    ):
+        return "Footwork"
+    if low.startswith("f_") or any(
+        k in low for k in ("hollback", "freeze", "hstand", "airbaby", "baby", "chair", "shoulder", "invert", "handhop", "sidebaby", "efreeze")
+    ):
+        return "Freeze"
+    return "PowerMove"
+
+
+def _moves_section(text: str) -> str | None:
+    m = re.search(r"<Moves\b[^>]*>", text)
+    if not m:
+        return None
+    end = re.search(r"</Moves>", text[m.end():], re.I)
+    return text[m.end():m.end() + end.start()] if end else None
+
+
+def parse_movebook(global_dff: Path, chars_dir: Path | None = None) -> dict[str, Any]:
+    """Read the creators' movebook: GLOBAL.DFF <Moves> XML plus character move sheets.
+
+    Categories come from the XML comment sections shipped with the game; input
+    slots and per-character availability come from each character .DFF <Moves>
+    list. The .SET clip chunks carry no move ids, so this never claims a clip
+    is a named move.
+    """
+    text = Path(global_dff).read_bytes().decode("latin-1")
+    seg = _moves_section(text) or ""
+    parts = re.split(r"<!--(.*?)-->", seg, flags=re.S)
+    section: str | None = None
+    moves: dict[str, dict[str, Any]] = {}
+    for k, part in enumerate(parts):
+        if k % 2 == 1:
+            section = part.strip().split("\n")[0].strip().lower()
+            continue
+        for m in _MOVEBOOK_MOVE_RE.finditer(part):
+            mid, locked, level, step = m.groups()
+            key = mid.lower()
+            if key in moves:
+                continue
+            sec = section or ""
+            if sec == "accents":
+                cat = _accent_category(mid)
+            else:
+                cat = _MOVEBOOK_SECTION.get(sec, "Other")
+            moves[key] = {
+                "id": mid,
+                "label": _move_label(mid),
+                "category": cat,
+                "accent": sec == "accents",
+                "locked": locked.lower() == "true",
+                "level": int(level),
+                "levelstep": int(step),
+                "chars": [],
+                "slots": [],
+            }
+    if chars_dir is not None:
+        for p in sorted(Path(chars_dir).rglob("*.DFF")):
+            char_text = p.read_bytes().decode("latin-1")
+            cseg = _moves_section(char_text)
+            if not cseg:
+                continue
+            active = re.sub(r"<!--.*?-->", "", cseg, flags=re.S)
+            stem = p.stem.upper()
+            for m in _CHAR_MOVE_RE.finditer(active):
+                mv = moves.get(m.group(1).lower())
+                if mv is None:
+                    continue
+                if stem not in mv["chars"]:
+                    mv["chars"].append(stem)
+                slot = _SLOT_RE.search(m.group(0))
+                if slot and slot.group(1) not in mv["slots"]:
+                    mv["slots"].append(slot.group(1))
+    categories: dict[str, list[str]] = {c: [] for c in _MOVEBOOK_ORDER}
+    for mv in moves.values():
+        categories.setdefault(mv["category"], []).append(mv["id"])
+    return {
+        "format": "bboy-movebook",
+        "version": 1,
+        "source": "GLOBAL.DFF <Moves> XML (category = XML comment section) + CHARS/*.DFF <Moves> moveid/slot lists",
+        "license": "B-Boy (USA) PS2 game data — research replay only",
+        "note": "Creator category names for the game's moves. MOVESETS/*.SET clip chunks carry no move ids, so manifest.json clip categories are pose-derived (category_basis: pose), not names from this list.",
+        "categories": categories,
+        "moves": list(moves.values()),
+    }
+
+
 def extract_library(
     movesets_dir: Path,
     chars_dir: Path,
@@ -1037,12 +1214,9 @@ def extract_library(
             sampled = sample_clip_to_rig(raw, dff, fps=fps)
             buf += _pack_clip_frames(sampled, list(RIG_JOINTS))
             frames = sampled["frames"]
-            # Floor/power flag from the pose alone: head below the hips for at
-            # least half the clip. No game move name is invented.
-            inverted = sum(
-                1 for pose in sampled["poses"]
-                if pose["head"][2] < pose["pelvis"][2] - 40
-            )
+            # Creator category names from the movebook, assigned from the pose
+            # alone: the .SET chunks carry no move names, so no name is invented.
+            category = classify_clip_pose(sampled["poses"])
             clips.append(
                 {
                     "id": f"bboy-{stem}-c{idx}",
@@ -1051,7 +1225,8 @@ def extract_library(
                     "frames": frames,
                     "start": total_frames,
                     "duration": round(float(raw["duration"]), 4),
-                    "powermove": inverted * 2 >= len(sampled["poses"]),
+                    "category": category,
+                    "powermove": category == "PowerMove",
                 }
             )
             total_frames += frames
@@ -1077,6 +1252,8 @@ def extract_library(
         "joints": list(RIG_JOINTS),
         "units": "mm",
         "license": "B-Boy (USA) PS2 game data — research replay only",
+        "categories": list(BOY_CATEGORIES),
+        "category_basis": "pose",
         "chars": chars,
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, separators=(",", ":")))

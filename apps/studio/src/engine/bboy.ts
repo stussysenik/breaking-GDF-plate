@@ -6,6 +6,9 @@
 import type { RecordItem } from "../../../../packages/contracts/src/index";
 
 export const BBOY_MANIFEST = "/bboy/manifest.json";
+export const BBOY_MOVEBOOK = "/bboy/movebook.json";
+// Creator category names, most useful showcase order first.
+export const BBOY_CATEGORY_ORDER = ["PowerMove", "Freeze", "Footwork", "TopRock", "Diss", "Other"] as const;
 export const BBOY_FORMAT = "bboy-motion-bin";
 export const BBOY_VERSION = 1;
 export const BBOY_HEADER = 16;
@@ -18,8 +21,25 @@ export type BboyClipMeta = {
   frames: number;
   start: number;
   duration: number;
-  // Inverted floor/power move: the head sits below the hips for half the clip.
+  // Creator category name from the pose (manifest category_basis: "pose").
+  category?: string;
+  // PowerMove clips: kept so older readers keep working.
   powermove?: boolean;
+};
+export type BboyMovebookMove = {
+  id: string;
+  label: string;
+  category: string;
+  accent: boolean;
+  locked: boolean;
+  chars: string[];
+  slots: string[];
+};
+export type BboyMovebook = {
+  format: "bboy-movebook";
+  version: number;
+  categories: Record<string, string[]>;
+  moves: BboyMovebookMove[];
 };
 export type BboyChar = {
   char: string;
@@ -61,6 +81,7 @@ export function parseBboyManifest(raw: unknown): BboyManifest | null {
         frames: k.frames,
         start: k.start,
         duration: typeof k.duration === "number" ? k.duration : 0,
+        ...(typeof k.category === "string" ? { category: k.category } : {}),
         ...(k.powermove === true ? { powermove: true } : {}),
       });
     }
@@ -147,6 +168,35 @@ const binCache = new Map<string, ArrayBuffer>();
 export async function loadBboyManifest(f: FetchLike = fetch): Promise<BboyManifest | null> {
   try {
     return parseBboyManifest(await fetchJson(BBOY_MANIFEST, f));
+  } catch {
+    return null;
+  }
+}
+
+export function parseBboyMovebook(raw: unknown): BboyMovebook | null {
+  if (!isObj(raw) || raw.format !== "bboy-movebook" || raw.version !== 1) return null;
+  if (!isObj(raw.categories) || !Array.isArray(raw.moves)) return null;
+  const categories: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(raw.categories)) if (Array.isArray(v)) categories[k] = v.map(String);
+  const moves: BboyMovebookMove[] = [];
+  for (const m of raw.moves) {
+    if (!isObj(m) || typeof m.id !== "string" || typeof m.category !== "string") return null;
+    moves.push({
+      id: m.id,
+      label: typeof m.label === "string" ? m.label : m.id,
+      category: m.category,
+      accent: m.accent === true,
+      locked: m.locked === true,
+      chars: Array.isArray(m.chars) ? m.chars.map(String) : [],
+      slots: Array.isArray(m.slots) ? m.slots.map(String) : [],
+    });
+  }
+  return { format: "bboy-movebook", version: 1, categories, moves };
+}
+
+export async function loadBboyMovebook(f: FetchLike = fetch): Promise<BboyMovebook | null> {
+  try {
+    return parseBboyMovebook(await fetchJson(BBOY_MOVEBOOK, f));
   } catch {
     return null;
   }

@@ -10,7 +10,7 @@ import { loadBundle, loadRig } from "./engine/load";
 import { loadMotion, motionRecord, spaceNote } from "./engine/mocap";
 import { analyzeBeatMap, beatMapFrames, type BeatMap } from "./engine/beatmap";
 import { clipToRecord, validateClip, type Clip1 } from "./engine/clips";
-import { loadBboyManifest, loadBboyRecord, type BboyManifest } from "./engine/bboy";
+import { BBOY_CATEGORY_ORDER, loadBboyManifest, loadBboyMovebook, loadBboyRecord, type BboyManifest, type BboyMovebook } from "./engine/bboy";
 import { solveRecord, solveInputHash, type AuthoringBlock, type SolveParams } from "./engine/evaluate";
 import { analyzeKeypoints, fetchMechanisms, generateMechanism } from "./engine/mechanism";
 import { fromKeys, mechanismDefaults } from "./engine/mechanismKeys";
@@ -1401,20 +1401,37 @@ const bboyClipId = ref("");
 watch(bboyChars, (chars) => {
   if (!chars.some((c) => c.char === bboyChar.value)) bboyChar.value = chars[0]?.char ?? "";
 }, { immediate: true });
-const BBOY_POW_KEY = "bf.modeler.bboyPowOnly";
-const bboyPowOnly = ref(readPref(BBOY_POW_KEY) === "1");
-watch(bboyPowOnly, (on) => writePref(BBOY_POW_KEY, on ? "1" : "0"));
+const BBOY_CAT_KEY = "bf.modeler.bboyCategory";
+const bboyCat = ref(readPref(BBOY_CAT_KEY) ?? "all");
+watch(bboyCat, (c) => writePref(BBOY_CAT_KEY, c));
 const bboyClipsAll = computed(() => bboyChars.value.find((c) => c.char === bboyChar.value)?.clips ?? []);
-const bboyPowCount = computed(() => bboyClipsAll.value.filter((c) => c.powermove).length);
+const bboyCatOf = (c: { category?: string }) => c.category ?? "Other";
+const bboyCatCounts = computed(() => {
+  const counts = new Map<string, number>();
+  for (const c of bboyClipsAll.value) counts.set(bboyCatOf(c), (counts.get(bboyCatOf(c)) ?? 0) + 1);
+  return counts;
+});
+const bboyCatOptions = computed(() => {
+  const opts = [{ label: `All moves · ${bboyClipsAll.value.length}`, value: "all" }];
+  const seen = new Set<string>();
+  for (const cat of [...BBOY_CATEGORY_ORDER, ...bboyCatCounts.value.keys()]) {
+    if (seen.has(cat)) continue;
+    seen.add(cat);
+    const n = bboyCatCounts.value.get(cat) ?? 0;
+    if (n) opts.push({ label: `${cat} · ${n}`, value: cat });
+  }
+  return opts;
+});
 const bboyClips = computed(() =>
-  bboyPowOnly.value ? bboyClipsAll.value.filter((c) => c.powermove) : bboyClipsAll.value,
+  bboyCat.value === "all" ? bboyClipsAll.value : bboyClipsAll.value.filter((c) => bboyCatOf(c) === bboyCat.value),
 );
-// Turning the floor-move filter on skips characters with no floor clips.
-watch([bboyPowOnly, bboyChars], () => {
-  if (!bboyPowOnly.value) return;
+// A category filter skips characters with no clips in that category.
+watch([bboyCat, bboyChars], () => {
+  if (bboyCat.value === "all") return;
+  const has = (c: { clips: { category?: string }[] }) => c.clips.some((k) => bboyCatOf(k) === bboyCat.value);
   const cur = bboyChars.value.find((c) => c.char === bboyChar.value);
-  if (cur && cur.clips.some((c) => c.powermove)) return;
-  const next = bboyChars.value.find((c) => c.clips.some((c) => c.powermove));
+  if (cur && has(cur)) return;
+  const next = bboyChars.value.find(has);
   if (next) bboyChar.value = next.char;
 }, { immediate: true });
 watch(bboyClips, (list) => {
@@ -1430,11 +1447,18 @@ watch(selectedId, (id) => {
   bboyClipId.value = id;
 });
 const bboyClipOptions = computed(() =>
-  bboyClips.value.map((c) => ({ label: `${c.powermove ? "◆ " : ""}Move ${c.index} · ${c.frames} frames · ${c.duration.toFixed(1)} s`, value: c.id })),
+  bboyClips.value.map((c) => ({ label: `${bboyCatOf(c)} · Move ${c.index} · ${c.frames} f · ${c.duration.toFixed(1)} s`, value: c.id })),
 );
 const bboyCharOptions = computed(() =>
-  bboyChars.value.map((c) => ({ label: `${c.char} · ${c.clips.length} moves`, value: c.char })),
+  bboyChars.value.map((c) => ({ label: `${c.char} · ${c.clips.length} clips`, value: c.char })),
 );
+// The creators' movebook (categories + move ids from the game XMLs) is reference
+// only: the .SET clip chunks carry no move ids, so clips stay pose-categorized.
+const movebook = ref<BboyMovebook | null>(null);
+onMounted(() => { void loadBboyMovebook().then((m) => { if (m) movebook.value = m; }); });
+function movebookLabel(id: string): string {
+  return movebook.value?.moves.find((m) => m.id === id)?.label ?? id;
+}
 async function ensureBboyCatalog(): Promise<BboyManifest | null> {
   if (bboyCatalog.value) return bboyCatalog.value;
   bboyCatalog.value = await loadBboyManifest();
@@ -1476,6 +1500,12 @@ function openMotionInModeler(rec: RecordItem) {
     if (is2d.value) {
       evalNote.value = "2D mocap · keyframes need a 3D pose";
     } else {
+      // Open as keys keys the clip fresh: stored edits or the previous move's
+      // keys never leak into the new keyframe timeline.
+      if (stage.keyframes().length) {
+        stage.clearKeys();
+        stage.clearHistory();
+      }
       const step = Math.max(1, Math.min(60, Math.round(Number(bakeStep.value) || 6)));
       const msg = stage.keyMotion(step, "record");
       referenceNote.value = msg;
@@ -1577,8 +1607,8 @@ function appendMocapMove(id: string) {
 }
 // Powermoves: built-in recipe files plus mechanisms generated by the server.
 const powermoveOptions = computed(() => [
-  ...builtinRecipes.map((r) => ({ label: `${r.name} · recipe`, value: `recipe:${r.name}` })),
-  ...mechanisms.value.map((m) => ({ label: `${m.name} · generated`, value: `mech:${m.slug}` })),
+  ...builtinRecipes.map((r) => ({ label: `${r.name} · keyed recipe`, value: `recipe:${r.name}` })),
+  ...mechanisms.value.map((m) => ({ label: `${m.name} · generated rig`, value: `mech:${m.slug}` })),
 ]);
 async function pickPowermove(v: string) {
   if (!v) return;
@@ -1621,6 +1651,8 @@ async function openPowermoveMechanism(slug: string) {
 const motionDetailLine = computed(() => {
   const r = selected.value;
   if (!r) return "";
+  // An authored move plays from its keys, so the stage length is the truth.
+  if (isAuthored(r)) return `${total.value} frames · ${keyframes.value.length} keys · ${r.fps ?? 30} fps`;
   const frames = r.frames ?? 0;
   const fps = r.fps ?? 30;
   return `${frames} frames · ${fps} fps · ${(frames / fps).toFixed(1)} s`;
@@ -1727,6 +1759,8 @@ async function runMechanism(autoplay: boolean) {
     mechMetrics.value = res.metrics;
     mechAnalysis.value = null;
     mechNote.value = stage.replaceGenerated(fromKeys(res), res.frames);
+    // replaceGenerated turns interpolation on in the stage; keep the UI switch in step.
+    setTween(true);
     syncTransport();
     if (autoplay && !playing.value) playPause();
   } catch (e) {
@@ -2357,7 +2391,12 @@ const uiBindings: UiBindings = {
     const mech = mechanisms.value.find((m) => slug(m.slug) === slug(name) || slug(m.name) === slug(name));
     if (!mech) throw new Error(`powermove not found: ${name}`);
     await openPowermoveMechanism(mech.slug);
-    return { kind: "mechanism", id: selectedId.value, keys: stage.keyframes().length, note: mechNote.value };
+    return { kind: "mechanism", id: selectedId.value, keys: stage.keyframes().length, tween: tween.value, note: mechNote.value };
+  },
+  setBboyCategory: (a) => {
+    const id = String(a.category ?? "all");
+    bboyCat.value = id === "all" || bboyCatCounts.value.has(id) || (BBOY_CATEGORY_ORDER as readonly string[]).includes(id) ? id : "all";
+    return { bboyCategory: bboyCat.value, bboyClips: bboyClips.value.length };
   },
   openPalette: () => { ui.setVisible("overlay.palette", true, "recipe"); return { palette: ui.visible("overlay.palette") }; },
   closePalette: () => { closePalette(); return { palette: ui.visible("overlay.palette") }; },
@@ -2375,6 +2414,8 @@ const uiSnapshot = () => ({
   keys: stage.keyframes().length,
   pickSource: pickSource.value,
   openAsKeys: openAsKeys.value,
+  bboyCategory: bboyCat.value,
+  bboyClips: bboyClips.value.length,
   bones: skeletonOn.value,
   physics: physicsOn.value,
   haptics: hapticsOn.value,
@@ -3436,7 +3477,7 @@ onBeforeUnmount(() => {
         <div class="lib-actions">
           <span class="lib-action-label">Powermoves</span>
           <Button size="small" severity="secondary" v-for="m in mechanisms" :key="'mech' + m.slug" class="cmd" :title="m.summary ?? ''" @click="openPowermoveMechanism(m.slug)">{{ m.name }}</Button>
-          <span class="muted">{{ mechanisms.length ? `${mechanisms.length} generated from mechanism files` : 'powermove server offline' }}</span>
+          <span class="muted">{{ mechanisms.length ? `${mechanisms.length} generated rigs from mechanism files` : 'powermove rig server offline' }}</span>
         </div>
         <div class="block bboy-lib">
           <div class="block-head">
@@ -3450,12 +3491,22 @@ onBeforeUnmount(() => {
             <label class="muted" for="lib-bboy-clip">Move
               <Select input-id="lib-bboy-clip" :model-value="bboyClipId" :options="bboyClipOptions" option-label="label" option-value="value" size="small" filter :disabled="!bboyClipOptions.length" :placeholder="bboyClipOptions.length ? 'Pick a move' : 'No clips'" aria-label="B-Boy move in library" @update:model-value="(v: string) => { bboyClipId = v }" />
             </label>
-            <label class="muted" title="Floor and power moves: head below the hips for at least half the clip"><Checkbox :model-value="bboyPowOnly" :binary="true" @update:model-value="(v: boolean) => { bboyPowOnly = v }" /> Powermoves only</label>
+            <label class="muted" for="lib-bboy-cat" title="Creator category names: TopRock, Footwork, PowerMove, Freeze, Diss, assigned from the pose">Category
+              <Select input-id="lib-bboy-cat" :model-value="bboyCat" :options="bboyCatOptions" option-label="label" option-value="value" size="small" aria-label="Move category in library" @update:model-value="(v: string) => { bboyCat = v }" />
+            </label>
             <Button size="small" severity="secondary" class="cmd" :disabled="!bboyClipId" @click="openBboyClipIn(bboyClipId, 'studio')">Open in Studio</Button>
             <Button size="small" severity="secondary" class="cmd" :disabled="!bboyClipId" @click="openBboyClipIn(bboyClipId, 'modeler')">Open as keys in Modeler</Button>
-            <span class="muted">{{ bboyPowOnly ? `${bboyPowCount} of ${bboyClipsAll.length} floor moves` : `${bboyClipsAll.length} clips` }} · one character at a time</span>
+            <span class="muted">{{ bboyClips.length }} {{ bboyCat === 'all' ? 'clips' : `${bboyCat} clips` }} · category from pose · one character at a time</span>
           </div>
         </div>
+        <details v-if="movebook" class="block bboy-lib movebook">
+          <summary><strong>Creator movebook</strong> · {{ movebook.moves.length }} moves · categories from the game XML</summary>
+          <div v-for="(ids, cat) in movebook.categories" :key="cat" class="movebook-row">
+            <strong>{{ cat }} · {{ ids.length }}</strong>
+            <span class="muted">{{ ids.map(movebookLabel).join(' · ') }}</span>
+          </div>
+          <p class="muted">GLOBAL.DFF &lt;Moves&gt; XML names these categories; CHARS/*.DFF lists each character's moves and input slots. The MOVESETS/*.SET clip chunks carry no move ids, so clip categories above are pose-derived.</p>
+        </details>
 
         <div v-if="err" class="err">Load error: {{ err }} (run <code>make dev</code> / <code>bf serve</code>)</div>
         <div class="rows">
@@ -3755,8 +3806,10 @@ onBeforeUnmount(() => {
             <Select input-id="transport-game-move" :model-value="bboyClipId" :options="bboyClipOptions" option-label="label" option-value="value" size="small" filter :disabled="!bboyClipOptions.length" :placeholder="bboyClipOptions.length ? 'Pick a game move' : 'No clips'" aria-label="B-Boy game move" @update:model-value="(v: string) => { bboyClipId = v }" />
             <Button size="small" severity="secondary" class="cmd primary" :disabled="!bboyClipId" title="Load this game clip as keyframes on the timeline" @click="openBboyClip(bboyClipId)">Load</Button>
             <Button size="small" severity="secondary" class="cmd" :disabled="!bboyClipId" title="Append this game clip after the open move as keyframes" @click="appendBboyClip(bboyClipId)">＋ Append clip</Button>
-            <label class="muted" title="Floor and power moves: head below the hips for at least half the clip"><Checkbox :model-value="bboyPowOnly" :binary="true" @update:model-value="(v: boolean) => { bboyPowOnly = v }" /> Powermoves only</label>
-            <span class="muted">{{ bboyPowOnly ? `${bboyPowCount} of ${bboyClipsAll.length} floor moves` : `${bboyClipsAll.length} clips` }} · full length</span>
+            <label class="muted" for="transport-game-cat" title="Creator category names: TopRock, Footwork, PowerMove, Freeze, Diss, assigned from the pose">Category
+              <Select input-id="transport-game-cat" :model-value="bboyCat" :options="bboyCatOptions" option-label="label" option-value="value" size="small" aria-label="Move category" @update:model-value="(v: string) => { bboyCat = v }" />
+            </label>
+            <span class="muted" title="The game's clip chunks carry no move names, so categories come from the pose">category from pose · full length</span>
           </div>
           <div class="transport-options filters" aria-label="Playback options">
             <label class="muted"><Checkbox :model-value="tween" :binary="true" @update:model-value="(v: boolean) => setTween(v)" /> Tween keys</label>
@@ -3822,7 +3875,7 @@ onBeforeUnmount(() => {
             <div v-else class="pick-group">
               <label class="muted" for="modeler-power">Powermoves</label>
               <Select input-id="modeler-power" :model-value="''" :options="powermoveOptions" option-label="label" option-value="value" size="small" :disabled="!powermoveOptions.length" placeholder="Pick a powermove" aria-label="Powermove" @update:model-value="(v: string) => { void pickPowermove(v) }" />
-              <span class="muted">{{ mechanisms.length ? `${mechanisms.length} generated · ${builtinRecipes.length} recipes` : `${builtinRecipes.length} recipes · mechanism server offline` }}</span>
+              <span class="muted" title="Generated rigs come from the mechanism solver on the server (data/mechanisms); keyed recipes are stored clips"><template v-if="mechanisms.length">{{ mechanisms.length }} generated rigs · {{ builtinRecipes.length }} keyed recipes</template><template v-else>{{ builtinRecipes.length }} keyed recipes · rig server offline</template></span>
             </div>
             <div class="pick-group pick-tools">
               <label class="cmd" style="cursor:pointer" title="Load clip-1 or motion-1 JSON; raw .bvh/.npz/.set refuse with the exact bf command">Load file<input type="file" accept=".json,.motion,.set,.bvh,.npz" style="display:none" @change="onMotionClipFile" /></label>

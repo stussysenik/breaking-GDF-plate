@@ -32,6 +32,7 @@ export const UI_COMMANDS = [
   "openMotionAsKeys",
   "appendClip",
   "setBones",
+  "setBboyCategory",
   "loadPowermove",
   "loadRecipe",
   "openPalette",

@@ -380,6 +380,9 @@ html, body { overflow-x: clip; }
 .pick-tools { gap: 6px 10px; }
 .game-row { border: 1px solid var(--hair); border-radius: 8px; padding: 8px; margin: 8px 0; background: var(--surface); }
 .game-title { font-weight: 600; }
+.movebook { margin-top: 8px; }
+.movebook summary { cursor: pointer; }
+.movebook-row { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 4px 0; font-size: 12px; }
 .export-route { display: grid; gap: 6px; }
 .export-step { display: flex; gap: 8px; align-items: center; font-size: 13px; }
 .step-no { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--blue); color: var(--bg); font-size: 12px; font-weight: 700; }

@@ -2210,7 +2210,10 @@ export function createStage(): Stage {
     },
     fitMotion: () => {
       if (space === "2d") return;
-      const rows = (rec?.keypoints as number[][][] | undefined) ?? [];
+      // Keyed moves (game clips as keys, generated rigs, appended clips) frame
+      // from their keys; a motion without keys frames from the record.
+      const keyed = [...keys.values()];
+      const rows = keyed.length ? keyed : ((rec?.keypoints as number[][][] | undefined) ?? []);
       const step = Math.max(1, Math.floor(rows.length / 120));
       let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
       const add = (p: number[]) => {
