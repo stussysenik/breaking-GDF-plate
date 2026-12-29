@@ -9,8 +9,10 @@ import { transportMachine } from "./machines/transport";
 import { loadBundle, loadRig } from "./engine/load";
 import { loadMotion, motionRecord, spaceNote } from "./engine/mocap";
 import { analyzeBeatMap, beatMapFrames, type BeatMap } from "./engine/beatmap";
+import { evaluateBeatMatch, fitKeysToBeats, gridPoints, planSnap, snapToleranceFrames, SUBDIVISIONS, type Subdivision } from "./engine/beatmatch";
+import { buildKeysFile, keySegments, parseKeysFile, type KeySegment } from "./engine/keysfile";
 import { clipToRecord, validateClip, type Clip1 } from "./engine/clips";
-import { BBOY_CATEGORY_ORDER, loadBboyManifest, loadBboyMovebook, loadBboyRecord, type BboyManifest, type BboyMovebook } from "./engine/bboy";
+import { BBOY_CATEGORY_ORDER, findBboyClip, loadBboyManifest, loadBboyMovebook, loadBboyRecord, type BboyManifest, type BboyMovebook } from "./engine/bboy";
 import { solveRecord, solveInputHash, type AuthoringBlock, type SolveParams } from "./engine/evaluate";
 import { analyzeKeypoints, fetchMechanisms, generateMechanism } from "./engine/mechanism";
 import { fromKeys, mechanismDefaults } from "./engine/mechanismKeys";
@@ -36,7 +38,7 @@ import { restoreLayout, watchLayout } from "./engine/layout";
 import { jointDelta } from "./engine/joints";
 import { jointContacts } from "./engine/contacts";
 import { LIMB_KEYS, limbActivation } from "./engine/activation";
-import { editsMatchJoints, clearRecordData, loadEdits, loadHistory, saveClips, saveEdits, saveHistory, type Clip } from "./engine/edits";
+import { editsMatchJoints, clearRecordData, loadEdits, loadHistory, saveClips, saveEdits, saveHistory, saveKeyLabels, type Clip, type KeyLabelEdit } from "./engine/edits";
 import { authoredRecord, duplicateRecord, isAuthored, loadAuthored, mergeAuthored, mirrorRecord, saveAuthored, type MetaRecord } from "./engine/authored";
 import { addTag, loadTags, normalizeTag, removeTag, saveTags, tagCounts, tagsOf, type TagStore } from "./engine/tags";
 import { buildCombo, duplicatePick, loadCombo, movePick, saveCombo, type ComboPick } from "./engine/combo";
@@ -115,7 +117,14 @@ const playing = ref(false);
 // Playback rate and frame shape are stage settings, not document facts: they
 // change how a take plays and exports, never the record itself.
 const speed = ref(1);
-const aspect = ref<"free" | "16:9" | "9:16">("free");
+type AspectId = "free" | "16:9" | "9:16" | "1:1";
+const ASPECT_OPTIONS: { label: string; value: AspectId }[] = [
+  { label: "Free", value: "free" },
+  { label: "16:9", value: "16:9" },
+  { label: "9:16", value: "9:16" },
+  { label: "1:1", value: "1:1" },
+];
+const aspect = ref<AspectId>("free");
 const evalState = ref<"idle"|"running"|"done">("idle");
 const evalNote = ref<string>("");
 const physicsFloor = ref(1.2);
@@ -203,6 +212,9 @@ const rigAudit = computed(() => {
 });
 
 const keyframes = ref<number[]>([0]);
+const keysSel = ref<number[]>([]);
+const keyLabelMap = ref<Record<number, string>>({});
+const keyClipCount = ref(0);
 const stage = createStage();
 // Stage colours and the CCTV pane assignment are UI state: the stage draws
 // them, localStorage keeps the colours across reloads.
@@ -569,14 +581,24 @@ function syncTransport() {
   keyframes.value = stage.keyframes();
   frameCount.value = total.value;
   historyDepth.value = stage.historyDepth();
+  keyLabelMap.value = Object.fromEntries(stage.keyLabels().map((k) => [k.frame, k.label]));
+  keysSel.value = keysSel.value.filter((f) => keyframes.value.includes(f));
+  keyClipCount.value = stage.keyClipboardCount();
 }
 // Switching records must not discard authored keys or the undo steps that
 // produced them: both are saved under the record's id and restored rig-checked.
+function stageKeyLabels(): KeyLabelEdit[] {
+  return stage.keyLabels().filter((k) => k.label).map((k) => [k.frame, k.label] as KeyLabelEdit);
+}
+function saveStageEdits(id: string, joints: string[], keys = stage.exportKeys(), curves = stage.exportCurves(), labels: KeyLabelEdit[] = stageKeyLabels()) {
+  saveEdits(id, joints, keys, curves);
+  saveKeyLabels(id, joints, labels);
+}
 function keepEdits() {
   const id = selected.value?.id;
   if (!id) return;
   const joints = rig.value?.joints ?? [];
-  saveEdits(id, joints, stage.exportKeys(), stage.exportCurves());
+  saveStageEdits(id, joints);
   saveClips(id, joints, clips.value);
   saveHistory(id, joints, stage.exportHistory());
 }
@@ -592,6 +614,7 @@ function restoreEdits(id: string) {
     return;
   }
   stage.importKeys(stored.keys, stored.curves);
+  stage.importKeyLabels(stored.labels ?? []);
   const hist = loadHistory(id);
   const n = hist && editsMatchJoints(hist, rig.value?.joints ?? []) ? stage.importHistory(hist.entries) : 0;
   loadNote.value = `restored ${stored.keys.length} keys${n ? ` · ${n} undo steps` : ""} for ${id}`;
@@ -635,7 +658,7 @@ function duplicateMove() {
   // A copy branches from the current keys, like legacy's `_keys` copy, so the
   // new record opens with the same authored keys and undo steps.
   const joints = rig.value?.joints ?? [];
-  saveEdits(rec.id, joints, stage.exportKeys(), stage.exportCurves());
+  saveStageEdits(rec.id, joints);
   saveHistory(rec.id, joints, stage.exportHistory());
   saveLocalAuthored();
   openRecord(rec, "studio");
@@ -652,7 +675,7 @@ function mirrorMove() {
   // Keys and easing swap sides with the motion, so the mirrored move opens
   // with its own mirrored keys instead of the source's.
   const partners = mirrorPartners(joints);
-  saveEdits(
+  saveStageEdits(
     rec.id,
     joints,
     stage.exportKeys().map((k) => ({ frame: k.frame, pose: mirrorPoseRows(k.pose, joints) })),
@@ -756,21 +779,21 @@ function step(dir: number) {
   syncTransport();
 }
 function setSpeed(v: number) { speed.value = v; stage.setSpeed(v); }
-function setAspect(v: "free" | "16:9" | "9:16") {
+function setAspect(v: AspectId) {
   aspect.value = v;
-  stage.setAspect(v === "16:9" ? 16 / 9 : v === "9:16" ? 9 / 16 : null);
+  stage.setAspect(v === "16:9" ? 16 / 9 : v === "9:16" ? 9 / 16 : v === "1:1" ? 1 : null);
 }
 // Legacy snap: only scrubbing lands on the beat grid; key steps stay exact.
 function scrubTo(e: Event | number) {
   const v = typeof e === "number" ? e : Number((e.target as HTMLInputElement).value);
   stage.pause();
-  const f = snapToBeat.value ? snapFrame(v, beatGrid()) : v;
+  const f = snapToBeat.value ? snapFrame(v, beatGridPoints.value) : v;
   actor.send({ type: "SCRUB", frame: f });
   stage.setFrame(f);
   actor.send({ type: "SCRUB_END" });
   syncTransport();
 }
-function scrubSeek(f: number) { seek(snapToBeat.value ? snapFrame(f, beatGrid()) : f); }
+function scrubSeek(f: number) { seek(snapToBeat.value ? snapFrame(f, beatGridPoints.value) : f); }
 
 // Music is rehearsal context, never part of the exported motion: the track
 // stays on this machine and the record stays pure animation interchange.
@@ -788,7 +811,7 @@ const musicLabel = computed(() => {
   if (!m) return "no track";
   if (m.beatMap) {
     return m.beatMap.status === "grid"
-      ? `${m.name} · ${Math.round(m.beatMap.tempoSegments[0]?.bpm ?? m.bpm)} bpm · ${m.beatMap.beats.length} beats`
+      ? `${m.name} · ${Math.round(m.beatMap.tempoSegments[0]?.bpm ?? m.bpm)} bpm · ${m.beatMap.beats.length} beats / ${m.beatMap.bars.length} bars · conf ${Math.round(m.beatMap.confidence * 100)}%`
       : `${m.name} · no regular beat`;
   }
   return `${m.name} · ${m.bpm ? Math.round(m.bpm) + " bpm" : "no tempo"}`;
@@ -797,10 +820,125 @@ function beatGrid(): number[] | null {
   const m = music.value;
   const r = selected.value;
   if (!m || !r) return null;
-  if (m.beats?.length) return m.beats;
+  const fps = r.fps ?? 30;
+  if (m.beatMap) {
+    if (m.beatMap.status !== "grid" || !m.beatMap.beats.length) return null;
+    return [...new Set(m.beatMap.beats.map((b) => Math.round(b.t * fps)))].sort((a, b) => a - b);
+  }
   if (!m.bpm || !m.dur) return null;
-  return beatFrames(m.bpm, m.phase, m.dur, total.value, r.fps ?? 30);
+  return beatFrames(m.bpm, m.phase, m.dur, total.value, fps);
 }
+// Beat matching state: subdivision, fit beat count and the last action note.
+const snapSub = ref<Subdivision>(1);
+const fitBeats = ref(8);
+const beatNote = ref("");
+const subOptions = SUBDIVISIONS.map((s) => ({ label: s === 1 ? "beat" : `1/${s}`, value: s }));
+const beatGridPoints = computed<number[] | null>(() => {
+  const beats = beatGrid();
+  return beats?.length ? gridPoints(beats, snapSub.value) : null;
+});
+function beatTimes(): { times: number[]; bpm: number } | null {
+  const m = music.value;
+  const beats = beatGrid();
+  if (!m || !beats?.length) return null;
+  if (m.beatMap && m.beatMap.status === "grid" && m.beatMap.beats.length) {
+    return { times: m.beatMap.beats.map((b) => b.t), bpm: m.beatMap.tempoSegments[0]?.bpm || m.bpm || 0 };
+  }
+  return { times: beats.map((f) => f / (selected.value?.fps ?? 30)), bpm: m.bpm || 0 };
+}
+const beatScope = computed<"selection" | "all">(() => (keysSel.value.length ? "selection" : "all"));
+const beatEval = computed(() => {
+  const grid = beatGridPoints.value;
+  const r = selected.value;
+  if (!grid?.length || !r) return null;
+  const scope = keysSel.value.length ? keysSel.value : keyframes.value;
+  if (!scope.length) return null;
+  const fps = r.fps ?? 30;
+  return evaluateBeatMatch(scope, grid, fps, snapToleranceFrames(fps));
+});
+const beatEvalText = computed(() => {
+  const e = beatEval.value;
+  if (!e || !e.keys) return "";
+  const sc = beatScope.value === "selection" ? "selection · " : "";
+  return `${sc}${e.on}/${e.keys} on beat · mean ±${e.meanAbsOffsetMs} ms · max ${e.maxOffsetFrames} f`;
+});
+const beatEvalOff = computed(() => {
+  const e = beatEval.value;
+  if (!e) return "";
+  const off = e.rows.filter((r) => !r.on);
+  if (!off.length) return "every key inside tolerance";
+  return `off-beat: ${off.slice(0, 6).map((r) => `${r.frame} (${r.offsetFrames > 0 ? "+" : ""}${r.offsetFrames} f)`).join(", ")}${off.length > 6 ? " …" : ""}`;
+});
+const beatHeadline = computed(() => {
+  const m = music.value;
+  if (!m) return "no music loaded";
+  const grid = beatGridPoints.value;
+  if (!grid?.length) return "no regular beat on this track";
+  const fps = selected.value?.fps ?? 30;
+  const tol = snapToleranceFrames(fps);
+  return `grid ${grid.length} points · ±${Math.round((tol / fps) * 1000)} ms`;
+});
+function snapKeysToBeat() {
+  const grid = beatGridPoints.value;
+  const r = selected.value;
+  if (!grid?.length || !r) { beatNote.value = "snap keys: load music with a regular beat"; evalNote.value = beatNote.value; return; }
+  const targets = keysSel.value.length ? keysSel.value : keyframes.value;
+  if (!targets.length) { beatNote.value = "snap keys: no keys yet"; evalNote.value = beatNote.value; return; }
+  const plan = planSnap(targets, grid, snapToleranceFrames(r.fps ?? 30));
+  const res = plan.moves.length
+    ? stage.rekey(plan.moves.map((m) => ({ from: m.from, to: m.to })), "snap keys to beat", { extend: true })
+    : { ok: false, moved: 0, skipped: 0, conflict: 0, reason: "nothing to move" };
+  const conflicts = plan.conflicts.length + res.conflict;
+  if (res.ok) {
+    const parts = [`snapped ${res.moved} key${res.moved === 1 ? "" : "s"}`];
+    if (plan.kept.length) parts.push(`kept ${plan.kept.length} off-beat`);
+    if (conflicts) parts.push(`${conflicts} conflict${conflicts === 1 ? "" : "s"}`);
+    beatNote.value = parts.join(" · ");
+    noteAction("edit", "snap keys to beat");
+    setTween(true);
+    syncTransport();
+    schedulePhysicsSolve();
+  } else {
+    beatNote.value = conflicts ? `snap keys: ${conflicts} grid point${conflicts === 1 ? " is" : "s are"} already taken` : "snap keys: every key is already on or outside tolerance";
+  }
+  evalNote.value = beatNote.value;
+}
+function fitToBeats() {
+  const r = selected.value;
+  if (!r) return;
+  const info = beatTimes();
+  if (!info) { beatNote.value = "fit keys: load music with a regular beat"; evalNote.value = beatNote.value; return; }
+  const n = Math.max(1, Math.min(64, Math.round(Number(fitBeats.value) || 0)));
+  fitBeats.value = n;
+  const fps = r.fps ?? 30;
+  const keys = stage.exportKeys().slice().sort((a, b) => a.frame - b.frame);
+  const res = fitKeysToBeats(keys, info.times, info.bpm, fps, n);
+  if (!res.ok) { beatNote.value = `fit keys: ${res.reason}`; evalNote.value = beatNote.value; return; }
+  const moves = keys.map((k, i) => ({ from: k.frame, to: res.keys[i].frame })).filter((m) => m.from !== m.to);
+  const rr = moves.length
+    ? stage.rekey(moves, `fit to ${n} beats`, { extend: true })
+    : { ok: false, moved: 0, skipped: 0, conflict: 0, reason: "nothing to move" };
+  const end = res.keys.length ? Math.max(...res.keys.map((k) => k.frame)) : 0;
+  if (rr.ok) {
+    beatNote.value = `fitted to ${n} beats at ${Math.round(info.bpm)} bpm · ${rr.moved} key${rr.moved === 1 ? "" : "s"} moved · end frame ${end}`;
+    noteAction("edit", `fit to ${n} beats`);
+    setTween(true);
+    syncTransport();
+    schedulePhysicsSolve();
+  } else {
+    beatNote.value = `fit keys: already ${n} beats long`;
+  }
+  evalNote.value = beatNote.value;
+}
+// Segments: consecutive keys with the same source label, in timeline order.
+const segments = computed<KeySegment[]>(() => {
+  const ks = keyframes.value.slice().sort((a, b) => a - b);
+  if (!ks.length) return [];
+  const labels = Object.entries(keyLabelMap.value).map(([f, l]) => [Number(f), l] as [number, string]);
+  return keySegments(ks.map((frame) => ({ frame, pose: [] })), labels);
+});
+function segmentKeys(s: KeySegment): number[] { return keyframes.value.filter((f) => f >= s.from && f <= s.to); }
+function selectSegment(s: KeySegment) { selectKeyFrames(segmentKeys(s)); seek(s.from); }
 async function onMusicFile(e: Event) {
   const input = e.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -1272,34 +1410,187 @@ function exportRecord() {
 }
 function copyKey() { stage.copyKey(); }
 function pasteKey() { if (stage.pasteKey()) { keyframes.value = stage.keyframes(); syncTransport(); schedulePhysicsSolve(); } }
+// Timeline tools: what each key came from, and multi-key selection actions.
+function clipSourceLabel(rec: RecordItem): string {
+  const cut = rec.name || rec.id;
+  const hit = bboyCatalog.value ? findBboyClip(bboyCatalog.value, rec.id) : null;
+  return hit?.clip.category ? `${hit.clip.category} · ${cut}` : cut;
+}
+function selectKeyFrames(frames: number[]) {
+  const have = new Set(keyframes.value);
+  keysSel.value = [...new Set(frames)].filter((f) => have.has(f) && Number.isFinite(f)).sort((a, b) => a - b);
+}
+function selectAllKeys() { selectKeyFrames(keyframes.value); }
+function clearKeySel() { keysSel.value = []; }
+function onTimelineSelect(frames: number[], mode?: "set" | "toggle") {
+  if (mode === "toggle") {
+    const cur = new Set(keysSel.value);
+    for (const f of frames) { if (cur.has(f)) cur.delete(f); else cur.add(f); }
+    selectKeyFrames([...cur]);
+  } else selectKeyFrames(frames);
+}
+function keySelTargets(): number[] {
+  return keysSel.value.length ? keysSel.value : (keyframes.value.includes(frame.value) ? [frame.value] : []);
+}
+function copySelectedKeys(): number {
+  const fs = keySelTargets();
+  const n = stage.copyKeys(fs);
+  evalNote.value = n ? `copied ${n} key${n === 1 ? "" : "s"}` : "select a key first";
+  syncTransport();
+  return n;
+}
+function cutSelectedKeys(): number {
+  const fs = keySelTargets();
+  const n = stage.cutKeys(fs);
+  if (n) { evalNote.value = `cut ${n} key${n === 1 ? "" : "s"}`; keysSel.value = []; noteAction("edit", "cut keys"); syncTransport(); schedulePhysicsSolve(); }
+  else evalNote.value = "select a key first";
+  return n;
+}
+function deleteSelectedKeys(): number {
+  const fs = keySelTargets();
+  const n = stage.deleteKeys(fs);
+  if (n) { evalNote.value = `deleted ${n} key${n === 1 ? "" : "s"}`; keysSel.value = []; noteAction("edit", "delete keys"); syncTransport(); schedulePhysicsSolve(); }
+  else evalNote.value = "select a key first";
+  return n;
+}
+function pasteKeysAtFrame(at: number = frame.value): number {
+  const target = Math.max(0, Math.round(at));
+  const n = stage.pasteKeys(target);
+  if (n) {
+    evalNote.value = `pasted ${n} key${n === 1 ? "" : "s"} at frame ${target}`;
+    noteAction("edit", "paste keys");
+    setTween(true);
+    syncTransport();
+    if (target !== frame.value) seek(target);
+    schedulePhysicsSolve();
+  } else evalNote.value = stage.keyClipboardCount() ? "paste: past the 3600-frame stage limit" : "copy keys first";
+  return n;
+}
+function newMoveFromKeys(): number {
+  const fs = keySelTargets();
+  if (!fs.length) { evalNote.value = "select keys first"; return 0; }
+  const n = stage.copyKeys(fs);
+  if (!n) return 0;
+  newModelerMove();
+  if (stage.keyframes().length) { stage.clearKeys(); stage.clearHistory(); }
+  const pasted = stage.pasteKeys(0);
+  evalNote.value = `new move from ${pasted} key${pasted === 1 ? "" : "s"}`;
+  keysSel.value = [];
+  noteAction("edit", "new move from keys");
+  setTween(true);
+  syncTransport();
+  return pasted;
+}
 function deleteKey(k: number) { if (stage.deleteKey(k)) { syncTransport(); schedulePhysicsSolve(); } }
 function moveKey(from: number, to: number) {
   if (stage.moveKey(from, to)) { syncTransport(); schedulePhysicsSolve(); }
   else evalNote.value = `move refused · frame ${to} is taken or out of range`;
 }
+// Export panel: one format choice, one aspect choice and a live preview of the
+// frame the export captures (pose, layers, camera, aspect).
+type ExportFormat = "keys" | "motion" | "record" | "video";
+const EXPORT_FORMATS: { label: string; value: ExportFormat }[] = [
+  { label: "Keys JSON", value: "keys" },
+  { label: "Motion JSON", value: "motion" },
+  { label: "Record JSON", value: "record" },
+  { label: "Video WebM", value: "video" },
+];
+const EXPORT_HINTS: Record<ExportFormat, string> = {
+  keys: "Keys JSON: keyframes, curve choices, source labels and segments. Loads back with Load keys.",
+  motion: "Motion JSON (motion-1): every frame, units mm.",
+  record: "Record JSON: this record with the keys baked in.",
+  video: "Video WebM: one pass of the stage view at the chosen aspect, with the local music.",
+};
+const EXPORT_FORMAT_KEY = "bf.modeler.exportFormat";
+const savedFormat = readPref(EXPORT_FORMAT_KEY);
+const exportFormat = ref<ExportFormat>(EXPORT_FORMATS.some((f) => f.value === savedFormat) ? (savedFormat as ExportFormat) : "keys");
+watch(exportFormat, (f) => writePref(EXPORT_FORMAT_KEY, f));
+const exportFormatLabel = computed(() => EXPORT_FORMATS.find((f) => f.value === exportFormat.value)?.label ?? "Keys JSON");
+type ExportStyle = "what you see" | "computer vision";
+const EXPORT_STYLES: { label: string; value: ExportStyle }[] = [
+  { label: "What you see", value: "what you see" },
+  { label: "Computer vision", value: "computer vision" },
+];
+const EXPORT_STYLE_KEY = "bf.modeler.exportStyle";
+const savedStyle = readPref(EXPORT_STYLE_KEY);
+const exportStyle = ref<ExportStyle>(EXPORT_STYLES.some((s) => s.value === savedStyle) ? (savedStyle as ExportStyle) : "what you see");
+watch(exportStyle, (s) => writePref(EXPORT_STYLE_KEY, s));
+const exportStyleLabel = computed(() => EXPORT_STYLES.find((s) => s.value === exportStyle.value)?.label ?? "What you see");
+const aspectLabel = computed(() => ASPECT_OPTIONS.find((a) => a.value === aspect.value)?.label ?? "Free");
+const exportNote = ref("");
+watch([exportFormat, aspect], () => { exportNote.value = ""; });
+const exportRange = computed(() => {
+  const n = Math.max(1, total.value);
+  const has = regionA.value !== null && regionB.value !== null;
+  const lo = has ? Math.max(0, Math.min(regionA.value!, regionB.value!)) : 0;
+  const hi = has ? Math.min(n - 1, Math.max(regionA.value!, regionB.value!)) : n - 1;
+  return { lo, hi };
+});
+const exportSummary = computed(() => {
+  const fps = selected.value?.fps && selected.value.fps > 0 ? selected.value.fps : 30;
+  const n = total.value || 0;
+  const secs = (f: number) => (f / fps).toFixed(2);
+  if (exportFormat.value === "keys") return `${keyframes.value.length} keys · ${segments.value.length} segments · ${n} frames · ${secs(n)} s @ ${fps} fps`;
+  if (exportFormat.value === "motion") return `${n} frames × ${joints.value.length} joints · ${secs(n)} s @ ${fps} fps · mm`;
+  if (exportFormat.value === "record") return `${n} frames · ${keyframes.value.length} keys baked · ${fps} fps`;
+  const { lo, hi } = exportRange.value;
+  return `WebM · ${aspectLabel.value} · frames ${lo}–${hi} · ${secs(hi - lo + 1)} s · ${music.value ? "local music" : "no music"}`;
+});
+const exportPreview = ref("");
+let previewTimer = 0;
+function refreshExportPreview() {
+  if (view.value !== "modeler" || !stageEl.value) return;
+  const url = stage.snapshot(360, 0.72, exportStyle.value);
+  if (url) exportPreview.value = url;
+}
+// The preview follows the playhead, the stage shape and the open record; while
+// playing it refreshes about 8 times a second so scrubbing stays light.
+watch([view, frame, aspect, total, selectedId, exportFormat, exportStyle, playing], () => {
+  if (previewTimer) return;
+  previewTimer = window.setTimeout(() => {
+    previewTimer = 0;
+    refreshExportPreview();
+  }, playing.value ? 120 : 20);
+});
+function previewExport() {
+  const { lo, hi } = exportRange.value;
+  if (hi <= lo) { exportNote.value = "preview: region is empty"; return; }
+  stage.pause();
+  actor.send({ type: "PAUSE" });
+  exportNote.value = `preview · ${exportFormatLabel.value} · ${aspectLabel.value} · frames ${lo}–${hi} · ${exportStyleLabel.value}`;
+  void stage.playOnce(lo, hi).then(() => syncTransport());
+}
+function runExport() {
+  recordNote.value = "";
+  const f = exportFormat.value;
+  if (f === "keys") exportKeysFile();
+  else if (f === "motion") exportMotionFile();
+  else if (f === "record") exportRecord();
+  else { exportNote.value = ""; recordStage(); return; }
+  exportNote.value = evalNote.value;
+  if (exportNote.value) buzz("success");
+}
 // The keys file is the record's animation without the record: frames, poses
 // and curve choices, so a movement can leave the browser and come back.
 function exportKeysFile() {
   const id = selected.value?.id ?? "record";
-  const data = {
-    schema: "breakfloor.keys",
-    version: 1,
+  const data = buildKeysFile({
     id,
     name: selected.value?.name ?? null,
     fps: selected.value?.fps ?? null,
     frames: total.value,
-    units: "mm",
-    space: "3d",
     joints: rig.value?.joints ?? [],
     keys: stage.exportKeys(),
     curves: stage.exportCurves(),
-  };
+    labels: stageKeyLabels(),
+  });
   const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
   const a = document.createElement("a");
   a.href = url;
   a.download = `breakfloor-keys-${id.replace(/\W+/g, "-")}.json`;
   a.click();
   void nextTick(() => URL.revokeObjectURL(url));
+  evalNote.value = `keys exported · ${data.keys.length} keys · ${data.segments.length} segments`;
 }
 function onKeysFile(e: Event) {
   const input = e.target as HTMLInputElement;
@@ -1307,14 +1598,14 @@ function onKeysFile(e: Event) {
   input.value = "";
   if (!f) return;
   void f.text().then((t) => {
-    try {
-      const data = JSON.parse(t) as { keys?: { frame: number; pose: number[][] }[]; curves?: [number, CurveName][] };
-      const n = stage.importKeys(data.keys ?? [], data.curves);
-      evalNote.value = `${n} keys imported`;
-      syncTransport();
-    } catch {
-      evalNote.value = "keys import failed: not JSON";
-    }
+    let raw: unknown;
+    try { raw = JSON.parse(t); } catch { evalNote.value = "keys import failed: not JSON"; return; }
+    const parsed = parseKeysFile(raw);
+    if (!parsed.ok) { evalNote.value = `keys import failed: ${parsed.reason}`; return; }
+    const n = stage.importKeys(parsed.file.keys, parsed.file.curves);
+    const ln = stage.importKeyLabels(parsed.file.labels);
+    evalNote.value = `${n} keys imported · ${ln} source label${ln === 1 ? "" : "s"}`;
+    syncTransport();
   });
 }
 const poseShelf = ref<SavedPose[]>(loadPoses());
@@ -1371,6 +1662,7 @@ function copyMotionToKeys() {
   referenceNote.value = msg;
   evalNote.value = msg;
   if (stage.keyframes().length > 1) {
+    if (selected.value) stage.labelKeys(0, stage.getTotal() - 1, clipSourceLabel(selected.value));
     setTween(true);
     noteAction("edit", "motion → keys");
     buzz("success");
@@ -1396,15 +1688,17 @@ const modelerMoves = computed(() =>
 );
 const bboyCatalog = ref<BboyManifest | null>(null);
 const bboyChars = computed(() => bboyCatalog.value?.chars ?? []);
-const bboyChar = ref("");
+const bboyChar = ref("all");
 const bboyClipId = ref("");
 watch(bboyChars, (chars) => {
-  if (!chars.some((c) => c.char === bboyChar.value)) bboyChar.value = chars[0]?.char ?? "";
+  if (bboyChar.value !== "all" && !chars.some((c) => c.char === bboyChar.value)) bboyChar.value = chars[0]?.char ?? "";
 }, { immediate: true });
 const BBOY_CAT_KEY = "bf.modeler.bboyCategory";
 const bboyCat = ref(readPref(BBOY_CAT_KEY) ?? "all");
 watch(bboyCat, (c) => writePref(BBOY_CAT_KEY, c));
-const bboyClipsAll = computed(() => bboyChars.value.find((c) => c.char === bboyChar.value)?.clips ?? []);
+const bboyClipsAll = computed(() => bboyChar.value === "all"
+  ? bboyChars.value.flatMap((c) => c.clips)
+  : bboyChars.value.find((c) => c.char === bboyChar.value)?.clips ?? []);
 const bboyCatOf = (c: { category?: string }) => c.category ?? "Other";
 const bboyCatCounts = computed(() => {
   const counts = new Map<string, number>();
@@ -1428,6 +1722,7 @@ const bboyClips = computed(() =>
 // A category filter skips characters with no clips in that category.
 watch([bboyCat, bboyChars], () => {
   if (bboyCat.value === "all") return;
+  if (bboyChar.value === "all") return;
   const has = (c: { clips: { category?: string }[] }) => c.clips.some((k) => bboyCatOf(k) === bboyCat.value);
   const cur = bboyChars.value.find((c) => c.char === bboyChar.value);
   if (cur && has(cur)) return;
@@ -1447,11 +1742,12 @@ watch(selectedId, (id) => {
   bboyClipId.value = id;
 });
 const bboyClipOptions = computed(() =>
-  bboyClips.value.map((c) => ({ label: `${bboyCatOf(c)} · Move ${c.index} · ${c.frames} f · ${c.duration.toFixed(1)} s`, value: c.id })),
+  bboyClips.value.map((c) => ({ label: `${c.name} · ${c.id} · ${bboyCatOf(c)} · ${c.frames} f`, value: c.id })),
 );
-const bboyCharOptions = computed(() =>
-  bboyChars.value.map((c) => ({ label: `${c.char} · ${c.clips.length} clips`, value: c.char })),
-);
+const bboyCharOptions = computed(() => [
+  { label: "All characters", value: "all" },
+  ...bboyChars.value.map((c) => ({ label: `${c.char} · ${c.clips.length} clips`, value: c.char })),
+]);
 // The creators' movebook (categories + move ids from the game XMLs) is reference
 // only: the .SET clip chunks carry no move ids, so clips stay pose-categorized.
 const movebook = ref<BboyMovebook | null>(null);
@@ -1510,7 +1806,10 @@ function openMotionInModeler(rec: RecordItem) {
       const msg = stage.keyMotion(step, "record");
       referenceNote.value = msg;
       evalNote.value = msg;
-      if (stage.keyframes().length > 0) noteAction("edit", "motion → keys");
+      if (stage.keyframes().length > 0) {
+        stage.labelKeys(0, stage.getTotal() - 1, clipSourceLabel(rec));
+        noteAction("edit", "motion → keys");
+      }
       syncTransport();
     }
   }
@@ -1585,18 +1884,24 @@ function sampleRecordMotion(rec: RecordItem, step: number): { frames: number; ke
   }
   return { frames, keys };
 }
-function appendRecordToMove(rec: RecordItem | null) {
-  if (!rec) return;
-  if (is2d.value) { evalNote.value = "append needs a 3D move"; return; }
+function appendRecordToMove(rec: RecordItem | null): boolean {
+  if (!rec) { evalNote.value = "append: clip not found"; buzz("warn"); return false; }
+  if (is2d.value) { evalNote.value = "append needs a 3D move"; buzz("warn"); return false; }
   const step = Math.max(1, Math.min(60, Math.round(Number(bakeStep.value) || 6)));
   const m = sampleRecordMotion(rec, step);
-  if (!m.keys.length) { evalNote.value = "append: clip has no 3D frames"; return; }
+  if (!m.keys.length) { evalNote.value = "append: clip has no 3D frames"; buzz("warn"); return false; }
+  // Always at the end: the clip starts on the first frame past the open stage
+  // and the stage grows by the clip's own length.
+  const from = stage.getTotal();
   const msg = stage.appendMotion(m.keys, m.frames);
-  evalNote.value = `appended ${rec.name || rec.id} · ${msg}`;
+  if (!msg.startsWith("appended")) { evalNote.value = `append refused: ${msg}`; buzz("warn"); return false; }
+  stage.labelKeys(from, from + m.frames - 1, `appended · ${clipSourceLabel(rec)}`);
+  evalNote.value = `appended ${rec.name || rec.id} at frame ${from} · ${msg}`;
   noteAction("edit", "append clip");
   setTween(true);
   syncTransport();
   buzz("success");
+  return true;
 }
 function appendBboyClip(id: string) {
   if (!id) return;
@@ -1640,7 +1945,7 @@ async function openPowermoveMechanism(slug: string) {
   const id = selected.value?.id;
   const joints = rig.value?.joints;
   if (id && joints) {
-    saveEdits(id, joints, stage.exportKeys(), stage.exportCurves());
+    saveStageEdits(id, joints);
     saveLocalAuthored();
   }
   evalNote.value = mechNote.value;
@@ -1759,6 +2064,7 @@ async function runMechanism(autoplay: boolean) {
     mechMetrics.value = res.metrics;
     mechAnalysis.value = null;
     mechNote.value = stage.replaceGenerated(fromKeys(res), res.frames);
+    stage.labelKeys(0, res.frames - 1, `generated rig · ${mechSlug.value}`);
     // replaceGenerated turns interpolation on in the stage; keep the UI switch in step.
     setTween(true);
     syncTransport();
@@ -2261,6 +2567,8 @@ function loadRecipe(recipe: Recipe, to: View = "studio") {
   const kp = res.record.keypoints as number[][][];
   saveEdits(res.record.id, joints, recipe.keys.map((k) => ({ frame: k.frame, pose: kp[k.frame] })), []);
   openRecord(res.record, to);
+  stage.labelKeys(0, stage.getTotal() - 1, `recipe · ${recipe.name}`);
+  saveKeyLabels(res.record.id, joints, stageKeyLabels());
   syncTransport();
   evalNote.value = `recipe loaded · ${recipe.name}`;
 }
@@ -2328,6 +2636,24 @@ const uiBindings: UiBindings = {
     setSpeed(s);
     return { speed: speed.value };
   },
+  setExportFormat: (a) => {
+    const f = String(a.format ?? "");
+    if (!EXPORT_FORMATS.some((x) => x.value === f)) throw new Error("setExportFormat format must be keys, motion, record or video");
+    exportFormat.value = f as ExportFormat;
+    return { exportFormat: exportFormat.value };
+  },
+  setExportAspect: (a) => {
+    const v = String(a.aspect ?? "");
+    if (!ASPECT_OPTIONS.some((x) => x.value === v)) throw new Error("setExportAspect aspect must be free, 16:9, 9:16 or 1:1");
+    setAspect(v as AspectId);
+    return { aspect: aspect.value };
+  },
+  setExportStyle: (a) => {
+    const s = String(a.style ?? "what you see");
+    if (!EXPORT_STYLES.some((x) => x.value === s)) throw new Error("setExportStyle style must be what you see or computer vision");
+    exportStyle.value = s as ExportStyle;
+    return { exportStyle: exportStyle.value };
+  },
   addKey: () => { addKey(); return { keys: stage.keyframes().length }; },
   undo: () => { undo(); return { keys: stage.keyframes().length }; },
   redo: () => { redo(); return { keys: stage.keyframes().length }; },
@@ -2375,8 +2701,55 @@ const uiBindings: UiBindings = {
       if (!Number.isFinite(s) || s < 1 || s > 60) throw new Error("step must be 1..60");
       bakeStep.value = Math.round(s);
     }
-    appendRecordToMove(rec);
+    if (!appendRecordToMove(rec)) throw new Error(evalNote.value || "append refused");
     return { total: stage.getTotal(), keys: stage.keyframes().length };
+  },
+  selectKeys: (a) => {
+    const all = stage.keyframes();
+    let pick: number[] = [];
+    if (a.all) pick = all;
+    else if (Array.isArray(a.frames)) pick = a.frames.map(Number).filter((n) => Number.isFinite(n));
+    else if (a.from !== undefined || a.to !== undefined) {
+      const lo = Number(a.from ?? a.to), hi = Number(a.to ?? a.from);
+      if (!Number.isFinite(lo) || !Number.isFinite(hi)) throw new Error("selectKeys from/to must be numbers");
+      pick = all.filter((f) => f >= Math.min(lo, hi) && f <= Math.max(lo, hi));
+    } else throw new Error("selectKeys needs all, frames or from/to");
+    selectKeyFrames(pick);
+    return { keysSelected: keysSel.value.length, frames: keysSel.value };
+  },
+  clearKeySelection: () => { clearKeySel(); return { keysSelected: keysSel.value.length }; },
+  copyKeys: () => { const n = copySelectedKeys(); return { copied: n, keyClipboard: stage.keyClipboardCount() }; },
+  cutKeys: () => { const n = cutSelectedKeys(); return { cut: n, keys: stage.keyframes().length }; },
+  deleteKeys: () => { const n = deleteSelectedKeys(); return { deleted: n, keys: stage.keyframes().length }; },
+  pasteKeys: (a) => {
+    let at = stage.getFrame();
+    if (a.frame !== undefined) {
+      const f = Number(a.frame);
+      if (!Number.isFinite(f)) throw new Error("pasteKeys frame must be a number");
+      at = Math.max(0, Math.round(f));
+    }
+    const n = pasteKeysAtFrame(at);
+    return { pasted: n, keys: stage.keyframes().length, total: stage.getTotal() };
+  },
+  newMoveFromKeys: () => {
+    const n = newMoveFromKeys();
+    return { pasted: n, id: selectedId.value, keys: stage.keyframes().length, total: stage.getTotal() };
+  },
+  setSnapSubdivision: (a) => {
+    const s = Number(a.sub);
+    if (!SUBDIVISIONS.includes(s as Subdivision)) throw new Error("setSnapSubdivision sub must be 1, 2, 4 or 8");
+    snapSub.value = s as Subdivision;
+    return { snapSub: snapSub.value, beatPoints: beatGridPoints.value?.length ?? 0 };
+  },
+  snapKeysToBeat: () => { snapKeysToBeat(); return { note: beatNote.value, keys: stage.keyframes().length, total: stage.getTotal() } },
+  fitToBeats: (a) => {
+    if (a.beats !== undefined) {
+      const n = Number(a.beats);
+      if (!Number.isFinite(n) || n < 1 || n > 64) throw new Error("fitToBeats beats must be 1..64");
+      fitBeats.value = Math.round(n);
+    }
+    fitToBeats();
+    return { note: beatNote.value, keys: stage.keyframes().length, total: stage.getTotal() };
   },
   loadPowermove: async (a) => {
     const name = String(a.name ?? a.slug ?? "").toLowerCase();
@@ -2398,6 +2771,12 @@ const uiBindings: UiBindings = {
     bboyCat.value = id === "all" || bboyCatCounts.value.has(id) || (BBOY_CATEGORY_ORDER as readonly string[]).includes(id) ? id : "all";
     return { bboyCategory: bboyCat.value, bboyClips: bboyClips.value.length };
   },
+  setBboyChar: (a) => {
+    const id = String(a.char ?? "all");
+    if (id !== "all" && !bboyChars.value.some((c) => c.char === id)) throw new Error(`setBboyChar char not found: ${id}`);
+    bboyChar.value = id;
+    return { bboyChar: bboyChar.value, bboyClips: bboyClips.value.length };
+  },
   openPalette: () => { ui.setVisible("overlay.palette", true, "recipe"); return { palette: ui.visible("overlay.palette") }; },
   closePalette: () => { closePalette(); return { palette: ui.visible("overlay.palette") }; },
   toggleConsole: () => { toggleConsole(); return { console: ui.visible("overlay.console") }; },
@@ -2411,16 +2790,33 @@ const uiSnapshot = () => ({
   loop: loop.value,
   tween: tween.value,
   speed: speed.value,
+  aspect: aspect.value,
+  exportFormat: exportFormat.value,
+  exportStyle: exportStyle.value,
+  exportPreview: !!exportPreview.value,
+  exportNote: exportNote.value,
   keys: stage.keyframes().length,
   pickSource: pickSource.value,
   openAsKeys: openAsKeys.value,
   bboyCategory: bboyCat.value,
   bboyClips: bboyClips.value.length,
+  bboyChar: bboyChar.value,
   bones: skeletonOn.value,
   physics: physicsOn.value,
   haptics: hapticsOn.value,
   historyUndo: historyDepth.value[0],
   historyRedo: historyDepth.value[1],
+  keysSelected: keysSel.value.length,
+  selectedKeyFrames: keysSel.value,
+  keyClipboard: keyClipCount.value,
+  keyLabel: keyLabelMap.value[stage.getFrame()] ?? "",
+  keyLabels: keyLabelMap.value,
+  segments: segments.value.length,
+  snapSub: snapSub.value,
+  beatPoints: beatGridPoints.value?.length ?? 0,
+  beatOn: beatEval.value?.on ?? 0,
+  beatTotal: beatEval.value?.keys ?? 0,
+  beatNote: beatNote.value,
   records: records.value.length,
   clip: shownClip.value?.source?.file ?? null,
   palette: ui.visible("overlay.palette"),
@@ -2503,7 +2899,7 @@ function restoreVersion(i: number) {
   // The restored state is the record's new authored state: persist it and
   // drop the old undo trail so a reload cannot walk back past the restore.
   const joints = rig.value?.joints ?? [];
-  saveEdits(r.id, joints, stage.exportKeys(), stage.exportCurves());
+  saveStageEdits(r.id, joints, stage.exportKeys(), stage.exportCurves(), []);
   saveHistory(r.id, joints, []);
   syncTransport();
   evalNote.value = `restored ${snap.name} · undo cleared`;
@@ -2551,6 +2947,30 @@ function addClip() {
   clips.value = [...clips.value, { start, name: `clip ${clips.value.length + 1}` }].sort((a, b) => a.start - b.start);
   saveClips(selectedId.value, rig.value?.joints ?? [], clips.value);
   clipSpanNote.value = `clip at ${start}`;
+}
+// Append after the last clip: the first frame past the last clip's start, so
+// repeated clicks stack clips in sequence without scrubbing.
+function appendSpanClip() {
+  if (!clips.value.length) { addClip(); return; }
+  const last = clips.value[clips.value.length - 1];
+  const start = Math.min(total.value - 1, last.start + 1);
+  if (start <= last.start) { clipSpanNote.value = `timeline ends at ${last.start}`; return; }
+  if (clips.value.some((c) => c.start === start)) { clipSpanNote.value = `a clip already starts at ${start}`; return; }
+  clips.value = [...clips.value, { start, name: `clip ${clips.value.length + 1}` }].sort((a, b) => a.start - b.start);
+  saveClips(selectedId.value, rig.value?.joints ?? [], clips.value);
+  clipSpanNote.value = `clip at ${start} (after ${last.start})`;
+  seek(start);
+}
+// A clip's span runs to the next clip's start or the last frame.
+function clipSpanEnd(i: number): number {
+  if (i + 1 < clips.value.length) return clips.value[i + 1].start;
+  return Math.max(0, total.value - 1);
+}
+function clipEndLabel(i: number): string {
+  const c = clips.value[i];
+  if (!c) return "";
+  const end = clipSpanEnd(i);
+  return end > c.start ? `${c.start}–${end}` : `${c.start}`;
 }
 function renameClip(i: number, name: string) {
   const c = clips.value[i];
@@ -2604,6 +3024,7 @@ function sketchPayload(): Sketch {
     fps: selected.value?.fps ?? null,
     joints: rig.value?.joints,
     keys: stage.exportKeys(),
+    labels: stageKeyLabels(),
     note: "Authored keyframes only; no physics solve. Joint order matches `joints`.",
   };
 }
@@ -2622,6 +3043,7 @@ function restoreSaved() {
   const saved = savedSketch.value;
   if (!saved) return;
   const n = stage.importKeys(saved.keys);
+  stage.importKeyLabels(saved.labels ?? []);
   keyframes.value = stage.keyframes();
   savedSketch.value = null;
   syncTransport();
@@ -3025,7 +3447,7 @@ onBeforeUnmount(() => {
               <Select input-id="play-speed" :model-value="speed" :options="[{label:'0.25×',value:0.25},{label:'0.5×',value:0.5},{label:'1×',value:1},{label:'1.5×',value:1.5},{label:'2×',value:2}]" option-label="label" option-value="value" size="small" @update:model-value="(v:number) => setSpeed(Number(v))" />
             </label>
             <label class="muted" title="Stage frame shape: Free fills the pane; 16:9 or 9:16 letterbox the canvas so a recording exports at that aspect">Aspect
-              <Select input-id="play-aspect" :model-value="aspect" :options="[{label:'Free',value:'free'},{label:'16:9',value:'16:9'},{label:'9:16',value:'9:16'}]" option-label="label" option-value="value" size="small" @update:model-value="(v:'free'|'16:9'|'9:16') => setAspect(v)" />
+              <Select input-id="play-aspect" :model-value="aspect" :options="ASPECT_OPTIONS" option-label="label" option-value="value" size="small" @update:model-value="(v: AspectId) => setAspect(v)" />
             </label>
             <label v-if="!is2d" class="muted" title="Generate a powermove from its mechanism source and play it">Powermove
               <Select input-id="viewer-mechanism" :model-value="mechSlug" :options="(mechanisms.length ? mechanisms : [{ slug: 'windmill', name: 'Windmill' }]).map((m: {slug:string;name:string}) => ({ label: m.name, value: m.slug }))" option-label="label" option-value="value" size="small" aria-label="Powermove mechanism" @update:model-value="(v: string) => viewerPickMechanism(v)" />
@@ -3045,6 +3467,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="shown('timeline.clips')" class="filters" style="margin:0">
           <Button size="small" severity="secondary" class="cmd" @click="addClip">Add clip</Button>
+          <Button size="small" severity="secondary" class="cmd" @click="appendSpanClip">Append clip</Button>
           <span v-for="(c, i) in clips" :key="`${c.start}-${i}`" class="chip" style="display:inline-flex;gap:4px;align-items:center">
             <Inplace>
               <template #display><span :title="c.name">{{ c.name }}</span></template>
@@ -3052,7 +3475,7 @@ onBeforeUnmount(() => {
                 <InputText :model-value="c.name" aria-label="Clip name" size="small" style="width:10ch" @update:model-value="(v: string | undefined) => renameClip(i, v ?? '')" @keydown.enter="($event.target as HTMLInputElement)?.blur()" />
               </template>
             </Inplace>
-            <span class="muted tabular">{{ c.start }}</span>
+            <span class="muted tabular" @click="seek(c.start)" :title="`seek to frame ${c.start}`">{{ clipEndLabel(i) }}</span>
             <Button size="small" severity="secondary" class="cmd" :aria-label="`delete ${c.name}`" @click="deleteClip(i)">×</Button>
           </span>
           <span class="muted">{{ clipSpanNote }}</span>
@@ -3496,7 +3919,7 @@ onBeforeUnmount(() => {
             </label>
             <Button size="small" severity="secondary" class="cmd" :disabled="!bboyClipId" @click="openBboyClipIn(bboyClipId, 'studio')">Open in Studio</Button>
             <Button size="small" severity="secondary" class="cmd" :disabled="!bboyClipId" @click="openBboyClipIn(bboyClipId, 'modeler')">Open as keys in Modeler</Button>
-            <span class="muted">{{ bboyClips.length }} {{ bboyCat === 'all' ? 'clips' : `${bboyCat} clips` }} · category from pose · one character at a time</span>
+            <span class="muted">{{ bboyClips.length }} {{ bboyCat === 'all' ? 'clips' : `${bboyCat} clips` }} · category from pose · {{ bboyChar === 'all' ? 'all characters' : bboyChar }}</span>
           </div>
         </div>
         <details v-if="movebook" class="block bboy-lib movebook">
@@ -3809,7 +4232,7 @@ onBeforeUnmount(() => {
             <label class="muted" for="transport-game-cat" title="Creator category names: TopRock, Footwork, PowerMove, Freeze, Diss, assigned from the pose">Category
               <Select input-id="transport-game-cat" :model-value="bboyCat" :options="bboyCatOptions" option-label="label" option-value="value" size="small" aria-label="Move category" @update:model-value="(v: string) => { bboyCat = v }" />
             </label>
-            <span class="muted" title="The game's clip chunks carry no move names, so categories come from the pose">category from pose · full length</span>
+            <span class="muted" title="The game's clip chunks carry no move names, so categories come from the pose">category from pose · {{ bboyClips.length }} of {{ bboyClipsAll.length }} clips</span>
           </div>
           <div class="transport-options filters" aria-label="Playback options">
             <label class="muted"><Checkbox :model-value="tween" :binary="true" @update:model-value="(v: boolean) => setTween(v)" /> Tween keys</label>
@@ -3900,9 +4323,43 @@ onBeforeUnmount(() => {
             :motion-name="selected ? (selected.name || selected.id) : ''"
             :motion-detail="motionDetailLine"
             :history-marks="actionMarks"
+            :selection="keysSel"
+            :key-labels="keyLabelMap"
             @seek="scrubSeek"
             @movekey="moveKey"
+            @select="onTimelineSelect"
+            @deletekeys="deleteSelectedKeys"
           />
+          <div class="filters segment-tools" role="group" aria-label="Timeline segments">
+            <strong class="beat-title">Segments</strong>
+            <span v-if="!segments.length" class="muted">No keys yet</span>
+            <Button v-for="s in segments" :key="'seg' + s.index" size="small" severity="secondary" class="cmd seg-chip" :class="{ current: frame >= s.from && frame <= s.to }" :aria-pressed="frame >= s.from && frame <= s.to" :title="`Segment ${s.index} · ${s.label || 'your keys'} · frames ${s.from}–${s.to} · ${s.keys} keys · click to select its keys`" data-testid="modeler-segment-chip" @click="selectSegment(s)">{{ s.index }} · {{ s.label || "your keys" }} · {{ s.from }}–{{ s.to }} · {{ s.keys }} {{ s.keys === 1 ? "key" : "keys" }}</Button>
+          </div>
+          <div class="filters beat-tools" role="group" aria-label="Beat match">
+            <strong class="beat-title">Beat</strong>
+            <span class="muted">{{ beatHeadline }}</span>
+            <label class="muted">Snap to
+              <Select :model-value="snapSub" :options="subOptions" option-label="label" option-value="value" size="small" aria-label="Snap subdivision" @update:model-value="(v: number) => { snapSub = Number(v) as Subdivision }" />
+            </label>
+            <Button size="small" severity="secondary" class="cmd" data-testid="modeler-snap-keys" :disabled="!beatGridPoints?.length || !keyframes.length" title="Move the selected keys (or all keys) to the nearest beat grid point inside the tolerance" @click="snapKeysToBeat">Snap keys</Button>
+            <label class="muted">Fit
+              <input class="num" type="number" min="1" max="64" step="1" v-model.number="fitBeats" aria-label="Fit to beats" style="width:52px" /> beats
+            </label>
+            <Button size="small" severity="secondary" class="cmd" data-testid="modeler-fit-beats" :disabled="!beatGridPoints?.length || keyframes.length < 2" title="Stretch the keys so first to last key covers this many beats, starting at the beat nearest the first key" @click="fitToBeats">Fit keys</Button>
+            <span v-if="beatEval" class="tabular beat-eval" data-testid="modeler-beat-eval" :title="beatEvalOff">{{ beatEvalText }}</span>
+            <span v-if="beatEval" class="muted beat-off">{{ beatEvalOff }}</span>
+            <span v-if="beatNote" class="muted" role="status">{{ beatNote }}</span>
+          </div>
+          <div class="filters timeline-tools" role="group" aria-label="Timeline tools">
+            <span class="muted tabular" aria-live="polite">{{ keysSel.length ? `${keysSel.length} ${keysSel.length === 1 ? "key" : "keys"} selected` : "Timeline tools" }}</span>
+            <Button size="small" severity="secondary" class="cmd" :disabled="!keyframes.length" title="Select every key on the Keyframes timeline (Ctrl/Cmd+A)" @click="selectAllKeys">Select all</Button>
+            <Button size="small" severity="secondary" class="cmd" :disabled="!keysSel.length" @click="clearKeySel">Clear selection</Button>
+            <Button size="small" severity="secondary" class="cmd" :disabled="!keyframes.length" title="Copy the selected keys, or the key at the playhead" @click="copySelectedKeys">Copy keys</Button>
+            <Button size="small" severity="secondary" class="cmd" :disabled="!keysSel.length" title="Copy and remove the selected keys" @click="cutSelectedKeys">Cut keys</Button>
+            <Button size="small" severity="secondary" class="cmd" :disabled="!keysSel.length" title="Remove the selected keys (Delete)" @click="deleteSelectedKeys">Delete keys</Button>
+            <Button size="small" severity="secondary" class="cmd" :disabled="!keyClipCount" :title="`Paste copied keys starting at frame ${frame} · the copied keys stay on the clipboard when you open another move`" @click="pasteKeysAtFrame(frame)">Paste at {{ frame }}</Button>
+            <Button size="small" severity="secondary" class="cmd" :disabled="!keyframes.length" title="Start a new move from the selected keys, or all keys" @click="newMoveFromKeys">New move from keys</Button>
+          </div>
           <div class="filters transport-tools" style="margin-top:8px">
             <Button size="small" severity="secondary" class="cmd" :disabled="is2d" title="Turn this motion into keyframes you can edit" @click="copyMotionToKeys">Copy motion → keys</Button>
             <label class="muted">Every
@@ -4045,15 +4502,28 @@ onBeforeUnmount(() => {
       <Teleport defer :to="colTarget('keysfile')">
         <details v-show="shown('modeler.keysfile')" class="block" :class="{ dragging: dragId === 'keysfile', 'drop-before': overId === 'keysfile' && !overAfter, 'drop-after': overId === 'keysfile' && overAfter }" :style="{ order: orderOf('keysfile') }" @dragover.prevent.stop="onPanelOver('keysfile', $event)" @drop.prevent.stop="onPanelDrop('keysfile')" :open="foldOpen('keysfile')" @toggle="onFold('keysfile', $event)">
           <summary draggable="true" @dragstart="onDragStart('keysfile', $event)" @dragend="onDragEnd">Export</summary>
-          <div class="export-route">
-            <div class="export-step"><span class="step-no">1</span><span>Shape your move with keys</span></div>
-            <div class="export-step"><span class="step-no">2</span><span>Press a save button</span></div>
+          <div class="filters export-controls" style="margin-top:8px">
+            <label class="muted" for="export-format">Format
+              <Select input-id="export-format" :model-value="exportFormat" :options="EXPORT_FORMATS" option-label="label" option-value="value" size="small" aria-label="Export format" @update:model-value="(v: ExportFormat) => { exportFormat = v }" />
+            </label>
+            <label class="muted" for="export-aspect">Aspect
+              <Select input-id="export-aspect" :model-value="aspect" :options="ASPECT_OPTIONS" option-label="label" option-value="value" size="small" aria-label="Export aspect ratio" @update:model-value="(v: AspectId) => setAspect(v)" />
+            </label>
+            <label class="muted" for="export-style">Style
+              <Select input-id="export-style" :model-value="exportStyle" :options="EXPORT_STYLES" option-label="label" option-value="value" size="small" aria-label="Export style" @update:model-value="(v: ExportStyle) => { exportStyle = v }" />
+            </label>
           </div>
-          <div class="filters" style="margin-top:8px">
-            <Button size="small" severity="secondary" class="cmd primary export-main" data-testid="modeler-export-keys" @click="exportKeysFile">⬇ Save move (keys)</Button>
-            <Button size="small" severity="secondary" class="cmd export-main" data-testid="modeler-export-motion" @click="exportMotionFile">⬇ Save motion (motion-1)</Button>
+          <div class="export-preview" data-testid="modeler-export-preview">
+            <img v-if="exportPreview" :src="exportPreview" alt="Export preview at the current frame" />
+            <span v-else class="muted">No frame to preview</span>
           </div>
-          <p class="muted" style="margin:6px 0 0">Both buttons save a file on this device. The keys file keeps your keyframes; the motion file keeps every frame. Load a keys file back with the button below.</p>
+          <div class="muted" role="status" aria-live="polite" data-testid="modeler-export-summary">{{ exportSummary }}</div>
+          <div class="filters" style="margin-top:6px">
+            <Button size="small" severity="secondary" class="cmd export-main" data-testid="modeler-export-preview-btn" @click="previewExport">▶ Preview</Button>
+            <Button size="small" severity="secondary" class="cmd primary export-main" data-testid="modeler-export" :aria-pressed="exportFormat === 'video' ? recording : undefined" @click="runExport">{{ exportFormat === 'video' && recording ? "■ Stop video" : `⬇ Export ${exportFormatLabel}` }}</Button>
+          </div>
+          <div class="muted" style="margin:6px 0 0">{{ EXPORT_HINTS[exportFormat] }}</div>
+          <div class="muted" role="status" aria-live="polite" data-testid="modeler-export-note">{{ exportNote || recordNote || "Preview shows the frame that will be exported" }}</div>
           <div class="filters" style="margin-top:8px">
             <label class="cmd" style="cursor:pointer">⬆ Load keys<input type="file" accept="application/json" style="display:none" @change="onKeysFile" /></label>
             <span class="muted">or</span>
@@ -4061,7 +4531,7 @@ onBeforeUnmount(() => {
             <Button size="small" severity="secondary" class="cmd" @click="backupWorkspace">Save workspace</Button>
             <label class="cmd" style="cursor:pointer">Load workspace<input type="file" accept="application/json" style="display:none" @change="onWorkspaceFile" /></label>
           </div>
-          <div class="muted" style="margin-top:6px">units: mm · space: 3d · joints: {{ joints.length || '—' }} · fps: {{ selected?.fps ?? '—' }} · frames: {{ total || '—' }}</div>
+          <div class="muted" style="margin-top:6px">units: mm · space: 3d · joints: {{ joints.length || '—' }} · fps: {{ selected?.fps ?? '—' }} · frames: {{ total || '—' }} · music: local only, never in JSON</div>
         </details>
       </Teleport>
       <Teleport defer :to="colTarget('analytics')">

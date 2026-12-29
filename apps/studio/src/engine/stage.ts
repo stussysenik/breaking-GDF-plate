@@ -34,8 +34,11 @@ import { gate as gate2d, torsoScale as torsoScale2d } from "./analytics2d";
 import type { StageKey } from "./mechanismKeys";
 
 // Keys-only undo snapshot, the serializable form of the stage's EditState.
-export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; curves?: [number, CurveName][] };
+export type HistorySnapshot = { label: string; frame: number; keys: { frame: number; pose: number[][] }[]; total?: number; curves?: [number, CurveName][]; labels?: [number, string][] };
 
+// Export style for the stage snapshot: the themed view, or the black
+// computer-vision view used for analysis.
+export type ExportStyle = "what you see" | "computer vision";
 export type Stage = {
   mount: (el: HTMLElement) => void;
   setRig: (rig: Rig) => void;
@@ -53,6 +56,9 @@ export type Stage = {
   setAspect: (ratio: number | null) => void;
   aspect: () => number | null;
   canvas: () => HTMLCanvasElement;
+  // Export preview: the stage as it paints at this frame, as a small JPEG data
+  // URL with the stage background filled in.
+  snapshot: (maxW?: number, quality?: number, style?: ExportStyle) => string | null;
   resize: () => void;
   setView: (name: ViewName) => void;
   fit: () => void;
@@ -84,6 +90,19 @@ export type Stage = {
   getTotal: () => number;
   isPlaying: () => boolean;
   keyframes: () => number[];
+  // Provenance per key: which clip, rig or recipe put the key on the timeline.
+  labelKeys: (from: number, to: number, label: string) => number;
+  keyLabels: () => { frame: number; label: string }[];
+  importKeyLabels: (labels: [number, string][]) => number;
+  // Multi-key tools: copy / cut / delete / paste several keys at once.
+  copyKeys: (frames: number[]) => number;
+  cutKeys: (frames: number[]) => number;
+  deleteKeys: (frames: number[]) => number;
+  pasteKeys: (at: number) => number;
+  keyClipboardCount: () => number;
+  // Move several keys in one undo step; labels follow their keys. With extend
+  // a key may land past the end and grow the stage.
+  rekey: (edits: { from: number; to: number }[], label: string, opts?: { extend?: boolean }) => { ok: boolean; moved: number; skipped: number; conflict: number; reason?: string };
   toggleKeyframe: () => void;
   deleteKey: (i: number) => boolean;
   moveKey: (from: number, to: number) => boolean;
@@ -228,7 +247,7 @@ function boneMat(color: number, opacity: number): THREE.MeshBasicMaterial {
   const k = `${color}:${opacity}`;
   let m = boneCache.get(k);
   if (!m) {
-    m = new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthTest: false, depthWrite: false });
+    m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false });
     boneCache.set(k, m);
     shared.add(m);
   }
@@ -249,7 +268,7 @@ function jointMat(i: number, color: number, opacity: number): THREE.MeshBasicMat
     shared.add(m);
   }
   m.color.setHex(color);
-  m.transparent = opacity < 1;
+  m.transparent = true;
   m.opacity = opacity;
   return m;
 }
@@ -289,416 +308,102 @@ function basicMat(color: number, depthTest = true, opacity = 1): THREE.MeshBasic
 
 const UP3 = new THREE.Vector3(0, 1, 0);
 
-// Figure proportions as fractions of stature. Render-only: the solver rig is
-// rig.py's, and these give the drawn body the masses a person has (a skull, a
-// ribcage, iliac wings) instead of reading every joint as one sphere.
-const FIG = {
-  skull: 0.055, vertebra: 0.0115, rib: 0.003, sternum: 0.0075,
-  iliac: 0.022, sacrum: 0.024, palm: 0.011, finger: 0.0032,
-} as const;
-// The skull's face: eye sockets and the nasal cavity are drawn as near-black
-// voids so the cranium reads as a head instead of a ball, in any bone colour.
-const socketMat = new THREE.MeshBasicMaterial({ color: 0x101012, depthTest: false, depthWrite: false });
-// Shaft radii (proximal, distal) per bone pair, base names without the side.
-const BONE_R: Record<string, [number, number]> = {
-  "chest-clavicle": [0.012, 0.008],
-  "clavicle-shoulder": [0.008, 0.016],
-  "shoulder-elbow": [0.019, 0.013],
-  "elbow-wrist": [0.013, 0.008],
-  "wrist-hand": [0.008, 0.007],
-  "hip-knee": [0.025, 0.017],
-  "knee-ankle": [0.017, 0.010],
-  "ankle-heel": [0.010, 0.006],
-  "ankle-toe": [0.010, 0.006],
-};
-const TRUNK = new Set(["pelvis", "spine", "chest", "neck"]);
-const baseName = (n: string) => n.replace(/^[lr]_/, "");
+// Clean pose-estimation skeleton: one straight tapered segment per rig bone
+// and one joint dot per joint. No skull face, ribs, paired forearm/shin bones,
+// fingers or toes: for computer-vision work the skeleton must read as joints
+// and limbs, nothing else. Render-only; rig proportions stay in rig.py.
+const SKELETON_LIMB = 0.0055; // clean limb shaft radius as a fraction of stature
 
-// A bone as a knobby shaft: flared epiphyses at both ends, slim diaphysis, so a
-// limb reads as bone rather than a capped cylinder.
-// Bone shapes repeat frame to frame (a rigid segment barely changes length),
-// so the lathe is cached like the unit spheres: disposing it every playback
-// frame was the remaining per-frame allocation. The cache is bounded FIFO; an
-// evicted lathe is retired, not disposed mid-build, because a mesh built last
-// frame may still reference it - show() releases the retired ones once every
-// group has been rebuilt.
-const boneGeoCache = new Map<string, THREE.LatheGeometry>();
-const boneGeoRetired: THREE.LatheGeometry[] = [];
-const BONE_GEO_MAX = 2048;
+// Straight limb geometry: open-ended tapered cylinder cached by its two radii;
+// the joint dots cover both ends. Bounded FIFO like the old bone cache.
+const limbGeoCache = new Map<string, THREE.CylinderGeometry>();
+const limbGeoRetired: THREE.CylinderGeometry[] = [];
+const LIMB_GEO_MAX = 512;
 function releaseRetiredBones() {
-  for (const g of boneGeoRetired) g.dispose();
-  boneGeoRetired.length = 0;
+  for (const g of limbGeoRetired) g.dispose();
+  limbGeoRetired.length = 0;
 }
-function boneGeometry(rA: number, rB: number, len: number): THREE.LatheGeometry {
-  const k = `${rA.toFixed(2)}:${rB.toFixed(2)}:${len.toFixed(1)}`;
-  const hit = boneGeoCache.get(k);
+function limbGeometry(rA: number, rB: number): THREE.CylinderGeometry {
+  const k = `${rA.toFixed(2)}:${rB.toFixed(2)}`;
+  const hit = limbGeoCache.get(k);
   if (hit) return hit;
-  const cap = Math.max(3, Math.min(rA, rB) * 1.15);
-  const pts: THREE.Vector2[] = [];
-  const steps = 5;
-  for (let i = 0; i <= steps; i++) {
-    const t = (i / steps) * (Math.PI / 2);
-    pts.push(new THREE.Vector2(rA * Math.sin(t), -cap * Math.cos(t)));
-  }
-  pts.push(new THREE.Vector2(rA * 0.86, len * 0.18));
-  pts.push(new THREE.Vector2(Math.min(rA, rB) * 0.5, len * 0.5));
-  pts.push(new THREE.Vector2(rB * 0.86, len * 0.82));
-  for (let i = 1; i <= steps; i++) {
-    const t = (i / steps) * (Math.PI / 2);
-    pts.push(new THREE.Vector2(rB * Math.cos(t), len + cap * Math.sin(t)));
-  }
-  const g = new THREE.LatheGeometry(pts, 12);
+  const g = new THREE.CylinderGeometry(rB, rA, 1, 14, 1, true);
   shared.add(g);
-  if (boneGeoCache.size >= BONE_GEO_MAX) {
-    const oldest = boneGeoCache.keys().next().value!;
-    const dead = boneGeoCache.get(oldest)!;
+  if (limbGeoCache.size >= LIMB_GEO_MAX) {
+    const oldest = limbGeoCache.keys().next().value!;
+    const dead = limbGeoCache.get(oldest)!;
     shared.delete(dead);
-    boneGeoCache.delete(oldest);
-    boneGeoRetired.push(dead);
+    limbGeoCache.delete(oldest);
+    limbGeoRetired.push(dead);
   }
-  boneGeoCache.set(k, g);
+  limbGeoCache.set(k, g);
   return g;
 }
 
-// Scratch vectors: boneMesh runs once per bone per figure per frame, and the
-// two Vector3s it only used to compute a direction were pure GC churn.
-const _boneA = new THREE.Vector3();
-const _boneV = new THREE.Vector3();
-function boneMesh(a: number[], b: number[], rA: number, rB: number, mat: THREE.Material): THREE.Mesh | null {
-  const va = _boneA.set(a[0], a[1], a[2]);
-  const v = _boneV.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-  const len = v.length();
+// Scratch vectors: limbMesh runs once per bone per figure per frame.
+const _limbA = new THREE.Vector3();
+const _limbMid = new THREE.Vector3();
+const _limbDir = new THREE.Vector3();
+function limbMesh(a: number[], b: number[], rA: number, rB: number, mat: THREE.Material): THREE.Mesh | null {
+  _limbA.set(a[0], a[1], a[2]);
+  _limbDir.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const len = _limbDir.length();
   if (len < 0.001) return null;
-  const mesh = new THREE.Mesh(boneGeometry(rA, rB, len), mat);
-  mesh.position.copy(va);
-  mesh.quaternion.setFromUnitVectors(UP3, v.normalize());
+  const mesh = new THREE.Mesh(limbGeometry(rA, rB), mat);
+  _limbMid.copy(_limbA).addScaledVector(_limbDir, 0.5);
+  mesh.position.copy(_limbMid);
+  mesh.quaternion.setFromUnitVectors(UP3, _limbDir.normalize());
+  mesh.scale.set(1, len, 1);
   return mesh;
 }
 
-// The visible dancer over the physics rig: a skull with a jaw as the facing
-// cue, a vertebral column, a ribcage with a sternum, iliac wings around the
-// sacrum, muscle masses over the limb bones (radius+ulna and tibia+fibula
-// doubled), fingers and toes. Render-only; rig proportions stay in rig.py.
+// The clean skeleton: one straight limb segment per rig bone and a joint dot per
+// joint (the head dot is a plain sphere, never a face). Joint dots carry
+// userData.j so they remain the pick targets and the selection cue.
 export function buildFigure(
   pose: number[][], skeleton: Bone[], jointNames: string[], bodyScale: number, color: number, opacity = 1, perJoint = false,
-  boneColor = color, fleshOpacity = opacity,
+  boneColor = color, _fleshOpacity = opacity, jointScale = 1,
 ): THREE.Group {
   const group = new THREE.Group();
-  const H = 1750 * bodyScale;   // stature the fractions are of
-  const f = (x: number) => x * H;
-  const mat = meshMat(color, fleshOpacity);   // muscle and torso volumes
-  const bone = boneMat(boneColor, opacity);   // the skeleton itself
-  const at = (name: string) => {
-    const i = jointNames.indexOf(name);
-    return i >= 0 ? pose[i] ?? null : null;
-  };
-  const vec = (p: number[] | null) => (p ? new THREE.Vector3(p[0], p[1], p[2]) : null);
-  const span = (a: number[] | null, b: number[] | null) =>
-    a && b ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) : 0;
-  const unit = (v: THREE.Vector3, fallback: THREE.Vector3) =>
-    v.lengthSq() > 1e-9 ? v.clone().normalize() : fallback.clone();
-  const add = (g: THREE.Group, m: THREE.Mesh | null, name?: string) => {
-    if (!m) return;
-    if (name) m.name = name;
-    g.add(m);
-  };
+  const H = 1750 * bodyScale;
+  const bone = boneMat(boneColor, opacity);
+  const limbsG = new THREE.Group(); limbsG.name = "bones"; group.add(limbsG);
+  const jointsG = new THREE.Group(); jointsG.name = "joints"; group.add(jointsG);
 
-  // Torso frame: up the spine, side across the hips, front from the feet. The
-  // hip labels are viewer-relative in the solver data (l_hip sits on the
-  // figure's right), so a cross product off them can point backwards; the
-  // heel-to-toe line is the facing cue the data states directly.
-  const chestV = vec(at("chest")), pelvisV = vec(at("pelvis")), neck = at("neck"), head = at("head");
-  const up = chestV && pelvisV ? unit(chestV.clone().sub(pelvisV), new THREE.Vector3(0, 0, 1)) : new THREE.Vector3(0, 0, 1);
-  const hipLv = vec(at("l_hip")), hipRv = vec(at("r_hip"));
-  const sideRaw = hipLv && hipRv ? hipLv.clone().sub(hipRv) : new THREE.Vector3(1, 0, 0);
-  sideRaw.addScaledVector(up, -sideRaw.dot(up));
-  const side = unit(sideRaw, new THREE.Vector3(1, 0, 0));
-  const toeLine = new THREE.Vector3();
-  for (const [toe, heel] of [[at("l_toe"), at("l_heel")], [at("r_toe"), at("r_heel")]] as const) {
-    const t = vec(toe), h = vec(heel);
-    if (t && h) toeLine.add(t.sub(h));
-  }
-  toeLine.addScaledVector(up, -toeLine.dot(up));
-  const front = unit(toeLine, unit(new THREE.Vector3().crossVectors(side, up), new THREE.Vector3(0, 1, 0)));
-  const back = front.clone().negate();
-
-  // Spine: a column of disc-shaped vertebrae, tapering from lumbar to cervical.
-  const spineG = new THREE.Group(); spineG.name = "spine"; group.add(spineG);
-  function vertebra(a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, n: number) {
-    const dir = b.clone().sub(a);
-    if (dir.length() < 1) return;
-    dir.normalize();
-    for (let i = 0; i < n; i++) {
-      const t = (i + 0.5) / n;
-      const r = r0 + (r1 - r0) * t;
-      const m = new THREE.Mesh(sphereGeo(1, 10, 8), bone);
-      m.position.copy(a).lerp(b, t);
-      m.quaternion.setFromUnitVectors(UP3, dir);
-      m.scale.set(r * 1.3, r * 0.62, r * 1.05);
-      spineG.add(m);
-    }
-  }
-  const spinePts = [pelvisV, vec(at("spine")), chestV, vec(neck)].filter((v): v is THREE.Vector3 => !!v);
-  for (let s = 0; s + 1 < spinePts.length; s++) {
-    const a = spinePts[s], b = spinePts[s + 1];
-    const r = f(FIG.vertebra) * (1.2 - 0.5 * s / Math.max(1, spinePts.length - 2));
-    vertebra(a, b, r, r * 0.92, Math.max(2, Math.round(a.distanceTo(b) / f(0.024))));
-  }
-  if (neck && head) vertebra(new THREE.Vector3(...neck), new THREE.Vector3(...head), f(FIG.vertebra) * 0.62, f(FIG.vertebra) * 0.5, 3);
-
-  // Ribcage: elliptic rib pairs between the spine and a sternum, in the torso's
-  // own frame so the cage follows the body into any freeze.
-  const ribG = new THREE.Group(); ribG.name = "ribcage"; group.add(ribG);
-  if (chestV && neck) {
-    const c = chestV.clone().lerp(new THREE.Vector3(...neck), 0.38);
-    const halfH = span(at("chest"), neck) * 0.62;
-    const shoulders = span(at("l_shoulder"), at("r_shoulder")) || f(0.259);
-    const halfW = shoulders * 0.42;
-    const halfD = halfW * 0.62;
-    for (let i = 0; i < 8; i++) {
-      const u = -1 + (i / 7) * 2;                       // -1 bottom, +1 top
-      const h = u * halfH * 0.94;
-      const w = halfW * (1 - 0.2 * u * u) * (1 - 0.12 * Math.max(0, u));
-      const d = halfD * (1 - 0.16 * u * u);
-      for (const s of [-1, 1]) {
-        const pts: THREE.Vector3[] = [];
-        for (let k = 0; k <= 8; k++) {
-          const th = (k / 8) * Math.PI;                 // back -> side -> front
-          // Real ribs slope down toward the sternum; the drop is 0 at the
-          // spine and deepest at the front, so the cage reads anatomical.
-          const drop = halfH * 0.2 * (1 - Math.cos(th)) * 0.5;
-          pts.push(c.clone()
-            .addScaledVector(up, h - drop)
-            .addScaledVector(side, s * w * Math.sin(th))
-            .addScaledVector(back, d * Math.cos(th)));
-        }
-        ribG.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, f(FIG.rib), 5, false), bone));
-      }
-    }
-    const lo = c.clone().addScaledVector(front, halfD * 0.9).addScaledVector(up, -halfH * 0.7);
-    const hi = c.clone().addScaledVector(front, halfD * 0.82).addScaledVector(up, halfH * 0.5);
-    add(ribG, boneMesh([lo.x, lo.y, lo.z], [hi.x, hi.y, hi.z], f(FIG.sternum), f(FIG.sternum) * 0.75, bone), "sternum");
-  }
-
-  // Pelvis: two iliac wings from the sacrum out to the hip joints, plus sacrum.
-  const pelvisG = new THREE.Group(); pelvisG.name = "pelvis"; group.add(pelvisG);
-  if (pelvisV && hipLv && hipRv) {
-    for (const hip of [hipLv, hipRv]) {
-      const axis = hip.clone().sub(pelvisV);
-      const len = axis.length();
-      if (len < 1) continue;
-      const wing = new THREE.Mesh(sphereGeo(1, 14, 10), bone);
-      wing.position.copy(pelvisV).lerp(hip, 0.45).addScaledVector(up, f(0.018));
-      wing.quaternion.setFromUnitVectors(UP3, axis.normalize());
-      wing.scale.set(f(FIG.iliac), len * 0.5, f(FIG.iliac) * 0.62);
-      pelvisG.add(wing);
-    }
-    const sacrum = new THREE.Mesh(sphereGeo(1, 12, 8), bone);
-    sacrum.position.copy(pelvisV);
-    sacrum.quaternion.setFromUnitVectors(UP3, up);
-    sacrum.scale.set(f(FIG.sacrum) * 0.9, f(FIG.sacrum), f(FIG.sacrum) * 0.7);
-    pelvisG.add(sacrum);
-    // The ring: both hip sockets close into a pubic arch below and in front of
-    // the sacrum, so the pelvis reads as a bowl instead of two loose wings.
-    const pubic = pelvisV.clone().addScaledVector(up, -f(0.072)).addScaledVector(front, f(0.05));
-    for (const hip of [hipLv, hipRv]) {
-      add(pelvisG, boneMesh([hip.x, hip.y, hip.z], [pubic.x, pubic.y, pubic.z], f(0.009), f(0.007), bone));
-    }
-  }
-
-  // Skull: cranium up the neck axis, jaw as the front cue.
-  const skullG = new THREE.Group(); skullG.name = "skull"; group.add(skullG);
-  if (head) {
-    const hv = new THREE.Vector3(...head);
-    const hUp = neck ? hv.clone().sub(new THREE.Vector3(...neck)) : up.clone();
-    const hq = new THREE.Quaternion().setFromUnitVectors(UP3, unit(hUp, up));
-    const r = f(FIG.skull);
-    const cranium = new THREE.Mesh(sphereGeo(1, 18, 14), bone);
-    cranium.position.copy(hv).addScaledVector(unit(hUp, up), r * 0.3);
-    cranium.quaternion.copy(hq);
-    cranium.scale.set(r * 0.94, r * 1.08, r);
-    skullG.add(cranium);
-    const jaw = new THREE.Mesh(sphereGeo(1, 12, 8), bone);
-    jaw.name = "jaw";
-    jaw.position.copy(hv).addScaledVector(unit(hUp, up), -r * 0.55).addScaledVector(front, r * 0.42);
-    jaw.quaternion.copy(hq);
-    jaw.scale.set(r * 0.66, r * 0.4, r * 0.56);
-    skullG.add(jaw);
-    // Eye sockets and the nasal cavity mark the face: near-black voids painted
-    // last, so the skull reads as a head in front of the bone colour.
-    for (const s of [-1, 1]) {
-      const socket = new THREE.Mesh(sphereGeo(1, 10, 8), socketMat);
-      socket.position.copy(hv)
-        .addScaledVector(unit(hUp, up), r * 0.16)
-        .addScaledVector(front, r * 0.9)
-        .addScaledVector(side, s * r * 0.32);
-      socket.quaternion.copy(hq);
-      socket.scale.set(r * 0.2, r * 0.22, r * 0.14);
-      socket.renderOrder = 5;
-      skullG.add(socket);
-    }
-    const nasal = new THREE.Mesh(sphereGeo(1, 8, 6), socketMat);
-    nasal.position.copy(hv).addScaledVector(unit(hUp, up), -r * 0.12).addScaledVector(front, r * 0.95);
-    nasal.quaternion.copy(hq);
-    nasal.scale.set(r * 0.1, r * 0.16, r * 0.1);
-    nasal.renderOrder = 5;
-    skullG.add(nasal);
-  }
-
-  // Limbs: one bone per edge, doubled where the real limb is two bones.
-  const limbsG = new THREE.Group(); limbsG.name = "limbs"; group.add(limbsG);
   for (const { a, b } of skeleton) {
-    const na = jointNames[a] ?? "", nb = jointNames[b] ?? "";
     const pa = pose[a], pb = pose[b];
     if (!pa || !pb) continue;
-    if (TRUNK.has(na) && TRUNK.has(nb)) continue;              // the spine above
-    if (na === "neck" && nb === "head") continue;              // the skull above
-    if (baseName(na) === "pelvis" && baseName(nb).includes("hip")) continue; // a socket, not a bone
-    const [rA, rB] = BONE_R[`${baseName(na)}-${baseName(nb)}`] ?? [0.012, 0.010];
-    const paired = (baseName(na) === "elbow" && baseName(nb) === "wrist")
-      || (baseName(na) === "knee" && baseName(nb) === "ankle");
-    if (!paired) {
-      add(limbsG, boneMesh(pa, pb, f(rA), f(rB), bone), `bone:${na}-${nb}`);
-      continue;
-    }
-    const v = new THREE.Vector3(pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]);
-    // The pair straddles the joint's hinge, not world up: the hinge axis is the
-    // cross of the segment into the joint and the paired segment, so radius and
-    // ulna (or tibia and fibula) stay in the limb's own plane on both sides.
-    const parent = at(baseName(na) === "knee" ? na.replace(/knee/, "hip") : na.replace(/elbow/, "shoulder"));
-    const hinge = new THREE.Vector3();
-    if (parent) {
-      hinge.crossVectors(
-        new THREE.Vector3(pa[0] - parent[0], pa[1] - parent[1], pa[2] - parent[2]),
-        v,
-      );
-    }
-    if (hinge.lengthSq() < 1e-6) hinge.copy(side);
-    const across = unit(hinge, side).multiplyScalar(Math.min(rA, rB) * 0.7 * H);
-    for (const s of [-1, 1]) {
-      const o = across.clone().multiplyScalar(s);
-      // The pair converges at the far joint, so the ankle or wrist stays one
-      // knob instead of a forked stump.
-      const tip = o.clone().multiplyScalar(0.25);
-      add(limbsG, boneMesh(
-        [pa[0] + o.x, pa[1] + o.y, pa[2] + o.z],
-        [pb[0] + tip.x, pb[1] + tip.y, pb[2] + tip.z],
-        f(rA) * 0.55, f(rB) * 0.55, bone), `bone:${na}-${nb}:${s}`);
+    const r = H * SKELETON_LIMB;
+    const m = limbMesh(pa, pb, r, r, bone);
+    if (m) {
+      m.name = `bone:${jointNames[a] ?? a}-${jointNames[b] ?? b}`;
+      limbsG.add(m);
     }
   }
 
-  // Muscle masses: a tapered volume over each limb bone and the neck, so the
-  // figure reads as a body with a skeleton inside it instead of loose sticks.
-  // Radii are stature fractions of a person's limb girths; the joint knobs and
-  // epiphyses stay proud of them.
-  const MUSCLE: Record<string, [number, number]> = {
-    "shoulder-elbow": [0.023, 0.016],
-    "elbow-wrist": [0.017, 0.010],
-    "hip-knee": [0.032, 0.018],
-    "knee-ankle": [0.021, 0.009],
-  };
-  const musclesG = new THREE.Group(); musclesG.name = "muscles"; group.add(musclesG);
-  for (const { a, b } of skeleton) {
-    const na = jointNames[a] ?? "", nb = jointNames[b] ?? "";
-    const pa = pose[a], pb = pose[b];
-    const m = MUSCLE[`${baseName(na)}-${baseName(nb)}`];
-    if (!m || !pa || !pb) continue;
-    add(musclesG, boneMesh(pa, pb, f(m[0]), f(m[1]), mat), `muscle:${na}-${nb}`);
-  }
-  if (neck && head) add(musclesG, boneMesh(neck, head, f(0.017), f(0.013), mat), "muscle:neck");
-  // Torso: one shell under the ribs from pelvis to neck, so the ribcage reads
-  // as surface detail on a body and the waist has width.
-  if (pelvisV && neck) {
-    const shoulders = span(at("l_shoulder"), at("r_shoulder")) || f(0.23);
-    const torso = new THREE.Mesh(sphereGeo(1, 20, 14), mat);
-    torso.position.copy(pelvisV).lerp(new THREE.Vector3(...neck), 0.5);
-    torso.quaternion.setFromUnitVectors(UP3, up);
-    torso.scale.set(shoulders * 0.36, span(at("pelvis"), neck) * 0.55, shoulders * 0.21);
-    torso.name = "torso";
-    musclesG.add(torso);
-  }
-  for (const sh of [at("l_shoulder"), at("r_shoulder")]) {
-    if (!sh) continue;
-    const deltoid = new THREE.Mesh(sphereGeo(f(0.028), 12, 10), mat);
-    deltoid.position.set(sh[0], sh[1], sh[2]);
-    musclesG.add(deltoid);
-  }
-
-  // Hands: a palm plus four digits, fanned around the wrist-hand axis.
-  for (const [wr, hnd] of [["l_wrist", "l_hand"], ["r_wrist", "r_hand"]] as const) {
-    const w = at(wr), h = at(hnd);
-    if (!w || !h) continue;
-    const d = new THREE.Vector3(h[0] - w[0], h[1] - w[1], h[2] - w[2]);
-    if (d.lengthSq() < 1e-9) continue;
-    d.normalize();
-    const fan = unit(new THREE.Vector3(0, 0, 1).cross(d), new THREE.Vector3(1, 0, 0));
-    const palm = new THREE.Mesh(sphereGeo(1, 10, 8), mat);
-    palm.position.set(h[0], h[1], h[2]);
-    palm.quaternion.setFromUnitVectors(UP3, d);
-    palm.scale.set(f(FIG.palm), f(FIG.palm) * 1.3, f(FIG.palm) * 0.55);
-    limbsG.add(palm);
-    for (let i = 0; i < 4; i++) {
-      const dir = d.clone().addScaledVector(fan, (i - 1.5) * 0.4).normalize();
-      const tip = new THREE.Vector3(h[0], h[1], h[2]).addScaledVector(dir, f(0.03));
-      add(limbsG, boneMesh(h, [tip.x, tip.y, tip.z], f(FIG.finger), f(FIG.finger) * 0.6, bone));
-    }
-  }
-
-  // Feet: the ankle bones above are the rig's own, but on the floor three
-  // hairline digits vanish at stage distance. One skeletal foot per side: a
-  // sole line, the calcaneus mass behind the ankle, a metatarsal fan from the
-  // midfoot to the toe bases and phalanges past the toe joint.
-  for (const [hel, toe] of [["l_heel", "l_toe"], ["r_heel", "r_toe"]] as const) {
-    const hl = at(hel), t = at(toe);
-    if (!hl || !t) continue;
-    add(musclesG, boneMesh(hl, t, f(0.013), f(0.008), mat));
-    const heelV = new THREE.Vector3(hl[0], hl[1], hl[2]);
-    const toeV = new THREE.Vector3(t[0], t[1], t[2]);
-    const axis = toeV.clone().sub(heelV);
-    if (axis.lengthSq() < 1e-9) continue;
-    axis.normalize();
-    const across = unit(new THREE.Vector3(0, 0, 1).cross(axis), side);
-    add(limbsG, boneMesh(hl, t, f(0.008), f(0.0045), bone), `sole:${hel}`);
-    const calc = new THREE.Mesh(sphereGeo(1, 10, 8), bone);
-    calc.position.copy(heelV).addScaledVector(axis, f(0.012));
-    calc.quaternion.setFromUnitVectors(UP3, axis);
-    calc.scale.set(f(0.014), f(0.026), f(0.012));
-    calc.name = `calcaneus:${hel}`;
-    limbsG.add(calc);
-    const mid = heelV.clone().lerp(toeV, 0.4);
-    for (let i = 0; i < 5; i++) {
-      const u = (i - 2) / 2;              // -1..1 across the foot
-      const spread = across.clone().multiplyScalar(u * f(0.013));
-      const base = toeV.clone().addScaledVector(axis, -f(0.014)).add(spread);
-      add(limbsG, boneMesh(
-        [mid.x + spread.x * 0.35, mid.y + spread.y * 0.35, mid.z + spread.z * 0.35],
-        [base.x, base.y, base.z], f(0.0052), f(0.0038), bone), `meta:${hel}:${i}`);
-      const tip = base.clone().addScaledVector(axis, f(0.018) - Math.abs(u) * f(0.003));
-      add(limbsG, boneMesh([base.x, base.y, base.z], [tip.x, tip.y, tip.z], f(0.004), f(0.0028), bone), `phal:${hel}:${i}`);
-    }
-  }
-
-  // Joint knobs: the pick targets, so every joint keeps one mesh of its own
-  // (a shared material would highlight the whole body on a single selection).
-  const jointsG = new THREE.Group(); jointsG.name = "joints"; group.add(jointsG);
   for (let i = 0; i < pose.length; i++) {
     const p = pose[i];
     if (!p) continue;
+    const name = jointNames[i] ?? "";
+    const base = JOINT_R[name] ?? 16;
+    // The head is one round marker, the torso joints read larger than the
+    // distal ones: a clean keypoint hierarchy, never a face or a rib cage.
+    const radius = (name === "head" ? base * 0.85 : base * 0.55) * bodyScale * jointScale;
     const joint = new THREE.Mesh(
-      sphereGeo((JOINT_R[jointNames[i] ?? ""] ?? 16) * bodyScale, 12, 10),
-      perJoint ? jointMat(i, boneColor, opacity) : boneMat(boneColor, opacity),
+      sphereGeo(1, 14, 12),
+      perJoint ? jointMat(i, boneColor, opacity) : bone,
     );
     joint.position.set(p[0], p[1], p[2]);
+    joint.scale.setScalar(radius);
     joint.userData.j = i;
     jointsG.add(joint);
   }
-  // Bones paint last in the opaque pass, so a body volume can never bury them;
-  // the joint knobs sit above the bones for the same reason.
+  // Bones paint before the joint dots in the overlay pass so dots read on top.
   group.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
-    if (m.material === bone) m.renderOrder = 3;
-    else if (typeof m.userData?.j === "number") m.renderOrder = 4;
+    if (typeof m.userData?.j === "number") m.renderOrder = 4;
+    else m.renderOrder = 3;
   });
   return group;
 }
@@ -921,6 +626,11 @@ export function createStage(): Stage {
   let stopResolve: (() => void) | null = null;
   let host: HTMLElement | null = null;
   const keys = new Map<number, number[][]>();
+  // Label per key frame (source clip / rig / recipe); survives undo snapshots.
+  const keyLabels = new Map<number, string>();
+  // Multi-key clipboard: poses keyed by offset from the first copied frame.
+  const keyClip = new Map<number, number[][]>();
+  let keyClipLabel = "";
   // Per-joint tween curve, legacy's `_curves`: absent means smooth.
   const curves = new Map<number, CurveName>();
   let skeleton: Bone[] = [];
@@ -1030,20 +740,27 @@ export function createStage(): Stage {
     rigify.setActivation(a);
   }
   // A translucent body turns a mesh rig into an X-ray mannequin: the skeleton
-  // overlay reads through the volume instead of fighting it for depth.
+  // overlay reads through the volume instead of fighting it for depth. The
+  // Skeleton rig goes lighter still: the body mass is a soft silhouette under
+  // the clean pose-estimation skeleton, never a solid clay body on top of it.
   const XRAY = 0.42;
+  const SKEL_BODY = 0.16;
   function setBodyOpacity(opacity: number) {
     const mat = body.mesh.material as THREE.MeshStandardMaterial;
-    mat.transparent = opacity < 1;
+    const translucent = opacity < 1;
+    if (mat.transparent !== translucent) {
+      mat.transparent = translucent;
+      mat.needsUpdate = true;
+    }
     mat.opacity = opacity;
-    mat.depthWrite = opacity >= 1;
+    mat.depthWrite = !translucent;
   }
   function setBodyRig(id: BodyRigId) {
     bodyRig = id;
     const src = bodyOf(id);
     bodyG.visible = src !== null;
     // The skeleton layer overlays every rig except the Skeleton surface, where
-    // the anatomical figure is already the skeleton; the mannequin is rigify only.
+    // the clean figure is already the skeleton; the mannequin is rigify only.
     rigify.group.visible = (skeletonOn || id === "rigify") && id !== "skeleton";
     rigify.setMuscles(id === "rigify");
     rigify.setSkeleton(skeletonOn && id !== "skeleton");
@@ -1057,7 +774,7 @@ export function createStage(): Stage {
       body = src.kind === "mixamo" ? createMixamo(C.skin, 1, src.model) : createSmplx(C.skin, 1, src.model);
       bodyG.add(body.mesh);
     }
-    setBodyOpacity(id === "skeleton" ? 1 : skeletonOn && src !== null ? XRAY : 1);
+    setBodyOpacity(id === "skeleton" ? (skeletonOn ? SKEL_BODY : 1) : skeletonOn && src !== null ? XRAY : 1);
     show();
   }
 
@@ -1065,7 +782,7 @@ export function createStage(): Stage {
     skeletonOn = on;
     rigify.setSkeleton(on && bodyRig !== "skeleton");
     rigify.group.visible = (on || bodyRig === "rigify") && bodyRig !== "skeleton";
-    setBodyOpacity(bodyRig === "skeleton" ? 1 : on && bodyG.visible ? XRAY : 1);
+    setBodyOpacity(bodyRig === "skeleton" ? (on ? SKEL_BODY : 1) : on && bodyG.visible ? XRAY : 1);
     show();
   }
 
@@ -1158,18 +875,21 @@ export function createStage(): Stage {
   }
   function replaceKeys(next: Map<number, number[][]>) {
     keys.clear();
+    keyLabels.clear();
     next.forEach((p, f) => keys.set(f, p));
   }
 
   // Undo is snapshot-based: keys and the working pose are small (25 joints), so a
   // full copy per edit is cheaper than tracking deltas. One checkpoint per drag
   // gesture; rapid same-label edits coalesce so a slider drag is one step.
-  type EditState = { keys: Map<number, number[][]>; curves: Map<number, CurveName>; working: number[][] | null; frame: number };
+  // `total` rides the snapshot so an undo of an append, insert, repeat or
+  // retime also puts the stage length back with the keys.
+  type EditState = { keys: Map<number, number[][]>; curves: Map<number, CurveName>; labels: Map<number, string>; working: number[][] | null; frame: number; total?: number };
   const history = createHistory<EditState>({ now: () => performance.now() });
   function editState(): EditState {
     const k = new Map<number, number[][]>();
     keys.forEach((p, f) => k.set(f, p.map((q) => q.slice())));
-    return { keys: k, curves: new Map(curves), working: working ? clonePose(working) : null, frame };
+    return { keys: k, curves: new Map(curves), labels: new Map(keyLabels), working: working ? clonePose(working) : null, frame, total: getTotal() };
   }
   function checkpoint(label: string, coalesce = false) {
     history.checkpoint(editState(), label, coalesce);
@@ -1179,7 +899,10 @@ export function createStage(): Stage {
     e.state.keys.forEach((p, f) => keys.set(f, p.map((q) => q.slice())));
     curves.clear();
     e.state.curves.forEach((c, j) => curves.set(j, c));
+    keyLabels.clear();
+    e.state.labels.forEach((l, f) => keyLabels.set(f, l));
     frame = e.state.frame;
+    if (e.state.total !== undefined) totalOverride = e.state.total;
     refreshLoop();
     working = e.state.working ? clonePose(e.state.working) : null;
     if (!working) refreshWorking();
@@ -1188,12 +911,17 @@ export function createStage(): Stage {
 
   function drawFigure(target: THREE.Group, pose: number[][] | null, color: number, opacity = 1) {
     if (!pose) return;
-    // The Skeleton surface is the anatomical skeleton over the neutral human
-    // mesh: the mesh is the body, so the drawn flesh volumes stay hidden.
+    // The Skeleton surface draws the clean pose-estimation skeleton; ghosts,
+    // onion peels and the floor shadow use the same clean skeleton at a lighter
+    // weight, so every layer reads as one system instead of a bone pile.
     const anatomical = target === figure && bodyRig === "skeleton";
     const g = anatomical
       ? buildFigure(pose, skeleton, jointNames, bodyScale, C.body, 1, true, skeletonTint())
-      : buildFigure(pose, skeleton, jointNames, bodyScale, color, opacity, target === figure, color, opacity);
+      : buildFigure(pose, skeleton, jointNames, bodyScale, color, opacity, target === figure, color, opacity, target === figure ? 1 : 0);
+    // Ghosts and the floor shadow are line layers: they sit below the main
+    // skeleton in the draw order and carry no joint dots of their own.
+    if (target === ghost) g.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.renderOrder = 2; });
+    if (target === shadowG) g.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.renderOrder = 1; });
     // The main figure is the pick rig under every other surface: keep only the
     // joint knobs, which carry userData.j, so the chosen rig is the visible
     // body while every joint stays grabbable.
@@ -1201,18 +929,12 @@ export function createStage(): Stage {
       const m = o as THREE.Mesh;
       if (m.isMesh && typeof m.userData?.j !== "number") m.visible = false;
     });
-    // Limb bones off: the anatomical figure keeps only the grabbable joint
-    // knobs, so the body reads as a clean surface with no limb lines.
+    // Skeleton layer off: the skeleton rig keeps only the grabbable joint dots,
+    // so the body mass reads as a clean surface with no limb lines.
     if (target === figure && anatomical && !skeletonOn) g.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh && typeof m.userData?.j !== "number") m.visible = false;
     });
-    // A ghost is a bone drawing, not a body: translucent flesh volumes stack
-    // into the grey cloud that hides the pose once several peels share a stage.
-    if (target === ghost || anatomical) {
-      const flesh = g.getObjectByName("muscles");
-      if (flesh) flesh.visible = false;
-    }
     target.add(g);
   }
 
@@ -1962,14 +1684,15 @@ export function createStage(): Stage {
       // The skeleton overlays every rig, so it is posed whatever the surface.
       rigify.setPose(pose, jointNames);
     }
-    // The knobs are the Points rig itself, and the pick targets under every
-    // other surface: they stay in the scene (the raycaster ignores visibility)
-    // but draw only where they are the rig, or as the selected cue.
+    // The knobs are the Points rig itself, the joint dots of the clean
+    // Skeleton rig, and the pick targets under every other surface: they stay
+    // in the scene (the raycaster ignores visibility) but draw only where they
+    // are the rig, or as the selected cue.
     figure.traverse((o) => {
       const m = o as THREE.Mesh;
       if (typeof m.userData?.j !== "number") return;
       const selected = selection.targets.includes(m.userData.j);
-      m.visible = bodyRig === "points" || selected;
+      m.visible = bodyRig === "points" || bodyRig === "skeleton" || selected;
       if (selected && m.material instanceof THREE.MeshBasicMaterial) m.material.color.setHex(C.select);
     });
     // Ghosts are the neighbouring keyframes, not a motion trail: two faint
@@ -2120,7 +1843,7 @@ export function createStage(): Stage {
       // A 2D record opens flat; a 3D record opens in the orbit view.
       flatView = space === "2d";
       frame = 0; last = 0; stepAcc = 0; totalOverride = null;
-      keys.clear(); curves.clear();
+      keys.clear(); curves.clear(); keyLabels.clear();
       refreshScale();
       drawDeck();
       deck.visible = deckOn && space !== "2d";
@@ -2156,6 +1879,35 @@ export function createStage(): Stage {
       return new Promise<void>((res) => { stopResolve = res; });
     },
     canvas: () => renderer.domElement,
+    snapshot: (maxW = 360, quality = 0.72, style: ExportStyle = "what you see") => {
+      render();
+      const src = renderer.domElement;
+      if (!src.width || !src.height) return null;
+      const w = Math.max(1, Math.min(Math.round(maxW), src.width));
+      const h = Math.max(1, Math.round((w * src.height) / src.width));
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext("2d");
+      if (!ctx) return null;
+      // The canvas is transparent over the stage box gradient; fill the same
+      // two CSS theme colours so the JPEG matches what the pane shows.
+      // Computer vision is analysis-only: composite the stage on black.
+      const root = getComputedStyle(document.documentElement);
+      if (style === "computer vision") {
+        ctx.fillStyle = "#000";
+      } else {
+        const top = root.getPropertyValue("--surface").trim() || "#ffffff";
+        const bottom = root.getPropertyValue("--bg").trim() || top;
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, top);
+        grad.addColorStop(1, bottom);
+        ctx.fillStyle = grad;
+      }
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(src, 0, 0, w, h);
+      return c.toDataURL("image/jpeg", quality);
+    },
     resize,
     setSpeed: (s) => { speed = s > 0 ? s : 1; },
     speed: () => speed,
@@ -2274,10 +2026,125 @@ export function createStage(): Stage {
     getTotal,
     isPlaying: () => playing,
     keyframes: () => [...keys.keys()].sort((a,b)=>a-b),
+    labelKeys: (from, to, label) => {
+      const text = String(label ?? "").trim();
+      const a = Math.max(0, Math.min(from, to));
+      const b = Math.min(getTotal() - 1, Math.max(from, to));
+      let n = 0;
+      for (const f of keys.keys()) {
+        if (f < a || f > b) continue;
+        if (text) { keyLabels.set(f, text); n++; } else keyLabels.delete(f);
+      }
+      return n;
+    },
+    keyLabels: () => [...keys.keys()].sort((a, b) => a - b).map((f) => ({ frame: f, label: keyLabels.get(f) ?? "" })),
+    importKeyLabels: (labels) => {
+      keyLabels.clear();
+      let n = 0;
+      for (const [f, label] of labels) {
+        const text = String(label ?? "").trim();
+        if (!keys.has(f) || !text) continue;
+        keyLabels.set(f, text);
+        n++;
+      }
+      return n;
+    },
+    copyKeys: (frames) => {
+      const picked = [...new Set(frames)].filter((f) => keys.has(f)).sort((a, b) => a - b);
+      if (!picked.length) return 0;
+      const base = picked[0];
+      keyClip.clear();
+      for (const f of picked) keyClip.set(f - base, keys.get(f)!.map((q) => q.slice()));
+      keyClipLabel = keyLabels.get(base) ?? "";
+      return picked.length;
+    },
+    cutKeys: (frames) => {
+      const picked = [...new Set(frames)].filter((f) => keys.has(f)).sort((a, b) => a - b);
+      if (!picked.length) return 0;
+      const base = picked[0];
+      keyClip.clear();
+      for (const f of picked) keyClip.set(f - base, keys.get(f)!.map((q) => q.slice()));
+      keyClipLabel = keyLabels.get(base) ?? "";
+      checkpoint("cut keys");
+      for (const f of picked) { keys.delete(f); keyLabels.delete(f); }
+      refreshLoop(); refreshWorking(); show();
+      return picked.length;
+    },
+    deleteKeys: (frames) => {
+      const picked = [...new Set(frames)].filter((f) => keys.has(f));
+      if (!picked.length) return 0;
+      checkpoint("delete keys");
+      for (const f of picked) { keys.delete(f); keyLabels.delete(f); }
+      refreshLoop(); refreshWorking(); show();
+      return picked.length;
+    },
+    pasteKeys: (at) => {
+      if (!keyClip.size) return 0;
+      const start = Math.max(0, Math.round(at));
+      const last = Math.max(...keyClip.keys());
+      if (start + last + 1 > 3600) return 0;
+      checkpoint("paste keys");
+      keyClip.forEach((pose, off) => {
+        const f = start + off;
+        keys.set(f, pose.map((q) => q.slice()));
+        if (keyClipLabel) keyLabels.set(f, `pasted · ${keyClipLabel}`);
+        else keyLabels.delete(f);
+      });
+      totalOverride = Math.max(getTotal(), start + last + 1);
+      refreshLoop(); refreshWorking(); show();
+      return keyClip.size;
+    },
+    keyClipboardCount: () => keyClip.size,
+    rekey: (edits, label, opts) => {
+      const want = new Map<number, number>();
+      let skipped = 0;
+      for (const e of edits) {
+        const from = Math.round(e.from), to = Math.round(e.to);
+        if (from === to) continue;
+        if (!keys.has(from) || !Number.isInteger(from) || !Number.isInteger(to) || to < 0 || want.has(from)) { skipped++; continue; }
+        want.set(from, to);
+      }
+      if (!want.size) return { ok: false, moved: 0, skipped, conflict: 0, reason: "nothing to move" };
+      const maxFrame = opts?.extend ? 3599 : getTotal() - 1;
+      const claimed = new Set<number>();
+      for (const f of keys.keys()) if (!want.has(f)) claimed.add(f);
+      const valid: [number, number][] = [];
+      let conflict = 0;
+      for (const [from, to] of [...want.entries()].sort((a, b) => a[0] - b[0])) {
+        if (to > maxFrame || claimed.has(to)) { conflict++; continue; }
+        claimed.add(to);
+        valid.push([from, to]);
+      }
+      if (!valid.length) return { ok: false, moved: 0, skipped, conflict, reason: "target frames are taken or out of range" };
+      checkpoint(label);
+      const next = new Map<number, number[][]>();
+      const nextLabels = new Map<number, string>();
+      for (const [f, p] of keys) {
+        if (want.has(f)) continue;
+        next.set(f, p);
+        const l = keyLabels.get(f);
+        if (l !== undefined) nextLabels.set(f, l);
+      }
+      for (const [from, to] of valid) {
+        next.set(to, keys.get(from)!);
+        const l = keyLabels.get(from);
+        if (l !== undefined) nextLabels.set(to, l);
+      }
+      keys.clear();
+      next.forEach((p, f) => keys.set(f, p));
+      keyLabels.clear();
+      nextLabels.forEach((l, f) => keyLabels.set(f, l));
+      if (opts?.extend) {
+        const top = Math.max(...valid.map((v) => v[1]));
+        totalOverride = Math.min(3600, Math.max(getTotal(), top + 1));
+      }
+      refreshLoop(); refreshWorking(); show();
+      return { ok: true, moved: valid.length, skipped, conflict };
+    },
     toggleKeyframe: () => {
       checkpoint(keys.has(frame) ? "delete key" : "add key");
-      if (keys.has(frame)) keys.delete(frame);
-      else if (working) keys.set(frame, clonePose(working));
+      if (keys.has(frame)) { keys.delete(frame); keyLabels.delete(frame); }
+      else if (working) { keys.set(frame, clonePose(working)); keyLabels.delete(frame); }
       refreshLoop();
       refreshWorking();
       show();
@@ -2286,6 +2153,7 @@ export function createStage(): Stage {
       if (!keys.has(i)) return false;
       checkpoint("delete key");
       keys.delete(i);
+      keyLabels.delete(i);
       refreshLoop();
       refreshWorking();
       show();
@@ -2294,8 +2162,12 @@ export function createStage(): Stage {
     moveKey: (from, to) => {
       const moved = moveKeyFrame(keys, from, to, getTotal() - 1);
       if (!moved) return false;
+      const lbl = keyLabels.get(from);
       checkpoint("move key");
       keys.clear();
+      keyLabels.delete(from);
+      keyLabels.delete(to);
+      if (lbl !== undefined) keyLabels.set(to, lbl);
       for (const [f, p] of moved) keys.set(f, p);
       frame = to;
       refreshLoop();
@@ -2308,6 +2180,7 @@ export function createStage(): Stage {
       if (!n) return 0;
       checkpoint("clear keys");
       keys.clear();
+      keyLabels.clear();
       refreshLoop();
       refreshWorking();
       show();
@@ -2366,7 +2239,10 @@ export function createStage(): Stage {
       const next = offset + Math.round(frames);
       if (next > 3600) return "append: stage limit is 3600 frames";
       checkpoint("append clip");
-      for (const k of items) keys.set(offset + k.frame, k.pose.map((q) => q.slice()));
+      for (const k of items) {
+        keys.set(offset + k.frame, k.pose.map((q) => q.slice()));
+        keyLabels.delete(offset + k.frame);
+      }
       tween = true;
       totalOverride = next;
       frame = Math.min(offset, next - 1);
@@ -2462,6 +2338,7 @@ export function createStage(): Stage {
       checkpoint("paste key");
       working = clonePose(clip);
       keys.set(frame, clonePose(working));
+      keyLabels.delete(frame);
       refreshLoop();
       show();
       return true;
@@ -2472,6 +2349,7 @@ export function createStage(): Stage {
       checkpoint("key reference pose");
       const i = referenceIndex(frame, rec?.fps ?? ref.fps, ref.rows.length, ref.fps);
       keys.set(frame, ref.rows[i].map((q) => q.slice()));
+      keyLabels.delete(frame);
       refreshLoop();
       refreshWorking();
       show();
@@ -2488,7 +2366,10 @@ export function createStage(): Stage {
       const fs = referenceFrames(getTotal(), sfps, rows.length, fps, step);
       if (!fs.length) return "no frames to key";
       checkpoint(source === "reference" ? "bake reference" : "key motion");
-      for (const f of fs) keys.set(f, rows[referenceIndex(f, sfps, rows.length, fps)].map((q) => q.slice()));
+      for (const f of fs) {
+        keys.set(f, rows[referenceIndex(f, sfps, rows.length, fps)].map((q) => q.slice()));
+        keyLabels.delete(f);
+      }
       refreshLoop();
       refreshWorking();
       show();
@@ -2530,7 +2411,12 @@ export function createStage(): Stage {
       if (!items.length) return 0;
       checkpoint("import keys");
       keys.clear();
+      keyLabels.clear();
       for (const k of items) keys.set(k.frame, k.pose.map((q) => q.slice()));
+      // Appended clips sit past the record's own length: restoring them extends
+      // the stage to the last restored key, so the tail stays playable.
+      const last = keys.size ? Math.max(...keys.keys()) : -1;
+      if (last + 1 > getTotal()) totalOverride = last + 1;
       // Restoring a record's edits restores its curves in the same checkpoint,
       // so one undo puts both back.
       if (curveItems) {
@@ -2565,13 +2451,15 @@ export function createStage(): Stage {
       label: e.label,
       frame: e.state.frame,
       keys: [...e.state.keys.entries()].sort((a, b) => a[0] - b[0]).map(([f, p]) => ({ frame: f, pose: clonePose(p) })),
+      ...(e.state.total !== undefined ? { total: e.state.total } : {}),
       ...(e.state.curves.size ? { curves: [...e.state.curves.entries()] as [number, CurveName][] } : {}),
+      ...(e.state.labels.size ? { labels: [...e.state.labels.entries()] as [number, string][] } : {}),
     })),
     importHistory: (entries) => {
       if (!entries.length) return 0;
       history.hydrate(entries.map((e) => ({
         label: e.label,
-        state: { keys: new Map(e.keys.map((k) => [k.frame, k.pose.map((q) => q.slice())])), curves: new Map(e.curves ?? []), working: null, frame: e.frame },
+        state: { keys: new Map(e.keys.map((k) => [k.frame, k.pose.map((q) => q.slice())])), curves: new Map(e.curves ?? []), labels: new Map(e.labels ?? []), working: null, frame: e.frame, ...(e.total !== undefined ? { total: e.total } : {}) },
       })));
       return entries.length;
     },

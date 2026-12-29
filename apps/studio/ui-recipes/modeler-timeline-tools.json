@@ -1,0 +1,25 @@
+{
+  "format": "breakfloor.ui-recipe",
+  "version": 1,
+  "name": "Modeler timeline tools",
+  "notes": "Open a B-Boy clip as keys (keys carry their creator category source label), select a key range, copy and delete it, paste the copied keys after the clip, undo/redo the paste with labels intact, start a new move from all keys, cut keys in the new move, paste them, undo, then switch moves and come back to check keys and labels are restored.",
+  "steps": [
+    { "cmd": "goView", "args": { "view": "modeler" }, "expect": { "view": "modeler" } },
+    { "cmd": "setPhysics", "args": { "on": false }, "expect": { "physics": false } },
+    { "cmd": "openMotionAsKeys", "args": { "id": "bboy-bennyb-c210", "step": 6 }, "expect": { "id": "bboy-bennyb-c210", "total": 51, "keys": 10, "keyLabel": "PowerMove · B-BOY BENNYB clip 210" } },
+    { "cmd": "selectKeys", "args": { "from": 12, "to": 30 }, "expect": { "keysSelected": 4, "selectedKeyFrames": [12, 18, 24, 30] } },
+    { "cmd": "copyKeys", "args": {}, "expect": { "keyClipboard": 4 } },
+    { "cmd": "deleteKeys", "args": {}, "expect": { "keys": 6, "keysSelected": 0 } },
+    { "cmd": "pasteKeys", "args": { "frame": 51 }, "expect": { "keys": 10, "total": 70, "keyLabel": "pasted · PowerMove · B-BOY BENNYB clip 210" } },
+    { "cmd": "undo", "args": {}, "expect": { "keys": 6 } },
+    { "cmd": "redo", "args": {}, "expect": { "keys": 10, "frame": 51, "keyLabel": "pasted · PowerMove · B-BOY BENNYB clip 210" } },
+    { "cmd": "selectKeys", "args": { "all": true }, "expect": { "keysSelected": 10 } },
+    { "cmd": "newMoveFromKeys", "args": {}, "expect": { "keys": 10, "total": 120, "keysSelected": 0 } },
+    { "cmd": "selectKeys", "args": { "from": 0, "to": 12 }, "expect": { "keysSelected": 2, "selectedKeyFrames": [0, 6] } },
+    { "cmd": "cutKeys", "args": {}, "expect": { "keys": 8, "keyClipboard": 2 } },
+    { "cmd": "pasteKeys", "args": { "frame": 60 }, "expect": { "keys": 10, "total": 120 } },
+    { "cmd": "undo", "args": {}, "expect": { "keys": 8, "keysSelected": 0 } },
+    { "cmd": "openRecord", "args": { "id": "bboy-sonicb-c260" }, "expect": { "id": "bboy-sonicb-c260" } },
+    { "cmd": "openRecord", "args": { "id": "bboy-bennyb-c210" }, "expect": { "id": "bboy-bennyb-c210", "keys": 10, "keyLabel": "PowerMove · B-BOY BENNYB clip 210" } }
+  ]
+}

@@ -6,9 +6,9 @@
   "steps": [
     { "cmd": "goView", "args": { "view": "modeler" }, "expect": { "view": "modeler" } },
     { "cmd": "setPhysics", "args": { "on": false }, "expect": { "physics": false } },
-    { "cmd": "setBboyCategory", "args": { "category": "PowerMove" }, "expect": { "bboyCategory": "PowerMove", "bboyClips": 309 } },
-    { "cmd": "setBboyCategory", "args": { "category": "Freeze" }, "expect": { "bboyCategory": "Freeze", "bboyClips": 44 } },
-    { "cmd": "setBboyCategory", "args": { "category": "all" }, "expect": { "bboyCategory": "all", "bboyClips": 400 } },
+    { "cmd": "setBboyCategory", "args": { "category": "PowerMove" }, "expect": { "bboyCategory": "PowerMove", "bboyClips": 3337 } },
+    { "cmd": "setBboyCategory", "args": { "category": "Freeze" }, "expect": { "bboyCategory": "Freeze", "bboyClips": 567 } },
+    { "cmd": "setBboyCategory", "args": { "category": "all" }, "expect": { "bboyCategory": "all", "bboyClips": 5074 } },
     { "cmd": "openMotionAsKeys", "args": { "id": "bboy-bennyb-c210", "step": 6 }, "expect": { "id": "bboy-bennyb-c210", "total": 51, "keys": 10, "tween": true } },
     { "cmd": "setBones", "args": { "on": false }, "expect": { "bones": false } },
     { "cmd": "appendClip", "args": { "id": "bboy-sonicb-c260", "step": 6 }, "expect": { "total": 134, "keys": 25, "tween": true } },

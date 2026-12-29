@@ -1,0 +1,100 @@
+{
+  "format": "breakfloor.ui-recipe",
+  "version": 1,
+  "name": "Modeler segments and beat tools",
+  "notes": "Open a B-Boy clip as keys (one labeled segment), append a second clip (two segments), select a key range, then check the beat tools refuse honestly when no music track is loaded.",
+  "steps": [
+    {
+      "cmd": "goView",
+      "args": {
+        "view": "modeler"
+      },
+      "expect": {
+        "view": "modeler"
+      }
+    },
+    {
+      "cmd": "setPhysics",
+      "args": {
+        "on": false
+      },
+      "expect": {
+        "physics": false
+      }
+    },
+    {
+      "cmd": "openMotionAsKeys",
+      "args": {
+        "id": "bboy-bennyb-c210",
+        "step": 6
+      },
+      "expect": {
+        "id": "bboy-bennyb-c210",
+        "total": 51,
+        "keys": 10,
+        "segments": 1,
+        "keyLabel": "PowerMove · B-BOY BENNYB clip 210"
+      }
+    },
+    {
+      "cmd": "appendClip",
+      "args": {
+        "id": "bboy-sonicb-c260",
+        "step": 6
+      },
+      "expect": {
+        "total": 134,
+        "keys": 25,
+        "segments": 2,
+        "keyLabel": "appended · PowerMove · B-BOY SONICB clip 260"
+      }
+    },
+    {
+      "cmd": "selectKeys",
+      "args": {
+        "from": 60,
+        "to": 100
+      },
+      "expect": {
+        "keysSelected": 7,
+        "selectedKeyFrames": [
+          63,
+          69,
+          75,
+          81,
+          87,
+          93,
+          99
+        ]
+      }
+    },
+    {
+      "cmd": "setSnapSubdivision",
+      "args": {
+        "sub": 2
+      },
+      "expect": {
+        "snapSub": 2,
+        "beatPoints": 0
+      }
+    },
+    {
+      "cmd": "snapKeysToBeat",
+      "args": {},
+      "expect": {
+        "beatNote": "snap keys: load music with a regular beat",
+        "keys": 25
+      }
+    },
+    {
+      "cmd": "fitToBeats",
+      "args": {
+        "beats": 4
+      },
+      "expect": {
+        "beatNote": "fit keys: load music with a regular beat",
+        "keys": 25
+      }
+    }
+  ]
+}

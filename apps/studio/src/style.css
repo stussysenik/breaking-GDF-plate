@@ -387,6 +387,9 @@ html, body { overflow-x: clip; }
 .export-step { display: flex; gap: 8px; align-items: center; font-size: 13px; }
 .step-no { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--blue); color: var(--bg); font-size: 12px; font-weight: 700; }
 .export-main { min-height: 44px; font-size: 14px; }
+.export-controls { align-items: center; gap: 6px 12px; }
+.export-preview { margin-top: 6px; border: 1px solid var(--hair); border-radius: 6px; background: var(--surface); display: grid; place-items: center; min-height: 96px; overflow: hidden; }
+.export-preview img { display: block; width: auto; max-width: 100%; max-height: 260px; height: auto; }
 .moving-parts { border: 1px solid var(--hair); border-radius: 8px; padding: 6px 8px 8px; margin: 10px 0 0; display: grid; gap: 4px; }
 .moving-parts legend { padding: 0 4px; font-size: 11px; }
 .moving-parts label { display: flex; align-items: center; gap: 6px; min-height: 28px; cursor: pointer; }
@@ -424,3 +427,11 @@ html, body { overflow-x: clip; }
   .modeler-page .filters label.muted { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
   .modeler-page summary { min-height: 44px; display: flex; align-items: center; }
 }
+
+/* Segments and beat-match rows under the Modeler timelines */
+.segment-tools, .beat-tools { margin-top: 6px; align-items: center; }
+.beat-title { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.seg-chip { max-width: 100%; text-align: left; }
+.seg-chip.current { border-color: var(--blue); color: var(--blue); }
+.beat-eval { font-size: 11px; color: var(--ink); }
+.beat-off { font-size: 10px; }

@@ -1,8 +1,8 @@
 // Per-record edit persistence, the studio's answer to legacy's `bf.edits:<id>`:
 // switching records must not discard the keys authored on the one you left.
 // Storage is injectable so this runs headless, like sketch.ts and poses.ts.
-import { type CurveName } from "./easing";
-import { browserStore } from "./storage";
+import { type CurveName } from "./easing.ts";
+import { browserStore } from "./storage.ts";
 
 export type KeyEdit = { frame: number; pose: number[][] };
 
@@ -22,7 +22,18 @@ export function parseCurves(v: unknown): CurveEdit[] | undefined {
   return c.length ? c : undefined;
 }
 
-export type StoredEdit = { joints: string[]; keys: KeyEdit[]; curves?: CurveEdit[]; clips?: Clip[] };
+// Key source labels travel with the envelope: (frame, source clip or rig).
+export type KeyLabelEdit = [number, string];
+
+export function parseKeyLabels(v: unknown): KeyLabelEdit[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const l = v
+    .filter((x): x is KeyLabelEdit => Array.isArray(x) && x.length === 2 && Number.isInteger(x[0]) && (x[0] as number) >= 0 && typeof x[1] === "string" && x[1].trim().length > 0)
+    .map(([f, s]) => [f, s.trim()] as KeyLabelEdit);
+  return l.length ? l : undefined;
+}
+
+export type StoredEdit = { joints: string[]; keys: KeyEdit[]; curves?: CurveEdit[]; clips?: Clip[]; labels?: KeyLabelEdit[] };
 
 // A named clip span: starts at `start` and runs to the next clip or the end.
 // Clips are annotations, not keys: they share the envelope so they reload with
@@ -67,8 +78,9 @@ export function parseStoredEdit(v: unknown): StoredEdit | null {
   const keys = v.keys.filter((k): k is KeyEdit => isKeyEdit(k) && k.pose.length === joints.length);
   const curves = parseCurves((v as { curves?: unknown }).curves);
   const clips = parseClips((v as { clips?: unknown }).clips);
+  const labels = parseKeyLabels((v as { labels?: unknown }).labels);
   if (!keys.length && !clips) return null;
-  return { joints, keys, ...(curves ? { curves } : {}), ...(clips ? { clips } : {}) };
+  return { joints, keys, ...(curves ? { curves } : {}), ...(clips ? { clips } : {}), ...(labels ? { labels } : {}) };
 }
 
 export function loadEdits(id: string, store: Storage | null = browserStore()): StoredEdit | null {
@@ -87,22 +99,42 @@ export function saveEdits(id: string, joints: string[], keys: KeyEdit[], curves:
   try {
     const prev = readEnvelope(id, store);
     const clips = prev ? parseClips(prev.clips) : undefined;
+    const labels = prev ? parseKeyLabels(prev.labels) : undefined;
     if (!keys.length && !clips) store.removeItem(editKey(id));
-    else store.setItem(editKey(id), JSON.stringify({ joints, keys, ...(curves.length ? { curves } : {}), ...(clips ? { clips } : {}) }));
+    else store.setItem(editKey(id), JSON.stringify({ joints, keys, ...(curves.length ? { curves } : {}), ...(clips ? { clips } : {}), ...(labels ? { labels } : {}) }));
     return true;
   } catch {
     return false;
   }
 }
 
-function readEnvelope(id: string, store: Storage): { joints?: unknown; keys?: unknown; curves?: unknown; clips?: unknown } | null {
+function readEnvelope(id: string, store: Storage): { joints?: unknown; keys?: unknown; curves?: unknown; clips?: unknown; labels?: unknown } | null {
   const raw = store.getItem(editKey(id));
   if (!raw) return null;
   try {
     const v = JSON.parse(raw) as unknown;
-    return v && typeof v === "object" ? (v as { joints?: unknown; keys?: unknown; curves?: unknown; clips?: unknown }) : null;
+    return v && typeof v === "object" ? (v as { joints?: unknown; keys?: unknown; curves?: unknown; clips?: unknown; labels?: unknown }) : null;
   } catch {
     return null;
+  }
+}
+
+// Labels rewrite in place: keys, curves and clips stay as stored. No keys and
+// no clips is still the only state that drops the envelope.
+export function saveKeyLabels(id: string, joints: string[], labels: KeyLabelEdit[], store: Storage | null = browserStore()): boolean {
+  if (!store) return false;
+  try {
+    const prev = readEnvelope(id, store);
+    const parsed = prev ? parseStoredEdit(prev) : null;
+    const keys = parsed?.keys ?? [];
+    const curves = parsed?.curves ?? [];
+    const clips = parsed?.clips ?? [];
+    const clean = parseKeyLabels(labels);
+    if (!keys.length && !clips.length) store.removeItem(editKey(id));
+    else store.setItem(editKey(id), JSON.stringify({ joints: parsed?.joints ?? joints, keys, ...(curves.length ? { curves } : {}), ...(clips.length ? { clips } : {}), ...(clean ? { labels: clean } : {}) }));
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -116,8 +148,9 @@ export function saveClips(id: string, joints: string[], clips: Clip[], store: St
     const kept = parsed ? parsed : null;
     const keys = kept?.keys ?? [];
     const curves = kept?.curves ?? [];
+    const labels = kept?.labels;
     if (!keys.length && !clips.length) store.removeItem(editKey(id));
-    else store.setItem(editKey(id), JSON.stringify({ joints: kept?.joints ?? joints, keys, ...(curves.length ? { curves } : {}), ...(clips.length ? { clips } : {}) }));
+    else store.setItem(editKey(id), JSON.stringify({ joints: kept?.joints ?? joints, keys, ...(curves.length ? { curves } : {}), ...(clips.length ? { clips } : {}), ...(labels ? { labels } : {}) }));
     return true;
   } catch {
     return false;
@@ -139,7 +172,7 @@ export function editsMatchJoints(e: { joints: string[] }, joints: string[]): boo
 // edit made just before it. Entries are keys-and-curves snapshots (the working
 // pose is re-derived on hydrate), capped by count and by bytes so one record
 // cannot fill the localStorage quota.
-export type StoredHistoryEntry = { label: string; frame: number; keys: KeyEdit[]; curves?: CurveEdit[] };
+export type StoredHistoryEntry = { label: string; frame: number; keys: KeyEdit[]; total?: number; curves?: CurveEdit[]; labels?: KeyLabelEdit[] };
 export type StoredHistory = { joints: string[]; entries: StoredHistoryEntry[] };
 
 export const HISTORY_PREFIX = "breakfloor.history:";
@@ -152,6 +185,7 @@ const isHistoryEntry = (v: unknown, jointCount: number): v is StoredHistoryEntry
   return (
     !!e && typeof e === "object" && typeof e.label === "string" &&
     Number.isInteger(e.frame) && e.frame >= 0 &&
+    (e.total === undefined || (Number.isInteger(e.total) && e.total >= 2)) &&
     Array.isArray(e.keys) && e.keys.every((k) => isKeyEdit(k) && k.pose.length === jointCount)
   );
 };
@@ -168,7 +202,9 @@ export function parseStoredHistory(v: unknown): StoredHistory | null {
     .filter((e): e is StoredHistoryEntry => isHistoryEntry(e, joints.length))
     .map((e) => {
       const curves = parseCurves(e.curves);
-      return curves ? { ...e, curves } : { label: e.label, frame: e.frame, keys: e.keys };
+      const labels = parseKeyLabels((e as { labels?: unknown }).labels);
+      const total = Number.isInteger(e.total) && (e.total as number) >= 2 ? { total: e.total as number } : {};
+      return { label: e.label, frame: e.frame, keys: e.keys, ...total, ...(curves ? { curves } : {}), ...(labels ? { labels } : {}) };
     })
     .slice(-MAX_HISTORY_ENTRIES);
   return entries.length ? { joints, entries } : null;

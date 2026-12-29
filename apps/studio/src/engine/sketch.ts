@@ -1,6 +1,7 @@
 import { browserStore, readPref, removePref, writePref } from "./storage";
 
 export type SketchKey = { frame: number; pose: number[][] };
+export type SketchLabel = [number, string];
 export type Sketch = {
   kind: "breakfloor.sketch";
   version: number;
@@ -9,8 +10,18 @@ export type Sketch = {
   fps: number | null;
   joints?: string[];
   keys: SketchKey[];
+  // Key source labels (frame, source) carried with the keys through autosave.
+  labels?: SketchLabel[];
   note?: string;
 };
+
+export function parseSketchLabels(v: unknown): SketchLabel[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const l = v
+    .filter((x): x is SketchLabel => Array.isArray(x) && x.length === 2 && Number.isInteger(x[0]) && (x[0] as number) >= 0 && typeof x[1] === "string" && x[1].trim().length > 0)
+    .map(([f, s]) => [f, s.trim()] as SketchLabel);
+  return l.length ? l : undefined;
+}
 
 // Validates the exported sketch envelope before any keyframe is applied.
 // A sketch is applied into the live rig, so it must be authored on it: the
@@ -47,7 +58,11 @@ export function parseSketch(text: string): { ok: true; sketch: Sketch } | { ok: 
       }
     }
   }
-  return { ok: true, sketch: s as Sketch };
+  const labels = parseSketchLabels(s.labels);
+  const sketch: Sketch = { ...(s as Sketch) };
+  if (labels) sketch.labels = labels;
+  else delete sketch.labels;
+  return { ok: true, sketch };
 }
 
 export const AUTOSAVE_KEY = "breakfloor.sketch.autosave";
