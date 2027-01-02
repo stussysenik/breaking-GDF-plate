@@ -382,3 +382,32 @@ Remaining gaps
 - Wired modeler workflow/UI: `apps/studio/src/App.vue` appends onto blank starters at frame 0, materializes non-keyed records before append, supports append gap + Continue XY, syncs clips/gaps in transport, adds Clips & Gaps chips + gap toolbar (resize/close/ease/bridge/preview), and exposes automation commands (`selectClip/selectGap/resizeGap/closeGap/insertGap/deleteClip`); `apps/studio/src/components/ModelerTimelines.vue` renders clip/gap blocks and emits selection events.
 - Evidence: `pnpm --filter @breakfloor/studio typecheck` exit 0; `pnpm --filter @breakfloor/studio test` 118 pass / 0 fail (includes `test/sequence.test.ts` 7 pass); `pnpm --filter @breakfloor/studio build` exit 0; `openspec validate --all --strict` 32 passed / 0 failed.
 - Not verified: headless Chrome visual flow/screenshots for append->append->gap select/resize/close/playback (task 4.1 left open).
+
+## 2026-12-29 - Append clips auto-adjust timeline
+
+- Fixed `appendRecordToMove` (`apps/studio/src/App.vue`): wraps existing stage motion as Clip 1 when no clips exist and total > 1 (no destructive re-sample), treats empty stage as blank starter (append at 0), computes append via `appendClipToSequence` (`apps/studio/src/engine/sequence.ts`) so clips stack sequentially with no empty space by default
+- Fixed `appendClipToSequence` total to `end + 1` (`apps/studio/src/engine/sequence.ts:127`) so append tightens trailing empty space (auto-adjust timeline)
+- Evidence: `pnpm --filter @breakfloor/studio typecheck` exit 0; `pnpm --filter @breakfloor/studio test` 118 pass / 0 fail (includes sequence tests)
+
+## 2026-12-29 - Clip and gap removal clarity
+
+- Added selected-clip toolbar with Seek and Remove clip (`apps/studio/src/App.vue`)
+- Renamed gap action to "Remove gap" and added "Remove all gaps" (closes gaps sequentially via existing ripple path) (`apps/studio/src/App.vue`)
+- Evidence: `pnpm --filter @breakfloor/studio typecheck` exit 0; `pnpm --filter @breakfloor/studio test` 118 pass / 0 fail
+
+## 2026-12-29 - Clip edge snap navigation
+
+- Added Start/End/Prev edge/Next edge clip navigation and timeline edge-jump buttons (`apps/studio/src/App.vue`)
+- Added 1-frame snap to clip edges during scrub seek (`apps/studio/src/App.vue:scrubSeek`)
+- Evidence: `pnpm --filter @breakfloor/studio typecheck` exit 0
+
+## 2026-12-29 - Delete clip removes keys and space
+
+- Changed `deleteClipByUid` to `closeGap: true` and `applySeqState` to drop keys belonging to removed clips (`apps/studio/src/App.vue`) so deleting a clip removes its keyframes and leaves no empty space
+- Evidence: `pnpm --filter @breakfloor/studio typecheck` exit 0; `pnpm --filter @breakfloor/studio test` 118 pass / 0 fail
+
+## 2026-12-29 - Limb flow sync on appended timeline
+
+- Recomputed analytics tracks from stage `poseAt` over full `getTotal()` (not original `rec.keypoints`) and unclamped mark frame to timeline total (`apps/studio/src/engine/stage.ts:refreshAnalytics,drawAnaMarks`) so COM/lead/flow follow appended clips
+- Added `refreshAnalytics()` after `appendMotion`, `setSequence`, `replaceSequence`, `retime`, `setLength` (`apps/studio/src/engine/stage.ts`) so overlays stay in sync after sequence edits
+- Evidence: `pnpm --filter @breakfloor/studio typecheck` exit 0

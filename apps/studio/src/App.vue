@@ -799,7 +799,14 @@ function scrubTo(e: Event | number) {
   actor.send({ type: "SCRUB_END" });
   syncTransport();
 }
-function scrubSeek(f: number) { seek(snapToBeat.value ? snapFrame(f, beatGridPoints.value) : f); }
+function scrubSeek(f: number) {
+  let n = snapToBeat.value ? snapFrame(f, beatGridPoints.value) : f;
+  if (seqClipsState.value.length) {
+    const near = seqClipsState.value.flatMap((c) => [c.start, c.end]).find((e) => Math.abs(e - n) <= 1);
+    if (near !== undefined) n = near;
+  }
+  seek(n);
+}
 
 // Music is rehearsal context, never part of the exported motion: the track
 // stays on this machine and the record stays pure animation interchange.
@@ -1900,42 +1907,37 @@ function appendRecordToMove(rec: RecordItem | null): boolean {
   const sel = selected.value;
   const curClips = stage.clips();
   const curKeys = stage.keyframes();
-  const blankStarter = !!sel && isAuthored(sel) && curClips.length === 0 && curKeys.length <= 1 && stage.historyDepth()[0] === 0 && stage.getTotal() <= 120;
-  // If active non-authored record has motion but no clip instances/keys, materialize as Clip 1.
+  const totalNow = stage.getTotal();
+  const blankStarter = curClips.length === 0 && (totalNow <= 1 || (!!sel && isAuthored(sel) && curKeys.length <= 1 && stage.historyDepth()[0] === 0 && totalNow <= 120));
+  // Wrap existing stage motion as Clip 1 so append never orphans content.
   let baseClips = curClips.slice();
   let baseGapEases = stage.gapEases().slice();
-  let baseTotal = stage.getTotal();
-  if (!blankStarter && curClips.length === 0 && !!sel && !isAuthored(sel) && curKeys.length <= 1) {
-    // sample active record into Clip 1 keys
-    const base = sampleRecordMotion(sel, step);
-    if (base.keys.length) {
-      const msg0 = stage.appendMotion(base.keys, base.frames, { offset: 0, replace: true, loopRange: false });
-      if (msg0.startsWith("appended")) {
-        const c1: SequenceClip = { uid: `clip-1-${sel.id}`, sourceId: sel.id, name: sel.name || sel.id, ...(((sel as any).category) ? { category: String((sel as any).category) } : {}), start: 0, end: base.frames - 1 };
-        baseClips = [c1];
-        baseGapEases = [];
-        baseTotal = base.frames;
-        stage.setSequence(baseClips, baseGapEases, baseTotal);
-        stage.labelKeys(0, base.frames - 1, `1 · ${clipSourceLabelText(sel.name || sel.id, (sel as any).category)}`);
-      }
-    }
+  let baseTotal = totalNow;
+  if (!blankStarter && curClips.length === 0 && totalNow > 1) {
+    const src = sel;
+    const c1: SequenceClip = {
+      uid: `clip-1-${src?.id ?? "stage"}`,
+      sourceId: src?.id ?? "stage",
+      name: src?.name || src?.id || "move",
+      ...(((src as any)?.category) ? { category: String((src as any).category) } : {}),
+      start: 0,
+      end: totalNow - 1,
+    };
+    baseClips = [c1];
+    baseGapEases = [];
+    stage.setSequence(baseClips, baseGapEases, baseTotal);
+    stage.labelKeys(0, baseTotal - 1, `1 · ${clipSourceLabelText(c1.name, c1.category)}`);
   }
 
   const gap = Math.max(0, Math.min(60, Math.round(Number(appendGapFrames.value) || 0)));
-  const seq = { total: blankStarter ? m.frames : Math.max(stage.getTotal(), baseTotal), clips: blankStarter ? [] : stage.clips(), gapEases: blankStarter ? [] : stage.gapEases() };
-  // compute start
-  let offset = 0;
-  if (blankStarter) {
-    offset = 0;
-  } else {
-    const ordered = seq.clips.slice().sort((a,b)=>a.start-b.start);
-    offset = ordered.length ? ordered[ordered.length - 1].end + 1 + gap : stage.getTotal() + gap;
-  }
+  const seqState = { total: blankStarter ? m.frames : Math.max(stage.getTotal(), baseTotal), clips: blankStarter ? [] : baseClips, gapEases: blankStarter ? [] : baseGapEases };
+  const plan = appendClipToSequence(seqState, { sourceId: rec.id, name: rec.name || rec.id, ...(((rec as any).category) ? { category: String((rec as any).category) } : {}), frames: m.frames, appendGapFrames: gap }, { replaceBlankStarter: blankStarter });
+  if (!plan.ok) { evalNote.value = plan.reason; buzz("warn"); return false; }
+  const offset = plan.clip.start;
 
   // Continue XY: shift appended pose so pelvis x/y continues from previous end.
   let keysToAdd = m.keys.map((k) => ({ frame: k.frame, pose: k.pose.map((q) => q.slice()) }));
-  const seqNow = blankStarter ? [] : stage.clips();
-  if (!blankStarter && continueXY.value && seqNow.length) {
+  if (!blankStarter && continueXY.value && baseClips.length) {
     const prevEnd = Math.max(0, offset - gap - 1);
     const prevPose = stage.poseAtFrame(prevEnd) ?? stage.poseAtFrame(stage.getTotal() - 1);
     const nextPose = keysToAdd[0]?.pose ?? null;
@@ -1951,18 +1953,8 @@ function appendRecordToMove(rec: RecordItem | null): boolean {
   const msg = stage.appendMotion(keysToAdd, m.frames, { offset, replace: blankStarter, loopRange: false });
   if (!msg.startsWith("appended")) { evalNote.value = `append refused: ${msg}`; buzz("warn"); return false; }
 
-  const clip: SequenceClip = {
-    uid: `clip-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    sourceId: rec.id,
-    name: rec.name || rec.id,
-    ...(((rec as any).category) ? { category: String((rec as any).category) } : {}),
-    start: offset,
-    end: offset + m.frames - 1,
-  };
-  const nextClips = (blankStarter ? [] : stage.clips()).concat([clip]).sort((a,b)=>a.start-b.start || a.uid.localeCompare(b.uid));
-  const nextGaps = (blankStarter ? [] : stage.gapEases()).slice();
-  stage.setSequence(nextClips, nextGaps, Math.max(stage.getTotal(), offset + m.frames));
-  stage.labelKeys(offset, offset + m.frames - 1, `${nextClips.length} · ${clipSourceLabelText(clip.name, clip.category)}`);
+  stage.setSequence(plan.state.clips, plan.state.gapEases, Math.max(stage.getTotal(), plan.state.total));
+  stage.labelKeys(offset, offset + m.frames - 1, `${plan.state.clips.length} · ${clipSourceLabelText(plan.clip.name, plan.clip.category)}`);
   setTween(true);
   stage.setLoop(false);
   syncTransport();
@@ -3055,6 +3047,12 @@ const gapFramesInput = ref(0);
 const clipSpanNote = ref("no clips");
 const seqGaps = computed<SequenceGap[]>(() => sequenceGaps(seqClipsState.value, total.value, seqGapEases.value));
 const selectedGap = computed<SequenceGap | null>(() => seqGaps.value.find((g) => g.id === selectedGapId.value) ?? null);
+const selectedClip = computed<SequenceClip | null>(() => seqClipsState.value.find((c) => c.uid === selectedClipUid.value) ?? null);
+const selectedClipInfo = computed(() => {
+  const c = selectedClip.value;
+  if (!c) return null;
+  return { clip: c, index: Math.max(0, seqClipsState.value.findIndex((x) => x.uid === c.uid)) };
+});
 // Legacy timeline-clips panel compat (3D viewer): expose start/name shape.
 const clips = computed(() => seqClipsState.value.map((c, i) => ({ start: c.start, name: displayClipName(c, i), end: c.end, uid: c.uid })));
 function syncSequenceFromStage() {
@@ -3080,6 +3078,13 @@ function selectClipByUid(uid: string | null) {
   const c = seqClipsState.value.find((x) => x.uid === uid);
   if (c) { seek(c.start); clipSpanNote.value = `clip · ${c.name} · ${c.start}–${c.end}`; }
 }
+function seekClipEdge(dir: -1 | 1) {
+  const edges = [...new Set(seqClipsState.value.flatMap((c) => [c.start, c.end]))].sort((a, b) => a - b);
+  if (!edges.length) return;
+  const f = frame.value;
+  const next = dir === 1 ? edges.find((e) => e > f) : [...edges].reverse().find((e) => e < f);
+  if (next !== undefined) seek(next);
+}
 function applySeqState(next: { total: number; clips: SequenceClip[]; gapEases: GapEaseEntry[] }, label: string) {
   // Rebuild keys/labels by rippling positions using a full replace from stage snapshot.
   // Simpler: recompute from current keys by shifting frames.
@@ -3094,10 +3099,13 @@ function applySeqState(next: { total: number; clips: SequenceClip[]; gapEases: G
   const newByUid = new Map(next.clips.map((c) => [c.uid, c]));
   const moves: { from: number; to: number; pose: number[][] }[] = [];
   const used = new Set<number>();
-  // move keys that belong to clips
+  // move keys that belong to clips; drop keys from removed clips
   for (const [uid, oc] of oldByUid) {
     const nc = newByUid.get(uid);
-    if (!nc) continue;
+    if (!nc) {
+      for (const [f] of keyMap) if (f >= oc.start && f <= oc.end) used.add(f);
+      continue;
+    }
     const delta = nc.start - oc.start;
     for (const [f, pose] of keyMap) {
       if (f >= oc.start && f <= oc.end) { moves.push({ from: f, to: f + delta, pose }); used.add(f); }
@@ -3146,6 +3154,19 @@ function closeSelectedGap() {
   clipSpanNote.value = `gap closed · ${g.frames} f`;
   buzz("success");
 }
+function removeAllGaps() {
+  let guard = 0;
+  while (guard++ < 200) {
+    const gaps = sequenceGaps(stage.clips(), stage.getTotal(), stage.gapEases());
+    if (!gaps.length) break;
+    const r = closeGapInSequence({ total: stage.getTotal(), clips: stage.clips(), gapEases: stage.gapEases() }, gaps[0]);
+    if (!r.ok) { evalNote.value = r.reason; buzz("warn"); return; }
+    applySeqState(r.state, "remove gaps");
+  }
+  selectedGapId.value = null;
+  clipSpanNote.value = "gaps removed";
+  buzz("success");
+}
 function resizeSelectedGap(frames = gapFramesInput.value) {
   const g = selectedGap.value; if (!g) return;
   const r = resizeGapInSequence({ total: stage.getTotal(), clips: stage.clips(), gapEases: stage.gapEases() }, g, frames);
@@ -3165,7 +3186,7 @@ function insertGapAfterClip(uid: string, frames = 12) {
   buzz("success");
 }
 function deleteClipByUid(uid: string) {
-  const r = removeClipFromSequence({ total: stage.getTotal(), clips: stage.clips(), gapEases: stage.gapEases() }, uid, { closeGap: false });
+  const r = removeClipFromSequence({ total: stage.getTotal(), clips: stage.clips(), gapEases: stage.gapEases() }, uid, { closeGap: true });
   if (!r.ok) { evalNote.value = r.reason; buzz("warn"); return; }
   applySeqState(r.state, "delete clip");
   if (selectedClipUid.value === uid) selectedClipUid.value = null;
@@ -4588,9 +4609,20 @@ onBeforeUnmount(() => {
               <input class="num" type="number" min="0" max="60" step="1" v-model.number="appendGapFrames" aria-label="Append gap frames" style="width:56px" /> f
             </label>
             <label class="muted"><Checkbox :model-value="continueXY" :binary="true" @update:model-value="(v:boolean)=>{continueXY=v}" /> Continue XY</label>
+            <Button v-if="seqGaps.length" size="small" severity="secondary" class="cmd" title="Close every gap so clips play one after another" @click="removeAllGaps">Remove all gaps</Button>
             <span v-if="!seqClipsState.length && !seqGaps.length" class="muted">No clips yet</span>
             <Button v-for="(c,i) in seqClipsState" :key="'clip'+c.uid" size="small" severity="secondary" class="cmd seg-chip" :class="{ current: selectedClipUid===c.uid || (frame >= c.start && frame <= c.end) }" :aria-pressed="selectedClipUid===c.uid" :title="`${displayClipName(c,i)} · frames ${c.start}–${c.end}`" @click="selectClipByUid(c.uid)">{{ displayClipName(c,i) }} · {{ c.start }}–{{ c.end }}</Button>
             <Button v-for="g in seqGaps" :key="g.id" size="small" severity="secondary" class="cmd seg-chip gap-chip" :class="{ current: selectedGapId===g.id }" :aria-pressed="selectedGapId===g.id" :title="`Gap ${g.from}–${g.to} · ${g.frames} frames`" @click="selectGapById(g.id)">gap · {{ g.from }}–{{ g.to }} · {{ g.frames }} f</Button>
+          </div>
+          <div v-if="selectedClipInfo" class="filters gap-tools" role="group" aria-label="Clip">
+            <strong class="beat-title">Clip</strong>
+            <span class="muted">{{ displayClipName(selectedClipInfo.clip, selectedClipInfo.index) }}</span>
+            <span class="muted tabular">{{ selectedClipInfo.clip.start }}–{{ selectedClipInfo.clip.end }} · {{ selectedClipInfo.clip.end - selectedClipInfo.clip.start + 1 }} f</span>
+            <Button size="small" severity="secondary" class="cmd" title="Jump to clip start" @click="seek(selectedClipInfo.clip.start)">Start</Button>
+            <Button size="small" severity="secondary" class="cmd" title="Jump to clip end" @click="seek(selectedClipInfo.clip.end)">End</Button>
+            <Button size="small" severity="secondary" class="cmd" title="Previous clip edge" @click="seekClipEdge(-1)">Prev edge</Button>
+            <Button size="small" severity="secondary" class="cmd" title="Next clip edge" @click="seekClipEdge(1)">Next edge</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="deleteClipByUid(selectedClipInfo.clip.uid)">Remove clip</Button>
           </div>
           <div v-if="selectedGap" class="filters gap-tools" role="group" aria-label="Gap transition">
             <strong class="beat-title">Gap</strong>
@@ -4599,7 +4631,7 @@ onBeforeUnmount(() => {
               <input class="num" type="number" min="0" max="120" step="1" v-model.number="gapFramesInput" aria-label="Gap frames" style="width:56px" />
             </label>
             <Button size="small" severity="secondary" class="cmd" @click="resizeSelectedGap(gapFramesInput)">Resize gap</Button>
-            <Button size="small" severity="secondary" class="cmd" @click="closeSelectedGap()">Close gap</Button>
+            <Button size="small" severity="secondary" class="cmd" @click="closeSelectedGap()">Remove gap</Button>
             <label class="muted">Ease
               <Select :model-value="selectedGap.ease" :options="[{label:'Auto',value:'auto'},{label:'Smooth',value:'smooth'},{label:'Linear',value:'linear'},{label:'Hold',value:'hold'}]" option-label="label" option-value="value" size="small" aria-label="Gap ease" @update:model-value="(v: GapEase) => setSelectedGapEase(v)" />
             </label>
@@ -4623,6 +4655,8 @@ onBeforeUnmount(() => {
           </div>
           <div class="filters timeline-tools" role="group" aria-label="Timeline tools">
             <span class="muted tabular" aria-live="polite">{{ keysSel.length ? `${keysSel.length} ${keysSel.length === 1 ? "key" : "keys"} selected` : "Timeline tools" }}</span>
+            <Button size="small" severity="secondary" class="cmd" :disabled="!seqClipsState.length" title="Jump to previous clip edge" @click="seekClipEdge(-1)">Prev edge</Button>
+            <Button size="small" severity="secondary" class="cmd" :disabled="!seqClipsState.length" title="Jump to next clip edge" @click="seekClipEdge(1)">Next edge</Button>
             <Button size="small" severity="secondary" class="cmd" :disabled="!keyframes.length" title="Select every key on the Keyframes timeline (Ctrl/Cmd+A)" @click="selectAllKeys">Select all</Button>
             <Button size="small" severity="secondary" class="cmd" :disabled="!keysSel.length" @click="clearKeySel">Clear selection</Button>
             <Button size="small" severity="secondary" class="cmd" :disabled="!keyframes.length" title="Copy the selected keys, or the key at the playhead" @click="copySelectedKeys">Copy keys</Button>

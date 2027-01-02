@@ -120,7 +120,7 @@ export function appendClipToSequence(
   const replaceBlank = !!opts.replaceBlankStarter && ordered.length === 0;
   const start = replaceBlank ? 0 : Math.max(0, Math.round(opts.startAt ?? (ordered.length ? ordered[ordered.length - 1].end + 1 + gap : state.total + gap)));
   const end = start + frames - 1;
-  const total = replaceBlank ? frames : Math.max(state.total, end + 1);
+  const total = replaceBlank ? frames : end + 1;
   if (total > MAX_TOTAL) return { ok: false, reason: "append: stage limit is 3600 frames" };
   const uid = nextClipUid(ordered, clip.sourceId);
   const nextClip: SequenceClip = {

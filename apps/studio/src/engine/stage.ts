@@ -1400,8 +1400,7 @@ export function createStage(): Stage {
     if (over) d.renderOrder = 999;
     g.add(d);
   }
-  // Tracks describe the record as captured: editing keys must not rewrite the
-  // dataset's own story, so they are read from `rec`, never from `working`.
+  // Tracks follow the stage pose over the full timeline so appended clips stay in sync.
   function refreshAnalytics() {
     // 2D records have no millimetre pose: the 2D panel reads analytics2d.
     if (space === "2d") {
@@ -1409,8 +1408,19 @@ export function createStage(): Stage {
       drawAnaStatic();
       return;
     }
-    const k = rec?.keypoints as number[][][] | undefined;
-    if (!rec || !k?.length || !jointNames.length) {
+    const total = getTotal();
+    if (!rec || total < 2 || !jointNames.length) {
+      anaData = { key: rec, com: [], flow: [], runs: [] };
+      drawAnaStatic();
+      return;
+    }
+    const k: number[][][] = [];
+    for (let i = 0; i < total; i++) {
+      const p = poseAt(i);
+      if (p) k.push(clonePose(p));
+      else if (k.length) k.push(clonePose(k[k.length - 1]));
+    }
+    if (k.length < 2) {
       anaData = { key: rec, com: [], flow: [], runs: [] };
       drawAnaStatic();
       return;
@@ -1444,33 +1454,38 @@ export function createStage(): Stage {
   }
   function drawAnaMarks() {
     clearGroup(anaM);
-    const k = rec?.keypoints as number[][][] | undefined;
-    if (!rec || !k?.length || (!ana.com && !ana.lead && !ana.flow)) return;
-    const f = Math.max(0, Math.min(k.length - 1, Math.round(frame)));
-    const pose = working ?? recordPose(f) ?? k[f];
+    if (!rec || (!ana.com && !ana.lead && !ana.flow)) return;
+    const total = getTotal();
+    if (total < 1) return;
+    const f = Math.max(0, Math.min(total - 1, Math.round(frame)));
+    const pose = working ?? poseAt(f);
+    if (!pose) return;
+    const af = Math.min(f, Math.max(0, anaData.com.length - 1));
     if (ana.com && anaData.com.length) {
-      const c = anaData.com[f] ?? anaData.com[0];
+      const c = anaData.com[af] ?? anaData.com[0];
       anaDot(anaM, c, C.com, 15);
       anaLine(anaM, [[c[0], c[1], 0], c], C.com, 0.25);
-      tailLine(anaM, anaData.com, f, C.com, 0.5);
+      tailLine(anaM, anaData.com, af, C.com, 0.5);
     }
     if (ana.lead && pose && jointNames.length) {
       const run = anaData.runs.find((r) => f >= r.from && f <= r.to);
-      const limb = run?.limb ?? leadAt(k, jointNames, f, rec.fps ?? 60);
-      jointNames.forEach((j, i) => {
-        if (limbOf(j) !== limb || !pose[i]) return;
-        anaDot(anaM, pose[i], C.lead, 15, true);
-      });
-      for (const bone of skeleton) {
-        if (!pose[bone.a] || !pose[bone.b]) continue;
-        if (limbOf(jointNames[bone.a] ?? "") !== limb || limbOf(jointNames[bone.b] ?? "") !== limb) continue;
-        anaLine(anaM, [pose[bone.a], pose[bone.b]], C.lead, 1, true);
+      const limb = run?.limb;
+      if (limb) {
+        jointNames.forEach((j, i) => {
+          if (limbOf(j) !== limb || !pose[i]) return;
+          anaDot(anaM, pose[i], C.lead, 15, true);
+        });
+        for (const bone of skeleton) {
+          if (!pose[bone.a] || !pose[bone.b]) continue;
+          if (limbOf(jointNames[bone.a] ?? "") !== limb || limbOf(jointNames[bone.b] ?? "") !== limb) continue;
+          anaLine(anaM, [pose[bone.a], pose[bone.b]], C.lead, 1, true);
+        }
       }
     }
     if (ana.flow) for (const ft of anaData.flow) {
-      const p = ft.track[f];
+      const p = ft.track[af];
       if (p) anaDot(anaM, p, flowColor(ft.limb), 8);
-      tailLine(anaM, ft.track, f, flowColor(ft.limb), 0.55);
+      tailLine(anaM, ft.track, af, flowColor(ft.limb), 0.55);
     }
   }
   // Laser lattice: a measured box of light. The deck is the datum; every
@@ -2244,6 +2259,7 @@ export function createStage(): Stage {
       totalOverride = r.total;
       frame = Math.min(frame, r.total - 1);
       refreshLoop(); refreshWorking(); show();
+      refreshAnalytics();
       return `retimed · ${r.total} frames`;
     },
     appendMotion: (items, frames, opts) => {
@@ -2266,6 +2282,7 @@ export function createStage(): Stage {
       else refreshLoop();
       refreshWorking();
       show();
+      refreshAnalytics();
       return `appended ${items.length} keys · ${next} frames`;
     },
     setLength: (n) => {
@@ -2277,6 +2294,7 @@ export function createStage(): Stage {
       totalOverride = t;
       frame = Math.min(frame, t - 1);
       refreshLoop(); refreshWorking(); show();
+      refreshAnalytics();
       return `${t} frames`;
     },
     nudgeJoint: (joint: number, axis: 0|1|2, delta: number) => {
@@ -2491,6 +2509,7 @@ export function createStage(): Stage {
       seqGapEases = (gapEases ?? []).map((g) => ({ ...g }));
       if (total !== undefined) totalOverride = Math.max(2, Math.min(3600, Math.round(total)));
       refreshLoop();
+      refreshAnalytics();
       show();
     },
     replaceSequence: (next, label = "edit sequence") => {
@@ -2506,6 +2525,7 @@ export function createStage(): Stage {
       refreshLoop();
       refreshWorking();
       show();
+      refreshAnalytics();
     },
     selected: () => selNow(),
     selectJoint: (j) => { selection = pick(selection, j); show(); },
